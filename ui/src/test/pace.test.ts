@@ -59,7 +59,7 @@ test('donjon : chronomètre d’un run, gain par heure et effacement', async () 
   await user.click(screen.getByRole('button', { name: 'Chronométrer un run' }))
   now += 600_000
   await user.click(screen.getByRole('button', { name: 'Run fini' }))
-  expect(plain()).toContain('10 min 00 en moyenne, sur 1')
+  expect(plain()).toMatch(/10 min 00 en moyenne, ?sur 1/)
   await user.click(screen.getByRole('tab', { name: 'Rentabilité' }))
   expect(plain()).toMatch(/par heure/)
   await user.click(screen.getByRole('button', { name: 'Cour du Bouftou Royal' }))
