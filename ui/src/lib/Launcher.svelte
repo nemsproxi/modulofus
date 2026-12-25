@@ -11,6 +11,8 @@
     { id: 'craft', name: 'Prix & craft' },
     { id: 'jobs', name: 'Métiers' },
     { id: 'ganymede', name: 'Ganymède' },
+    { id: 'notes', name: 'Pense-bête' },
+    { id: 'timers', name: 'Minuteurs' },
   ]
 </script>
 

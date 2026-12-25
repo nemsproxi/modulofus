@@ -128,6 +128,11 @@ pub async fn companion_beside(handle: AppHandle, app: Shared<'_>) -> Reply {
     Ok(())
 }
 #[tauri::command]
+pub async fn dismiss_alarms(app: Shared<'_>) -> Reply {
+    app.dismiss_alarms();
+    Ok(())
+}
+#[tauri::command]
 pub async fn dismiss_warning(app: Shared<'_>) -> Reply {
     app.dismiss_warning();
     Ok(())

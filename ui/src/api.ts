@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 
-export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede'
+export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers'
 export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2'
 export type Trigger = { mouse: MouseButton } | { key: { vk: number; ctrl: boolean; alt: boolean; shift: boolean } }
 export type Action = 'next' | 'previous' | 'stopRepeat' | { account: string }
@@ -21,6 +21,7 @@ export interface Account {
 export interface AppState {
   settings: Settings; accounts: Account[]; repeat: boolean; needsAdmin: boolean; warning: string | null
   companionOpen: boolean
+  alarms: string[]
 }
 
 /** Hors de Tauri (tests, aperçu dans un navigateur), les commandes ne font rien. */
@@ -61,7 +62,7 @@ export function sample(): AppState {
   return {
     settings: {
       launcher: panel(true),
-      panels: { windows: panel(true), craft: panel(false), jobs: panel(false), ganymede: panel(false) },
+      panels: { windows: panel(true), craft: panel(false), jobs: panel(false), ganymede: panel(false), notes: panel(false), timers: panel(false) },
       bindings: [
         [{ mouse: 'x2' }, 'next'],
         [{ mouse: 'x1' }, 'previous'],
@@ -70,6 +71,6 @@ export function sample(): AppState {
       order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true },
     },
     accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
-    repeat: false, needsAdmin: false, warning: null, companionOpen: false,
+    repeat: false, needsAdmin: false, warning: null, companionOpen: false, alarms: [],
   }
 }

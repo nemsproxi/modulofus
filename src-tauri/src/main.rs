@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod commands;
 #[cfg(windows)]
+mod desk;
+#[cfg(windows)]
 mod panels;
 #[cfg(windows)]
 mod tray;
@@ -71,6 +73,9 @@ fn main() {
             commands::export_settings,
             commands::import_settings,
             commands::dismiss_warning,
+            commands::dismiss_alarms,
+            desk::desk_get,
+            desk::desk_change,
             commands::diagnostic,
             commands::companion_open,
             commands::companion_choose,
@@ -97,9 +102,12 @@ fn main() {
             let app = App::start(Windows(handle.clone()), folder.join("settings.json"));
             let (shop, warning) = modulofus_core::workshop::Workshop::open(&folder);
             tauri_app.manage(workshop::Shop(std::sync::Mutex::new(shop)));
-            if let Some(warning) = warning {
-                app.warn(warning);
+            let (notes, desk_warning) = modulofus_core::desk::Desk::open(&folder);
+            tauri_app.manage(desk::Shared(std::sync::Mutex::new(notes)));
+            for text in warning.into_iter().chain(desk_warning) {
+                app.warn(text);
             }
+            desk::watch(handle.clone());
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);

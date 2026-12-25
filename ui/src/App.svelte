@@ -6,6 +6,8 @@
   import GanymedeModule from './lib/GanymedeModule.svelte'
   import JobsModule from './lib/JobsModule.svelte'
   import Launcher from './lib/Launcher.svelte'
+  import NotesModule from './lib/NotesModule.svelte'
+  import TimersModule from './lib/TimersModule.svelte'
   import WindowsModule from './lib/WindowsModule.svelte'
 
   let { label }: { label: string } = $props()
@@ -38,6 +40,8 @@
     {:else if label === 'craft'}<CraftModule state={app} />
     {:else if label === 'jobs'}<JobsModule state={app} />
     {:else if label === 'ganymede'}<GanymedeModule state={app} />
+    {:else if label === 'notes'}<NotesModule state={app} />
+    {:else if label === 'timers'}<TimersModule state={app} />
     {:else}<Launcher state={app} />{/if}
   {/if}
 </div>

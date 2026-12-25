@@ -21,6 +21,9 @@
 {#if state.repeat}
   <p class="live" role="status">Même clic partout actif{stop ? `, ${triggerName(stop)} pour couper` : ''}</p>
 {/if}
+{#if state.alarms.length}
+  <p class="alarm" role="alert"><span>Terminé : {state.alarms.join(', ')}</span><button onclick={() => backend.invoke('dismiss_alarms')}>Vu</button></p>
+{/if}
 <main>{@render children()}</main>
 
 <style>
@@ -32,5 +35,7 @@
   header :global(svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   header button[aria-pressed='true'] svg { fill: currentColor; }
   main { padding: 6px 12px 10px; border: 1px solid var(--edge); border-top: 0; max-height: 620px; overflow-y: auto; }
+  .alarm { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 7px 12px; background: var(--ac); color: var(--ac-ink); font-weight: 700; }
+  .alarm button { text-decoration: underline; }
   .live { margin: 0; padding: 7px 12px; background: #ff563c; color: #1d0500; font-weight: 700; }
 </style>
