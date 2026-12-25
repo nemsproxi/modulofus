@@ -46,6 +46,15 @@ pub fn browse(url: &str) -> Result<(), String> {
     (result.0 as usize > 32).then_some(()).ok_or_else(|| "Le navigateur n'a pas pu s'ouvrir.".into())
 }
 
+/// Coins arrondis de Windows 11. Sans effet avant.
+pub fn round(id: WindowId) {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
+    let round = DWMWCP_ROUND;
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd(id), DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), size_of_val(&round) as u32);
+    }
+}
+
 /// Lance un installeur. Windows demande lui-même l'accord du joueur s'il faut des droits d'administrateur.
 pub fn install(file: &Path) -> Result<(), String> {
     let result = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(file), None, None, SW_SHOWNORMAL) };

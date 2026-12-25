@@ -74,7 +74,7 @@
 <BackgroundSettings state={app} />
 
 <h2>Raccourcis</h2>
-{#if !active}<p class="mut">Active « Fenêtres & souris » pour changer les raccourcis.</p>{/if}
+{#if !active}<p class="mut">Active « Fenêtres & souris » pour changer les autres raccourcis que la recherche.</p>{/if}
 {#each rows as { name, action } (name)}
   {let trigger = $derived(current(action))}
   <div class="row">
@@ -82,7 +82,7 @@
     {#if waiting === name}
       <span class="mut">Appuie sur un bouton ou une touche</span>
     {:else}
-      <button class="key" disabled={!active} aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
+      <button class="key" disabled={!active && action !== 'search'} aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
         {trigger ? triggerName(trigger) : 'aucun'}
       </button>
       {#if trigger}<button class="mut link" aria-label={`Retirer : ${name}`} title="Retirer" onclick={() => remove(action)}>✕</button>{/if}

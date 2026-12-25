@@ -5,6 +5,7 @@ import { backend, sample, type AppState } from '../api'
 import CraftModule from '../lib/CraftModule.svelte'
 import JobsModule from '../lib/JobsModule.svelte'
 import Launcher from '../lib/Launcher.svelte'
+import Palette from '../lib/Palette.svelte'
 import SearchModule from '../lib/SearchModule.svelte'
 import Settings from '../lib/Settings.svelte'
 import TradesModule from '../lib/TradesModule.svelte'
@@ -191,7 +192,7 @@ test('recherche globale : un lieu se copie et rend la main au jeu', async () => 
 test('recherche globale : objet au clavier', async () => {
   show(SearchModule)
   await user.type(screen.getByRole('searchbox'), 'ouroboulos')
-  const option = await screen.findByRole('option', { name: /^Anneau Ouroboulos.*Prix & craft/ })
+  const option = await screen.findByRole('option', { name: /^Anneau Ouroboulos.*niv. 80/ })
   await user.click(option)
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: String(ring) })
 })
@@ -200,6 +201,41 @@ test('recherche globale : donjon et quête', async () => {
   await user.type(screen.getByRole('searchbox'), 'dragon cochon')
   await user.click(await screen.findByRole('option', { name: /^Antre du Dragon Cochon.*Donjon, niv. 100/ }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'dungeons', target: 'Antre du Dragon Cochon' })
+})
+test('recherche : image, prix, et où trouver l’objet', async () => {
+  const before = invoke.getMockImplementation()!
+  const blé = { id: 289, name: 'Blé', kind: 'Céréale', level: 1, craftable: false }
+  invoke.mockImplementation((async (c: string, a: never) => (c === 'craft_search' ? [blé] : c === 'search_details' ? [{ id: 289, icon: 34_289, market: 12, average: 15, craft: null }] : before(c, a))) as never)
+  const { container } = show(SearchModule)
+  await user.type(screen.getByRole('searchbox'), 'blé')
+  const option = await screen.findByRole('option', { name: /^Blé.*Céréale.*12/ })
+  await vi.waitFor(() => expect(option.querySelector('img')?.src).toContain('/item/34289-64.png'))
+  // Une seule ligne par objet, même s'il se récolte.
+  expect(screen.getAllByRole('option', { name: /^Blé ?Céréale/ })).toHaveLength(1)
+  await user.keyboard('{Control>}{Enter}{/Control}')
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'harvest', target: 'Blé' })
+  option.querySelector('img')?.dispatchEvent(new Event('error'))
+  await vi.waitFor(() => expect(container.querySelector('img')).toBeNull())
+})
+test('recherche : pas de lieux hors sujet quand un objet correspond', async () => {
+  const before = invoke.getMockImplementation()!
+  let found = [{ id: 421, name: 'Ortie', kind: 'Plante', level: 1, craftable: false }]
+  invoke.mockImplementation((async (c: string, a: never) => (c === 'craft_search' ? found : before(c, a))) as never)
+  show(SearchModule)
+  await user.type(screen.getByRole('searchbox'), 'ortie')
+  await screen.findByRole('option', { name: /^Ortie ?Plante/ })
+  expect(screen.queryByRole('option', { name: /^Sortie/ })).toBeNull()
+  found = []
+  await user.type(screen.getByRole('searchbox'), '{Backspace}')
+  expect((await screen.findAllByRole('option', { name: /^Sortie/ })).length).toBeGreaterThan(0)
+})
+test('recherche flottante : Échap rend la main à la fenêtre d’avant, un trajet au jeu', async () => {
+  show(Palette)
+  await user.type(screen.getByRole('searchbox'), '{Escape}')
+  expect(invoke).toHaveBeenCalledWith('close_palette', { game: false })
+  expect(invoke.mock.calls.filter(([c]) => c === 'close_palette')).toHaveLength(1)
+  await user.type(screen.getByRole('searchbox'), 'casper kolateur{Enter}')
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('close_palette', { game: true }))
 })
 test('recherche : une quête s’ouvre dans la même fenêtre, qui reste là', async () => {
   show(SearchModule)
@@ -219,10 +255,4 @@ test('recherche sans rien taper : ses lieux et favoris, et Entrée ne copie rien
   expect(writeText).not.toHaveBeenCalled()
   await user.type(screen.getByRole('searchbox'), '{ArrowDown}{Enter}')
   expect(writeText).toHaveBeenCalledWith('/travel -16,4')
-})
-test('recherche globale : ressource à récolter', async () => {
-  show(SearchModule)
-  await user.type(screen.getByRole('searchbox'), 'orchidée frey')
-  await user.click(await screen.findByRole('option', { name: /Récolte, Alchimiste niv. 80/ }))
-  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'harvest', target: 'Orchidée Freyesque' })
 })

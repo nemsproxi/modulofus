@@ -438,10 +438,15 @@ impl App {
 
     // --- Souris et clavier ---
 
-    /// Les crochets n'existent que si le module est actif.
+    /// Les crochets n'existent que s'ils servent : le module, ou le raccourci de la recherche.
     pub fn update_hooks(self: &Arc<Self>) {
-        let wanted = lock(&self.inner).settings.panels[&ModuleId::Windows].enabled;
-        if !wanted {
+        let (active, wanted) = {
+            let mut inner = lock(&self.inner);
+            let active = inner.settings.panels[&ModuleId::Windows].enabled;
+            inner.router.set_only_search(!active);
+            (active, active || inner.capture.is_some() || inner.settings.bindings.iter().any(|(_, a)| *a == Action::Search))
+        };
+        if !active {
             self.set_repeat(false);
         }
         let mut hooks = lock(&self.hooks);
@@ -564,11 +569,13 @@ impl App {
     }
 
     /// Attend le prochain bouton ou la prochaine touche. `None` si Échap ou après 10 secondes.
-    pub fn capture_trigger(&self) -> Option<Trigger> {
+    pub fn capture_trigger(self: &Arc<Self>) -> Option<Trigger> {
         let (tx, rx) = mpsc::channel();
         lock(&self.inner).capture = Some(tx);
+        self.update_hooks();
         let trigger = rx.recv_timeout(Duration::from_secs(10)).ok().flatten();
         lock(&self.inner).capture = None;
+        self.update_hooks();
         trigger
     }
 
@@ -586,6 +593,7 @@ impl App {
                 .to_string()
             })?;
             router.set_repeat(inner.router.repeat());
+            router.set_only_search(!inner.settings.panels[&ModuleId::Windows].enabled);
             inner.router = router;
             inner.settings.bindings = bindings;
             inner.dirty = true;

@@ -5,7 +5,7 @@ import type { ModuleId } from '../api'
 export const BAR = 48
 export const FOLDED = 38
 export const DRAWER = 344
-export const widthOf = (label: string) => (label === 'launcher' ? BAR : label === 'windows' ? 320 : 364)
+export const widthOf = (label: string) => (label === 'launcher' ? BAR : label === 'palette' ? 640 : label === 'windows' ? 320 : 364)
 
 /** `width` : largeur demandée par le contenu, tiroir ouvert ou fenêtre repliée. `null` : celle de départ.
  * `called` : une autre fenêtre veut montrer quelque chose ici, même si celle-ci est repliée. */

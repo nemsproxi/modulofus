@@ -52,6 +52,15 @@ pub async fn show_panel(handle: AppHandle, app: Shared<'_>, id: ModuleId) -> Rep
     panels::show_module(&handle, &app, id);
     Ok(())
 }
+/// Referme la recherche flottante. Après un trajet copié, la main revient au jeu.
+#[tauri::command]
+pub async fn close_palette(handle: AppHandle, app: Shared<'_>, game: bool) -> Reply {
+    panels::close_palette(&handle);
+    if game {
+        app.back_to_game();
+    }
+    Ok(())
+}
 #[tauri::command]
 pub async fn hide_panel(handle: AppHandle, app: Shared<'_>, id: ModuleId) -> Reply {
     panels::hide_module(&handle, &app, id);
@@ -121,7 +130,10 @@ pub async fn capture_trigger(app: Shared<'_>) -> Reply<Option<Trigger>> {
 }
 #[tauri::command]
 pub async fn set_binding(app: Shared<'_>, action: Action, trigger: Option<Trigger>) -> Reply {
-    app.set_binding(action, trigger)
+    app.set_binding(action, trigger)?;
+    // Le raccourci de la recherche fonctionne même sans Fenêtres & souris.
+    app.update_hooks();
+    Ok(())
 }
 #[tauri::command]
 pub async fn export_settings(app: Shared<'_>, shop: State<'_, Shop>, desk: State<'_, Desk>, book: State<'_, Book>, path: PathBuf) -> Reply {

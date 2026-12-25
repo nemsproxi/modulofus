@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::{collections::BTreeMap, io};
 
 pub const VERSION: u32 = 1;
-const LAYOUT: u32 = 2;
+const LAYOUT: u32 = 3;
+/// Ctrl + Maj + F.
+const SEARCH: Trigger = Trigger::Key { vk: 0x46, ctrl: true, alt: false, shift: true };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -177,6 +179,7 @@ impl Default for Settings {
                 (Trigger::Mouse(MouseButton::X2), Action::Next),
                 (Trigger::Mouse(MouseButton::X1), Action::Previous),
                 (Trigger::Key { vk: 0x77, ctrl: false, alt: false, shift: false }, Action::StopRepeat),
+                (SEARCH, Action::Search),
             ],
             order: Vec::new(),
             remembered: Vec::new(),
@@ -254,7 +257,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     if let Some(panels) = value.get_mut("panels").and_then(|p| p.as_object_mut()) {
         panels.retain(|id, _| serde_json::from_value::<ModuleId>(id.as_str().into()).is_ok());
     }
-    let old = value.get("layout").is_none();
+    let layout = value.get("layout").and_then(|v| v.as_u64()).unwrap_or(0);
     let mut settings: Settings =
         serde_json::from_value(value).map_err(|_| "Ce fichier de réglages est abîmé.".to_string())?;
     if Router::new(settings.bindings.clone()).is_err() {
@@ -267,12 +270,16 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         settings.companion.auto = Some(settings.panels[&ModuleId::Ganymede].enabled);
         repack(&mut settings);
     }
-    if old {
+    if layout < 2 {
         // La 0.1.23 l'activait avec Quêtes : seul le choix du joueur compte.
         let wanted = settings.companion.auto == Some(true);
         settings.panels.entry(ModuleId::Ganymede).or_default().enabled = wanted;
     }
     gather(&mut settings.panels);
+    if layout < 3 && !settings.bindings.iter().any(|(t, a)| *t == SEARCH || *a == Action::Search) {
+        settings.bindings.push((SEARCH, Action::Search));
+    }
+    settings.layout = LAYOUT;
     Ok(settings)
 }
 
@@ -418,6 +425,17 @@ mod tests {
         let mut kept = s.clone();
         kept.panels.get_mut(&ModuleId::Ganymede).unwrap().enabled = true;
         assert_eq!(parse(&serde_json::to_string(&kept).unwrap()).unwrap(), kept, "ensuite, le choix du joueur tient");
+    }
+    #[test]
+    fn raccourci_de_recherche_propose_une_seule_fois() {
+        let search = |s: &Settings| s.bindings.iter().filter(|(_, a)| *a == Action::Search).map(|(t, _)| *t).collect::<Vec<_>>();
+        let old = |bindings: &str| parse(&format!(r#"{{"version":1,"layout":2,"bindings":{bindings}}}"#)).unwrap();
+        assert_eq!(search(&old("[]")), [SEARCH]);
+        assert_eq!(search(&old(r#"[[{"mouse":"middle"},"search"]]"#)), [Trigger::Mouse(MouseButton::Middle)], "le sien est gardé");
+        assert!(search(&old(r#"[[{"key":{"vk":70,"ctrl":true,"alt":false,"shift":true}},"next"]]"#)).is_empty(), "la touche sert déjà");
+        let mut s = old("[]");
+        s.bindings.clear();
+        assert!(search(&parse(&serde_json::to_string(&s).unwrap()).unwrap()).is_empty(), "retiré par le joueur, il ne revient pas");
     }
     #[test]
     fn import_refuse() {

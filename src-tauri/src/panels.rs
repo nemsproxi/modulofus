@@ -7,6 +7,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const LAUNCHER: &str = "launcher";
+/// Recherche flottante.
+const PALETTE: &str = "palette";
 /// Outil de chasse au trésor de DofusDB. Le site n'a accès à aucune commande de ModuloFus.
 const HUNT: &str = "hunt";
 const HUNT_PAGE: &str = "https://dofusdb.fr/fr/tools/treasure-hunt";
@@ -59,6 +61,7 @@ fn panel<'a>(s: &'a mut Settings, label: &str) -> Option<&'a mut PanelState> {
 fn width(label: &str) -> f64 {
     match label {
         LAUNCHER => BAR,
+        PALETTE => 640.0,
         HUNT => 440.0,
         "windows" => 320.0,
         _ => 364.0,
@@ -233,17 +236,86 @@ pub fn open_on(handle: &AppHandle, app: &Arc<App>, id: ModuleId, target: String)
     let _ = handle.emit_to(label(home), "target", ());
 }
 
-/// Barre de recherche demandée au clavier. Un deuxième appui la referme.
+/// Recherche flottante demandée au clavier, au milieu de l'écran où est le joueur. Un deuxième appui la referme.
 pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
-    let window = handle.get_webview_window(label(ModuleId::Search));
-    // La page web a le clavier, pas sa fenêtre : on demande à Windows laquelle est devant.
-    let front = |w: &WebviewWindow| w.hwnd().is_ok_and(|h| game::foreground() == Some(h.0 as isize));
-    match window.filter(|w| w.is_visible().unwrap_or(false) && front(w)) {
-        Some(window) => {
-            hide(&window, app);
-            app.back_to_game();
+    let before = game::foreground();
+    let window = match handle.get_webview_window(PALETTE) {
+        Some(window) => window,
+        None => match palette(handle, app) {
+            Ok(window) => window,
+            Err(e) => return app.warn(format!("La recherche n'a pas pu s'ouvrir : {e}")),
+        },
+    };
+    let Ok(id) = window.hwnd().map(|h| h.0 as isize) else { return };
+    if window.is_visible().unwrap_or(false) && before == Some(id) {
+        return close_palette(handle);
+    }
+    *previous() = before.filter(|b| *b != id);
+    let around = before.and_then(snap::rect).or_else(|| modulofus_win::reader::cursor().map(|(x, y)| Rect { x, y, w: 1, h: 1 }));
+    let screens = game::screens();
+    let middle = around.map(|r| (r.x + r.w / 2, r.y + r.h / 2));
+    let holds = |s: &&Rect| middle.is_some_and(|(x, y)| (s.x..s.x + s.w).contains(&x) && (s.y..s.y + s.h).contains(&y));
+    if let Some(s) = screens.iter().find(holds).or(screens.first()) {
+        // Posée deux fois : d'un écran à l'autre, la première change l'échelle, donc la largeur.
+        for _ in 0..2 {
+            let w = (width(PALETTE) * window.scale_factor().unwrap_or(1.0)).round() as i32;
+            let _ = window.set_position(PhysicalPosition::new(s.x + (s.w - w) / 2, s.y + s.h / 6));
         }
-        None => open_on(handle, app, ModuleId::Search, String::new()),
+    }
+    let _ = handle.emit_to(PALETTE, "opened", ());
+    let _ = window.show();
+    game::activate(id);
+    let _ = window.set_focus();
+}
+
+fn palette(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<WebviewWindow> {
+    let window = WebviewWindowBuilder::new(handle, PALETTE, WebviewUrl::default())
+        .title("Recherche ModuloFus")
+        .inner_size(width(PALETTE), 72.0)
+        .decorations(false)
+        .shadow(true)
+        .resizable(false)
+        .maximizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true)
+        .visible(false)
+        .build()?;
+    modulofus_win::companion::round(window.hwnd()?.0 as isize);
+    let (own, app) = (window.clone(), app.clone());
+    window.on_window_event(move |event| match event {
+        // Cliquer ailleurs la referme, comme un menu. Le clavier passe aussi de la fenêtre à sa page : seule la fenêtre qui
+        // est devant un instant plus tard compte.
+        WindowEvent::Focused(false) => {
+            let own = own.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                if own.hwnd().is_ok_and(|h| game::foreground() != Some(h.0 as isize)) {
+                    let _ = own.hide();
+                }
+            });
+        }
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            hide(&own, &app);
+        }
+        _ => {}
+    });
+    Ok(window)
+}
+
+fn previous() -> std::sync::MutexGuard<'static, Option<isize>> {
+    static PREVIOUS: std::sync::Mutex<Option<isize>> = std::sync::Mutex::new(None);
+    PREVIOUS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Referme la recherche et rend la main à la fenêtre d'avant, jeu ou non.
+pub fn close_palette(handle: &AppHandle) {
+    if let Some(window) = handle.get_webview_window(PALETTE) {
+        let _ = window.hide();
+    }
+    let before = previous().take();
+    if let Some(before) = before {
+        game::activate(before);
     }
 }
 
@@ -287,7 +359,7 @@ pub fn fit(window: &WebviewWindow, height: f64, wanted: Option<f64>) {
         return;
     }
     let height = height.clamp(40.0, MAX_HEIGHT);
-    let width = wanted.map_or(width(window.label()), |w| w.clamp(24.0, 480.0));
+    let width = wanted.map_or(width(window.label()), |w| w.clamp(24.0, 640.0));
     let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { return };
     let px = |v: f64| (v * window.scale_factor().unwrap_or(1.0)).round() as i32;
     let target = LogicalSize::new(width, height);
@@ -344,7 +416,7 @@ pub fn apply_all(handle: &AppHandle, app: &Arc<App>) {
 /// Un écran a été débranché ou changé : aucune fenêtre ne doit rester hors de vue.
 pub fn rescue(handle: &AppHandle) {
     let screens = game::screens();
-    for window in handle.webview_windows().into_values().filter(|w| w.label() != crate::screen::OVERLAY) {
+    for window in handle.webview_windows().into_values().filter(|w| w.label() != crate::screen::OVERLAY && w.label() != PALETTE) {
         let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { continue };
         let back = bring_back(rect, &screens);
         if back != rect && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true) {

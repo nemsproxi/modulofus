@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.25
+- Recherche flottante : Ctrl + Maj + F l'ouvre au milieu de l'écran, à tout moment, même hors du jeu. Échap ou un clic ailleurs la referme. Le raccourci se change dans les réglages
+- Recherche : l'image de chaque objet, son prix en HDV et son coût de craft. Ctrl + Entrée montre où le trouver
+- Une seule ligne par objet, et plus de lieux sans rapport avec ta recherche
+
 ## 0.1.24
 - 12 fenêtres au lieu de 16. Recherche réunit la recherche, tes lieux et les quêtes. Où trouver réunit la récolte et le butin. Métiers devient un onglet de Bons plans, et Ganymède retrouve sa petite fenêtre
 - Recherche : sans rien taper, tes lieux et tes favoris sont là, prêts à copier

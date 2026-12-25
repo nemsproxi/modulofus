@@ -49,6 +49,7 @@
   $effect(() => { if (width !== null && app) fit() })
   onMount(() => {
     if (label === 'overlay') void import('./lib/OverlayWindow.svelte').then((m) => (Special = m.default))
+    else if (label === 'palette') void import('./lib/Palette.svelte').then((m) => (Special = m.default))
     else if (!place && !['network', 'screen', 'share'].includes(label)) void import('./lib/Launcher.svelte').then((m) => (Special = m.default))
     // Aperçu dans un navigateur : de vraies vues enregistrées remplacent le moteur.
     if (!inTauri) {

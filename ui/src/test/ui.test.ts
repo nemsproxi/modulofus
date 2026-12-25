@@ -341,10 +341,11 @@ test('les raccourcis des absents restent visibles, et deux comptes du même nom 
   await user.click(screen.getByRole('button', { name: 'Retirer : Mangue' }))
   expect(invoke).toHaveBeenCalledWith('set_binding', { action: { account: 'Mangue' }, trigger: null })
 })
-test('module coupé : les raccourcis ne se changent pas', () => {
+test('module coupé : seul le raccourci de la recherche se change', () => {
   show(Settings, (s) => { s.settings.panels.windows.enabled = false })
   expect(screen.getByRole('button', { name: 'Fenêtre suivante : Souris 5' })).toBeDisabled()
-  expect(screen.getByText('Active « Fenêtres & souris » pour changer les raccourcis.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Recherche globale/ })).toBeEnabled()
+  expect(screen.getByText(/pour changer les autres raccourcis/)).toBeInTheDocument()
 })
 test('la méthode du clic se choisit', async () => {
   show(Settings)

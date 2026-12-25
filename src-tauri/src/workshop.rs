@@ -52,6 +52,26 @@ pub async fn craft_jobs(shop: Shared<'_>) -> Reply<Vec<(JobId, String)>> {
 pub async fn craft_search(shop: Shared<'_>, text: String, craftable: bool) -> Reply<Vec<ItemView>> {
     Ok(shop.lock().search(&text, craftable))
 }
+/// Image et prix de chaque résultat de la recherche.
+#[tauri::command]
+pub async fn search_details(shop: Shared<'_>, items: Vec<ItemId>) -> Reply<Vec<Detail>> {
+    let shop = shop.lock();
+    let now = now();
+    let detail = |id: ItemId| {
+        let (icon, view) = (shop.catalog.item(id)?.icon, shop.glance(id, now)?);
+        Some(Detail { id, icon, market: view.market, average: view.average, craft: view.craft })
+    };
+    Ok(items.into_iter().take(80).filter_map(detail).collect())
+}
+#[derive(serde::Serialize)]
+pub struct Detail {
+    id: ItemId,
+    icon: u32,
+    /// Offre la moins chère à l'unité, sinon le prix moyen.
+    market: Option<u64>,
+    average: Option<u64>,
+    craft: Option<u64>,
+}
 #[tauri::command]
 pub async fn craft_sheet(shop: Shared<'_>, id: ItemId) -> Reply<Option<Sheet>> {
     Ok(shop.lock().sheet(id, now()))

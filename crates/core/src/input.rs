@@ -86,6 +86,8 @@ struct Press {
 pub struct Router {
     bindings: Vec<(Trigger, Action)>,
     repeat: bool,
+    /// Fenêtres & souris est coupé : seule la recherche répond.
+    only_search: bool,
     /// Boutons et touches dont l'appui a été avalé : leur relâchement le sera aussi.
     held: HashSet<Trigger>,
     press: Option<Press>,
@@ -102,12 +104,16 @@ impl Router {
                 return Err(BindingError::Duplicate(*trigger));
             }
         }
-        Ok(Self { bindings, repeat: false, held: HashSet::new(), press: None })
+        Ok(Self { bindings, repeat: false, only_search: false, held: HashSet::new(), press: None })
     }
 
     pub fn set_repeat(&mut self, on: bool) {
         self.repeat = on;
         self.press = None;
+    }
+
+    pub fn set_only_search(&mut self, on: bool) {
+        self.only_search = on;
     }
 
     pub fn repeat(&self) -> bool {
@@ -132,7 +138,13 @@ impl Router {
             return Decision::Pass;
         };
         let action = action.clone();
-        let usable = if action == Action::StopRepeat { self.repeat } else { foreground != Foreground::Other };
+        let usable = match action {
+            // Demandée à tout moment, même hors du jeu.
+            Action::Search => true,
+            _ if self.only_search => false,
+            Action::StopRepeat => self.repeat,
+            _ => foreground != Foreground::Other,
+        };
         if !usable {
             return Decision::Pass;
         }
@@ -185,6 +197,19 @@ mod tests {
 
     fn router() -> Router {
         Router::new(vec![(X2, Action::Next), (F8, Action::StopRepeat)]).unwrap()
+    }
+    #[test]
+    fn recherche_a_tout_moment() {
+        let key = |down| ev(Trigger::Key { vk: 0x46, ctrl: true, alt: false, shift: true }, down);
+        let mut r = Router::new(vec![(key(true).trigger, Action::Search), (X2, Action::Next)]).unwrap();
+        for front in [Other, ModuloFus, Dofus(1)] {
+            assert_eq!(r.route(&key(true), front), Decision::Run(Action::Search));
+            assert_eq!(r.route(&key(false), front), Decision::Swallow);
+        }
+        // Fenêtres & souris coupé : les autres raccourcis se taisent.
+        r.set_only_search(true);
+        assert_eq!(r.route(&ev(X2, true), Dofus(1)), Decision::Pass);
+        assert_eq!(r.route(&key(true), Other), Decision::Run(Action::Search));
     }
     fn active() -> Router {
         let mut r = router();
