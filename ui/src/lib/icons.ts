@@ -30,6 +30,14 @@ export const icons = {
   grid: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
   update: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>',
   mouse: '<path d="M6 3l12 9-5.5 1.2L9.6 19z"/>',
+  copy: '<path d="M9 9h11v11H9zM15 9V4H4v11h5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  edit: '<path d="M5 19l1-4L16.5 4.5l3 3L9 18z"/>',
+  out: '<path d="M10 5H5v14h5M10 12h10M16.5 8.5L20 12l-3.5 3.5"/>',
+  row: '<path d="M3 6h8v12H3zM13 6h8v12h-8z"/>',
+  mosaic: '<path d="M3 4h8v7H3zM13 4h8v7h-8zM3 13h8v7H3zM13 13h8v7h-8z"/>',
+  main: '<path d="M3 5h12v14H3zM17 5h4v4h-4zM17 11h4v3h-4zM17 16h4v3h-4z"/>',
+  star: '<path d="M12 3l2.8 5.9 6.2.8-4.6 4.4 1.2 6.4-5.6-3.1-5.6 3.1 1.2-6.4L3 9.7l6.2-.8z"/>',
   fold: '<path d="M15 6l-6 6 6 6"/>',
 } as const
 export type IconName = keyof typeof icons
