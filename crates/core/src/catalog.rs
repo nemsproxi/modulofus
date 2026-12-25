@@ -3,6 +3,9 @@
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 
+/// Version du jeu dont viennent les données fournies.
+pub const GAME_VERSION: &str = "3.8.4.9";
+
 pub type ItemId = u32;
 pub type JobId = u8;
 
@@ -33,6 +36,9 @@ pub struct Catalog {
     pub jobs: BTreeMap<JobId, String>,
     items: HashMap<ItemId, Item>,
     recipes: BTreeMap<ItemId, Recipe>,
+    /// Nom simplifié de la panoplie et ses pièces fabricables.
+    sets: HashMap<String, Vec<ItemId>>,
+    names: HashMap<String, ItemId>,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +48,7 @@ struct Raw {
     jobs: BTreeMap<JobId, String>,
     items: Vec<(ItemId, String, u16, usize, u32, u8)>,
     recipes: Vec<(ItemId, JobId, u16, i32, Vec<u32>)>,
+    sets: Vec<(String, Vec<ItemId>)>,
 }
 
 /// Minuscules sans accents ni ponctuation, pour comparer des noms.
@@ -78,7 +85,19 @@ impl Catalog {
             let ingredients = list.as_chunks::<2>().0.iter().map(|&[id, n]| (id, u64::from(n))).collect();
             (item, Recipe { item, job, level, xp_ratio: u32::try_from(ratio).ok(), ingredients })
         });
-        Self { version: raw.version, jobs: raw.jobs, items: items.collect(), recipes: recipes.collect() }
+        let items: HashMap<ItemId, Item> = items.collect();
+        let recipes: BTreeMap<ItemId, Recipe> = recipes.collect();
+        let mut names: HashMap<String, ItemId> = HashMap::new();
+        for item in items.values() {
+            // Homonymes : celui qui se fabrique d'abord, puis le plus petit numéro, pour un choix stable.
+            let rank = |id: &ItemId| (!recipes.contains_key(id), *id);
+            let known = names.entry(item.folded.clone()).or_insert(item.id);
+            if rank(&item.id) < rank(known) {
+                *known = item.id;
+            }
+        }
+        let sets = raw.sets.into_iter().map(|(name, ids)| (fold(&name), ids)).collect();
+        Self { version: raw.version, jobs: raw.jobs, items, recipes, sets, names }
     }
 
     pub fn item(&self, id: ItemId) -> Option<&Item> {
@@ -91,6 +110,16 @@ impl Catalog {
 
     pub fn recipes(&self) -> impl Iterator<Item = &Recipe> {
         self.recipes.values()
+    }
+
+    /// Objet portant exactement ce nom, sans tenir compte des accents ni des majuscules.
+    pub fn named(&self, name: &str) -> Option<&Item> {
+        self.items.get(self.names.get(&fold(name))?)
+    }
+
+    /// Pièces fabricables d'une panoplie.
+    pub fn set(&self, name: &str) -> Option<&[ItemId]> {
+        self.sets.get(&fold(name)).map(Vec::as_slice)
     }
 
     /// Objets dont le nom contient chaque mot. Le nom exact puis les débuts de nom passent devant.
@@ -119,7 +148,7 @@ mod tests {
     #[test]
     fn catalogue_complet() {
         let c = Catalog::embedded();
-        assert_eq!(c.version, "3.8.4.9");
+        assert_eq!(c.version, GAME_VERSION);
         assert_eq!(c.recipes().count(), 4768);
         for r in c.recipes() {
             assert!(c.item(r.item).is_some() && c.jobs.contains_key(&r.job) && !r.ingredients.is_empty());

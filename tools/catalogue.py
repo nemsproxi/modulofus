@@ -29,6 +29,10 @@ used = {r["resultId"] for r in recipes} | {i for r in recipes for i in r["ingred
 # Les offrandes de l'Almanax ont aussi un prix à suivre.
 used |= {a["offering"]["itemId"] for a in load("MAPPED_ALMANAX.json")} & mapped.keys()
 kinds = sorted({mapped[i]["type"]["name"]["fr"] for i in used})
+sets = {}
+for i in sorted({r["resultId"] for r in recipes}):
+    if (parent := mapped[i].get("parentSet")) and mapped[i]["hasParentSet"]:
+        sets.setdefault(parent["name"]["fr"], []).append(i)
 out = {
     "version": version,
     "kinds": kinds,
@@ -38,6 +42,8 @@ out = {
         [i, m["name"]["fr"], m["level"], kinds.index(m["type"]["name"]["fr"]), m["iconId"], int(m["type"]["categoryId"] == 0)]
         for i, m in ((i, mapped[i]) for i in sorted(used))
     ],
+    # nom, objets fabricables
+    "sets": sorted(sets.items()),
     # objet, métier, niveau, ratio d'XP (-1 : aucun), [ingrédient, quantité, ...]
     "recipes": [
         [r["resultId"], r["jobId"], r["resultLevel"], ratios[r["resultId"]],

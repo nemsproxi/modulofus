@@ -1,7 +1,7 @@
 //! Atelier : réunit catalogue, prix et préférences, et prépare ce que l'interface affiche.
 
 use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
-use crate::cost::{Calculator, Cost, Way, BASE_JOB};
+use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
 use crate::prices::{Journal, Offer, Reading, Source, AVERAGE, LOTS};
@@ -24,11 +24,15 @@ pub struct JobGoal {
     pub to: u16,
     pub resale: bool,
     pub cap: u64,
+    /// Pourcentage d'XP en plus.
+    pub bonus: u64,
+    /// Prix demandé par un vendeur de pack métier. 0 : aucun.
+    pub pack: u64,
 }
 
 impl Default for JobGoal {
     fn default() -> Self {
-        Self { job: 16, from: 1, to: 20, resale: true, cap: 30 }
+        Self { job: 16, from: 1, to: 20, resale: true, cap: 30, bonus: 0, pack: 0 }
     }
 }
 
@@ -41,6 +45,7 @@ pub struct Prefs {
     pub stock: BTreeMap<ItemId, u64>,
     /// Quantité produite par fabrication, quand ce n'est pas 1.
     pub yields: BTreeMap<ItemId, u64>,
+    pub forced: BTreeMap<ItemId, Force>,
     /// En centièmes de pour cent : 200 = 2 %.
     pub tax: u64,
     /// Âge en heures à partir duquel un prix est signalé.
@@ -58,6 +63,7 @@ impl Default for Prefs {
             basket: BTreeMap::new(),
             stock: BTreeMap::new(),
             yields: BTreeMap::new(),
+            forced: BTreeMap::new(),
             tax: 200,
             old_after: 24,
             only_my_jobs: false,
@@ -79,6 +85,8 @@ pub enum Change {
     /// Quantité produite par fabrication.
     Makes { item: ItemId, count: u64 },
     Goal(GoalChange),
+    /// `None` : le moins cher des deux.
+    Force { item: ItemId, way: Option<Force> },
     ClearBasket,
     ClearStock,
 }
@@ -91,6 +99,8 @@ pub struct GoalChange {
     pub to: Option<u16>,
     pub resale: Option<bool>,
     pub cap: Option<u64>,
+    pub bonus: Option<u64>,
+    pub pack: Option<u64>,
 }
 
 /// Tout ce que contient l'atelier, pour l'export.
@@ -154,6 +164,7 @@ pub struct LineView {
     pub item: ItemView,
     pub quantity: u64,
     pub cost: CostView,
+    pub forced: Option<Force>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -243,6 +254,75 @@ pub struct JobView {
     pub to_check: Vec<ToCheck>,
 }
 
+/// Quelles recettes classer.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Filter {
+    pub job: Option<JobId>,
+    pub min: u16,
+    pub max: u16,
+}
+
+impl Default for Filter {
+    fn default() -> Self {
+        Self { job: None, min: 1, max: MAX_LEVEL }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CraftRow {
+    pub item: ItemView,
+    pub job: String,
+    pub cost: u64,
+    pub price: u64,
+    pub profit: i64,
+    /// En centièmes de pour cent du coût.
+    pub margin: i64,
+    pub estimated: bool,
+    pub old: bool,
+    pub suspicious: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AllCrafts {
+    /// Les meilleurs bénéfices d'abord.
+    pub rows: Vec<CraftRow>,
+    /// Nombre de recettes complètes, y compris celles qui ne sont pas montrées.
+    pub complete: usize,
+    pub incomplete: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reason {
+    Missing,
+    Suspicious,
+    Old,
+}
+
+/// Prix à revoir.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    pub item: ItemView,
+    pub reason: Reason,
+    /// Nombre d'objets suivis ou à fabriquer qui en dépendent.
+    pub uses: usize,
+    pub at: Option<i64>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pasted {
+    pub found: Vec<BasketLine>,
+    /// Lignes sans objet correspondant.
+    pub unknown: Vec<String>,
+}
+
+const CRAFTS_SHOWN: usize = 100;
+
 pub struct Workshop {
     pub catalog: Catalog,
     journal: Journal,
@@ -302,6 +382,14 @@ impl Workshop {
                 p.job.to = g.to.unwrap_or(p.job.to).clamp(1, MAX_LEVEL);
                 p.job.resale = g.resale.unwrap_or(p.job.resale);
                 p.job.cap = g.cap.unwrap_or(p.job.cap).clamp(1, MAX_CAP);
+                p.job.bonus = g.bonus.unwrap_or(p.job.bonus).min(500);
+                p.job.pack = g.pack.unwrap_or(p.job.pack);
+            }
+            Change::Force { item, way: Some(way) } => {
+                p.forced.insert(item, way);
+            }
+            Change::Force { item, way: None } => {
+                p.forced.remove(&item);
             }
             Change::ClearBasket => p.basket.clear(),
             Change::ClearStock => p.stock.clear(),
@@ -376,7 +464,7 @@ impl Workshop {
 
     fn calc(&self) -> Calculator<'_> {
         let jobs = self.prefs.only_my_jobs.then_some(&self.prefs.job_levels);
-        Calculator { catalog: &self.catalog, journal: &self.journal, jobs, yields: &self.prefs.yields }
+        Calculator { catalog: &self.catalog, journal: &self.journal, jobs, yields: &self.prefs.yields, forced: &self.prefs.forced }
     }
 
     fn view(&self, item: &Item) -> ItemView {
@@ -441,7 +529,12 @@ impl Workshop {
         let makes = self.makes(id);
         let ingredients = recipe.map_or(&[][..], |r| &r.ingredients).iter().filter_map(|(ingredient, quantity)| {
             let cost = self.cost_view(calc.cost(*ingredient, *quantity), now);
-            Some(LineView { item: self.view_id(*ingredient)?, quantity: *quantity, cost })
+            Some(LineView {
+                item: self.view_id(*ingredient)?,
+                quantity: *quantity,
+                cost,
+                forced: self.prefs.forced.get(ingredient).copied(),
+            })
         });
         // Une fabrication complète, ramenée à une unité.
         let mut craft = calc.craft(id, makes).unwrap_or_else(|| calc.purchase(id, 1));
@@ -490,6 +583,108 @@ impl Workshop {
         sheets
     }
 
+    /// Toutes les recettes dont les prix sont connus, triées par bénéfice.
+    pub fn all_crafts(&self, filter: &Filter, now: i64) -> AllCrafts {
+        let calc = self.calc();
+        let (mut rows, mut incomplete) = (Vec::new(), 0);
+        let wanted = |r: &&Recipe| {
+            (filter.min..=filter.max).contains(&r.level) && filter.job.is_none_or(|j| j == r.job) && calc.can_craft(r)
+        };
+        for recipe in self.catalog.recipes().filter(wanted) {
+            let sale = self.unit_price(recipe.item);
+            let makes = self.makes(recipe.item);
+            let cost = calc.craft(recipe.item, makes).filter(Cost::complete);
+            let (Some((sale, average)), Some(cost), Some(item)) = (sale, cost, self.view_id(recipe.item)) else {
+                incomplete += 1;
+                continue;
+            };
+            let unit = cost.total.div_ceil(makes);
+            let profit = self.prefs.after_tax(sale.price) as i64 - unit as i64;
+            rows.push(CraftRow {
+                item,
+                job: self.catalog.jobs.get(&recipe.job).cloned().unwrap_or_default(),
+                cost: unit,
+                price: sale.price,
+                profit,
+                margin: if unit > 0 { profit.saturating_mul(10_000) / unit as i64 } else { 0 },
+                estimated: average || cost.estimated,
+                old: self.is_old(Some(sale.at), now) || self.is_old(cost.oldest, now),
+                suspicious: cost.suspicious || self.journal.suspicious(recipe.item, sale.lot),
+            });
+        }
+        let complete = rows.len();
+        rows.sort_by(|a, b| b.profit.cmp(&a.profit).then_with(|| a.item.name.cmp(&b.item.name)));
+        rows.truncate(CRAFTS_SHOWN);
+        AllCrafts { rows, complete, incomplete }
+    }
+
+    /// Prix manquants, douteux ou vieux dont dépendent les objets suivis et la liste de courses.
+    pub fn review(&self, now: i64) -> Vec<Review> {
+        let mut uses: HashMap<ItemId, usize> = HashMap::new();
+        let targets: std::collections::BTreeSet<ItemId> =
+            self.prefs.followed.iter().chain(self.prefs.basket.keys()).copied().collect();
+        for target in targets {
+            *uses.entry(target).or_default() += 1;
+            for (ingredient, _) in self.catalog.recipe(target).map_or(&[][..], |r| &r.ingredients) {
+                *uses.entry(*ingredient).or_default() += 1;
+            }
+        }
+        let look = |(id, uses): (ItemId, usize)| {
+            let offers = self.journal.offers(id);
+            let known: Vec<Offer> = offers.iter().copied().chain(self.journal.average(id)).collect();
+            let at = known.iter().map(|o| o.at).min();
+            let reason = if known.is_empty() {
+                Reason::Missing
+            } else if known.iter().any(|o| self.journal.suspicious(id, o.lot)) {
+                Reason::Suspicious
+            } else if self.is_old(at, now) {
+                Reason::Old
+            } else {
+                return None;
+            };
+            Some(Review { item: self.view_id(id)?, reason, uses, at })
+        };
+        let mut list: Vec<Review> = uses.into_iter().filter_map(look).collect();
+        list.sort_by(|a, b| {
+            (a.reason, std::cmp::Reverse(a.uses), a.at, &a.item.name).cmp(&(b.reason, std::cmp::Reverse(b.uses), b.at, &b.item.name))
+        });
+        list
+    }
+
+    /// Reconnaît une liste collée : une ligne par objet ou par panoplie, avec une quantité facultative.
+    pub fn read_list(&self, text: &str) -> Pasted {
+        let mut found: BTreeMap<usize, (ItemId, u64)> = BTreeMap::new();
+        let mut unknown = Vec::new();
+        let mut add = |id: ItemId, quantity: u64| {
+            let place = found.iter().find(|(_, (i, _))| *i == id).map(|(k, _)| *k).unwrap_or(found.len());
+            let line = found.entry(place).or_insert((id, 0));
+            line.1 = line.1.saturating_add(quantity).min(MAX_QUANTITY);
+        };
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            let tries = readings(line);
+            if let Some((item, n)) = tries.iter().find_map(|(name, n)| Some((self.catalog.named(name)?, *n))) {
+                add(item.id, n);
+            } else if let Some((set, n)) = tries.iter().find_map(|(name, n)| Some((self.catalog.set(name)?, *n))) {
+                set.iter().for_each(|id| add(*id, n));
+            } else {
+                unknown.push(line.to_string());
+            }
+        }
+        let calc = self.calc();
+        let view = |(id, quantity): (ItemId, u64)| {
+            let feasible = self.catalog.recipe(id).is_none_or(|r| calc.can_craft(r));
+            Some(BasketLine { item: self.view_id(id)?, quantity, feasible })
+        };
+        Pasted { found: found.into_values().filter_map(view).collect(), unknown }
+    }
+
+    pub fn add_basket(&mut self, items: &[(ItemId, u64)]) {
+        for (item, quantity) in items {
+            let total = self.prefs.basket.get(item).copied().unwrap_or(0).saturating_add(*quantity);
+            self.set_basket(*item, total);
+        }
+    }
+
     pub fn shopping(&self, now: i64) -> Shopping {
         let targets: Vec<(ItemId, u64)> = self.prefs.basket.iter().map(|(i, n)| (*i, *n)).collect();
         let calc = self.calc();
@@ -515,7 +710,12 @@ impl Workshop {
                 .buy
                 .into_iter()
                 .filter_map(|l| {
-                    Some(LineView { item: self.view_id(l.item)?, quantity: l.quantity, cost: self.cost_view(l.cost, now) })
+                    Some(LineView {
+                        item: self.view_id(l.item)?,
+                        quantity: l.quantity,
+                        cost: self.cost_view(l.cost, now),
+                        forced: self.prefs.forced.get(&l.item).copied(),
+                    })
                 })
                 .collect(),
         }
@@ -556,7 +756,7 @@ impl Workshop {
             let net = (cost.total / BATCH) as i64 - resale as i64;
             candidates.push(Candidate { item: recipe.item, level: recipe.level, xp_ratio: recipe.xp_ratio, net });
         }
-        let plan = level_up(goal.from, goal.to, &candidates, goal.cap.max(1));
+        let plan = level_up(goal.from, goal.to, &candidates, goal.cap.max(1), goal.bonus);
         let made: Vec<(ItemId, u64)> = plan
             .steps
             .iter()
@@ -603,6 +803,25 @@ impl Workshop {
             self.set_basket(step.item.id, quantity);
         }
     }
+}
+
+/// Façons de lire une ligne : le nom entier d'abord, puis avec une quantité au début ou à la fin.
+fn readings(line: &str) -> Vec<(&str, u64)> {
+    let line = line.trim_start_matches(['-', '*', '•', '·']).trim();
+    let mut out = vec![(line, 1)];
+    let number = |t: &str| t.parse::<u64>().ok().filter(|n| *n > 0);
+    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    if let Some(n) = number(&line[..digits]) {
+        let rest = line[digits..].trim_start();
+        out.push((rest.strip_prefix(['x', 'X', '×']).unwrap_or(rest).trim_start(), n));
+        out.push((rest, n));
+    }
+    let end = line.trim_end_matches(')');
+    let digits = end.len() - end.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    if let Some(n) = number(&end[end.len() - digits..]) {
+        out.push((end[..end.len() - digits].trim_end().trim_end_matches(['x', 'X', '×', '(', ':']).trim_end(), n));
+    }
+    out
 }
 
 fn set(map: &mut BTreeMap<ItemId, u64>, item: ItemId, quantity: u64) {
@@ -762,6 +981,72 @@ mod tests {
         assert_eq!((s.makes, s.craft.total), (2, 14_950));
         b.w.apply(Change::Makes { item: ring, count: 1 });
         assert!(b.w.prefs().yields.is_empty());
+    }
+    #[test]
+    fn tous_les_crafts_rentables() {
+        let (mut b, ring) = bench().ring();
+        b.set("Anneau Ouroboulos", 41_500);
+        let all = b.w.all_crafts(&Filter::default(), 1000);
+        assert_eq!((all.rows[0].item.id, all.rows[0].profit, all.rows[0].job.as_str()), (ring, 10_770, "Bijoutier"));
+        assert!(all.incomplete > 4000);
+        let none = |f: Filter| b.w.all_crafts(&f, 1000).rows.is_empty();
+        assert!(none(Filter { job: Some(11), ..Default::default() }));
+        assert!(none(Filter { min: 81, ..Default::default() }) && none(Filter { max: 79, ..Default::default() }));
+        assert!(!none(Filter { job: Some(16), min: 80, max: 80 }));
+        b.w.apply(Change::OnlyMyJobs(true));
+        assert!(b.w.all_crafts(&Filter::default(), 1000).rows.is_empty(), "métier insuffisant");
+    }
+    #[test]
+    fn prix_a_revoir_en_priorite() {
+        let (mut b, ring) = bench().ring();
+        assert!(b.w.review(1000).is_empty(), "rien de suivi");
+        b.w.follow(ring, true);
+        let gelano = b.id("Gelano");
+        b.w.set_basket(gelano, 1);
+        let r = b.w.review(1000);
+        assert!(r.iter().take(8).all(|x| x.reason == Reason::Missing));
+        assert!(r.iter().any(|x| x.item.id == ring && x.reason == Reason::Missing), "prix de vente aussi");
+        assert!(r.iter().all(|x| x.item.name != "Sable Fin"), "récent, donc absent");
+        let sand = b.id("Sable Fin");
+        b.w.set_price(sand, 1, Some(9000), 1001).unwrap();
+        assert!(b.w.review(1001).iter().any(|x| x.item.id == sand && x.reason == Reason::Suspicious));
+        let late = b.w.review(1001 + 25 * 3600);
+        assert!(late.iter().any(|x| x.item.name == "Carapace du Mantiscore" && x.reason == Reason::Old));
+    }
+    #[test]
+    fn liste_collee() {
+        let b = bench();
+        let text = "3x Gelano\n Anneau Ouroboulos x2\nPotion inconnue\n\n10 Sable Fin\n- gelee bleuet (4)\nPanoplie du Bouftou";
+        let p = b.w.read_list(text);
+        let named: Vec<(&str, u64)> = p.found.iter().take(4).map(|l| (l.item.name.as_str(), l.quantity)).collect();
+        assert_eq!(named, [("Gelano", 3), ("Anneau Ouroboulos", 2), ("Sable Fin", 10), ("Gelée Bleuet", 4)]);
+        assert!(p.found.len() > 6, "une panoplie donne toutes ses pièces");
+        assert_eq!(p.unknown, ["Potion inconnue"]);
+    }
+    #[test]
+    fn ajouter_une_liste_aux_courses() {
+        let (mut b, ring) = bench().ring();
+        b.w.set_basket(ring, 1);
+        let sand = b.id("Sable Fin");
+        b.w.add_basket(&[(ring, 2), (sand, 5)]);
+        assert_eq!((b.w.prefs().basket[&ring], b.w.prefs().basket[&sand]), (3, 5));
+        assert_eq!(b.w.shopping(1000).buy.iter().find(|l| l.item.id == sand).unwrap().quantity, 9 + 5);
+    }
+    #[test]
+    fn choix_force_visible_et_annulable() {
+        let (mut b, ring) = bench().ring();
+        let sub = b.id("Substrat de Fascine");
+        b.w.apply(Change::Force { item: sub, way: Some(Force::Craft) });
+        let s = b.w.sheet(ring, 1000).unwrap();
+        assert_eq!((s.ingredients[4].forced, s.craft.missing > 0), (Some(Force::Craft), true), "fabriqué, même s'il manque des prix");
+        b.w.apply(Change::Force { item: sub, way: None });
+        assert!(b.w.prefs().forced.is_empty());
+    }
+    #[test]
+    fn pack_et_bonus_de_metier() {
+        let (mut b, _) = bench().ring();
+        b.w.apply(Change::Goal(GoalChange { bonus: Some(9999), pack: Some(500_000), resale: Some(false), ..Default::default() }));
+        assert_eq!((b.w.prefs().job.bonus, b.w.prefs().job.pack), (500, 500_000));
     }
     #[test]
     fn sauvegarde_et_restauration() {

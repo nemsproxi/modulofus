@@ -25,6 +25,14 @@ pub enum Action {
     Next,
     Previous,
     Account(String),
+    /// Premier de l'ordre.
+    First,
+    /// Compte affiché juste avant.
+    Back,
+    /// Prochaine fenêtre qui clignote.
+    NextAlert,
+    /// Barre de recherche.
+    Search,
     StopRepeat,
 }
 

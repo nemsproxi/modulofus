@@ -6,6 +6,7 @@
 mod common;
 
 use common::*;
+use modulofus_core::geometry::Layout;
 use modulofus_core::input::{Action, InputEvent, MouseButton, Trigger};
 use modulofus_core::settings::{ClickMethod, ModuleId};
 use modulofus_win::{engine::{App, AppState, Ui}, game};
@@ -16,6 +17,7 @@ use windows::Win32::Graphics::Gdi::ClientToScreen;
 
 struct Log(Arc<Mutex<Vec<bool>>>, Arc<Mutex<Vec<AppState>>>);
 impl Ui for Log {
+    fn search(&self) {}
     fn state(&self, state: AppState) {
         self.1.lock().unwrap().push(state);
     }
@@ -126,6 +128,63 @@ fn choix_des_fenetres_au_lancement() {
     b.app.choose_windows(vec![kiwi.0, prune.0, late.0]);
     assert_eq!(b.names().len(), 3);
     assert_eq!(b.app.view().new_windows, 0);
+}
+
+#[test]
+fn file_d_alertes() {
+    let _g = start();
+    let (kiwi, prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    let key = Trigger::Key { vk: 0x78, ctrl: false, alt: false, shift: false };
+    b.app.set_binding(Action::NextAlert, Some(key)).unwrap();
+    bring(&kiwi);
+    for id in [mangue.0, prune.0, mangue.0, kiwi.0, 12] {
+        b.app.on_flash(id);
+    }
+    let rank = |id| b.app.view().accounts.iter().find(|a| a.id == id).unwrap().alert;
+    assert_eq!((rank(mangue.0), rank(prune.0), rank(kiwi.0)), (Some(1), Some(2), None), "pas la fenêtre déjà devant");
+    b.press(key, 0, 0);
+    assert!(wait_for(|| game::foreground() == Some(mangue.0)));
+    assert!(wait_for(|| rank(mangue.0).is_none() && rank(prune.0) == Some(1)));
+    // Aller soi-même sur la fenêtre règle aussi l'alerte.
+    bring(&prune);
+    assert!(wait_for(|| rank(prune.0).is_none()));
+}
+
+#[test]
+fn chef_et_fenetre_precedente() {
+    let _g = start();
+    let (kiwi, prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_order(vec!["Kiwi".into(), "Prune".into(), "Mangue".into()]);
+    let key = |vk| Trigger::Key { vk, ctrl: false, alt: false, shift: false };
+    b.app.set_binding(Action::First, Some(key(0x79))).unwrap();
+    b.app.set_binding(Action::Back, Some(key(0x7A))).unwrap();
+    for w in [&prune, &mangue] {
+        bring(w);
+        assert!(wait_for(|| b.app.view().accounts.iter().any(|a| a.active && a.id == w.0)));
+    }
+    b.press(key(0x7A), 0, 0);
+    assert!(wait_for(|| game::foreground() == Some(prune.0)), "la précédente");
+    b.press(key(0x79), 0, 0);
+    assert!(wait_for(|| game::foreground() == Some(kiwi.0)), "le chef");
+}
+
+#[test]
+fn range_les_fenetres_et_les_remet() {
+    let _g = start();
+    let (kiwi, prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_order(vec!["Mangue".into(), "Kiwi".into(), "Prune".into()]);
+    let before = [kiwi.rect(), prune.rect(), mangue.rect()];
+    b.app.arrange(Layout::Row);
+    assert!(wait_for(|| mangue.rect().0 < kiwi.rect().0 && kiwi.rect().0 < prune.rect().0));
+    assert!(wait_for(|| kiwi.rect().2 == prune.rect().2 && kiwi.rect().3 == mangue.rect().3));
+    b.app.undo_arrange();
+    assert!(wait_for(|| [kiwi.rect(), prune.rect(), mangue.rect()] == before));
 }
 
 #[test]

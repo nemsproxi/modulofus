@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod prices;
 pub mod cost;
 pub mod jobs;
+pub mod trades;
 pub mod workshop;
 pub mod files;
 pub mod desk;

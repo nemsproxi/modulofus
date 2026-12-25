@@ -53,7 +53,8 @@ pub struct LevelPlan {
 }
 
 /// Fabrique un objet à la fois, toujours celui qui coûte le moins par point d'XP au niveau du moment.
-pub fn level_up(from: u16, to: u16, candidates: &[Candidate], cap: u64) -> LevelPlan {
+/// `bonus` : pourcentage d'XP en plus (Almanax, événement).
+pub fn level_up(from: u16, to: u16, candidates: &[Candidate], cap: u64, bonus: u64) -> LevelPlan {
     let (mut xp, goal) = (level_xp(from), level_xp(to.min(MAX_LEVEL)));
     let mut made: HashMap<ItemId, u64> = HashMap::new();
     let mut steps: Vec<Step> = Vec::new();
@@ -62,7 +63,7 @@ pub fn level_up(from: u16, to: u16, candidates: &[Candidate], cap: u64) -> Level
         let best = candidates
             .iter()
             .filter(|c| made.get(&c.item).copied().unwrap_or(0) < cap)
-            .map(|c| (c, craft_xp(c.level, level, c.xp_ratio)))
+            .map(|c| (c, craft_xp(c.level, level, c.xp_ratio) * (100 + bonus) / 100))
             .filter(|(_, gain)| *gain > 0)
             .min_by(|(a, x), (b, y)| {
                 let cost = |c: &Candidate, gain: u64| c.net as f64 / gain as f64;
@@ -111,31 +112,38 @@ mod tests {
     #[test]
     fn choisit_le_moins_cher_par_point_d_xp() {
         // Au niveau 60 : 1200 XP pour 2400 kamas (2 par point) contre 442 XP pour 500 kamas (1,13 par point).
-        let p = level_up(60, 61, &[c(1, 60, 2400), c(2, 50, 500)], 30);
+        let p = level_up(60, 61, &[c(1, 60, 2400), c(2, 50, 500)], 30, 0);
         assert_eq!(p.steps.iter().map(|s| s.item).collect::<Vec<_>>(), [2]);
         assert_eq!(p.steps[0].count, 3);
         assert_eq!((p.steps[0].from, p.steps[0].to, p.reached), (60, 61, 61));
     }
     #[test]
     fn un_gain_passe_avant_une_perte() {
-        let p = level_up(60, 61, &[c(1, 60, 10), c(2, 60, -500)], 30);
+        let p = level_up(60, 61, &[c(1, 60, 10), c(2, 60, -500)], 30, 0);
         assert_eq!(p.steps[0].item, 2);
     }
     #[test]
     fn limite_par_objet() {
-        let p = level_up(60, 65, &[c(1, 60, 100), c(2, 60, 200)], 2);
+        let p = level_up(60, 65, &[c(1, 60, 100), c(2, 60, 200)], 2, 0);
         assert_eq!(p.steps.iter().map(|s| (s.item, s.count)).collect::<Vec<_>>(), [(1, 2), (2, 2)]);
         assert!(p.reached < 65, "plus de recette : le plan s'arrête et le dit");
     }
     #[test]
     fn une_recette_attend_son_niveau() {
-        let p = level_up(60, 62, &[c(1, 60, 100), c(2, 61, 1)], 30);
+        let p = level_up(60, 62, &[c(1, 60, 100), c(2, 61, 1)], 30, 0);
         assert_eq!((p.steps[0].item, p.steps[0].from, p.steps[0].to), (1, 60, 61));
         assert_eq!((p.steps[1].item, p.steps[1].from, p.steps[1].to), (2, 61, 62));
     }
     #[test]
+    fn bonus_d_xp() {
+        // 1200 XP au lieu de 600 : un craft suffit au lieu de deux.
+        let half = Candidate { xp_ratio: Some(50), ..c(1, 60, 100) };
+        assert_eq!(level_up(60, 61, &[half], 30, 0).steps[0].count, 2);
+        assert_eq!(level_up(60, 61, &[half], 30, 100).steps[0].count, 1);
+    }
+    #[test]
     fn rien_a_faire() {
-        assert!(level_up(60, 60, &[c(1, 60, 1)], 30).steps.is_empty());
-        assert_eq!(level_up(60, 70, &[], 30).reached, 60);
+        assert!(level_up(60, 60, &[c(1, 60, 1)], 30, 0).steps.is_empty());
+        assert_eq!(level_up(60, 70, &[], 30, 0).reached, 60);
     }
 }

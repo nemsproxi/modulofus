@@ -4,6 +4,7 @@ use modulofus_core::{accounts::WindowId, geometry::Rect, repeat::Client};
 use std::{thread::sleep, time::Duration};
 use windows::core::{BOOL, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows::Win32::System::Threading::{
@@ -196,6 +197,29 @@ pub fn activate(id: WindowId) -> bool {
                 false
             }
         })
+    }
+}
+
+/// Place une fenêtre, bords visibles compris : Windows ajoute autour une bordure invisible.
+pub fn place(id: WindowId, wanted: Rect) {
+    let target = hwnd(id);
+    let (mut outer, mut seen) = (RECT::default(), RECT::default());
+    unsafe {
+        if IsIconic(target).as_bool() || IsZoomed(target).as_bool() {
+            let _ = ShowWindow(target, SW_RESTORE);
+        }
+        let size = size_of::<RECT>() as u32;
+        let known = GetWindowRect(target, &mut outer).is_ok()
+            && DwmGetWindowAttribute(target, DWMWA_EXTENDED_FRAME_BOUNDS, &mut seen as *mut _ as *mut _, size).is_ok()
+            && seen.right > seen.left;
+        if !known {
+            seen = outer;
+        }
+        let (left, top) = (seen.left - outer.left, seen.top - outer.top);
+        let (right, bottom) = (outer.right - seen.right, outer.bottom - seen.bottom);
+        let flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        let (w, h) = (wanted.w + left + right, wanted.h + top + bottom);
+        let _ = SetWindowPos(target, None, wanted.x - left, wanted.y - top, w, h, flags);
     }
 }
 

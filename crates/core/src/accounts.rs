@@ -37,6 +37,21 @@ fn version_at(title: &str) -> Option<usize> {
     })
 }
 
+/// Version du jeu écrite dans le titre.
+pub fn game_version(title: &str) -> Option<String> {
+    let rest = &title[version_at(title)?..];
+    let end = rest.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(rest.len());
+    Some(rest[..end].trim_end_matches('.').to_string())
+}
+
+/// Le jeu est plus récent que les données de ModuloFus.
+pub fn newer_game(game: &str, data: &str) -> bool {
+    let parts = |v: &str| v.split('.').map(|p| p.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    let (game, data) = (parts(game), parts(data));
+    // Seuls les nombres présents des deux côtés comptent.
+    game.iter().zip(&data).find(|(g, d)| g != d).is_some_and(|(g, d)| g > d)
+}
+
 /// Le titre contient une version « 3.x » : c'est peut-être une fenêtre Dofus, au joueur de le dire.
 pub fn has_game_version(title: &str) -> bool {
     version_at(title).is_some()
@@ -184,6 +199,15 @@ mod tests {
         }
         for title in ["Kiwi - Iop - 3", "Rapport 13.2", "Version 3. finale", "2.3.4", "v1.29", ""] {
             assert!(!has_game_version(title), "{title}");
+        }
+    }
+    #[test]
+    fn version_du_jeu_plus_recente_que_les_donnees() {
+        assert_eq!(game_version("Kiwi - Iop - 3.8.4.9 - Release").as_deref(), Some("3.8.4.9"));
+        assert_eq!(game_version("Dofus 3.10"), Some("3.10".into()));
+        assert_eq!(game_version("Kiwi"), None);
+        for (game, data, newer) in [("3.8.5.1", "3.8.4.9", true), ("3.10.0.1", "3.9.9.9", true), ("3.8.4.9", "3.8.4.9", false), ("3.8", "3.8.4.9", false), ("3.7.1.1", "3.8.4.9", false)] {
+            assert_eq!(newer_game(game, data), newer, "{game} {data}");
         }
     }
     #[test]

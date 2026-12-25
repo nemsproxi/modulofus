@@ -49,6 +49,14 @@ pub enum Way {
     Unknown,
 }
 
+/// Choix imposé par le joueur pour un ingrédient.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Force {
+    Buy,
+    Craft,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cost {
     pub total: u64,
@@ -136,6 +144,7 @@ pub struct Calculator<'a> {
     pub jobs: Option<&'a BTreeMap<JobId, u16>>,
     /// Quantité produite par fabrication, quand ce n'est pas 1.
     pub yields: &'a BTreeMap<ItemId, u64>,
+    pub forced: &'a BTreeMap<ItemId, Force>,
 }
 
 impl Calculator<'_> {
@@ -195,7 +204,14 @@ impl Calculator<'_> {
     fn cost_with(&self, item: ItemId, quantity: u64, owned: &dyn Fn(ItemId) -> u64) -> Cost {
         let mut bought = self.purchase(item, quantity);
         let Some(recipe) = self.catalog.recipe(item).filter(|_| quantity > 0) else { return bought };
+        let forced = self.forced.get(&item);
+        if forced == Some(&Force::Buy) {
+            return bought;
+        }
         let Some(crafted) = self.craft_with(item, quantity, owned) else { return bought };
+        if forced == Some(&Force::Craft) && self.can_craft(recipe) {
+            return crafted;
+        }
         let better = crafted.complete() && (!bought.complete() || crafted.total < bought.total);
         if better && self.can_craft(recipe) {
             return crafted;
@@ -219,6 +235,13 @@ impl Calculator<'_> {
         for item in self.parents_first(targets) {
             let need = needs.get(&item).copied().unwrap_or(0).saturating_sub(stock.get(&item).copied().unwrap_or(0));
             let mut crafted = wanted.get(&item).copied().unwrap_or(0);
+            let mut need = need;
+            if crafted > 0 && self.catalog.recipe(item).is_none() {
+                // Une ressource demandée directement : elle s'achète, moins ce qui est en stock.
+                let all = needs.get(&item).copied().unwrap_or(0).saturating_add(crafted);
+                need = all.saturating_sub(stock.get(&item).copied().unwrap_or(0));
+                crafted = 0;
+            }
             if need > 0 {
                 // Ce qui reste du stock une fois servis les objets déjà traités.
                 let owned = |i: ItemId| {
@@ -330,7 +353,7 @@ mod tests {
             self.journal.record(Reading { item, lot, price: Some(price), at: 50, source: Source::Manual }).unwrap();
         }
         fn calc(&self) -> Calculator<'_> {
-            Calculator { catalog: &self.catalog, journal: &self.journal, jobs: None, yields: &EMPTY }
+            Calculator { catalog: &self.catalog, journal: &self.journal, jobs: None, yields: &EMPTY, forced: &FREE }
         }
         /// Donne à chaque ingrédient du Substrat un prix de `price` pour la quantité voulue.
         fn substrat_ingredients(&mut self, price: u64) -> u64 {
@@ -343,6 +366,7 @@ mod tests {
         }
     }
     static EMPTY: BTreeMap<ItemId, u64> = BTreeMap::new();
+    static FREE: BTreeMap<ItemId, Force> = BTreeMap::new();
 
     #[test]
     fn cout_sans_sous_craft() {
@@ -429,6 +453,30 @@ mod tests {
         let none = BTreeMap::new();
         assert!(Calculator { jobs: Some(&none), ..b.calc() }.cost(sub, 1).blocked);
         assert!(!b.calc().cost(sub, 1).blocked);
+    }
+    #[test]
+    fn choix_force_par_le_joueur() {
+        let mut b = Bench::new();
+        let unit = b.substrat_ingredients(1);
+        let (ring, sub) = (b.id("Anneau Ouroboulos"), b.id("Substrat de Fascine"));
+        let force = |way| BTreeMap::from([(sub, way)]);
+        let buy = force(Force::Buy);
+        let calc = Calculator { forced: &buy, ..b.calc() };
+        assert_eq!((calc.cost(sub, 2).total, calc.craft(ring, 1).unwrap().total), (7800, 31_400));
+        assert!(!calc.cost(sub, 2).uncompared);
+        b.substrat_ingredients(1);
+        b.substrat_ingredients(100_000);
+        let craft = force(Force::Craft);
+        let calc = Calculator { forced: &craft, ..b.calc() };
+        assert_eq!((calc.cost(sub, 1).way, calc.cost(sub, 1).total), (Way::Craft, unit * 100_000));
+        assert_eq!(calc.plan(&[(ring, 1)], &EMPTY).craft[0].0, sub);
+    }
+    #[test]
+    fn une_ressource_demandee_directement_s_achete() {
+        let b = Bench::new();
+        let sand = b.id("Sable Fin");
+        let p = b.calc().plan(&[(sand, 5)], &BTreeMap::from([(sand, 2)]));
+        assert_eq!((p.buy[0].quantity, p.total), (3, 180));
     }
     #[test]
     fn seulement_mes_metiers() {

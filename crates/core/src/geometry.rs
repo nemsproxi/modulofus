@@ -84,6 +84,37 @@ pub fn bring_back(rect: Rect, screens: &[Rect]) -> Rect {
     Rect { x: fit(rect.x, rect.w, main.x, main.w), y: fit(rect.y, rect.h, main.y, main.h), ..rect }
 }
 
+/// Façon de ranger les fenêtres de jeu sur un écran.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Layout {
+    /// Côte à côte.
+    Row,
+    /// Mosaïque de fenêtres égales.
+    Grid,
+    /// Une grande, les autres en colonne à droite.
+    Main,
+}
+
+pub fn arrange(layout: Layout, count: usize, area: Rect) -> Vec<Rect> {
+    let n = count as i32;
+    match layout {
+        _ if count == 0 => Vec::new(),
+        _ if count == 1 => vec![area],
+        Layout::Main => {
+            let (side, h) = (area.w / 4, area.h / (n - 1));
+            let small = (0..n - 1).map(|i| Rect { x: area.right() - side, y: area.y + i * h, w: side, h });
+            std::iter::once(Rect { w: area.w - side, ..area }).chain(small).collect()
+        }
+        Layout::Row | Layout::Grid => {
+            let columns = if layout == Layout::Row { n } else { (1..=n).find(|c| c * c >= n).unwrap_or(n) };
+            let rows = (n + columns - 1) / columns;
+            let (w, h) = (area.w / columns, area.h / rows);
+            (0..n).map(|i| Rect { x: area.x + i % columns * w, y: area.y + i / columns * h, w, h }).collect()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +162,19 @@ mod tests {
     #[test]
     fn ne_bouge_pas_si_visible() {
         assert_eq!(bring_back(r(1700, 200, 300, 400), &[S]), r(1700, 200, 300, 400));
+    }
+    #[test]
+    fn rangements() {
+        assert_eq!(arrange(Layout::Row, 3, S), [r(0, 0, 640, 1080), r(640, 0, 640, 1080), r(1280, 0, 640, 1080)]);
+        assert_eq!(arrange(Layout::Grid, 4, S), [r(0, 0, 960, 540), r(960, 0, 960, 540), r(0, 540, 960, 540), r(960, 540, 960, 540)]);
+        // Cinq fenêtres : grille de 3 × 2, toutes de la même taille pour le clic partout.
+        let five = arrange(Layout::Grid, 5, S);
+        assert!(five.iter().all(|w| (w.w, w.h) == (640, 540)) && five[4] == r(640, 540, 640, 540));
+        assert_eq!(arrange(Layout::Main, 3, S), [r(0, 0, 1440, 1080), r(1440, 0, 480, 540), r(1440, 540, 480, 540)]);
+        for kind in [Layout::Row, Layout::Grid, Layout::Main] {
+            assert_eq!(arrange(kind, 1, S), [S]);
+            assert!(arrange(kind, 0, S).is_empty());
+        }
     }
     #[test]
     fn plus_grande_que_l_ecran() {

@@ -21,10 +21,12 @@ pub enum ModuleId {
     Archi,
     Loot,
     Session,
+    Trades,
+    Search,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 11] = [
+    pub const ALL: [ModuleId; 13] = [
         ModuleId::Windows,
         ModuleId::Craft,
         ModuleId::Jobs,
@@ -36,6 +38,8 @@ impl ModuleId {
         ModuleId::Archi,
         ModuleId::Loot,
         ModuleId::Session,
+        ModuleId::Trades,
+        ModuleId::Search,
     ];
 }
 
@@ -80,6 +84,7 @@ pub struct Settings {
     pub click_method: ClickMethod,
     pub companion: Companion,
     pub auto_update: bool,
+    pub theme: String,
     /// Dernière version dont l'installation a été lancée.
     pub update_attempt: Option<String>,
     /// Version au dernier lancement, pour montrer les nouveautés une seule fois.
@@ -120,6 +125,7 @@ impl Default for Settings {
             click_method: ClickMethod::default(),
             companion: Companion::default(),
             auto_update: true,
+            theme: String::new(),
             update_attempt: None,
             last_version: None,
         }

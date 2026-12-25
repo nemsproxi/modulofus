@@ -37,6 +37,12 @@ pub fn move_to(id: WindowId, x: i32, y: i32) {
     }
 }
 
+pub fn resize_to(id: WindowId, r: modulofus_core::geometry::Rect) {
+    unsafe {
+        let _ = SetWindowPos(hwnd(id), None, r.x, r.y, r.w, r.h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+}
+
 /// À droite de `other`, ou à gauche s'il n'y a pas la place.
 pub fn place_beside(id: WindowId, other: WindowId) {
     let (Some(own), Some(base)) = (snap::rect(id), snap::rect(other)) else { return };

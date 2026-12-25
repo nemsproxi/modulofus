@@ -3,8 +3,9 @@
 
 use crate::{click, companion, game, hook::Hooks, snap};
 use modulofus_core::accounts::{
-    character_name, has_game_version, is_dofus, merge_order, remember_choice, Choice, sort_accounts, step, Account, GameWindow, WindowId};
-use modulofus_core::geometry::bring_back;
+    character_name, game_version, has_game_version, is_dofus, newer_game, merge_order, remember_choice, Choice, sort_accounts, step, Account, GameWindow, WindowId};
+use modulofus_core::catalog::GAME_VERSION;
+use modulofus_core::geometry::{self, bring_back, Layout, Rect};
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
 use modulofus_core::repeat::{same_shape, targets, Client};
 use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
@@ -19,6 +20,8 @@ use std::time::{Duration, Instant};
 pub trait Ui: Send + Sync + 'static {
     fn state(&self, state: AppState);
     fn repeat(&self, on: bool);
+    /// Le joueur demande la barre de recherche.
+    fn search(&self);
 }
 
 const ESCAPE: u16 = 0x1B;
@@ -44,6 +47,12 @@ struct Inner {
     active: Option<WindowId>,
     /// Dernier compte affiché, point de départ quand Dofus n'est pas devant.
     last: Option<WindowId>,
+    /// Compte affiché avant `last`.
+    previous: Option<WindowId>,
+    /// Fenêtres qui clignotent, la plus ancienne d'abord.
+    alerts: Vec<WindowId>,
+    /// Places d'avant le dernier rangement.
+    before_arrange: Vec<(WindowId, Rect)>,
     warning: Option<String>,
     /// Minuteurs terminés, à montrer dans toutes les fenêtres.
     alarms: Vec<String>,
@@ -105,6 +114,8 @@ pub struct AccountView {
     pub active: bool,
     pub checked: bool,
     pub same_shape: bool,
+    /// Rang dans la file d'alertes, à partir de 1.
+    pub alert: Option<usize>,
 }
 
 /// Fenêtre proposée au joueur.
@@ -138,6 +149,9 @@ pub struct AppState {
     /// Nouveautés à montrer une fois, après une mise à jour.
     pub whats_new: Option<String>,
     pub alarms: Vec<String>,
+    /// Version du jeu, si elle est plus récente que les données fournies.
+    pub newer_game: Option<String>,
+    pub can_undo_arrange: bool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -169,6 +183,9 @@ impl App {
                 accounts: Vec::new(),
                 active: None,
                 last: None,
+                previous: None,
+                alerts: Vec::new(),
+                before_arrange: Vec::new(),
                 warning,
                 alarms: Vec::new(),
                 stale: false,
@@ -213,6 +230,7 @@ impl App {
             minimized: a.minimized,
             active: inner.active == Some(a.id),
             checked: a.name.as_ref().is_none_or(|n| !inner.settings.repeat_unchecked.contains(n)),
+            alert: inner.alerts.iter().position(|id| *id == a.id).map(|i| i + 1),
             same_shape: a.minimized || reference.zip(client(a.id)).is_none_or(|(r, c)| same_shape(&r, &c)),
         });
         AppState {
@@ -228,6 +246,8 @@ impl App {
             version: self.version.clone(),
             update: inner.update.clone(),
             whats_new: inner.whats_new.clone(),
+            newer_game: newer(&inner),
+            can_undo_arrange: !inner.before_arrange.is_empty(),
             new_windows: if inner.choosing { 0 } else { new_windows(&inner) },
             alarms: inner.alarms.clone(),
         }
@@ -327,12 +347,12 @@ impl App {
             let front = if self.busy.load(Ordering::Relaxed) { inner.active } else { front.or(inner.active) };
             let active = front.filter(|id| accounts.iter().any(|a| a.id == *id));
             let sizes = |list: &[game::Window]| list.iter().map(|w| (w.id, w.w, w.h)).collect::<Vec<_>>();
-            let changed = std::mem::take(&mut inner.stale)
+            let mut changed = std::mem::take(&mut inner.stale)
                 || listed
                 || accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
-            inner.last = active.or(inner.last);
-            inner.active = active;
             inner.accounts = accounts;
+            changed |= seen(&mut inner, active);
+            inner.active = active;
             inner.windows = windows;
             changed
         };
@@ -433,8 +453,8 @@ impl App {
         if let Some(id) = front.filter(|id| inner.accounts.iter().any(|a| a.id == *id)) {
             if !self.busy.load(Ordering::Relaxed) {
                 inner.stale |= inner.active != Some(id);
+                inner.stale |= seen(&mut inner, Some(id));
                 inner.active = Some(id);
-                inner.last = Some(id);
             }
         }
         if let Some(swallowed) = capture(&mut inner, event) {
@@ -473,6 +493,7 @@ impl App {
     fn work(&self, job: Job) {
         match job {
             Job::Run(Action::StopRepeat) => self.repeat_changed(),
+            Job::Run(Action::Search) => self.ui.search(),
             Job::Run(action) => {
                 let target = {
                     let mut inner = lock(&self.inner);
@@ -481,6 +502,9 @@ impl App {
                         Action::Account(name) => {
                             inner.accounts.iter().find(|a| a.name.as_ref() == Some(name)).map(|a| a.id)
                         }
+                        Action::First => inner.accounts.first().map(|a| a.id),
+                        Action::Back => inner.previous.filter(|id| inner.accounts.iter().any(|a| a.id == *id)),
+                        Action::NextAlert => inner.alerts.first().copied(),
                         _ => step(&inner.accounts, inner.active, inner.last, action == Action::Next),
                     }
                 };
@@ -506,8 +530,8 @@ impl App {
         if game::activate(id) {
             let mut inner = lock(&self.inner);
             // Sans attendre le prochain relevé, pour que deux appuis rapides avancent de deux comptes.
+            seen(&mut inner, Some(id));
             inner.active = Some(id);
-            inner.last = Some(id);
         }
         self.emit();
     }
@@ -557,6 +581,66 @@ impl App {
         }
         self.emit();
         Ok(())
+    }
+
+    // --- Alertes et rangement ---
+
+    /// Une fenêtre clignote dans la barre des tâches.
+    pub fn on_flash(&self, id: WindowId) {
+        {
+            let mut inner = lock(&self.inner);
+            let known = inner.accounts.iter().any(|a| a.id == id);
+            if !known || game::foreground() == Some(id) || inner.alerts.contains(&id) {
+                return;
+            }
+            inner.alerts.push(id);
+        }
+        self.emit();
+    }
+
+    /// Range les fenêtres des comptes, dans leur ordre, sur l'écran du compte affiché.
+    pub fn arrange(&self, layout: Layout) {
+        let (ids, reference) = {
+            let inner = lock(&self.inner);
+            let ids: Vec<WindowId> = inner.accounts.iter().map(|a| a.id).collect();
+            (ids, inner.active.or(inner.last))
+        };
+        let screens = game::screens();
+        let center = reference.or(ids.first().copied()).and_then(snap::rect).map(|r| (r.x + r.w / 2, r.y + r.h / 2));
+        let holds = |s: &&Rect| {
+            center.is_some_and(|(x, y)| (s.x..s.x + s.w).contains(&x) && (s.y..s.y + s.h).contains(&y))
+        };
+        let Some(area) = screens.iter().find(holds).or(screens.first()) else { return };
+        // Une fenêtre réduite n'a pas de vraie place à retenir.
+        let place = |id: &WindowId| Some((*id, snap::rect(*id).filter(|_| !game::minimized(*id))?));
+        let before: Vec<(WindowId, Rect)> = ids.iter().filter_map(place).collect();
+        {
+            let mut inner = lock(&self.inner);
+            // Ranger deux fois de suite garde les places d'origine.
+            if inner.before_arrange.is_empty() {
+                inner.before_arrange = before;
+            }
+        }
+        for (id, place) in ids.iter().zip(geometry::arrange(layout, ids.len(), *area)) {
+            game::place(*id, place);
+        }
+        self.emit();
+    }
+
+    pub fn undo_arrange(&self) {
+        let before = std::mem::take(&mut lock(&self.inner).before_arrange);
+        for (id, r) in before {
+            companion::resize_to(id, r);
+        }
+        self.emit();
+    }
+
+    /// Rend la main au jeu après une recherche.
+    pub fn back_to_game(&self) {
+        let last = lock(&self.inner).last;
+        if let Some(id) = last {
+            self.activate(id);
+        }
     }
 
     // --- Mises à jour ---
@@ -679,6 +763,24 @@ impl App {
         }
         out
     }
+}
+
+/// Retient le compte affiché. Rend vrai si une alerte est réglée.
+fn seen(inner: &mut Inner, active: Option<WindowId>) -> bool {
+    if active.is_some() && inner.last != active {
+        inner.previous = inner.last;
+        inner.last = active;
+    }
+    let before = inner.alerts.len();
+    let accounts = &inner.accounts;
+    inner.alerts.retain(|id| Some(*id) != active && accounts.iter().any(|a| a.id == *id));
+    inner.alerts.len() != before
+}
+
+fn newer(inner: &Inner) -> Option<String> {
+    let followed = |w: &&game::Window| inner.accounts.iter().any(|a| a.id == w.id);
+    let mut versions = inner.windows.iter().filter(followed).filter_map(|w| game_version(&w.title));
+    versions.find(|v| newer_game(v, GAME_VERSION))
 }
 
 fn to_core(windows: &[game::Window]) -> Vec<GameWindow> {
