@@ -27,6 +27,6 @@
   b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .best { background: var(--h); color: var(--hink); }
   .best span, .best > span:first-child { color: inherit; }
-  .mut { font-size: 12px; }
+  .mut { font-size: 13px; }
   @keyframes pop { from { opacity: 0; } }
 </style>
