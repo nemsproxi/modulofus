@@ -1,0 +1,17 @@
+import { getContext, setContext } from 'svelte'
+import type { ModuleId } from '../api'
+
+/** Largeurs, en points. Les mêmes que dans `panels.rs`. */
+export const BAR = 48
+export const FOLDED = 38
+export const DRAWER = 344
+export const widthOf = (label: string) => (label === 'launcher' ? BAR : label === 'windows' ? 320 : 364)
+
+/** Largeur demandée par le contenu : tiroir ouvert, fenêtre repliée. `null` : celle de départ. */
+export const shell = $state<{ width: number | null }>({ width: null })
+
+/** Module affiché ici. `embedded` : dans les réglages, sans cadre autour. */
+export interface Place { id: ModuleId; embedded: boolean; select?: (id: ModuleId) => void }
+const KEY = 'module'
+export const setPlace = (place: Place) => setContext(KEY, place)
+export const getPlace = () => getContext<Place | undefined>(KEY)

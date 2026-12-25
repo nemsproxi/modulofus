@@ -1,5 +1,13 @@
 # Versions de ModuloFus
 
+## 0.1.23
+- Nouveau look : une petite barre d'icônes, et une couleur par groupe sur la tranche des fenêtres
+- Clique sur une icône pour afficher ou masquer son module. La grille, en haut, sert à activer ceux que tu veux
+- Une fenêtre se replie d'un clic sur son icône et ne garde que sa tranche
+- 25 modules rangés en 16 fenêtres. Bons plans réunit les idées de craft et les bonnes affaires. Ventes réunit les achats et ventes, les prix à mettre et la session. Combat réunit les donjons et le tour de jeu. Quêtes accueille Ganymède, et Pense-bête les minuteurs
+- Écoute réseau, Lecture automatique et Prix partagés passent dans les réglages, en simple bouton activé ou désactivé
+- Fiche d'objet : le craft et l'HDV côte à côte, le meilleur choix en couleur
+
 ## 0.1.22
 - Prix partagés : le prix le plus récent est toujours retenu, puisqu'on est entre joueurs de confiance
 - Nouveau module Prix de vente : il parcourt tes ventes et te donne le prix à mettre, 1 kama sous le moins cher, à copier d'un clic. Il ne change encore aucun prix à ta place : une vérification dans le jeu reste à faire

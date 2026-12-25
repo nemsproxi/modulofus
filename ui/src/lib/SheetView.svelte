@@ -45,6 +45,25 @@
   <p class="mut sub">{s.item.kind}, niveau {s.item.level}{s.craftable ? `, ${s.job}` : ''}</p>
   {#if !s.feasible}<p class="warn">Tes métiers ne permettent pas de fabriquer cet objet.</p>{/if}
 
+  <div class={['duel', { alone: !s.craftable }]}>
+    {#if s.craftable}<div class={{ won: s.decision === 'craft' }} data-testid="total"><span>Coût du craft</span>
+        <b class="num">{s.craft.missing ? 'incomplet' : `${s.craft.estimated ? '≈ ' : ''}${kamas(s.craft.total)}`}</b></div>{/if}
+    <div class={{ won: s.decision === 'buy' }}><span>Prix HDV{#if s.price?.shared}, vu par un autre joueur{/if}</span>
+      <b><button class={['price', { none: !s.price, old: s.priceOld || s.priceSuspicious }]} aria-label={`Prix de ${s.item.name}`} aria-expanded={editing === s.item.id}
+        onclick={() => edit(s!.item.id)}>{s.price ? `${s.priceEstimated ? '≈ ' : ''}${kamas(s.price.price)}` : 'prix ?'}</button></b></div>
+  </div>
+  {#if editing === s.item.id}<PriceEditor id={s.item.id} saved={live.bump} />{/if}
+  {#if s.craftable}
+    <div class="decision" data-testid="decision">
+      {#if s.decision === 'incomplete'}<b>Il manque {kamas(s.craft.missing)} prix d'ingrédient</b>
+      {:else if s.decision === 'noPrice'}<b>Ajoute le prix HDV à l'unité pour comparer</b>
+      {:else if s.saving === 0}<b>Même prix</b>
+      {:else}<b>{s.decision === 'craft' ? 'Crafter' : 'Acheter'}, {kamas(Math.abs(s.saving!))} d'économie</b>{/if}
+      {#if s.profit !== null}<span class="mut">Revente : {signed(s.profit)} kamas après taxe{s.margin !== null ? ` (${signed(Math.round(s.margin / 100))} %)` : ''}</span>{/if}
+    </div>
+    <Flags suspicious={s.craft.suspicious || s.priceSuspicious} estimated={s.craft.estimated || s.priceEstimated} old={s.craft.old || s.priceOld} {oldAfter} />
+  {/if}
+
   {#each s.ingredients as { item, quantity, cost, forced } (item.id)}
     <div class="row">
       <span class="grow">{kamas(quantity)} × <CopyName name={item.name} /><CostHint {cost} />
@@ -59,35 +78,16 @@
   {/each}
 
   {#if s.craftable}
-    <div class="row" data-testid="total"><b class="grow">Coût du craft</b>
-      <b class="num">{s.craft.missing ? 'incomplet' : `${s.craft.estimated ? '≈ ' : ''}${kamas(s.craft.total)}`}</b></div>
-  {/if}
-  <div class="row"><span class="grow">Prix HDV{#if s.price?.shared}<span class="mut">, vu par un autre joueur</span>{/if}</span>
-    <button class={['price', { none: !s.price, old: s.priceOld || s.priceSuspicious }]} aria-label={`Prix de ${s.item.name}`} aria-expanded={editing === s.item.id}
-      onclick={() => edit(s!.item.id)}>{s.price ? `${s.priceEstimated ? '≈ ' : ''}${kamas(s.price.price)}` : 'prix ?'}</button></div>
-  {let lowest = $derived(s.offers.find((o) => o.lot === 1)?.price ?? 0)}
-  <div class="links">
-    {#if lowest > 1}<button class="small-link" onclick={() => copy(String(lowest - 1))}>Copier 1 kama de moins</button>{/if}
-    <button class="small-link" onclick={() => openSite(itemPage(s!.item.id))}>Fiche DofusDB</button>
-  </div>
-  {#if editing === s.item.id}<PriceEditor id={s.item.id} saved={live.bump} />{/if}
-
-  {#if s.craftable}
-    <div class={['decision', s.decision]} data-testid="decision">
-      {#if s.decision === 'incomplete'}<span>Il manque {kamas(s.craft.missing)} prix d'ingrédient</span>
-      {:else if s.decision === 'noPrice'}<span>Ajoute le prix HDV à l'unité pour comparer</span>
-      {:else if s.saving === 0}<span>Même prix</span>
-      {:else}<span>{s.decision === 'craft' ? 'Crafter' : 'Acheter'}</span><span>{kamas(Math.abs(s.saving!))} d'économie</span>{/if}
-    </div>
-    {#if s.profit !== null}
-      <p class="mut sub">Revente : {signed(s.profit)} kamas après taxe{s.margin !== null ? ` (${signed(Math.round(s.margin / 100))} %)` : ''}</p>
-    {/if}
-    <Flags suspicious={s.craft.suspicious || s.priceSuspicious} estimated={s.craft.estimated || s.priceEstimated} old={s.craft.old || s.priceOld} {oldAfter} />
     <div class="row"><span class="grow">À crafter</span>
       <Field label="À crafter" value={s.inBasket ? String(s.inBasket) : ''} commit={(t) => count(t, 0, (quantity) => backend.invoke('craft_set_basket', { id, quantity }))} /></div>
     <div class="row"><span class="grow">Objets obtenus par craft</span>
       <Field label="Objets obtenus par craft" value={String(s.makes)} commit={(t) => count(t, 1, (n) => backend.invoke('craft_change', { change: { makes: { item: id, count: n } } }))} /></div>
   {/if}
+  {let lowest = $derived(s.offers.find((o) => o.lot === 1)?.price ?? 0)}
+  <div class="links">
+    {#if lowest > 1}<button class="small-link" onclick={() => copy(String(lowest - 1))}>Copier 1 kama de moins</button>{/if}
+    <button class="small-link" onclick={() => openSite(itemPage(s!.item.id))}>Fiche DofusDB</button>
+  </div>
 {/if}
 
 <style>
@@ -99,8 +99,14 @@
   .star { width: 30px; height: 30px; display: grid; place-items: center; }
   .star svg { width: 18px; height: 18px; fill: none; stroke: var(--mut); stroke-width: 1.8; stroke-linejoin: round; }
   .star[aria-pressed='true'] svg { fill: var(--ac); stroke: var(--ac); }
-  .decision { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin: 8px 0 6px; padding: 9px 12px; border-radius: 4px; font-weight: 750; font-size: 16px; border: 1px solid var(--edge); }
-  .decision.craft { background: var(--ac); color: var(--ac-ink); }
-  .decision.buy { background: #eef0e2; color: #20251f; }
-  .decision.incomplete, .decision.noPrice { font-size: 14px; font-weight: 600; }
+  .duel { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 10px 0 8px; }
+  .duel.alone { grid-template-columns: 1fr; }
+  .duel > div { padding: 7px 10px 8px; background: var(--field); transition: background .16s, color .16s; }
+  .duel span { display: block; font-size: 13px; color: var(--mut); }
+  .duel b { font-size: 21px; font-weight: 600; line-height: 1.25; }
+  .duel .won { background: var(--h); color: var(--hink); }
+  .duel .won span { color: inherit; font-weight: 600; }
+  .duel .won .price { border-color: currentColor; color: inherit; }
+  .decision { margin-bottom: 8px; }
+  .decision b { display: block; font-size: 15px; font-weight: 600; }
 </style>

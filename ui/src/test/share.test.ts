@@ -15,17 +15,15 @@ beforeEach(() => {
 })
 const plain = () => document.body.textContent!.replace(/\s/g, ' ')
 
-test('chaque personnage détecté a son menu, et rien n’est partagé d’office', async () => {
+test('chaque personnage détecté a son menu', async () => {
   const state = sample()
   render(ShareModule, { state })
-  expect(await screen.findByRole('switch', { name: "Partager les prix de l'HDV" })).toHaveAttribute('aria-checked', 'false')
+  await screen.findAllByRole('combobox')
   // Une fenêtre Dofus sans personnage connecté n'a pas de nom.
   const names = state.accounts.flatMap((a) => a.name || [])
   expect(screen.getAllByRole('combobox').map((c) => c.getAttribute('aria-label'))).toEqual(names.map((n) => `Serveur de ${n}`))
   await user.selectOptions(screen.getByRole('combobox', { name: `Serveur de ${names[0]}` }), 'Salar')
   expect(invoke).toHaveBeenCalledWith('share_home', { account: names[0], world: 352 })
-  await user.click(screen.getByRole('switch'))
-  expect(invoke).toHaveBeenCalledWith('share_set', { on: true })
 })
 test('un personnage enregistré reste listé quand il ne joue pas', async () => {
   status = { on: true, homes: { Machinchouette: 295 }, rooms: [{ world: 295, prices: 1204, players: 3 }], market: 295, error: 'Le serveur de prix est injoignable.' }

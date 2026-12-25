@@ -76,5 +76,5 @@
   .done span { text-decoration: line-through; color: var(--mut); }
   form { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
   form input { flex: 1 1 150px; }
-  textarea { width: 100%; resize: none; user-select: text; font: inherit; color: inherit; background: #12160f; border: 1px solid var(--edge); border-radius: 4px; padding: 8px; }
+  textarea { width: 100%; resize: none; user-select: text; font: inherit; color: inherit; background: var(--field); border: 1px solid var(--edge); border-radius: 4px; padding: 8px; }
 </style>

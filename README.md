@@ -1,6 +1,6 @@
 # ModuloFus
 
-Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active au besoin, dans une fenêtre qui s'aimante aux autres et reste ou non par-dessus le jeu.
+Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modules que tu as activés, chacun dans une fenêtre qui se replie, s'aimante aux autres et reste ou non par-dessus le jeu. **Écoute réseau**, **Lecture automatique** et **Prix partagés** travaillent en arrière-plan et s'activent dans les réglages.
 
 | Module | À quoi il sert |
 |---|---|
@@ -9,7 +9,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ ; un bouton installe [Npcap](https://npcap.com), le pilote gratuit nécessaire) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
-| Prix de vente | parcourt tes ventes dans l'HDV et donne le prix à mettre pour être le moins cher. Demande l'Écoute réseau. Clique à ta place dans la liste : Ankama l'interdit |
+| Prix à mettre | parcourt tes ventes dans l'HDV et donne le prix à mettre pour être le moins cher. Demande l'Écoute réseau. Clique à ta place dans la liste : Ankama l'interdit |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
 | Bonnes affaires | équipements sous-cotés d'après leurs jets, et lots à redécouper |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
@@ -32,7 +32,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 
 Les prix se relèvent tout seuls : ModuloFus lit l'image de tes fenêtres Dofus, avec la reconnaissance de texte de Windows. Rien n'est cliqué, rien n'est envoyé, aucune image n'est gardée. Ankama n'a pas validé ce type d'outil.
 
-Le module **Écoute réseau** va plus loin : il lit les messages que Dofus reçoit sur ton PC, sans rien envoyer ni modifier. Il est coupé au départ. Ankama peut le voir comme une infraction, à toi de décider. Après une mise à jour du jeu, il peut ne plus rien reconnaître : la lecture d'écran prend alors le relais.
+L'**Écoute réseau** va plus loin : il lit les messages que Dofus reçoit sur ton PC, sans rien envoyer ni modifier. Il est coupé au départ. Ankama peut le voir comme une infraction, à toi de décider. Après une mise à jour du jeu, il peut ne plus rien reconnaître : la lecture d'écran prend alors le relais.
 
 Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofusdude](https://github.com/dofusdude/dofus3-main) et [dofus-sqlite](https://github.com/ledouxm/dofus-sqlite), et appartiennent à Ankama. Un PNJ sans position dans ces fichiers n'apparaît pas : environ 2 000 noms sur 6 500 sont situés.
 
@@ -43,7 +43,7 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 3. À chaque lancement, coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Celles de la dernière fois sont cochées d'avance.
 4. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
-ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu actives **Prix partagés**, il envoie les prix que tu vois en HDV (objet, lot, prix, heure, serveur de jeu) avec une empreinte anonyme qui change chaque jour : jamais ton pseudo, tes kamas, ton stock ni tes ventes. Il va sur Internet seulement pour ses mises à jour et les prix partagés (partage.modulofus.workers.dev), la chasse au trésor (dofusdb.fr, si tu l'ouvres), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
+ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu actives **Prix partagés**, il envoie les prix que tu vois en HDV (objet, lot, prix, heure, serveur de jeu) avec une empreinte anonyme qui change chaque jour : jamais ton pseudo, tes kamas, ton stock ni tes ventes. Il va sur Internet seulement pour ses mises à jour et les prix partagés (partage.modulofus.workers.dev), la chasse au trésor (dofusdb.fr, si tu l'ouvres), les images des objets (dofusdu.de), Npcap (npcap.com, si tu l'installes) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
 
 ## Mises à jour
 

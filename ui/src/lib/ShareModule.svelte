@@ -3,7 +3,6 @@
   import { plural } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
-  import Switch from './Switch.svelte'
 
   let { state: app }: { state: AppState } = $props()
   interface Status { on: boolean; homes: Record<string, number>; rooms: { world: number; prices: number; players: number }[]; market: number; error: string | null }
@@ -28,8 +27,6 @@
 
 <Frame title="Prix partagés" state={app} pinned={app.settings.panels.share.pinned}>
   {#if status}
-    <div class="row"><span class="grow">Partager les prix de l'HDV</span>
-      <Switch label="Partager les prix de l'HDV" on={status.on} change={(on) => run('share_set', { on })} /></div>
     <h3>Serveur de chaque personnage</h3>
     {#each people as name (name)}
       <div class="row"><span class="grow">{name}</span>

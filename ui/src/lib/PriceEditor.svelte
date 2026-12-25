@@ -60,7 +60,7 @@
 {/if}
 
 <style>
-  .editor { margin: 2px 0 8px; padding: 4px 10px 8px; background: var(--bar); border-radius: 4px; }
+  .editor { margin: 2px 0 8px; padding: 4px 10px 8px; background: var(--field); }
   .wide { width: 104px; flex: none; }
   .wide :global(input) { width: 100%; }
 </style>

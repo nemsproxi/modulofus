@@ -66,7 +66,7 @@
 
 <Frame title="Prix de vente" state={app} pinned={app.settings.panels.sell.pinned}>
   {#if !app.settings.panels.network.enabled}
-    <p class="warn">Active d'abord le module <b>Écoute réseau</b> : il donne tes ventes et les offres exactes, sans rien lire de travers.</p>
+    <p class="warn">Active d'abord l'<b>Écoute réseau</b> dans les réglages : il donne tes ventes et les offres exactes, sans rien lire de travers.</p>
   {:else if status?.running}
     <p><b>{status.checking ? 'Vérification en cours' : 'Changement des prix en cours'}</b>{status.checking ? '' : `, ${plural(status.changes, 'prix changé', 'prix changés')}`}</p>
     <p class="mut">Ne touche à rien. Pour arrêter : Échap, ou bouge la souris.</p>

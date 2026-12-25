@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event'
 import { onMount } from 'svelte'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { backend, inTauri } from '../api'
+import { getPlace } from './shell.svelte'
 
 /** Compteur qui avance quand l'atelier change, ici ou dans une autre fenêtre, et chaque minute pour les âges. */
 export function changes() {
@@ -25,8 +26,9 @@ export function onSeen(show: (item: number) => void) {
 
 /** Une autre fenêtre demande de montrer un objet ou un monstre précis. */
 export function onTarget(show: (target: string) => void) {
+  const id = getPlace()?.id
   onMount(() => {
-    const take = () => void backend.invoke<string | null>('take_target').then((t) => { if (typeof t === 'string') show(t) })
+    const take = () => void backend.invoke<string | null>('take_target', { id }).then((t) => { if (typeof t === 'string') show(t) })
     const stop = inTauri ? getCurrentWindow().listen('target', take) : null
     // Après l'abonnement, pour ne manquer aucune demande.
     void Promise.resolve(stop).then(take)

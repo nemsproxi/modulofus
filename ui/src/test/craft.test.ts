@@ -47,7 +47,7 @@ test('âges et lots lisibles', () => {
 
 test('la fiche montre coût, décision et revente', async () => {
   await openRing()
-  expect(plain(screen.getByTestId('decision'))).toMatch(/Crafter ?17 540 d'économie/)
+  expect(plain(screen.getByTestId('decision'))).toMatch(/Crafter, 17 540 d'économie/)
   expect(plain(screen.getByTestId('total'))).toContain('23 960')
   expect(plain(document.body)).toContain('Revente : +16 710 kamas après taxe')
   expect(screen.getByText('à crafter')).toBeInTheDocument()

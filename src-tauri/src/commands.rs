@@ -53,6 +53,11 @@ pub async fn show_panel(handle: AppHandle, app: Shared<'_>, id: ModuleId) -> Rep
     Ok(())
 }
 #[tauri::command]
+pub async fn hide_panel(handle: AppHandle, app: Shared<'_>, id: ModuleId) -> Reply {
+    panels::hide_module(&handle, &app, id);
+    Ok(())
+}
+#[tauri::command]
 pub async fn hide_window(window: WebviewWindow, app: Shared<'_>) -> Reply {
     panels::hide(&window, &app);
     Ok(())
@@ -63,8 +68,8 @@ pub async fn set_pinned(window: WebviewWindow, handle: AppHandle, app: Shared<'_
     Ok(())
 }
 #[tauri::command]
-pub async fn fit(window: WebviewWindow, height: f64) -> Reply {
-    panels::fit(&window, height);
+pub async fn fit(window: WebviewWindow, height: f64, width: Option<f64>) -> Reply {
+    panels::fit(&window, height, width);
     Ok(())
 }
 #[tauri::command]
@@ -233,8 +238,13 @@ pub async fn open_on(handle: AppHandle, app: Shared<'_>, id: ModuleId, target: S
     Ok(())
 }
 #[tauri::command]
-pub async fn take_target(window: WebviewWindow, targets: State<'_, panels::Targets>) -> Reply<Option<String>> {
-    Ok(targets.0.lock().unwrap_or_else(|e| e.into_inner()).remove(window.label()))
+pub async fn take_target(targets: State<'_, panels::Targets>, id: ModuleId) -> Reply<Option<String>> {
+    Ok(targets.take(id))
+}
+/// Onglet demandé pour cette fenêtre.
+#[tauri::command]
+pub async fn take_tab(window: WebviewWindow, targets: State<'_, panels::Targets>) -> Reply<Option<ModuleId>> {
+    Ok(targets.take_tab(window.label()))
 }
 #[tauri::command]
 pub async fn back_to_game(app: Shared<'_>) -> Reply {

@@ -1,41 +1,73 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { type Snippet, untrack } from 'svelte'
   import { backend, sameAction, triggerName, type AppState } from '../api'
+  import Icon from './Icon.svelte'
+  import type { IconName } from './icons'
+  import { placeOf } from './modules'
+  import { FOLDED, getPlace, shell } from './shell.svelte'
 
-  let { title, state, pinned, children, actions }:
-    { title: string; state: AppState; pinned: boolean; children: Snippet; actions?: Snippet } = $props()
-  let stop = $derived(state.settings.bindings.find(([, a]) => sameAction(a, 'stopRepeat'))?.[0])
+  let { title, state: app, pinned, children }: { title: string; state: AppState; pinned: boolean; children: Snippet } = $props()
+  const place = getPlace()
+  const pane = place && placeOf(place.id)?.pane
+  let name = $derived(pane?.name ?? title)
+  let stop = $derived(app.settings.bindings.find(([, a]) => sameAction(a, 'stopRepeat'))?.[0])
+  const key = `replie-${pane?.id}`
+  let folded = $state(untrack(() => { try { return !!pane && localStorage.getItem(key) === '1' } catch { return false } }))
+  // Une alarme se montre même repliée.
+  let closed = $derived(folded && !app.alarms.length)
+  $effect(() => { if (!place?.embedded) shell.width = closed ? FOLDED : null })
+  function fold() {
+    folded = !closed
+    try { localStorage.setItem(key, folded ? '1' : '0') } catch { /* sans gravité */ }
+  }
 </script>
 
-<header data-tauri-drag-region>
-  <b data-tauri-drag-region>{title}</b>
-  {@render actions?.()}
-  <button aria-label="Garder par-dessus Dofus" title="Garder par-dessus Dofus" aria-pressed={pinned}
-    onclick={() => backend.invoke('set_pinned', { on: !pinned })}>
-    <svg viewBox="0 0 24 24"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7" /></svg>
-  </button>
-  <button aria-label="Masquer" title="Masquer" onclick={() => backend.invoke('hide_window')}>
-    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
-  </button>
-</header>
-{#if state.repeat}
-  <p class="live" role="status">Même clic partout actif{stop ? `, ${triggerName(stop)} pour couper` : ''}</p>
+{#if place?.embedded}<div class="inside">{@render children()}</div>
+{:else}
+  <div class="win">
+    <!-- La tranche déplace la fenêtre ; son icône la replie. -->
+    <header class="spine" data-tauri-drag-region>
+      <button class="tool" aria-expanded={!closed} aria-label={closed ? `Déplier ${name}` : `Replier ${name}`} title={closed ? 'Déplier' : 'Replier'} onclick={fold}><Icon name={(place?.id ?? 'grid') as IconName} /></button>
+      <b data-tauri-drag-region>{name}</b>
+      <button class="tool pin" aria-label="Garder par-dessus Dofus" title="Garder par-dessus Dofus" aria-pressed={pinned} onclick={() => backend.invoke('set_pinned', { on: !pinned })}><Icon name="pin" /></button>
+      <button class="tool" aria-label="Masquer" title="Masquer" onclick={() => backend.invoke('hide_window')}><Icon name="close" /></button>
+    </header>
+    <!-- Repliée, la fenêtre garde ce qui était en cours. -->
+    <div class="body" hidden={closed}>
+      {#if app.repeat}
+        <p class="live" role="status">Même clic partout actif{stop ? `, ${triggerName(stop)} pour couper` : ''}</p>
+      {/if}
+      {#if app.alarms.length}
+        <p class="alarm" role="alert"><span>Terminé : {app.alarms.join(', ')}</span><button onclick={() => backend.invoke('dismiss_alarms')}>Vu</button></p>
+      {/if}
+      {#if pane?.tabs}
+        <div class="seg" role="tablist" aria-label={name}>
+          {#each pane.tabs as t (t.id)}<button role="tab" aria-selected={t.id === place!.id} onclick={() => place!.select?.(t.id)}>{t.name}</button>{/each}
+        </div>
+      {/if}
+      <main>{@render children()}</main>
+    </div>
+  </div>
 {/if}
-{#if state.alarms.length}
-  <p class="alarm" role="alert"><span>Terminé : {state.alarms.join(', ')}</span><button onclick={() => backend.invoke('dismiss_alarms')}>Vu</button></p>
-{/if}
-<main>{@render children()}</main>
 
 <style>
-  header { display: flex; align-items: center; height: 36px; padding: 0 4px 0 12px; background: var(--bar); border: 1px solid var(--edge); border-bottom: 0; }
-  b { flex: 1; font-weight: 650; line-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  header :global(button) { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 4px; opacity: .6; }
-  header :global(button:hover) { background: #ffffff1c; opacity: 1; }
-  header :global(button[aria-pressed='true']) { opacity: 1; color: var(--ac); }
-  header :global(svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  header button[aria-pressed='true'] svg { fill: currentColor; }
-  main { padding: 6px 12px 10px; border: 1px solid var(--edge); border-top: 0; max-height: 680px; overflow-y: auto; }
-  .alarm { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 7px 12px; background: var(--ac); color: var(--ac-ink); font-weight: 700; }
+  .win { display: flex; align-items: stretch; border: 1px solid var(--frame); background: var(--bg); }
+  .spine { flex: none; display: flex; flex-direction: column; align-items: center; width: 36px; min-height: 236px; background: var(--h); color: var(--hink); }
+  .spine b { flex: 1; width: 100%; padding-top: 6px; writing-mode: vertical-rl; line-height: 36px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .tool { width: 36px; height: 34px; display: grid; place-items: center; }
+  .tool:hover { background: #0002; }
+  .tool:focus-visible { outline-color: var(--hink); outline-offset: -3px; }
+  .tool :global(.ic) { width: 17px; height: 17px; }
+  .pin[aria-pressed='true'] :global(.ic) { fill: currentColor; }
+  .body { flex: 1; }
+  main { padding: 8px 12px 12px; max-height: 690px; overflow-y: auto; animation: come .16s ease-out; }
+  .seg { display: flex; gap: 2px; padding: 12px 12px 2px; }
+  .seg button { flex: 1 1 auto; padding: 5px 6px; text-align: center; background: var(--field); color: var(--mut); white-space: nowrap; transition: background .14s, color .14s; }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-selected='true'] { background: var(--h); color: var(--hink); font-weight: 600; }
+  .alarm { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 7px 12px; background: var(--ink); color: var(--bg); font-weight: 700; }
   .alarm button { text-decoration: underline; }
   .live { margin: 0; padding: 7px 12px; background: #ff563c; color: #1d0500; font-weight: 700; }
+  .inside { padding: 2px 0 10px; }
+  @keyframes come { from { opacity: 0; transform: translateX(-8px); } }
 </style>

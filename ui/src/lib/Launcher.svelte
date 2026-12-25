@@ -1,95 +1,151 @@
 <script lang="ts">
-  import { backend, type AppState, type ModuleId } from '../api'
+  import { backend, sameAction, triggerName, type AppState } from '../api'
   import ChooseWindows from './ChooseWindows.svelte'
-  import Frame from './Frame.svelte'
+  import Icon from './Icon.svelte'
+  import type { IconName } from './icons'
+  import { groups, type Pane } from './modules'
   import Settings from './Settings.svelte'
+  import { BAR, DRAWER, shell } from './shell.svelte'
   import UpdateNotice from './UpdateNotice.svelte'
-  import Switch from './Switch.svelte'
 
   let { state: app }: { state: AppState } = $props()
-  let settings = $state(false)
-  const groups: { title: string; modules: { id: ModuleId; name: string }[] }[] = [
-    { title: 'Jeu', modules: [
-      { id: 'windows', name: 'Fenêtres & souris' },
-      { id: 'screen', name: 'Lecture automatique' },
-      { id: 'network', name: 'Écoute réseau' },
-      { id: 'search', name: 'Recherche globale' },
-    ] },
-    { title: 'Kamas', modules: [
-      { id: 'craft', name: 'Prix & craft' },
-      { id: 'ideas', name: 'Idées de craft' },
-      { id: 'deals', name: 'Bonnes affaires' },
-      { id: 'share', name: 'Prix partagés' },
-      { id: 'jobs', name: 'Métiers' },
-      { id: 'trades', name: 'Achats & ventes' },
-      { id: 'sell', name: 'Prix de vente' },
-      { id: 'crush', name: 'Brisage' },
-      { id: 'session', name: 'Session' },
-    ] },
-    { title: 'Monde', modules: [
-      { id: 'travel', name: 'Déplacements' },
-      { id: 'hunt', name: 'Chasse au trésor' },
-      { id: 'harvest', name: 'Récolte' },
-      { id: 'quests', name: 'Quêtes' },
-      { id: 'dungeons', name: 'Donjons' },
-      { id: 'turn', name: 'Tour de jeu' },
-      { id: 'loot', name: 'Butin' },
-      { id: 'almanax', name: 'Almanax' },
-      { id: 'archi', name: 'Archimonstres' },
-      { id: 'ganymede', name: 'Ganymède' },
-    ] },
-    { title: 'Aide-mémoire', modules: [
-      { id: 'notes', name: 'Pense-bête' },
-      { id: 'timers', name: 'Minuteurs' },
-    ] },
-  ]
+  type Drawer = 'modules' | 'settings' | 'notice'
+  let wanted = $state<Drawer | null>(null)
+  /** Message déjà refermé par le joueur : il ne se rouvre pas tout seul. */
+  let closed = $state('')
+  let installing = $derived(app.update.status === 'installing')
+  let urgent = $derived(JSON.stringify([installing, app.choosing, app.whatsNew, app.warning, app.needsAdmin, app.alarms]))
+  const NOTHING = JSON.stringify([false, false, null, null, false, []])
+  let called = $derived(urgent !== NOTHING && urgent !== closed)
+  let drawer = $derived<Drawer | null>(called && (app.choosing || installing || !wanted) ? 'notice' : wanted)
+  let stop = $derived(app.settings.bindings.find(([, a]) => sameAction(a, 'stopRepeat'))?.[0])
+  let update = $derived(app.update.status === 'ready' || app.update.status === 'available' ? app.update.version : null)
+  const titles = { modules: 'Mes modules', settings: 'Réglages', notice: 'ModuloFus' }
+
+  $effect(() => { shell.width = drawer ? BAR + DRAWER : null })
+  function close() {
+    closed = urgent
+    wanted = null
+  }
+  const toggle = (d: Drawer) => (drawer === d ? close() : (closed = urgent, wanted = d))
+  const on = (p: Pane) => app.settings.panels[p.id].enabled
+  const live = (p: Pane) => app.settings.panels[p.id].visible
+  const show = (p: Pane) => backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
 </script>
 
-<Frame title={settings && !app.choosing ? 'Réglages' : 'ModuloFus'} state={app} pinned={app.settings.launcher.pinned}>
-  {#snippet actions()}
-    <button aria-label="Réglages" title="Réglages" aria-pressed={settings} onclick={() => (settings = !settings)}>
-      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
-    </button>
-  {/snippet}
-  {#if app.warning}
-    <div role="alert" class="row"><p class="warn grow">{app.warning}</p>
-      <button class="btn" onclick={() => backend.invoke('dismiss_warning')}>Fermer</button></div>
-  {/if}
-  {#if app.needsAdmin}
-    <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
-  {/if}
-  {#if app.newerGame}<p class="warn">Dofus est passé en {app.newerGame}. Des objets, recettes ou lieux récents peuvent manquer ici jusqu'à la prochaine version de ModuloFus.</p>{/if}
-  {#if !settings || app.choosing}<UpdateNotice state={app} />{/if}
-  {#if app.whatsNew}
-    <div class="news"><b>Nouveautés de la version {app.version}</b>
-      <ul>{#each app.whatsNew.split('\n').filter((l) => l.trim()) as line, i (i)}<li>{line.replace(/^\s*-\s*/, '')}</li>{/each}</ul>
-      <button class="btn" onclick={() => backend.invoke('dismiss_news')}>Compris</button></div>
-  {/if}
-  {#if app.update.status === 'installing'}<!-- Rien à choisir : l'appli redémarre. -->
-  {:else if app.choosing}
-    <ChooseWindows state={app} />
-  {:else if settings}
-    <Settings state={app} />
-  {:else}
-    {#each groups as g (g.title)}
-      <h3>{g.title}</h3>
-      {#each g.modules as { id, name } (id)}
-        <div class="row">
-          {let on = $derived(app.settings.panels[id].enabled)}
-          <button class="grow link" disabled={!on} onclick={() => backend.invoke('show_panel', { id })}>{name}</button>
-          <Switch label={name} {on} change={(on) => backend.invoke('set_enabled', { id, on })} />
-        </div>
-      {/each}
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && drawer) close() }} />
+<div class="shell">
+  <nav class="rail" aria-label="Modules">
+    <div class="grip" data-tauri-drag-region title="Déplacer la barre"></div>
+    <button class="r" aria-label="Mes modules" title="Mes modules" aria-expanded={drawer === 'modules'} onclick={() => toggle('modules')}><Icon name="grid" /></button>
+    {#if app.repeat}
+      <button class="r repeat" title="Couper le même clic" onclick={() => backend.invoke('set_repeat', { on: false })}><Icon name="mouse" />
+        <span class="sr" role="status">Même clic partout actif{stop ? `, ${triggerName(stop)} pour couper` : ''}</span></button>
+    {/if}
+    {#each groups as g (g.id)}
+      {#if g.panes.some(on)}<div class="bunch" data-group={g.id}>
+          {#each g.panes.filter(on) as p (p.id)}
+            <button class={['r', { live: live(p) }]} aria-label={p.name} title={p.name} aria-pressed={live(p)} onclick={() => show(p)}><Icon name={p.id as IconName} /></button>
+          {/each}
+        </div>{/if}
     {/each}
-    <p class="mut version">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</p>
+    <div class="bunch">
+      {#if update}<button class="r update" aria-label={`Version ${update} : mise à jour`} title={`Version ${update} : mise à jour`} aria-expanded={drawer === 'notice'} onclick={() => toggle('notice')}><Icon name="update" /></button>{/if}
+      <button class="r" aria-label="Réglages" title="Réglages" aria-expanded={drawer === 'settings'} onclick={() => toggle('settings')}><Icon name="sliders" /></button>
+    </div>
+  </nav>
+
+  {#if drawer}
+    <section class="drawer" aria-label={titles[drawer]}>
+      <header data-tauri-drag-region>
+        <h2 data-tauri-drag-region>{titles[drawer]}</h2>
+        <button class="tool pin" aria-label="Garder par-dessus Dofus" title="Garder par-dessus Dofus" aria-pressed={app.settings.launcher.pinned} onclick={() => backend.invoke('set_pinned', { on: !app.settings.launcher.pinned })}><Icon name="pin" /></button>
+        <button class="tool" aria-label="Masquer ModuloFus" title="Masquer ModuloFus (il reste près de l'horloge)" onclick={() => backend.invoke('hide_window')}><Icon name="close" /></button>
+        <button class="tool" aria-label="Refermer" title="Refermer" onclick={close}><Icon name="fold" /></button>
+      </header>
+      <div class="page">
+        {#if app.alarms.length}
+          <p class="alarm" role="alert"><span>Terminé : {app.alarms.join(', ')}</span><button onclick={() => backend.invoke('dismiss_alarms')}>Vu</button></p>
+        {/if}
+        {#if app.warning}
+          <div role="alert" class="row"><p class="warn grow">{app.warning}</p>
+            <button class="btn" onclick={() => backend.invoke('dismiss_warning')}>Fermer</button></div>
+        {/if}
+        {#if app.needsAdmin}
+          <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
+        {/if}
+        {#if app.newerGame}<p class="warn">Dofus est passé en {app.newerGame}. Des objets, recettes ou lieux récents peuvent manquer ici jusqu'à la prochaine version de ModuloFus.</p>{/if}
+        {#if drawer !== 'settings'}<UpdateNotice state={app} />{/if}
+        {#if app.whatsNew}
+          <div class="news"><b>Nouveautés de la version {app.version}</b>
+            <ul>{#each app.whatsNew.split('\n').filter((l) => l.trim()) as line, i (i)}<li>{line.replace(/^\s*-\s*/, '')}</li>{/each}</ul>
+            <button class="btn" onclick={() => backend.invoke('dismiss_news')}>Compris</button></div>
+        {/if}
+        {#if installing}<!-- Rien à choisir : l'appli redémarre. -->
+        {:else if app.choosing && drawer === 'notice'}<ChooseWindows state={app} />
+        {:else if drawer === 'settings'}<Settings state={app} />
+        {:else if drawer === 'modules'}
+          <p class="mut">Ceux que tu actives s'ajoutent à la barre.</p>
+          {#each groups as g (g.id)}
+            <div data-group={g.id}>
+              <h3>{g.title}</h3>
+              <div class="cells">
+                {#each g.panes as p (p.id)}
+                  <button class="cell" role="switch" aria-checked={on(p)} aria-label={p.name} onclick={() => backend.invoke('set_enabled', { id: p.id, on: !on(p) })}>
+                    <Icon name={p.id as IconName} /><span>{p.name}{#if p.tabs}<small>{p.tabs.map((t) => t.name).filter((n) => n !== p.name).join(', ')}</small>{/if}</span></button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+          <p class="mut version">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</p>
+        {/if}
+      </div>
+    </section>
   {/if}
-</Frame>
+</div>
 
 <style>
-  h3 { margin: 8px 0 0; }
-  h3:first-child { margin-top: 0; }
-  .row { min-height: 28px; }
-  .version { margin: 8px 0 0; }
-  .news { margin: 6px 0; padding: 8px 10px; background: var(--bar); border-radius: 4px; }
+  .shell { display: flex; align-items: stretch; }
+  .rail { flex: none; width: 48px; padding-bottom: 4px; background: var(--bg); border: 1px solid var(--frame); }
+  .grip { height: 18px; background: radial-gradient(circle, var(--mut) 1.1px, transparent 1.4px) center / 6px 6px; background-clip: content-box; padding: 4px 11px 2px; opacity: .6; cursor: move; }
+  .grip:hover { opacity: 1; }
+  .bunch { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--edge); }
+  .r { width: 46px; height: 34px; display: grid; place-items: center; color: var(--h); transition: background .12s, color .12s; }
+  .r :global(.ic) { width: 20px; height: 20px; }
+  .r + .r { margin-top: 1px; }
+  .r:hover { background: var(--hover); }
+  .r:active :global(.ic), .cell:active { transform: scale(.94); }
+  .r:focus-visible { outline-offset: -2px; }
+  .r.live { background: var(--h); color: var(--hink); }
+  .r.live:focus-visible { outline-color: var(--hink); }
+  .r[aria-expanded='true'] { background: var(--ink); color: var(--bg); }
+  .r.repeat { background: #ff563c; color: #1d0500; }
+  .r.update { background: #c1e02b; color: #1a2008; }
+  .r.update :global(.ic) { animation: nudge 2.4s ease-in-out infinite; }
+  .drawer { flex: 1; background: var(--bg); border: 1px solid var(--frame); border-left: 0; animation: open .18s ease-out; }
+  header { display: flex; align-items: center; height: 40px; padding: 0 4px 0 14px; }
+  h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
+  .tool { width: 32px; height: 32px; display: grid; place-items: center; color: var(--mut); }
+  .tool:hover { color: var(--ink); background: var(--hover); }
+  .tool :global(.ic) { width: 17px; height: 17px; }
+  .pin[aria-pressed='true'] { color: var(--ink); }
+  .pin[aria-pressed='true'] :global(.ic) { fill: currentColor; }
+  .page { padding: 2px 14px 14px; max-height: 700px; overflow-y: auto; }
+  h3 { color: var(--h); font-size: 14px; }
+  .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .cells .cell { display: flex; align-items: center; gap: 8px; width: auto; min-height: 44px; height: auto; padding: 4px 6px 4px 10px; border-radius: 0; background: var(--field); color: var(--mut); transition: background .12s, color .12s, box-shadow .12s, transform .12s; }
+  .cells .cell::after { content: none; }
+  .cells .cell[aria-checked='true'] { background: var(--field); color: var(--ink); box-shadow: inset 3px 0 0 var(--h); }
+  .cells .cell:hover { background: var(--lift); }
+  .cell[aria-checked='true'] :global(.ic) { color: var(--h); }
+  .cell span { line-height: 1.2; }
+  .cell small { display: block; font-size: 12px; color: var(--mut); }
+  .version { margin: 12px 0 0; }
+  .news { margin: 6px 0; padding: 8px 10px; background: var(--field); }
   .news ul { margin: 4px 0 8px; padding-left: 18px; }
+  .alarm { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding: 7px 12px; background: var(--ink); color: var(--bg); font-weight: 700; }
+  .alarm button { text-decoration: underline; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @keyframes open { from { opacity: 0; transform: translateX(-14px); } }
+  @keyframes nudge { 0%, 70%, 100% { transform: none; } 85% { transform: translateY(3px); } }
 </style>

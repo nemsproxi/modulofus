@@ -124,6 +124,8 @@ fn main() {
             commands::open_site,
             commands::open_on,
             commands::take_target,
+            commands::take_tab,
+            commands::hide_panel,
             commands::back_to_game,
             trades::trades_get,
             trades::trades_change,

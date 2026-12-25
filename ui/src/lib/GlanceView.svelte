@@ -21,10 +21,12 @@
 </div>
 
 <style>
-  .glance { height: 58px; display: grid; align-content: center; padding: 0 10px; background: var(--bg); border: 1px solid var(--edge); overflow: hidden; }
-  p { display: flex; align-items: baseline; gap: 8px; margin: 0; line-height: 24px; white-space: nowrap; }
+  .glance { height: 58px; display: grid; gap: 2px; padding: 1px; background: var(--frame); overflow: hidden; --h: #f0c24b; }
+  p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 9px; background: var(--bg); white-space: nowrap; animation: pop .12s ease-out; }
   p > span:first-child { min-width: 44px; color: var(--mut); }
-  b { font-variant-numeric: tabular-nums; }
-  .best b { color: var(--ac); }
+  b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .best { background: var(--h); color: var(--hink); }
+  .best span, .best > span:first-child { color: inherit; }
   .mut { font-size: 12px; }
+  @keyframes pop { from { opacity: 0; } }
 </style>

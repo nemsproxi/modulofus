@@ -94,5 +94,5 @@
 
 <style>
   [role='option'] { width: 100%; padding: 4px 6px; }
-  [aria-selected='true'] { background: var(--bar); box-shadow: inset 3px 0 var(--ac); }
+  [aria-selected='true'] { background: var(--field); box-shadow: inset 3px 0 var(--ac); }
 </style>

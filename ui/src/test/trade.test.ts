@@ -51,8 +51,9 @@ test('fenêtres : alertes, rangement et retour', async () => {
   await user.click(screen.getByRole('button', { name: 'Remettre comme avant' }))
   expect(invoke).toHaveBeenCalledWith('undo_arrange')
 })
-test('le jeu est plus récent que les données', () => {
+test('le jeu est plus récent que les données', async () => {
   show(Launcher, (s) => { s.newerGame = '3.9.1.2' })
+  await user.click(screen.getByRole('button', { name: 'Mes modules' }))
   expect(screen.getByText(/Dofus est passé en 3.9.1.2/)).toBeInTheDocument()
 })
 test('nouveaux raccourcis et thème', async () => {

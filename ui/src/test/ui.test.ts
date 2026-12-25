@@ -5,7 +5,11 @@ import { backend, sample, triggerName, type AppState } from '../api'
 import GanymedeModule from '../lib/GanymedeModule.svelte'
 import Launcher from '../lib/Launcher.svelte'
 import Settings from '../lib/Settings.svelte'
+import ModuleView from '../lib/ModuleView.svelte'
+import { background, groups, placeOf } from '../lib/modules'
+import { FOLDED, shell } from '../lib/shell.svelte'
 import WindowsModule from '../lib/WindowsModule.svelte'
+import engine from '../../../crates/core/src/settings.rs?raw'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
@@ -23,19 +27,79 @@ test('les noms de raccourcis sont lisibles', () => {
   expect(triggerName({ mouse: 'x2' })).toBe('Souris 5')
 })
 
+const open = (name: string) => user.click(screen.getByRole('button', { name }))
 test("l'interrupteur active ou coupe un module", async () => {
   show(Launcher)
+  expect(screen.queryByRole('switch')).toBeNull()
+  await open('Mes modules')
   await user.click(screen.getByRole('switch', { name: 'Fenêtres & souris' }))
   expect(invoke).toHaveBeenCalledWith('set_enabled', { id: 'windows', on: false })
 })
-test("le nom d'un module rouvre sa fenêtre", async () => {
-  show(Launcher)
-  await user.click(screen.getByRole('button', { name: 'Fenêtres & souris' }))
+test('la barre ne montre que les modules actifs : un clic affiche ou masque', async () => {
+  const { rerender } = show(Launcher)
+  expect(screen.queryByRole('button', { name: 'Récolte' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Fenêtres & souris' })).toHaveAttribute('aria-pressed', 'true')
+  await open('Fenêtres & souris')
+  expect(invoke).toHaveBeenCalledWith('hide_panel', { id: 'windows' })
+  const hidden = sample()
+  hidden.settings.panels.windows.visible = false
+  await rerender({ state: hidden })
+  await open('Fenêtres & souris')
   expect(invoke).toHaveBeenCalledWith('show_panel', { id: 'windows' })
 })
-test('chaque module a son interrupteur', () => {
+test('chaque module est rangé une seule fois, dans une fenêtre, un onglet ou les réglages', async () => {
   show(Launcher)
-  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Lecture automatique', 'Écoute réseau', 'Recherche globale', 'Prix & craft', 'Idées de craft', 'Bonnes affaires', 'Prix partagés', 'Métiers', 'Achats & ventes', 'Prix de vente', 'Brisage', 'Session', 'Déplacements', 'Chasse au trésor', 'Récolte', 'Quêtes', 'Donjons', 'Tour de jeu', 'Butin', 'Almanax', 'Archimonstres', 'Ganymède', 'Pense-bête', 'Minuteurs'])
+  await open('Mes modules')
+  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Prix & craft', 'Métiers', 'Bons plans', 'Ventes', 'Brisage', 'Déplacements', 'Récolte', 'Chasse au trésor', 'Archimonstres', 'Butin', 'Quêtes', 'Combat', 'Almanax', 'Fenêtres & souris', 'Recherche', 'Pense-bête'])
+  const all = [...groups.flatMap((g) => g.panes.flatMap((p) => p.tabs?.map((t) => t.id) ?? [p.id])), ...background.map((b) => b.id)]
+  expect(all.sort()).toEqual(Object.keys(sample().settings.panels).sort())
+  // Le premier onglet porte le nom de la fenêtre dans le moteur.
+  for (const p of groups.flatMap((g) => g.panes)) if (p.tabs) expect(p.tabs[0].id).toBe(p.id)
+})
+test('même répartition que le moteur', () => {
+  const homes = Object.fromEntries([...engine.matchAll(/ModuleId::(\w+(?: \| ModuleId::\w+)*) => (?:Some\(ModuleId::(\w+)\)|None),/g)]
+    .flatMap(([, ids, home]) => ids.split(' | ').map((id) => [id.replace('ModuleId::', '').toLowerCase(), home?.toLowerCase() ?? null])))
+  expect(Object.keys(homes).length).toBeGreaterThan(7)
+  for (const id of Object.keys(sample().settings.panels)) expect(placeOf(id)?.pane.id ?? null, id).toBe(id in homes ? homes[id] : id)
+})
+test('onglets et repli', async () => {
+  localStorage.clear()
+  const select = vi.fn()
+  const { unmount } = render(ModuleView, { id: 'session', state: sample(), select })
+  expect((await screen.findAllByRole('tab')).map((t) => t.textContent)).toEqual(['Achats & ventes', 'Prix à mettre', 'Session'])
+  expect(screen.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true')
+  await user.click(screen.getByRole('tab', { name: 'Prix à mettre' }))
+  expect(select).toHaveBeenCalledWith('sell')
+  await open('Replier Ventes')
+  expect(screen.queryByRole('tab')).toBeNull()
+  expect(shell.width).toBe(FOLDED)
+  unmount()
+  const { rerender } = render(ModuleView, { id: 'session', state: sample() })
+  expect(await screen.findByRole('button', { name: 'Déplier Ventes' })).toBeInTheDocument()
+  await rerender({ state: { ...sample(), alarms: ['Enclos'] } })
+  expect(screen.getByRole('alert')).toHaveTextContent('Terminé : Enclos')
+  localStorage.clear()
+})
+test('en arrière-plan : de simples interrupteurs, avec leurs détails', async () => {
+  invoke.mockImplementation((async (c: string) => (c === 'share_status' ? { on: false, homes: {}, rooms: [], market: 0, error: null } : c === 'net_status' ? { phase: 'missing', kamas: {}, recent: [] } : undefined)) as never)
+  show(Launcher, (s) => { s.settings.panels.share.enabled = true; s.settings.panels.network.enabled = false })
+  await open('Réglages')
+  expect(screen.getByRole('switch', { name: 'Lecture automatique' })).toBeChecked()
+  expect(screen.getByRole('switch', { name: 'Prix partagés' }), 'actif seulement si le partage est accepté').not.toBeChecked()
+  await user.click(screen.getByRole('switch', { name: 'Écoute réseau' }))
+  expect(invoke).toHaveBeenCalledWith('set_enabled', { id: 'network', on: true })
+  expect(await screen.findByRole('button', { name: 'Installer Npcap' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Masquer' }), 'pas de fenêtre dans la fenêtre').toBeNull()
+  await user.click(screen.getByRole('switch', { name: 'Prix partagés' }))
+  expect(invoke).toHaveBeenCalledWith('share_set', { on: true })
+  expect(await screen.findByRole('combobox', { name: /Serveur de Kiwi/ })).toBeInTheDocument()
+})
+test('un message refermé ne se rouvre pas, un nouveau oui', async () => {
+  const { rerender } = show(Launcher, (s) => { s.needsAdmin = true })
+  await open('Refermer')
+  expect(screen.queryByText(/lancé en administrateur/)).toBeNull()
+  await rerender({ state: { ...sample(), needsAdmin: true, alarms: ['Enclos'] } })
+  expect(screen.getByRole('alert')).toHaveTextContent('Terminé : Enclos')
 })
 const candidates = [
   { id: 1, title: 'Kiwi-Bleu - Iop - 3.8.4.9 - Release', name: 'Kiwi-Bleu', process: 'Dofus.exe', suggested: true },
@@ -162,8 +226,12 @@ test('Ganymède introuvable : la raison est affichée', async () => {
 
 test('version affichée, et mise à jour proposée sans s’imposer', async () => {
   const { rerender } = show(Launcher)
+  await open('Mes modules')
   expect(screen.getByText('Version 0.1.3, à jour')).toBeInTheDocument()
+  await open('Refermer')
   await rerender({ state: { ...sample(), update: { status: 'ready', version: '0.1.4', failedBefore: false } } })
+  expect(screen.queryByText('Version 0.1.4 prête')).toBeNull()
+  await open('Version 0.1.4 : mise à jour')
   expect(screen.getByText('Version 0.1.4 prête')).toBeInTheDocument()
   expect(screen.getByText("Elle s'installera quand tu quitteras ModuloFus.")).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Installer et redémarrer' }))
@@ -174,8 +242,9 @@ test('mise à jour au lancement : le choix des fenêtres laisse la place', () =>
   expect(screen.getByText('Installation de la version 0.1.4. ModuloFus va redémarrer.')).toBeInTheDocument()
   expect(screen.queryByText('Quelles fenêtres sont tes personnages ?')).toBeNull()
 })
-test('une installation ratée ne tourne pas en boucle et le dit', () => {
+test('une installation ratée ne tourne pas en boucle et le dit', async () => {
   show(Launcher, (s) => { s.update = { status: 'ready', version: '0.1.4', failedBefore: true } })
+  await open('Version 0.1.4 : mise à jour')
   expect(screen.getByText("La dernière installation n'a pas abouti.")).toBeInTheDocument()
   expect(screen.queryByText(/quand tu quitteras/)).toBeNull()
 })

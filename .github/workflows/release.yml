@@ -56,7 +56,7 @@ jobs:
           cargo run -q -p modulofus-core --example tout_ouvert > "$folder/settings.json"
           target/release/modulofus.exe &
           sleep 40
-          cargo run -q -p modulofus-win --example fenetres -- 26
+          cargo run -q -p modulofus-win --example fenetres -- 17
           if test -s "$folder/erreurs.txt"; then cat "$folder/erreurs.txt"; exit 1; fi
           tasklist //FI "IMAGENAME eq modulofus.exe" | grep -i modulofus.exe
           taskkill //F //IM modulofus.exe

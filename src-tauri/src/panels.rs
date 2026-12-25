@@ -14,6 +14,8 @@ const HUNT_HEIGHT: f64 = 700.0;
 /// Retire de la page ce qui recouvre l'outil. Aucun consentement n'est donné à la place du joueur.
 const HUNT_CLEAN: &str = include_str!("chasse.js");
 const MAX_HEIGHT: f64 = 760.0;
+/// Barre d'icônes seule. Ses tiroirs l'élargissent.
+const BAR: f64 = 48.0;
 
 pub fn label(id: ModuleId) -> &'static str {
     match id {
@@ -58,10 +60,10 @@ fn panel<'a>(s: &'a mut Settings, label: &str) -> Option<&'a mut PanelState> {
 
 fn width(label: &str) -> f64 {
     match label {
-        LAUNCHER => 256.0,
+        LAUNCHER => BAR,
         HUNT => 440.0,
-        "windows" | "ganymede" | "timers" | "session" => 280.0,
-        _ => 340.0,
+        "windows" => 320.0,
+        _ => 364.0,
     }
 }
 
@@ -99,6 +101,7 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
         WebviewWindowBuilder::new(handle, label, WebviewUrl::default())
             .title("ModuloFus")
             .inner_size(width(label), 200.0)
+            .min_inner_size(1.0, 1.0) // sinon Windows élargit la barre et les fenêtres repliées
             .decorations(false)
             .shadow(false)
             .resizable(false)
@@ -154,21 +157,16 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
 /// La croix masque la fenêtre : le module continue.
 pub fn hide(window: &WebviewWindow, app: &Arc<App>) {
     let _ = window.hide();
-    if module(window.label()).is_some() {
-        app.change(|s| {
-            if let Some(p) = panel(s, window.label()) {
-                p.visible = false;
-            }
-        });
+    if let Some(id) = module(window.label()) {
+        app.change(|s| set_all(s, id, |p| p.visible = false));
     }
 }
 
+/// Affiche la fenêtre de ce module. S'il travaille en arrière-plan, c'est la fenêtre principale.
 pub fn show_module(handle: &AppHandle, app: &Arc<App>, id: ModuleId) {
-    app.change(|s| {
-        if let Some(p) = s.panels.get_mut(&id) {
-            p.visible = true;
-        }
-    });
+    let Some(home) = id.home() else { return crate::tray::open_launcher(handle, app) };
+    app.change(|s| set_all(s, id, |p| p.visible = true));
+    let id = home;
     let _ = show(handle, app, label(id));
     // Déjà ouverte mais cachée derrière le jeu : on la ramène devant.
     if let Some(window) = handle.get_webview_window(label(id)) {
@@ -177,19 +175,60 @@ pub fn show_module(handle: &AppHandle, app: &Arc<App>, id: ModuleId) {
     }
 }
 
+/// Masque la fenêtre d'un module, à la demande de la barre.
+pub fn hide_module(handle: &AppHandle, app: &Arc<App>, id: ModuleId) {
+    if let Some(window) = id.home().and_then(|h| handle.get_webview_window(label(h))) {
+        hide(&window, app);
+    }
+}
+
+/// Même changement pour tous les modules d'une fenêtre.
+fn set_all(s: &mut Settings, id: ModuleId, change: impl Fn(&mut PanelState)) {
+    for member in id.family() {
+        if let Some(p) = s.panels.get_mut(&member) {
+            change(p);
+        }
+    }
+}
+
 /// Ce qu'une fenêtre doit montrer à son ouverture, demandé par une autre.
 #[derive(Default)]
-pub struct Targets(pub std::sync::Mutex<std::collections::HashMap<String, String>>);
+pub struct Targets(std::sync::Mutex<Wanted>);
+#[derive(Default)]
+struct Wanted {
+    /// Par module : l'objet, le lieu ou le monstre.
+    targets: std::collections::HashMap<ModuleId, String>,
+    /// Par fenêtre : l'onglet.
+    tabs: std::collections::HashMap<String, ModuleId>,
+}
+
+impl Targets {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Wanted> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn take(&self, id: ModuleId) -> Option<String> {
+        self.lock().targets.remove(&id)
+    }
+    pub fn take_tab(&self, window: &str) -> Option<ModuleId> {
+        self.lock().tabs.remove(window)
+    }
+}
 
 /// Ouvre un module sur un objet, un lieu ou un monstre précis.
 pub fn open_on(handle: &AppHandle, app: &Arc<App>, id: ModuleId, target: String) {
-    handle.state::<Targets>().0.lock().unwrap_or_else(|e| e.into_inner()).insert(label(id).into(), target);
+    let Some(home) = id.home() else { return show_module(handle, app, id) };
+    {
+        let targets = handle.state::<Targets>();
+        let mut wanted = targets.lock();
+        wanted.targets.insert(id, target);
+        wanted.tabs.insert(label(home).into(), id);
+    }
     if !app.settings().panels[&id].enabled {
         set_enabled(handle, app, id, true);
     }
     show_module(handle, app, id);
     // La fenêtre vient chercher sa cible elle-même : elle vient peut-être d'être créée.
-    let _ = handle.emit_to(label(id), "target", ());
+    let _ = handle.emit_to(label(home), "target", ());
 }
 
 /// Barre de recherche demandée au clavier. Un deuxième appui la referme.
@@ -207,13 +246,10 @@ pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
 }
 
 pub fn set_enabled(handle: &AppHandle, app: &Arc<App>, id: ModuleId, on: bool) {
-    app.change(|s| {
-        if let Some(p) = s.panels.get_mut(&id) {
-            p.enabled = on;
-            p.visible = true;
-        }
-    });
+    let home = id.home();
+    app.change(|s| set_all(s, id, |p| (p.enabled, p.visible) = (on, home.is_some())));
     app.update_hooks();
+    let Some(id) = home else { return };
     if on {
         let _ = show(handle, app, label(id));
     } else if let Some(window) = handle.get_webview_window(label(id)) {
@@ -232,22 +268,37 @@ pub fn set_pinned(handle: &AppHandle, app: &Arc<App>, label: &str, on: bool) {
     }
 }
 
-/// Ajuste la hauteur au contenu, et remonte la fenêtre si elle dépasse en bas de l'écran.
-pub fn fit(window: &WebviewWindow, height: f64) {
+/// Fenêtres poussées par leur tiroir : place d'avant, place d'après.
+static PUSHED: std::sync::Mutex<std::collections::BTreeMap<String, (i32, i32)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Ajuste la taille au contenu, et remonte la fenêtre si elle dépasse en bas de l'écran.
+pub fn fit(window: &WebviewWindow, height: f64, wanted: Option<f64>) {
     if window.label() == crate::screen::OVERLAY {
         return;
     }
     let height = height.clamp(40.0, MAX_HEIGHT);
-    let _ = window.set_size(LogicalSize::new(width(window.label()), height));
+    let width = wanted.map_or(width(window.label()), |w| w.clamp(24.0, 480.0));
+    let _ = window.set_size(LogicalSize::new(width, height));
     let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { return };
-    let height = (height * window.scale_factor().unwrap_or(1.0)).round() as i32;
+    let px = |v: f64| (v * window.scale_factor().unwrap_or(1.0)).round() as i32;
+    let (width, height) = (px(width), px(height));
     let screens = game::screens();
     let Some(s) = screens.iter().find(|s| (s.x..s.x + s.w).contains(&rect.x) && (s.y..s.y + s.h).contains(&rect.y)) else {
         return;
     };
     let y = rect.y.min(s.y + s.h - height).max(s.y);
-    if y != rect.y {
-        let _ = window.set_position(PhysicalPosition::new(rect.x, y));
+    // Un tiroir ouvert près du bord droit pousse la fenêtre ; refermé, elle revient où le joueur l'avait mise.
+    let mut pushed = PUSHED.lock().unwrap_or_else(|e| e.into_inner());
+    let from = match pushed.remove(window.label()) {
+        Some((before, after)) if after == rect.x => before,
+        _ => rect.x,
+    };
+    let x = from.min(s.x + s.w - width).max(s.x.min(from));
+    if x != from {
+        pushed.insert(window.label().into(), (from, x));
+    }
+    if (x, y) != (rect.x, rect.y) {
+        let _ = window.set_position(PhysicalPosition::new(x, y));
     }
 }
 
@@ -256,7 +307,7 @@ pub fn apply_all(handle: &AppHandle, app: &Arc<App>) {
     if let Err(e) = show(handle, app, LAUNCHER) {
         crate::report(&format!("La fenêtre de ModuloFus n'a pas pu s'ouvrir : {e}"));
     }
-    for (id, state) in app.settings().panels {
+    for (id, state) in app.settings().panels.into_iter().filter(|(id, _)| id.home() == Some(*id)) {
         let existing = handle.get_webview_window(label(id));
         if state.enabled && state.visible {
             let _ = show(handle, app, label(id));

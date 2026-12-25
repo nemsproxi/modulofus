@@ -37,7 +37,7 @@ test('on vérifie d’abord : impossible d’appliquer sans avoir vu la liste', 
 })
 test('sans l’écoute réseau, rien ne se lance', async () => {
   show(false)
-  expect(await screen.findByText(/Active d'abord le module/)).toBeInTheDocument()
+  expect(await screen.findByText(/dans les réglages/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Vérifier mes prix' })).toBeNull()
 })
 test('liste vérifiée : baisses, taxe, prix laissés, et seulement ce qui est coché est appliqué', async () => {

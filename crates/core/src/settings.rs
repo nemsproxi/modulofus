@@ -65,6 +65,28 @@ impl ModuleId {
         ModuleId::Share,
         ModuleId::Sell,
     ];
+
+    /// Fenêtre où ce module s'affiche : la sienne, ou celle dont il est un onglet. `None` : il travaille en arrière-plan et
+    /// se règle dans la fenêtre principale.
+    pub fn home(self) -> Option<ModuleId> {
+        match self {
+            ModuleId::Screen | ModuleId::Network | ModuleId::Share => None,
+            ModuleId::Deals => Some(ModuleId::Ideas),
+            ModuleId::Sell | ModuleId::Session => Some(ModuleId::Trades),
+            ModuleId::Ganymede => Some(ModuleId::Quests),
+            ModuleId::Turn => Some(ModuleId::Dungeons),
+            ModuleId::Timers => Some(ModuleId::Notes),
+            own => Some(own),
+        }
+    }
+
+    /// Modules activés et coupés ensemble, celui-ci compris.
+    pub fn family(self) -> Vec<ModuleId> {
+        match self.home() {
+            None => vec![self],
+            home => ModuleId::ALL.into_iter().filter(|id| id.home() == home).collect(),
+        }
+    }
 }
 
 /// Manière de refaire un clic dans les autres fenêtres.
@@ -138,8 +160,7 @@ impl Default for Settings {
         let panel = |id| (
             id, PanelState {
             enabled: matches!(id, ModuleId::Windows | ModuleId::Screen),
-            // La lecture travaille seule : sa fenêtre ne s'ouvre que si on la demande.
-            visible: id != ModuleId::Screen,
+            visible: id.home().is_some(),
             ..PanelState::default()
         });
         Self {
@@ -165,6 +186,24 @@ impl Default for Settings {
     }
 }
 
+/// Met d'accord les modules d'une même fenêtre. Avant la 0.1.23, chacun avait la sienne.
+fn gather(panels: &mut BTreeMap<ModuleId, PanelState>) {
+    for id in ModuleId::ALL {
+        if id.home().is_none() {
+            panels.entry(id).or_default().visible = false;
+        } else if id.home() == Some(id) {
+            let family = id.family();
+            let Some(first) = std::iter::once(id).chain(family.clone()).find(|m| panels[m].enabled) else { continue };
+            let shown = family.iter().any(|m| panels[m].enabled && panels[m].visible);
+            // La fenêtre reste où le joueur avait mis la première qu'il utilisait.
+            let window = PanelState { visible: shown, ..panels[&first].clone() };
+            for member in family {
+                panels.insert(member, window.clone());
+            }
+        }
+    }
+}
+
 /// Vérifie et complète des réglages.
 pub fn parse(text: &str) -> Result<Settings, String> {
     let value: serde_json::Value =
@@ -182,6 +221,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     for (id, panel) in Settings::default().panels {
         settings.panels.entry(id).or_insert(panel);
     }
+    gather(&mut settings.panels);
     Ok(settings)
 }
 
@@ -273,6 +313,26 @@ mod tests {
         assert_eq!(warning, None);
         assert!(s.panels[&ModuleId::Craft].enabled && s.panels[&ModuleId::Craft].pinned);
         assert!(s.panels[&ModuleId::Windows].enabled, "un module absent du fichier garde ses valeurs par défaut");
+    }
+    #[test]
+    fn modules_reunis_dans_une_meme_fenetre() {
+        let mut s = Settings::default();
+        let place = Some(Rect { x: 7, y: 8, w: 340, h: 200 });
+        // Avant : Prix de vente ouvert, Achats & ventes coupé, Tour de jeu actif mais masqué, écoute réseau affichée.
+        for (id, visible, rect) in [(ModuleId::Sell, true, place), (ModuleId::Turn, false, None), (ModuleId::Network, true, None)] {
+            s.panels.insert(id, PanelState { enabled: true, visible, rect, ..PanelState::default() });
+        }
+        let s = parse(&serde_json::to_string(&s).unwrap()).unwrap();
+        for id in [ModuleId::Trades, ModuleId::Sell, ModuleId::Session] {
+            assert_eq!((s.panels[&id].enabled, s.panels[&id].visible, s.panels[&id].rect), (true, true, place), "{id:?}");
+        }
+        assert_eq!((s.panels[&ModuleId::Dungeons].enabled, s.panels[&ModuleId::Dungeons].visible), (true, false));
+        assert_eq!((s.panels[&ModuleId::Network].enabled, s.panels[&ModuleId::Network].visible), (true, false), "en arrière-plan");
+        assert!(!s.panels[&ModuleId::Ideas].enabled && !s.panels[&ModuleId::Deals].enabled);
+        assert_eq!(parse(&serde_json::to_string(&s).unwrap()).unwrap(), s, "une seule fois");
+        let windows: Vec<ModuleId> = ModuleId::ALL.into_iter().filter(|id| id.home() == Some(*id)).collect();
+        assert_eq!(windows.len(), 16);
+        assert!(ModuleId::ALL.iter().filter_map(|id| id.home()).all(|h| windows.contains(&h)));
     }
     #[test]
     fn import_refuse() {

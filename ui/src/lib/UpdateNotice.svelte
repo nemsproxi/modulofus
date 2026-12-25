@@ -24,7 +24,7 @@
 {/if}
 
 <style>
-  .box { margin: 6px 0; padding: 8px 10px; background: var(--bar); border: 1px solid var(--ac); border-radius: 4px; }
+  .box { margin: 6px 0; padding: 8px 10px; background: var(--field); box-shadow: inset 3px 0 0 #c1e02b; }
   .box p { margin: 2px 0 6px; }
   .box .btn { margin-top: 4px; }
 </style>

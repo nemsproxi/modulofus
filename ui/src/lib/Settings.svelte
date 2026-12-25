@@ -1,5 +1,6 @@
 <script lang="ts">
   import { open, save } from '@tauri-apps/plugin-dialog'
+  import BackgroundSettings from './BackgroundSettings.svelte'
   import Switch from './Switch.svelte'
   import { themes } from './themes'
   import UpdateNotice from './UpdateNotice.svelte'
@@ -69,6 +70,9 @@
   })
 </script>
 
+<h2>En arrière-plan</h2>
+<BackgroundSettings state={app} />
+
 <h2>Raccourcis</h2>
 {#if !active}<p class="mut">Active « Fenêtres & souris » pour changer les raccourcis.</p>{/if}
 {#each rows as { name, action } (name)}
@@ -118,7 +122,7 @@
 {#if note}<p class="mut" role="status">{note}</p>{/if}
 
 <style>
-  h2 { font-size: 13px; font-weight: 650; color: var(--mut); margin: 12px 0 2px; }
+  h2 { font-size: 14px; font-weight: 600; color: var(--mut); margin: 18px 0 2px; }
   h2:first-child { margin-top: 4px; }
   .files { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
 </style>
