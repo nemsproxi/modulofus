@@ -32,29 +32,30 @@
   <input type="search" aria-label="Chercher une ressource" placeholder="Chercher une ressource" autocomplete="off" bind:value={query}
     onkeydown={(e) => e.key === 'Enter' && found?.[0] && open(found[0])} />
   {#if found}
-    {#each found as row (row[0])}<button class="row result link" onclick={() => open(row)}>{row[1]}</button>
-    {:else}<p class="mut">Aucun monstre ni zone de récolte connu pour cet objet. Il se fabrique peut-être, ou vient d'une quête.</p>{/each}
+    <div class="list">{#each found as row (row[0])}<button class="row go" onclick={() => open(row)}>{row[1]}</button>
+      {:else}<p class="empty"><b>Rien trouvé</b>Aucun monstre ni zone de récolte connu pour cet objet. Il se fabrique peut-être, ou vient d'une quête.</p>{/each}</div>
   {:else if picked}
-    <h2><CopyName name={picked[1]} /></h2>
-    <button class="small-link" onclick={() => openSite(itemPage(picked![0]))}>Fiche DofusDB</button>
+    <div class="head"><h2><CopyName name={picked[1]} /></h2><button class="small-link" onclick={() => openSite(itemPage(picked![0]))}>Fiche DofusDB</button></div>
     {#if picked[3].length}<h3>À récolter</h3><p>{zones(picked[3])}</p>{/if}
     {#if picked[2].length}
       <h3>Sur les monstres, à 100 de prospection</h3>
-      {#each picked[2].slice(0, 40) as [id, low, high, condition] (id)}
-        {let m = $derived(monsters[id])}
-        <div class="row"><span class="grow text"><button class="link" title="Fiche DofusDB" onclick={() => openSite(monsterPage(id))}>{m[0]}</button><span class="mut">, niv. {m[1] === m[2] ? m[1] : `${m[1]} à ${m[2]}`}</span><br />
-            <span class="mut">{zones(m[3]) || 'zone inconnue'}{condition ? '. Sous condition (quête, événement…)' : ''}</span></span>
-          <span class="num">{rate(low, high)} %</span></div>
-      {/each}
+      <div class="list">
+        {#each picked[2].slice(0, 40) as [id, low, high, condition] (id)}
+          {let m = $derived(monsters[id])}
+          <button class="row go" title="Fiche DofusDB" onclick={() => openSite(monsterPage(id))}><span class="grow text">{m[0]}<span class="mut">, niv. {m[1] === m[2] ? m[1] : `${m[1]} à ${m[2]}`}</span><br />
+              <span class="mut">{zones(m[3]) || 'zone inconnue'}{condition ? '. Sous condition (quête, événement…)' : ''}</span></span>
+            <b class="num">{rate(low, high)} %</b></button>
+        {/each}
+      </div>
       {#if picked[2].length > 40}<p class="mut">Les 40 meilleurs taux sur {picked[2].length} monstres</p>{/if}
     {/if}
-  {:else}<p class="mut">Cherche un ingrédient pour savoir quels monstres le donnent, ou où le récolter.</p>{/if}
+  {:else}<p class="empty"><b>Cherche un ingrédient</b>Tu verras quels monstres le donnent, et où le récolter.</p>{/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
 <style>
-  h2 { margin: 8px 0 0; font-size: 18px; }
   p { margin: 4px 0; }
-  .result { width: 100%; }
-  .text { padding: 5px 0; }
+  .head { margin-top: 10px; }
+  .text { padding: 4px 0; line-height: 1.3; }
+  .row b { color: var(--ac); font-size: 16px; font-weight: 600; }
 </style>
