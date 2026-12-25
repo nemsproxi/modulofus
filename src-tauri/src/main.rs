@@ -72,6 +72,10 @@ fn main() {
             commands::import_settings,
             commands::dismiss_warning,
             commands::diagnostic,
+            commands::companion_open,
+            commands::companion_choose,
+            commands::companion_pin,
+            commands::companion_beside,
             workshop::craft_prefs,
             workshop::craft_set_prefs,
             workshop::craft_search,
@@ -97,6 +101,10 @@ fn main() {
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
+            if app.settings().panels[&modulofus_core::settings::ModuleId::Ganymede].enabled {
+                // Absente ou déplacée : son module le dira quand on voudra l'ouvrir.
+                let _ = app.companion_open();
+            }
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(2));
                 panels::rescue(&handle);

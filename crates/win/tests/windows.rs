@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use modulofus_core::input::{InputEvent, MouseButton, Trigger};
 use modulofus_core::settings::ClickMethod;
-use modulofus_win::{click, game, hook, snap};
+use modulofus_win::{click, companion, game, hook, snap};
 use std::sync::{atomic::AtomicBool, mpsc};
 use std::{thread, time::Duration};
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
@@ -141,6 +141,27 @@ fn aimante_et_se_decolle() {
     // On repart de la souris : 20 px plus loin, la fenêtre se décolle.
     drag(&a, (310, 210), &[(305, 210), (290, 210)]);
     assert_eq!(a.rect().0, 280);
+}
+
+#[test]
+fn une_fenetre_d_un_autre_programme_suit_le_groupe() {
+    let _g = start();
+    let main = TestWindow::with("Principale", 200, 200, 200, 150, |h| snap::attach(h, true));
+    let other = TestWindow::new("Ganymède", 700, 200, 100, 150);
+    snap::follow(Some(other.0));
+    companion::place_beside(other.0, main.0);
+    assert!(wait_for(|| other.rect() == (400, 200, 100, 150)), "collée à droite : {:?}", other.rect());
+    drag(&main, (210, 210), &[(240, 230), (260, 240)]);
+    assert!(wait_for(|| other.rect().0 == 450 && other.rect().1 == 230));
+    snap::follow(None);
+    drag(&main, (260, 240), &[(210, 210)]);
+    assert_eq!(other.rect().0, 450, "plus suivie");
+    companion::set_topmost(other.0, true);
+    assert!(wait_for(|| companion::is_topmost(other.0)));
+    companion::set_topmost(other.0, false);
+    assert!(wait_for(|| !companion::is_topmost(other.0)));
+    other.close();
+    companion::place_beside(other.0, main.0);
 }
 
 #[test]

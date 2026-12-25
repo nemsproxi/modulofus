@@ -6,11 +6,11 @@
 
   let { state: app }: { state: AppState } = $props()
   let settings = $state(false)
-  const modules: { id: ModuleId; name: string; ready: boolean }[] = [
-    { id: 'windows', name: 'Fenêtres & souris', ready: true },
-    { id: 'craft', name: 'Prix & craft', ready: true },
-    { id: 'jobs', name: 'Métiers', ready: true },
-    { id: 'ganymede', name: 'Ganymède', ready: false },
+  const modules: { id: ModuleId; name: string }[] = [
+    { id: 'windows', name: 'Fenêtres & souris' },
+    { id: 'craft', name: 'Prix & craft' },
+    { id: 'jobs', name: 'Métiers' },
+    { id: 'ganymede', name: 'Ganymède' },
   ]
 </script>
 
@@ -30,15 +30,11 @@
   {#if settings}
     <Settings state={app} />
   {:else}
-    {#each modules as { id, name, ready } (id)}
+    {#each modules as { id, name } (id)}
       <div class="row">
-        {#if ready}
-          {let on = $derived(app.settings.panels[id].enabled)}
-          <button class="grow link" disabled={!on} onclick={() => backend.invoke('show_panel', { id })}>{name}</button>
-          <Switch label={name} {on} change={(on) => backend.invoke('set_enabled', { id, on })} />
-        {:else}
-          <span class="grow mut">{name}</span><span class="mut">Bientôt</span>
-        {/if}
+        {let on = $derived(app.settings.panels[id].enabled)}
+        <button class="grow link" disabled={!on} onclick={() => backend.invoke('show_panel', { id })}>{name}</button>
+        <Switch label={name} {on} change={(on) => backend.invoke('set_enabled', { id, on })} />
       </div>
     {/each}
   {/if}

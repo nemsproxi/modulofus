@@ -13,12 +13,14 @@ export interface Settings {
   order: string[]
   repeat_unchecked: string[]
   click_method: ClickMethod
+  companion: { pinned: boolean }
 }
 export interface Account {
   id: number; name: string | null; minimized: boolean; active: boolean; checked: boolean; sameShape: boolean
 }
 export interface AppState {
   settings: Settings; accounts: Account[]; repeat: boolean; needsAdmin: boolean; warning: string | null
+  companionOpen: boolean
 }
 
 /** Hors de Tauri (tests, aperçu dans un navigateur), les commandes ne font rien. */
@@ -65,9 +67,9 @@ export function sample(): AppState {
         [{ mouse: 'x1' }, 'previous'],
         [{ key: { vk: 119, ctrl: false, alt: false, shift: false } }, 'stopRepeat'],
       ],
-      order: [], repeat_unchecked: [], click_method: 'background',
+      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true },
     },
     accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
-    repeat: false, needsAdmin: false, warning: null,
+    repeat: false, needsAdmin: false, warning: null, companionOpen: false,
   }
 }

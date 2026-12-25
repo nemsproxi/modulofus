@@ -124,6 +124,10 @@ pub fn exists(id: WindowId) -> bool {
     unsafe { IsWindow(Some(hwnd(id))).as_bool() }
 }
 
+pub fn minimized(id: WindowId) -> bool {
+    unsafe { IsIconic(hwnd(id)).as_bool() }
+}
+
 pub fn foreground() -> Option<WindowId> {
     let h = unsafe { GetForegroundWindow() };
     (!h.is_invalid()).then_some(h.0 as WindowId)

@@ -153,6 +153,13 @@ test('objectif hors d’atteinte : le plan le dit', async () => {
   render(JobsModule, { state: sample() })
   expect(await screen.findByText('Le plan s’arrête au niveau 82 : plus assez de recettes avec un prix connu.')).toBeInTheDocument()
 })
+test('saisir un prix manquant depuis le plan de métier', async () => {
+  render(JobsModule, { state: sample() })
+  const first = demo.job_plan.toCheck[0].item
+  await user.click(await screen.findByRole('button', { name: `Prix de ${first.name}` }))
+  replies.craft_sheet = demo.resource
+  expect(await screen.findByLabelText(/Lot de 1$|Offre la moins chère/)).toBeInTheDocument()
+})
 test('les ingrédients à consulter se copient', async () => {
   render(JobsModule, { state: sample() })
   const first = demo.job_plan.toCheck[0].item.name

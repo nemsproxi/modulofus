@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample, triggerName, type AppState } from '../api'
+import GanymedeModule from '../lib/GanymedeModule.svelte'
 import Launcher from '../lib/Launcher.svelte'
 import Settings from '../lib/Settings.svelte'
 import WindowsModule from '../lib/WindowsModule.svelte'
@@ -32,10 +33,9 @@ test("le nom d'un module rouvre sa fenêtre", async () => {
   await user.click(screen.getByRole('button', { name: 'Fenêtres & souris' }))
   expect(invoke).toHaveBeenCalledWith('show_panel', { id: 'windows' })
 })
-test('les modules à venir sont grisés', () => {
+test('chaque module a son interrupteur', () => {
   show(Launcher)
-  expect(screen.getAllByText('Bientôt')).toHaveLength(1)
-  expect(screen.queryByRole('switch', { name: 'Ganymède' })).toBeNull()
+  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Prix & craft', 'Métiers', 'Ganymède'])
 })
 test('la croix masque sans couper le module', async () => {
   show(WindowsModule)
@@ -91,6 +91,24 @@ test('administrateur et avertissement', async () => {
   expect(screen.getByText('Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l\'horloge), puis relance-le en administrateur.')).toBeInTheDocument()
   await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Fermer' }))
   expect(invoke).toHaveBeenCalledWith('dismiss_warning')
+})
+
+test('Ganymède : ouvrir, coller, garder devant', async () => {
+  const { rerender } = show(GanymedeModule)
+  await user.click(screen.getByRole('button', { name: 'Ouvrir Ganymède' }))
+  expect(invoke).toHaveBeenCalledWith('companion_open')
+  await rerender({ state: { ...sample(), companionOpen: true } })
+  await user.click(screen.getByRole('button', { name: 'Coller à ModuloFus' }))
+  expect(invoke).toHaveBeenCalledWith('companion_beside')
+  await user.click(screen.getByRole('switch', { name: 'Ganymède par-dessus Dofus' }))
+  expect(invoke).toHaveBeenCalledWith('companion_pin', { on: false })
+})
+test('Ganymède introuvable : la raison est affichée', async () => {
+  invoke.mockRejectedValue("Ganymède n'est pas installé à l'endroit habituel. Choisis son programme.")
+  show(GanymedeModule)
+  await user.click(screen.getByRole('button', { name: 'Ouvrir Ganymède' }))
+  expect(await screen.findByText(/pas installé à l'endroit habituel/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Choisir le programme' })).toBeInTheDocument()
 })
 
 test('changer un raccourci', async () => {

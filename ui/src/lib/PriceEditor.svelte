@@ -44,7 +44,7 @@
       <label class="row">
         <span class="grow">{label}</span>
         {#if known}<span class="mut">{ago(known.at)}</span>{/if}
-        <input inputmode="decimal" autocomplete="off" aria-label={label} placeholder="aucune offre" value={known ? kamas(known.price) : ''}
+        <input inputmode="decimal" autocomplete="off" aria-label={label} placeholder={lot === 0 ? 'inconnu' : 'aucune offre'} value={known ? kamas(known.price) : ''}
           onkeydown={(e) => e.key === 'Enter' && save(lot, e.currentTarget)}
           onblur={(e) => save(lot, e.currentTarget)} />
       </label>

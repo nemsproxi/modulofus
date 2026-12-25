@@ -7,7 +7,7 @@ use modulofus_core::input::{Action, Trigger};
 use modulofus_core::settings::{ClickMethod, ModuleId};
 use modulofus_win::engine::{App, AppState};
 use std::{path::PathBuf, sync::Arc};
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 type Shared<'a> = State<'a, Arc<App>>;
 type Reply<T = ()> = Result<T, String>;
@@ -83,6 +83,27 @@ pub async fn export_settings(app: Shared<'_>, path: PathBuf) -> Reply {
 pub async fn import_settings(handle: AppHandle, app: Shared<'_>, path: PathBuf) -> Reply {
     app.import(path)?;
     panels::apply_all(&handle, &app);
+    Ok(())
+}
+#[tauri::command]
+pub async fn companion_open(app: Shared<'_>) -> Reply {
+    app.companion_open()
+}
+#[tauri::command]
+pub async fn companion_choose(app: Shared<'_>, path: PathBuf) -> Reply {
+    app.companion_choose(path)
+}
+#[tauri::command]
+pub async fn companion_pin(app: Shared<'_>, on: bool) -> Reply {
+    app.companion_pin(on);
+    Ok(())
+}
+#[tauri::command]
+pub async fn companion_beside(handle: AppHandle, app: Shared<'_>) -> Reply {
+    // À côté de la fenêtre principale, celle qui entraîne les autres.
+    if let Some(hwnd) = handle.get_webview_window(panels::LAUNCHER).and_then(|w| w.hwnd().ok()) {
+        app.companion_beside(hwnd.0 as WindowId);
+    }
     Ok(())
 }
 #[tauri::command]

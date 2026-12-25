@@ -3,6 +3,7 @@
   import { onMount } from 'svelte'
   import { backend, inTauri, sample, type AppState } from './api'
   import CraftModule from './lib/CraftModule.svelte'
+  import GanymedeModule from './lib/GanymedeModule.svelte'
   import JobsModule from './lib/JobsModule.svelte'
   import Launcher from './lib/Launcher.svelte'
   import WindowsModule from './lib/WindowsModule.svelte'
@@ -36,6 +37,7 @@
     {#if label === 'windows'}<WindowsModule state={app} />
     {:else if label === 'craft'}<CraftModule state={app} />
     {:else if label === 'jobs'}<JobsModule state={app} />
+    {:else if label === 'ganymede'}<GanymedeModule state={app} />
     {:else}<Launcher state={app} />{/if}
   {/if}
 </div>
