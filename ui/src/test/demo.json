@@ -2363,6 +2363,40 @@
     "traffic": true
   },
   "now": 1798200000,
+  "purse_get": {
+    "days": [
+      {
+        "at": 1798196400,
+        "gain": 126567
+      },
+      {
+        "at": 1798110000,
+        "gain": 410000
+      },
+      {
+        "at": 1798023600,
+        "gain": 0
+      }
+    ],
+    "hands": [
+      {
+        "kamas": 1234567,
+        "name": "Kiwi-Bleu",
+        "today": 214567
+      },
+      {
+        "kamas": 812000,
+        "name": "Prune",
+        "today": -88000
+      }
+    ],
+    "heard": [
+      "Kiwi-Bleu",
+      "Prune"
+    ],
+    "run": null,
+    "sold": {}
+  },
   "resource": {
     "average": null,
     "craft": {

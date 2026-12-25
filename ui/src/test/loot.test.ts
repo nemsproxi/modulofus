@@ -4,16 +4,19 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import LootModule from '../lib/LootModule.svelte'
 import SessionModule from '../lib/SessionModule.svelte'
+import type { Purse } from '../workshop'
 import { perHour } from '../lib/desk'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
 const plain = (e: HTMLElement) => e.textContent!.replace(/\s+/g, ' ')
 let sessions: unknown[]
+let purse: Purse | undefined
 beforeEach(() => {
   sessions = []
   invoke.mockReset()
-  invoke.mockImplementation((async (c: string) => (c === 'desk_get' ? { sessions: structuredClone(sessions) } : undefined)) as never)
+  purse = undefined
+  invoke.mockImplementation((async (c: string) => (c === 'desk_get' ? { sessions: structuredClone(sessions) } : c === 'purse_get' ? purse : undefined)) as never)
 })
 
 test('butin : monstres, taux et zones', async () => {
@@ -62,4 +65,46 @@ test('montant illisible', async () => {
   render(SessionModule, { state: sample() })
   await user.type(await screen.findByLabelText('Kamas au départ'), 'beaucoup{Enter}')
   expect(screen.getByText('Montant illisible. Exemples : 250000, 12k, 1,5m')).toBeInTheDocument()
+})
+
+/** Écoute réseau active, et deux personnages sur trois déjà suivis. */
+function listening(more: Partial<Purse> = {}) {
+  purse = { hands: [{ name: 'Kiwi-Bleu', kamas: 1_200_000, today: 200_000 }, { name: 'Prune', kamas: 300_000, today: 0 }], days: [{ at: 1_798_200_000, gain: 200_000 }], heard: ['Kiwi-Bleu'], run: null, sold: {}, ...more }
+  const state = sample()
+  state.settings.panels.network.enabled = true
+  return state
+}
+test('avec l’écoute réseau, une session démarre et se termine sans rien taper', async () => {
+  const state = listening()
+  const { unmount } = render(SessionModule, { state })
+  await screen.findByText('Tes kamas')
+  expect(screen.queryByLabelText('Kamas au départ')).toBeNull()
+  expect(plain(document.body)).toContain('Total1 500 000')
+  await user.click(screen.getByRole('button', { name: 'Démarrer' }))
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { startSession: { kamas: 1_500_000, text: '', auto: true } } })
+  unmount()
+
+  const start = Math.floor(Date.now() / 1000) - 1800
+  sessions = [{ startedAt: start, endedAt: null, before: 1_500_000, after: null, text: '', auto: true }]
+  listening({ run: { before: 1_400_000, after: 1_500_000, gains: [['Kiwi-Bleu', 100_000], ['Prune', 0]] }, sold: { [start]: 45_000 } })
+  render(SessionModule, { state })
+  expect(plain(await screen.findByTestId('won'))).toContain('+100 000 kamas')
+  expect(plain(document.body)).toMatch(/\+(200 000|199 \d{3}) par heure/)
+  expect(plain(document.body)).toContain('Pas encore suivi : Prune.')
+  expect(plain(document.body)).toContain('Vendu en HDV pendant ce temps : 45 000')
+  expect(screen.queryByLabelText('Kamas maintenant')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Terminer' }))
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { endSession: { kamas: 1_500_000, before: 1_400_000 } } })
+})
+test('les kamas se tapent encore, si on préfère ou sans écoute réseau', async () => {
+  const state = listening()
+  const { unmount } = render(SessionModule, { state })
+  await user.click(await screen.findByRole('button', { name: 'Les taper moi-même' }))
+  expect(screen.getByLabelText('Kamas au départ')).toBeInTheDocument()
+  unmount()
+  // Coupée depuis : les derniers montants restent visibles, mais ne servent plus à compter.
+  state.settings.panels.network.enabled = false
+  render(SessionModule, { state })
+  expect(await screen.findByText('Tes kamas')).toBeInTheDocument()
+  expect(screen.getByLabelText('Kamas au départ')).toBeInTheDocument()
 })

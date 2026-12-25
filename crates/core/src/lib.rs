@@ -21,3 +21,4 @@ pub mod shared;
 pub mod sell;
 pub mod paste;
 pub mod ganymede;
+pub mod purse;

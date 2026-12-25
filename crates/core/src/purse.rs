@@ -1,0 +1,272 @@
+//! Kamas de chaque personnage au fil du temps, d'après le jeu.
+
+use crate::trades::{State, Trade};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+const DAY: i64 = 86_400;
+/// Au-delà, seul le dernier montant de chaque jour est gardé.
+const DETAILED: i64 = 3 * DAY;
+const KEPT: i64 = 90 * DAY;
+const DAYS_SHOWN: i64 = 7;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Point {
+    name: String,
+    at: i64,
+    kamas: u64,
+    /// Rien n'était suivi juste avant : la différence avec le montant précédent n'est pas datée.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    cut: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Hand {
+    pub name: String,
+    pub kamas: u64,
+    pub today: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Day {
+    /// Un instant de ce jour.
+    pub at: i64,
+    pub gain: i64,
+}
+
+/// Ce que chaque personnage a gagné depuis un instant.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Run {
+    pub before: u64,
+    pub after: u64,
+    pub gains: Vec<(String, i64)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct View {
+    pub hands: Vec<Hand>,
+    /// Le plus récent d'abord.
+    pub days: Vec<Day>,
+    /// Personnages dont les kamas sont suivis en ce moment.
+    pub heard: BTreeSet<String>,
+}
+
+pub struct Purse {
+    path: PathBuf,
+    hands: BTreeMap<String, Vec<Point>>,
+    heard: BTreeSet<String>,
+}
+
+fn gap(after: u64, before: u64) -> i64 {
+    after as i64 - before as i64
+}
+
+/// Dernier montant connu à cet instant.
+fn value(points: &[Point], at: i64) -> Option<&Point> {
+    points[..points.partition_point(|p| p.at <= at)].last()
+}
+
+/// Différence entre deux instants. Avant le premier montant connu, rien n'est compté.
+fn gain(points: &[Point], from: i64, to: i64) -> i64 {
+    let Some(last) = value(points, to) else { return 0 };
+    gap(last.kamas, value(points, from).unwrap_or(&points[0]).kamas)
+}
+
+impl Purse {
+    /// `shift` : avance de l'heure du joueur sur l'heure universelle, en secondes.
+    pub fn open(dir: &Path, now: i64, shift: i64) -> Self {
+        let path = dir.join("kamas.jsonl");
+        let text = crate::files::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+        let mut hands: BTreeMap<String, Vec<Point>> = BTreeMap::new();
+        let mut read = 0;
+        for point in text.lines().filter_map(|l| serde_json::from_str::<Point>(l).ok()) {
+            read += 1;
+            hands.entry(point.name.clone()).or_default().push(point);
+        }
+        let day = |p: &Point| (p.at + shift).div_euclid(DAY);
+        for points in hands.values_mut() {
+            points.sort_by_key(|p| p.at);
+            let last_of_day: Vec<bool> = (0..points.len()).map(|i| points.get(i + 1).is_none_or(|next| day(next) != day(&points[i]))).collect();
+            let mut last_of_day = last_of_day.into_iter();
+            points.retain(|p| {
+                let last = last_of_day.next() == Some(true);
+                now - p.at < DETAILED || last && now - p.at < KEPT
+            });
+        }
+        hands.retain(|_, points| !points.is_empty());
+        let purse = Self { path, hands, heard: BTreeSet::new() };
+        if purse.hands.values().map(Vec::len).sum::<usize>() < read {
+            // Un échec laisse le fichier entier, relu la prochaine fois.
+            let _ = purse.rewrite();
+        }
+        purse
+    }
+
+    fn rewrite(&self) -> std::io::Result<()> {
+        let lines: String = self.hands.values().flatten().filter_map(|p| serde_json::to_string(p).ok()).map(|l| l + "\n").collect();
+        let draft = self.path.with_extension("tmp");
+        std::fs::write(&draft, lines)?;
+        std::fs::rename(draft, &self.path)
+    }
+
+    /// Montant annoncé par le jeu. Vrai s'il y a du nouveau. Sans nom, deux personnages se mélangeraient.
+    pub fn record(&mut self, name: &str, kamas: u64, at: i64) -> Result<bool, String> {
+        if name.is_empty() {
+            return Ok(false);
+        }
+        let cut = self.heard.insert(name.to_string());
+        let points = self.hands.entry(name.to_string()).or_default();
+        if points.last().is_some_and(|p| p.kamas == kamas) {
+            return Ok(cut);
+        }
+        // L'horloge du PC a pu reculer.
+        let at = points.last().map_or(at, |p| at.max(p.at));
+        let point = Point { name: name.to_string(), at, kamas, cut };
+        let line = serde_json::to_string(&point).map_err(|e| e.to_string())?;
+        points.push(point);
+        // Le retour à la ligne vient d'abord : une écriture interrompue ne gâche pas la suivante.
+        let written = OpenOptions::new().create(true).append(true).open(&self.path).and_then(|mut f| f.write_all(format!("\n{line}").as_bytes()));
+        written.map(|()| true).map_err(|e| format!("Kamas non enregistrés : {e}"))
+    }
+
+    /// Plus rien n'est écouté.
+    pub fn pause(&mut self) {
+        self.heard.clear();
+    }
+
+    /// Un personnage qui n'était pas suivi à cet instant compte à partir de son premier montant.
+    pub fn since(&self, start: i64) -> Run {
+        let mut run = Run::default();
+        for (name, points) in &self.hands {
+            let next = &points[points.partition_point(|p| p.at <= start)..];
+            let base = match (value(points, start), next.first()) {
+                (_, Some(first)) if first.cut => first,
+                (Some(before), _) => before,
+                (None, Some(first)) => first,
+                (None, None) => continue,
+            };
+            let last = &points[points.len() - 1];
+            run.before += base.kamas;
+            run.after += last.kamas;
+            run.gains.push((name.clone(), gap(last.kamas, base.kamas)));
+        }
+        run
+    }
+
+    pub fn view(&self, now: i64, shift: i64) -> View {
+        let midnight = now - (now + shift).rem_euclid(DAY);
+        let hand = |(name, points): (&String, &Vec<Point>)| Hand { name: name.clone(), kamas: points[points.len() - 1].kamas, today: gain(points, midnight - 1, now) };
+        let day = |back: i64| {
+            let (from, to) = (midnight - back * DAY - 1, midnight - back * DAY + DAY - 1);
+            let moved = self.hands.values().any(|points| points.iter().any(|p| p.at > from && p.at <= to));
+            moved.then(|| Day { at: from + 1 + DAY / 2, gain: self.hands.values().map(|points| gain(points, from, to)).sum() })
+        };
+        let mut hands: Vec<Hand> = self.hands.iter().map(hand).collect();
+        hands.sort_by(|a, b| b.kamas.cmp(&a.kamas).then_with(|| a.name.cmp(&b.name)));
+        View { hands, days: (0..DAYS_SHOWN).filter_map(day).collect(), heard: self.heard.clone() }
+    }
+}
+
+/// Ventes faites entre deux instants. Celles déduites d'une liste n'ont pas d'heure sûre.
+pub fn sold_between(trades: &[Trade], from: i64, to: i64) -> u64 {
+    let counts = |t: &&Trade| t.state == State::Sold && !t.guessed && t.closed_at.is_some_and(|at| (from..=to).contains(&at));
+    trades.iter().filter(counts).map(|t| t.price).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::trades::{TradeChange, Trades};
+
+    /// Midi, un jour quelconque.
+    const NOON: i64 = 20_000 * DAY + DAY / 2;
+
+    fn purse() -> (Purse, tempfile::TempDir) {
+        let d = tempfile::tempdir().unwrap();
+        (Purse::open(d.path(), NOON, 0), d)
+    }
+
+    #[test]
+    fn une_session_compte_tous_les_personnages() {
+        let (mut p, dir) = purse();
+        p.record("Kiwi-Bleu", 1000, NOON).unwrap();
+        p.record("Prune", 500, NOON).unwrap();
+        // Départ. Prune donne 200 à Kiwi-Bleu, qui en gagne 50.
+        let start = NOON + 10;
+        p.record("Prune", 300, NOON + 20).unwrap();
+        p.record("Kiwi-Bleu", 1250, NOON + 21).unwrap();
+        let run = Run { before: 1500, after: 1550, gains: vec![("Kiwi-Bleu".into(), 250), ("Prune".into(), -200)] };
+        assert_eq!(p.since(start), run);
+        assert_eq!(Purse::open(dir.path(), NOON + 30, 0).since(start), run, "retrouvée au redémarrage");
+        assert!(!p.record("", 9, NOON + 30).unwrap(), "personnage non suivi");
+        assert_eq!(p.since(start), run);
+    }
+    #[test]
+    fn ce_qui_a_bouge_sans_etre_suivi_n_est_pas_gagne_pendant_la_session() {
+        let (mut p, _d) = purse();
+        p.record("Kiwi-Bleu", 1000, NOON - DAY).unwrap();
+        p.record("Prune", 700, NOON - DAY).unwrap();
+        p.pause();
+        // Départ avant le premier montant du jour.
+        let start = NOON;
+        p.record("Kiwi-Bleu", 90_000, NOON + 5).unwrap();
+        p.record("Kiwi-Bleu", 90_400, NOON + 50).unwrap();
+        p.record("Prune", 700, NOON + 6).unwrap();
+        p.record("Prune", 710, NOON + 7).unwrap();
+        p.record("Mangue", 40, NOON + 60).unwrap();
+        p.record("Mangue", 45, NOON + 61).unwrap();
+        assert_eq!(p.since(start).gains, [("Kiwi-Bleu".to_string(), 400), ("Mangue".into(), 5), ("Prune".into(), 10)]);
+        // Une coupure pendant la session ne fait rien perdre.
+        p.pause();
+        p.record("Kiwi-Bleu", 91_000, NOON + 500).unwrap();
+        assert_eq!(p.since(start).gains[0].1, 1000);
+    }
+    #[test]
+    fn par_personnage_et_par_jour_a_l_heure_du_joueur() {
+        let (mut p, _d) = purse();
+        let shift = 3600;
+        // 23 h 30 à l'heure universelle : déjà le lendemain pour le joueur.
+        let late = NOON - DAY / 2 - 1800;
+        p.record("Kiwi-Bleu", 100, late - DAY).unwrap();
+        p.record("Kiwi-Bleu", 150, late - 3600).unwrap();
+        p.record("Kiwi-Bleu", 180, late).unwrap();
+        p.record("Prune", 1000, NOON - 5).unwrap();
+        p.record("Prune", 900, NOON).unwrap();
+        let v = p.view(NOON, shift);
+        assert_eq!(v.hands, [Hand { name: "Prune".into(), kamas: 900, today: -100 }, Hand { name: "Kiwi-Bleu".into(), kamas: 180, today: 30 }]);
+        assert_eq!(v.days.iter().map(|d| d.gain).collect::<Vec<_>>(), [-70, 50]);
+        assert_eq!(v.heard.len(), 2);
+        // Le lendemain, sans jouer.
+        let v = p.view(NOON + DAY, shift);
+        assert_eq!((v.hands[0].today, v.days.len()), (0, 2));
+    }
+    #[test]
+    fn les_vieux_jours_sont_resumes_et_un_fichier_abime_reste_lisible() {
+        let (mut p, dir) = purse();
+        for i in 0..50 {
+            p.record("Kiwi-Bleu", 1000 + i, NOON + i as i64).unwrap();
+        }
+        let path = dir.path().join("kamas.jsonl");
+        std::fs::write(&path, std::fs::read_to_string(&path).unwrap() + "\n{\"name\":\"Kiw").unwrap();
+        let mut again = Purse::open(dir.path(), NOON + 60, 0);
+        again.record("Kiwi-Bleu", 5, NOON + 61).unwrap();
+        assert_eq!(Purse::open(dir.path(), NOON + 62, 0).hands["Kiwi-Bleu"].len(), 51);
+        let later = Purse::open(dir.path(), NOON + 10 * DAY, 0);
+        assert_eq!(later.hands["Kiwi-Bleu"].iter().map(|p| p.kamas).collect::<Vec<_>>(), [5]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 1);
+        assert!(Purse::open(dir.path(), NOON + 100 * DAY, 0).hands.is_empty());
+    }
+    #[test]
+    fn ventes_de_la_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut book = Trades::open(dir.path()).0;
+        for (id, at) in [(1, 10), (2, 20), (3, 30)] {
+            book.apply(TradeChange::List { item: 7, quantity: 1, price: 100 * u64::from(id) }, 0, 1).unwrap();
+            book.apply(TradeChange::Sold(id), 0, at).unwrap();
+        }
+        assert_eq!(sold_between(book.all(), 15, 30), 500);
+    }
+}

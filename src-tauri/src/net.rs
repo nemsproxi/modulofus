@@ -1,6 +1,7 @@
 //! Écoute réseau : transforme ce que Dofus reçoit en prix, stock, achats et ventes.
 
 use crate::crush::{Mill, Stands};
+use crate::purse::Purses;
 use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
@@ -136,6 +137,7 @@ pub fn watch(handle: AppHandle) {
                 if phase != Phase::Listening {
                     // Plus rien n'arrive par ici : la lecture d'écran reprend tout.
                     *lock(&net.heard) = Heard::default();
+                    handle.state::<Purses>().lock().pause();
                 }
                 changed
             };
@@ -369,7 +371,8 @@ impl Desk {
             }
             Event::Kamas(kamas) => {
                 let name = if account.is_empty() { "Personnage non suivi" } else { account };
-                Ok(lock(&net.status).kamas.insert(name.to_string(), kamas) != Some(kamas))
+                let new = lock(&net.status).kamas.insert(name.to_string(), kamas) != Some(kamas);
+                Ok(self.handle.state::<Purses>().lock().record(account, kamas, now)? || new)
             }
             Event::Bought { item, quantity, price } => {
                 lock(&net.heard).buyers.insert(account.to_string());

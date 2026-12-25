@@ -73,6 +73,11 @@ export interface NetStatus {
   kamas: Record<string, number>; stock: number; averages: number
   recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold' | 'crushed'; name: string; quantity: number; price: number }[]
 }
+/** Kamas de chaque personnage. `run` : session en cours, si ses kamas viennent du jeu. `sold` : ventes en HDV par session. */
+export interface Purse {
+  hands: { name: string; kamas: number; today: number }[]; days: { at: number; gain: number }[]; heard: string[]
+  run: { before: number; after: number; gains: [string, number][] } | null; sold: Record<string, number>
+}
 export interface Crushed {
   item: Item; coef: { value: number; at: number } | null
   /** Coefficient utilisé : le dernier connu, ou 100 %. */

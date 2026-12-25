@@ -5,7 +5,7 @@ export interface Desk {
   sessions: Session[]
 }
 export interface CustomPlace { id: number; name: string; x: number; y: number }
-export interface Session { startedAt: number; endedAt: number | null; before: number; after: number | null; text: string }
+export interface Session { startedAt: number; endedAt: number | null; before: number; after: number | null; text: string; /** Les kamas viennent du jeu. */ auto?: boolean }
 
 /** Kamas gagnés par heure. `null` sous une minute : le chiffre ne voudrait rien dire. */
 export const perHour = (before: number, after: number, seconds: number) =>

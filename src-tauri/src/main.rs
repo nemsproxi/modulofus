@@ -16,6 +16,8 @@ mod net;
 #[cfg(windows)]
 mod panels;
 #[cfg(windows)]
+mod purse;
+#[cfg(windows)]
 mod screen;
 #[cfg(windows)]
 mod sell;
@@ -113,6 +115,7 @@ fn main() {
             crush::crush_sheet,
             crush::crush_runes,
             crush::crush_coef,
+            purse::purse_get,
             net::net_status,
             net::net_install,
             screen::screen_status,
@@ -190,6 +193,7 @@ fn main() {
             tauri_app.manage(crush::Stands::default());
             tauri_app.manage(crush::Mill(std::sync::Mutex::new(modulofus_core::crush::Crusher::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
+            tauri_app.manage(purse::Purses::new(&folder));
             tauri_app.manage(screen::Watch::default());
             tauri_app.manage(share::Sharing::new(&folder));
             tauri_app.manage(sell::Selling::default());

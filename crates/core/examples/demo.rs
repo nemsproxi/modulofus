@@ -66,7 +66,15 @@ fn main() {
     w.set_price(iron, 10, Some(480), now).unwrap();
     let worn = |uid, item| modulofus_core::crush::Own { uid, item, effects: vec![(125, 29), (118, 25), (117, 1)], worn: true };
     mill.set_worn("Kiwi-Bleu", &[worn(11, ring), worn(12, gelano)], now - hour).unwrap();
+    let mut purse = modulofus_core::purse::Purse::open(&dir, now, 3600);
+    for (name, kamas, at) in [("Kiwi-Bleu", 610_000, now - 2 * day), ("Prune", 900_000, now - 2 * day), ("Kiwi-Bleu", 1_020_000, now - day), ("Prune", 812_000, now - 3 * hour), ("Kiwi-Bleu", 1_234_567, now - hour)] {
+        purse.record(name, kamas, at).unwrap();
+    }
+    let mut purse_get = json!(purse.view(now, 3600));
+    purse_get["run"] = json!(null);
+    purse_get["sold"] = json!({});
     let out = json!({
+        "purse_get": purse_get,
         "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },
         "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), now),
         "crush_owned": mill.owned(&w),

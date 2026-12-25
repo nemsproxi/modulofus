@@ -64,6 +64,9 @@ pub struct Session {
     pub after: Option<u64>,
     #[serde(default)]
     pub text: String,
+    /// Les kamas viennent du jeu, rien n'est à taper.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -97,8 +100,18 @@ pub enum DeskChange {
     Favorite { place: String, on: bool },
     AddPlace { name: String, x: i32, y: i32 },
     RemovePlace(u32),
-    StartSession { kamas: u64, text: String },
-    EndSession { kamas: u64 },
+    StartSession {
+        kamas: u64,
+        text: String,
+        #[serde(default)]
+        auto: bool,
+    },
+    /// `before` : départ corrigé, quand un personnage n'était pas encore suivi au début.
+    EndSession {
+        kamas: u64,
+        #[serde(default)]
+        before: Option<u64>,
+    },
     /// Désignée par son heure de début.
     RemoveSession(i64),
 }
@@ -204,19 +217,20 @@ impl Desk {
                 c.places.push(Place { id, name, x, y });
             }
             DeskChange::RemovePlace(id) => c.places.retain(|p| p.id != id),
-            DeskChange::StartSession { kamas, text } => {
+            DeskChange::StartSession { kamas, text, auto } => {
                 if c.sessions.last().is_some_and(|s| s.ended_at.is_none()) {
                     return Err("Une session est déjà en cours.".into());
                 }
                 // Le début sert d'identifiant : deux sessions ne partagent pas la même seconde.
                 let started_at = c.sessions.last().map_or(now, |s| now.max(s.started_at + 1));
                 let text = text.trim().chars().take(MAX_TEXT).collect();
-                c.sessions.push(Session { started_at, ended_at: None, before: kamas, after: None, text });
+                c.sessions.push(Session { started_at, ended_at: None, before: kamas, after: None, text, auto });
             }
-            DeskChange::EndSession { kamas } => {
+            DeskChange::EndSession { kamas, before } => {
                 let open = c.sessions.last_mut().filter(|s| s.ended_at.is_none()).ok_or("Aucune session en cours.")?;
                 open.ended_at = Some(now.max(open.started_at));
                 open.after = Some(kamas);
+                open.before = before.unwrap_or(open.before);
             }
             DeskChange::RemoveSession(start) => c.sessions.retain(|s| s.started_at != start),
         }
@@ -335,16 +349,27 @@ mod tests {
     #[test]
     fn sessions_de_jeu() {
         let (mut desk, dir) = desk();
-        assert!(desk.apply(DeskChange::EndSession { kamas: 5 }, 10).is_err());
-        desk.apply(DeskChange::StartSession { kamas: 1000, text: " Farm ".into() }, 100).unwrap();
-        assert!(desk.apply(DeskChange::StartSession { kamas: 1, text: String::new() }, 101).is_err());
-        desk.apply(DeskChange::EndSession { kamas: 500 }, 3700).unwrap();
-        desk.apply(DeskChange::StartSession { kamas: 500, text: String::new() }, 100).unwrap();
+        assert!(desk.apply(DeskChange::EndSession { kamas: 5, before: None }, 10).is_err());
+        desk.apply(DeskChange::StartSession { kamas: 1000, text: " Farm ".into(), auto: false }, 100).unwrap();
+        assert!(desk.apply(DeskChange::StartSession { kamas: 1, text: String::new(), auto: false }, 101).is_err());
+        desk.apply(DeskChange::EndSession { kamas: 500, before: None }, 3700).unwrap();
+        desk.apply(DeskChange::StartSession { kamas: 500, text: String::new(), auto: false }, 100).unwrap();
         let sessions = Desk::open(dir.path()).0.content().sessions.clone();
         assert_eq!((sessions[0].text.as_str(), sessions[0].after, sessions[0].ended_at), ("Farm", Some(500), Some(3700)));
         assert_eq!(sessions[1].started_at, 101);
         desk.apply(DeskChange::RemoveSession(100), 0).unwrap();
         assert_eq!(desk.content().sessions.len(), 1);
+    }
+    #[test]
+    fn une_session_automatique_corrige_son_depart() {
+        let (mut desk, dir) = desk();
+        let change = |text: &str| serde_json::from_str::<DeskChange>(text).unwrap();
+        desk.apply(change(r#"{"startSession":{"kamas":1000,"text":"","auto":true}}"#), 100).unwrap();
+        desk.apply(change(r#"{"endSession":{"kamas":5200,"before":5000}}"#), 200).unwrap();
+        desk.apply(change(r#"{"startSession":{"kamas":7,"text":""}}"#), 300).unwrap();
+        desk.apply(change(r#"{"endSession":{"kamas":9}}"#), 400).unwrap();
+        let sessions = Desk::open(dir.path()).0.content().sessions.clone();
+        assert_eq!(sessions.iter().map(|s| (s.auto, s.before, s.after)).collect::<Vec<_>>(), [(true, 5000, Some(5200)), (false, 7, Some(9))]);
     }
     #[test]
     fn un_minuteur_sonne_une_seule_fois() {
