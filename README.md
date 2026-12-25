@@ -27,7 +27,11 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 3. À chaque lancement, coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Celles de la dernière fois sont cochées d'avance.
 4. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
-ModuloFus n'envoie aucune donnée sur toi. Il va sur Internet seulement pour les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
+ModuloFus n'envoie aucune donnée sur toi. Il va sur Internet seulement pour ses mises à jour (github.com), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
+
+## Mises à jour
+
+ModuloFus compare sa version à la [dernière publiée](https://github.com/Nemsproxi/modulofus/releases/latest). S'il y en a une plus récente, il la télécharge, vérifie son empreinte et l'installe au lancement ou à la fermeture, jamais pendant que tu joues. Tout se coupe dans **Réglages > Mises à jour**.
 
 ## Même clic partout
 
@@ -43,8 +47,11 @@ ModuloFus lance l'appli [Ganymède](https://ganymede-app.com) officielle, à ins
 
 `npm ci`, puis `npm test`, `npm run check` et `cargo test -p modulofus-core` partout. Sous Windows : `cargo test --workspace -- --test-threads=1` et `npm run tauri dev`.
 
+Publier une version : remplir `CHANGELOG.md`, `node tools/version.mjs 0.1.4`, commit, puis `git tag v0.1.4 && git push origin v0.1.4`.
+
 - `crates/core` : les décisions, sans Windows
 - `crates/win` : souris, clavier, fenêtres et moteur
+- `crates/update` : recherche et vérification des mises à jour
 - `src-tauri` : l'appli et ses fenêtres
 - `tools` : fabrication des données à partir des fichiers du jeu
 - `ui` : l'interface (`npm run dev`, puis `localhost:1420/#windows` pour voir un module)

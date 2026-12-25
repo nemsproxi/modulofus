@@ -9,6 +9,8 @@ mod panels;
 #[cfg(windows)]
 mod tray;
 #[cfg(windows)]
+mod update;
+#[cfg(windows)]
 mod workshop;
 
 #[cfg(not(windows))]
@@ -77,6 +79,10 @@ fn main() {
             commands::import_settings,
             commands::dismiss_warning,
             commands::dismiss_alarms,
+            update::update_check,
+            update::update_install,
+            update::set_auto_update,
+            update::dismiss_news,
             desk::desk_get,
             desk::desk_change,
             commands::diagnostic,
@@ -103,7 +109,7 @@ fn main() {
         .setup(|tauri_app| {
             let handle = tauri_app.handle().clone();
             let folder = handle.path().app_config_dir()?;
-            let app = App::start(Windows(handle.clone()), folder.join("settings.json"));
+            let app = App::start(Windows(handle.clone()), folder.join("settings.json"), &handle.package_info().version.to_string());
             let (shop, warning) = modulofus_core::workshop::Workshop::open(&folder);
             tauri_app.manage(workshop::Shop(std::sync::Mutex::new(shop)));
             let (notes, desk_warning) = modulofus_core::desk::Desk::open(&folder);
@@ -112,6 +118,7 @@ fn main() {
                 app.warn(text);
             }
             desk::watch(handle.clone());
+            update::start(&handle, &app);
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
@@ -137,6 +144,7 @@ fn main() {
                 if let Some(app) = handle.try_state::<Arc<App>>() {
                     app.save();
                     app.release_companion();
+                    update::on_quit(handle, &app);
                 }
             }
             _ => {}

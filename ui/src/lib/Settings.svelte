@@ -1,5 +1,7 @@
 <script lang="ts">
   import { open, save } from '@tauri-apps/plugin-dialog'
+  import Switch from './Switch.svelte'
+  import UpdateNotice from './UpdateNotice.svelte'
   import { backend, inTauri, sameAction, triggerName, type Action, type AppState, type ClickMethod, type Trigger } from '../api'
 
   let { state: app }: { state: AppState } = $props()
@@ -88,6 +90,13 @@
     <span class="grow">{m.name}<br /><span class="mut">{m.help}</span></span>
   </label>
 {/each}
+
+<h2>Mises à jour</h2>
+<div class="row"><span class="grow">Automatiques<br /><span class="mut">Au lancement ou à la fermeture, jamais pendant que tu joues</span></span>
+  <Switch label="Mises à jour automatiques" on={app.settings.auto_update} change={(on) => backend.invoke('set_auto_update', { on })} /></div>
+<div class="row"><span class="grow">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</span>
+  <button class="btn" disabled={app.update.status === 'checking'} onclick={() => backend.invoke('update_check')}>Vérifier maintenant</button></div>
+<UpdateNotice state={app} full />
 
 <h2>Fichiers</h2>
 <div class="files">

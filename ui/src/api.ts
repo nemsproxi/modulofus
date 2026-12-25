@@ -14,16 +14,23 @@ export interface Settings {
   repeat_unchecked: string[]
   click_method: ClickMethod
   companion: { pinned: boolean }
+  auto_update: boolean
 }
 export interface Account {
   id: number; name: string | null; minimized: boolean; active: boolean; checked: boolean; sameShape: boolean
 }
 export interface Candidate { id: number; title: string; name: string | null; process: string; suggested: boolean }
+export type Update =
+  | { status: 'unknown' | 'checking' | 'upToDate' }
+  | { status: 'available' | 'downloading' | 'installing'; version: string }
+  | { status: 'ready'; version: string; failedBefore: boolean }
+  | { status: 'failed'; reason: string }
 export interface AppState {
   settings: Settings; accounts: Account[]; repeat: boolean; needsAdmin: boolean; warning: string | null
   companionOpen: boolean
   choosing: boolean; candidates: Candidate[]; newWindows: number
   alarms: string[]
+  version: string; update: Update; whatsNew: string | null
 }
 
 /** Hors de Tauri (tests, aperçu dans un navigateur), les commandes ne font rien. */
@@ -72,9 +79,9 @@ export function sample(): AppState {
         [{ mouse: 'x1' }, 'previous'],
         [{ key: { vk: 119, ctrl: false, alt: false, shift: false } }, 'stopRepeat'],
       ],
-      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true },
+      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true }, auto_update: true,
     },
     accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
-    repeat: false, needsAdmin: false, warning: null, companionOpen: false, choosing: false, candidates: [], newWindows: 0, alarms: [],
+    repeat: false, needsAdmin: false, warning: null, companionOpen: false, choosing: false, candidates: [], newWindows: 0, alarms: [], version: '0.1.3', update: { status: 'upToDate' }, whatsNew: null,
   }
 }

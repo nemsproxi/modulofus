@@ -43,7 +43,7 @@ fn bench() -> Bench {
 fn fresh() -> Bench {
     let (dir, repeats) = (tempfile::tempdir().unwrap(), Arc::new(Mutex::new(Vec::new())));
     let states = Arc::new(Mutex::new(Vec::new()));
-    let app = App::start(Log(repeats.clone(), states.clone()), dir.path().join("settings.json"));
+    let app = App::start(Log(repeats.clone(), states.clone()), dir.path().join("settings.json"), "1.2.3");
     Bench { app, repeats, states, dir }
 }
 
@@ -126,6 +126,20 @@ fn choix_des_fenetres_au_lancement() {
     b.app.choose_windows(vec![kiwi.0, prune.0, late.0]);
     assert_eq!(b.names().len(), 3);
     assert_eq!(b.app.view().new_windows, 0);
+}
+
+#[test]
+fn nouveautes_montrees_une_seule_fois() {
+    let _g = start();
+    let b = fresh();
+    b.app.greet(Some("- A".into()));
+    assert_eq!(b.app.view().whats_new, None, "première installation");
+    b.app.change(|s| s.last_version = Some("1.2.2".into()));
+    b.app.greet(Some("- A".into()));
+    assert_eq!(b.app.view().whats_new.as_deref(), Some("- A"));
+    b.app.dismiss_news();
+    b.app.greet(Some("- A".into()));
+    assert_eq!((b.app.view().whats_new, b.app.view().version.as_str()), (None, "1.2.3"));
 }
 
 #[test]

@@ -143,6 +143,41 @@ test('Ganymède introuvable : la raison est affichée', async () => {
   expect(screen.getByRole('button', { name: 'Choisir un autre programme' })).toBeInTheDocument()
 })
 
+test('version affichée, et mise à jour proposée sans s’imposer', async () => {
+  const { rerender } = show(Launcher)
+  expect(screen.getByText('Version 0.1.3, à jour')).toBeInTheDocument()
+  await rerender({ state: { ...sample(), update: { status: 'ready', version: '0.1.4', failedBefore: false } } })
+  expect(screen.getByText('Version 0.1.4 prête')).toBeInTheDocument()
+  expect(screen.getByText("Elle s'installera quand tu quitteras ModuloFus.")).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Installer et redémarrer' }))
+  expect(invoke).toHaveBeenCalledWith('update_install')
+})
+test('mise à jour au lancement : le choix des fenêtres laisse la place', () => {
+  show(Launcher, (s) => { s.choosing = true; s.update = { status: 'installing', version: '0.1.4' } })
+  expect(screen.getByText('Installation de la version 0.1.4. ModuloFus va redémarrer.')).toBeInTheDocument()
+  expect(screen.queryByText('Quelles fenêtres sont tes personnages ?')).toBeNull()
+})
+test('une installation ratée ne tourne pas en boucle et le dit', () => {
+  show(Launcher, (s) => { s.update = { status: 'ready', version: '0.1.4', failedBefore: true } })
+  expect(screen.getByText("La dernière installation n'a pas abouti.")).toBeInTheDocument()
+  expect(screen.queryByText(/quand tu quitteras/)).toBeNull()
+})
+test('mises à jour manuelles', async () => {
+  show(Settings, (s) => { s.update = { status: 'failed', reason: 'GitHub est injoignable (hors ligne).' } })
+  expect(screen.getByText('GitHub est injoignable (hors ligne).')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Vérifier maintenant' }))
+  expect(invoke).toHaveBeenCalledWith('update_check')
+  await user.click(screen.getByRole('switch', { name: 'Mises à jour automatiques' }))
+  expect(invoke).toHaveBeenCalledWith('set_auto_update', { on: false })
+})
+test('nouveautés après une mise à jour', async () => {
+  show(Launcher, (s) => { s.whatsNew = '- Mises à jour automatiques\n- Autre chose' })
+  expect(screen.getByText('Nouveautés de la version 0.1.3')).toBeInTheDocument()
+  expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Mises à jour automatiques', 'Autre chose'])
+  await user.click(screen.getByRole('button', { name: 'Compris' }))
+  expect(invoke).toHaveBeenCalledWith('dismiss_news')
+})
+
 test('changer un raccourci', async () => {
   invoke.mockImplementation(async (c) => (c === 'capture_trigger' ? { mouse: 'middle' } : undefined) as never)
   show(Settings)
