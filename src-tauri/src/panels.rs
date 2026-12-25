@@ -31,6 +31,7 @@ pub fn label(id: ModuleId) -> &'static str {
         ModuleId::Dungeons => "dungeons",
         ModuleId::Quests => "quests",
         ModuleId::Harvest => "harvest",
+        ModuleId::Deals => "deals",
     }
 }
 

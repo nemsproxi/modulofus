@@ -118,6 +118,11 @@ impl Journal {
         LOTS.iter().filter_map(|&lot| self.last(item, lot)).collect()
     }
 
+    /// Objets dont un prix a été vu.
+    pub fn known(&self) -> impl Iterator<Item = ItemId> + '_ {
+        self.latest.keys().copied()
+    }
+
     /// Prix moyen à l'unité le plus récent.
     pub fn average(&self, item: ItemId) -> Option<Offer> {
         let all = self.averages.prices.get(&item).map(|p| Offer { lot: AVERAGE, price: *p, at: self.averages.at });

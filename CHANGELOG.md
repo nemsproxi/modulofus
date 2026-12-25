@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.10
+- Nouveau module Bonnes affaires : les équipements vendus moins cher que des jets équivalents, ou moins cher que leurs runes
+- Lots à redécouper : acheter un gros lot et le revendre en petits lots, quand ça rapporte vraiment après taxe
+- Tout se remplit seul avec l'écoute réseau, pendant que tu regardes l'HDV
+
 ## 0.1.9
 - Nouveau module Récolte : où pousse chaque ressource, les zones les plus fournies, et un circuit en boucle à suivre carte par carte
 - Tu peux combiner plusieurs ressources dans le même circuit

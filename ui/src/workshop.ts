@@ -79,6 +79,9 @@ export interface Crushed {
   lines: { name: string; rune: string; quantity: number; focused: number; value: number | null }[]
   plain: number; focus: string | null; best: number; cost: number | null; profit: number | null; breakEven: number | null; missing: number
 }
+export interface Deal { item: Item; price: number; worth: number; gain: number; reason: 'jets' | 'runes'; quality: number; jets: string[]; at: number }
+export interface Split { item: Item; buy: Offer; sell: Offer; gain: number }
+export interface Deals { deals: Deal[]; splits: Split[]; watched: number }
 export interface CrushRunes { fusions: { from: string; to: string; cost: number; value: number; gain: number }[]; unpriced: string[] }
 export interface Idea {
   item: Item; job: string; outlet: 'sell' | 'crush'; cost: number; outlay: number; income: number; profit: number; margin: number

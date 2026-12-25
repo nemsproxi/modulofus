@@ -154,6 +154,29 @@ impl Crusher {
         self.save()
     }
 
+    /// Qualité d'un jet, d'après le poids de ses lignes : 1 pour un jet parfait, plus avec un exotique ou un over.
+    pub fn quality(&self, item: ItemId, effects: &[(u32, u32)]) -> Option<f64> {
+        let unit = |e: &u32| self.kinds.get(e).map_or(0.0, |k| k.unit);
+        let perfect: f64 = self.items.get(&item)?.iter().map(|(e, a, b)| unit(e) * f64::from(*a.max(b))).sum();
+        let real: f64 = effects.iter().map(|(e, v)| unit(e) * f64::from(*v)).sum();
+        (perfect > 0.0).then(|| real / perfect)
+    }
+
+    /// Jets en clair, les plus lourds d'abord.
+    pub fn describe(&self, effects: &[(u32, u32)]) -> Vec<String> {
+        let mut list: Vec<(f64, String)> =
+            effects.iter().filter_map(|(e, v)| self.kinds.get(e).map(|k| (k.unit * f64::from(*v), format!("{v} {}", k.name)))).collect();
+        list.sort_by(|a, b| b.0.total_cmp(&a.0));
+        list.into_iter().map(|(_, text)| text).collect()
+    }
+
+    /// Runes que donnerait cet exemplaire, si le coefficient de l'objet est connu.
+    pub fn runes(&self, shop: &Workshop, item: ItemId, effects: &[(u32, u32)]) -> Option<u64> {
+        self.saved.coefs.get(&item)?;
+        let effects: Vec<(u32, f64)> = effects.iter().map(|(e, v)| (*e, f64::from(*v))).collect();
+        self.judge(shop, item, &effects, None).map(|c| c.best)
+    }
+
     /// Objet qui vient d'être brisé.
     pub fn forget(&mut self, uid: u64) {
         self.saved.gear.values_mut().for_each(|g| g.retain(|o| o.uid != uid));

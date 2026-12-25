@@ -1,6 +1,6 @@
 //! Écoute réseau : transforme ce que Dofus reçoit en prix, stock, achats et ventes.
 
-use crate::crush::Mill;
+use crate::crush::{Mill, Stands};
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
@@ -269,6 +269,10 @@ impl Desk {
                     let _ = self.handle.emit("seen", item);
                 }
                 Ok(new)
+            }
+            Event::Stalls { item, stalls } => {
+                self.handle.state::<Stands>().lock().set(item, stalls, now);
+                Ok(true)
             }
             Event::Average { item, price } => {
                 if !known(item) {

@@ -2270,6 +2270,57 @@
       }
     ]
   },
+  "market_deals": {
+    "deals": [
+      {
+        "at": 1798199940,
+        "gain": 11169,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "jets": [
+          "1 Portée",
+          "25 Force",
+          "28 Vitalité"
+        ],
+        "price": 29500,
+        "quality": 43,
+        "reason": "jets",
+        "worth": 40669
+      }
+    ],
+    "splits": [
+      {
+        "buy": {
+          "at": 1798200000,
+          "lot": 100,
+          "price": 3454
+        },
+        "gain": 1236,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 39024,
+          "id": 312,
+          "kind": "Minerai",
+          "level": 1,
+          "name": "Fer"
+        },
+        "sell": {
+          "at": 1798200000,
+          "lot": 10,
+          "price": 480
+        }
+      }
+    ],
+    "watched": 1
+  },
   "net_status": {
     "averages": 9679,
     "error": null,

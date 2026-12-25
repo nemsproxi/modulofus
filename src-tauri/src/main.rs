@@ -100,6 +100,7 @@ fn main() {
             desk::desk_change,
             commands::diagnostic,
             crush::craft_ideas,
+            crush::market_deals,
             crush::crush_owned,
             crush::crush_ranking,
             crush::crush_sheet,
@@ -165,6 +166,7 @@ fn main() {
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
+            tauri_app.manage(crush::Stands::default());
             tauri_app.manage(crush::Mill(std::sync::Mutex::new(modulofus_core::crush::Crusher::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
             net::watch(handle.clone());

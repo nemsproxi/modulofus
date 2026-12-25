@@ -3,11 +3,30 @@
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use modulofus_core::crush::{Crushed, Crusher, Fusion};
-use modulofus_core::workshop::{Idea, IdeaFilter};
+use modulofus_core::deals::{Deal, Market};
+use modulofus_core::workshop::{Idea, IdeaFilter, Split};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, State};
 
 pub struct Mill(pub Mutex<Crusher>);
+/// Annonces d'équipements vues dernièrement.
+#[derive(Default)]
+pub struct Stands(Mutex<Market>);
+
+impl Stands {
+    pub fn lock(&self) -> MutexGuard<'_, Market> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct Deals {
+    deals: Vec<Deal>,
+    splits: Vec<Split>,
+    /// Équipements suivis.
+    watched: usize,
+}
+
 type Reply<T = ()> = Result<T, String>;
 
 impl Mill {
@@ -57,4 +76,13 @@ pub async fn craft_ideas(shop: State<'_, Shop>, mill: State<'_, Mill>, filter: I
     let shop = shop.lock();
     let mill = mill.lock();
     Ok(shop.ideas(&filter, |item| mill.worth(&shop, item), now()))
+}
+/// Annonces à saisir et lots à redécouper, d'après les prix des dernières 24 heures.
+#[tauri::command]
+pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: State<'_, Stands>) -> Reply<Deals> {
+    let shop = shop.lock();
+    let mill = mill.lock();
+    let stands = stands.lock();
+    let now = now();
+    Ok(Deals { deals: stands.deals(&shop, &mill, now), splits: shop.splits(now - 86_400), watched: stands.len(now) })
 }

@@ -18,6 +18,7 @@
     { title: 'Kamas', modules: [
       { id: 'craft', name: 'Prix & craft' },
       { id: 'ideas', name: 'Idées de craft' },
+      { id: 'deals', name: 'Bonnes affaires' },
       { id: 'jobs', name: 'Métiers' },
       { id: 'trades', name: 'Achats & ventes' },
       { id: 'crush', name: 'Brisage' },

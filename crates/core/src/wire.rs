@@ -316,6 +316,8 @@ pub struct Listing {
 pub enum Event {
     /// Vrais prix d'un objet ouvert à l'HDV, par lot. `None` : aucune offre.
     Offers { item: ItemId, offers: BTreeMap<u32, Option<u64>> },
+    /// Annonces d'un équipement ouvert à l'HDV, avec leurs jets. Celles du joueur n'y sont pas.
+    Stalls { item: ItemId, stalls: Vec<Stall> },
     Average { item: ItemId, price: u64 },
     /// Prix moyens de tous les objets.
     Averages(Vec<(ItemId, u64)>),
@@ -338,11 +340,23 @@ pub enum Event {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Stall {
+    pub price: u64,
+    pub effects: Vec<(u32, u32)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Broken {
     pub uid: u64,
     pub item: Option<ItemId>,
     pub coef: f64,
     pub runes: Vec<(ItemId, u64)>,
+}
+
+/// Une caractéristique et sa valeur.
+fn effect(b: &[u8]) -> Option<(u32, u32)> {
+    let e = Fields::read(b)?;
+    Some((u32::try_from(e.int(8)?).ok()?, u32::try_from(e.int(2)?).ok()?))
 }
 
 /// Ce qu'on sait d'une connexion : les demandes n'ont de sens qu'avec leur réponse.
@@ -352,6 +366,8 @@ pub struct Talk {
     outgoing: Flow,
     /// Offres vues : numéro, objet et prix par lot.
     offers: HashMap<u64, (ItemId, Vec<u64>)>,
+    /// Jets de ces offres.
+    jets: HashMap<u64, Vec<(u32, u32)>>,
     current: Option<ItemId>,
     /// Achat demandé : offre, quantité, prix.
     buying: Option<(u64, u64, u64)>,
@@ -452,17 +468,22 @@ impl Talk {
             return None;
         }
         let mut seen = HashMap::new();
+        let mut jets = HashMap::new();
         for row in rows {
             let row = Fields::read(row)?;
             let prices = list(row.bytes(2).next()?)?;
             if row.int(3)? != category || row.int(5)? != u64::from(item) || prices.is_empty() || prices.len() > LOTS.len() {
                 return None;
             }
+            let effects: Vec<(u32, u32)> = row.bytes(4).filter_map(effect).collect();
+            if !effects.is_empty() {
+                jets.insert(row.int(1)?, effects);
+            }
             seen.insert(row.int(1)?, (item, prices));
         }
-        self.offers = seen;
+        (self.offers, self.jets) = (seen, jets);
         self.current = Some(item);
-        Some(vec![self.lowest(item)])
+        Some(self.shown(item))
     }
 
     /// Après un achat, le jeu renvoie l'offre changée.
@@ -474,7 +495,21 @@ impl Talk {
             return None;
         }
         self.offers.insert(offer, (item, prices));
-        Some(vec![self.lowest(item)])
+        Some(self.shown(item))
+    }
+
+    fn shown(&self, item: ItemId) -> Vec<Event> {
+        let mut events = vec![self.lowest(item)];
+        let stall = |(offer, effects): (&u64, &Vec<(u32, u32)>)| {
+            let price = *self.offers.get(offer)?.1.first().filter(|p| **p > 0)?;
+            (!self.own.contains(offer)).then(|| Stall { price, effects: effects.clone() })
+        };
+        if !self.jets.is_empty() {
+            let mut stalls: Vec<Stall> = self.jets.iter().filter_map(stall).collect();
+            stalls.sort_by_key(|s| s.price);
+            events.push(Event::Stalls { item, stalls });
+        }
+        events
     }
 
     fn lowest(&self, item: ItemId) -> Event {
@@ -503,10 +538,6 @@ impl Talk {
                 self.uids.clear();
             }
             self.uids.insert(uid, id);
-            let effect = |b: &[u8]| {
-                let e = Fields::read(b)?;
-                Some((u32::try_from(e.int(8)?).ok()?, u32::try_from(e.int(2)?).ok()?))
-            };
             let effects: Vec<(u32, u32)> = item.bytes(2).filter_map(effect).collect();
             if !effects.is_empty() {
                 gear.push(Own { uid, item: id, effects });
@@ -725,6 +756,23 @@ mod tests {
         assert!(t.read(true, "x", &[n(1, 391), n(2, 1)].concat(), &c).is_empty(), "une seule fois");
         let after = [l(1, &[68, 390, 3454, 29_637]), n(3, IRON), n(4, 391), n(5, 39)].concat();
         assert_eq!(t.read(true, "x", &after, &c), [Event::Offers { item: iron(), offers: lots([68, 380, 3454, 29_637]) }]);
+    }
+    #[test]
+    fn annonces_d_equipement_avec_leurs_jets() {
+        let c = catalog();
+        let mut t = Talk::default();
+        let jet = |id: u64, value: u64| b(4, &[n(2, value), n(8, id)].concat());
+        let row = |offer: u64, price: u64, jets: &[Vec<u8>]| b(2, &[n(1, offer), l(2, &[price, 0, 0, 0]), n(3, 9), jets.concat(), n(5, 2469)].concat());
+        let sheet = |rows: &[Vec<u8>]| [n(1, 9), rows.concat(), n(3, 2469)].concat();
+        let rows = [row(5, 900, &[jet(118, 30)]), row(6, 400, &[jet(118, 25), jet(125, 40)]), row(7, 0, &[jet(118, 1)])];
+        let stalls = vec![Stall { price: 400, effects: vec![(118, 25), (125, 40)] }, Stall { price: 900, effects: vec![(118, 30)] }];
+        let seen = t.read(true, "x", &sheet(&rows), &c);
+        assert_eq!(seen[1..], [Event::Stalls { item: 2469, stalls: stalls.clone() }]);
+        // Achetée par le joueur ou par un autre, l'annonce disparaît.
+        let after = [l(1, &[0, 0, 0, 0]), n(3, 2469), n(4, 6), n(5, 9)].concat();
+        assert_eq!(t.read(true, "x", &after, &c)[1..], [Event::Stalls { item: 2469, stalls: stalls[1..].to_vec() }]);
+        t.own = vec![5];
+        assert_eq!(t.read(true, "x", &sheet(&rows), &c)[1..], [Event::Stalls { item: 2469, stalls: stalls[..1].to_vec() }], "la sienne");
     }
     #[test]
     fn kamas_reconnus_ou_appris() {

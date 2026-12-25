@@ -30,10 +30,11 @@ pub enum ModuleId {
     Dungeons,
     Quests,
     Harvest,
+    Deals,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 20] = [
+    pub const ALL: [ModuleId; 21] = [
         ModuleId::Windows,
         ModuleId::Craft,
         ModuleId::Jobs,
@@ -54,6 +55,7 @@ impl ModuleId {
         ModuleId::Dungeons,
         ModuleId::Quests,
         ModuleId::Harvest,
+        ModuleId::Deals,
     ];
 }
 

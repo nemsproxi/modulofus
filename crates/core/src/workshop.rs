@@ -115,7 +115,7 @@ pub struct Backup {
 
 impl Prefs {
     /// Ce que rapporte une vente, taxe déduite.
-    fn after_tax(&self, price: u64) -> u64 {
+    pub fn after_tax(&self, price: u64) -> u64 {
         price * (10_000 - self.tax.min(10_000)) / 10_000
     }
 }
@@ -141,6 +141,17 @@ pub struct ItemView {
     pub icon: u32,
     pub equipment: bool,
     pub craftable: bool,
+}
+
+/// Gros lot acheté pour être revendu en plus petits lots.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Split {
+    pub item: ItemView,
+    pub buy: Offer,
+    pub sell: Offer,
+    /// Taxe déduite.
+    pub gain: u64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -606,6 +617,26 @@ impl Workshop {
     /// Ce que rapporterait la vente d'un exemplaire, taxe déduite.
     pub fn resale(&self, item: ItemId) -> Option<u64> {
         self.unit_price(item).map(|(o, _)| self.prefs.after_tax(o.price))
+    }
+
+    /// Lots à redécouper avec bénéfice, d'après les prix vus depuis `since`. Dix lots de revente au plus.
+    pub fn splits(&self, since: i64) -> Vec<Split> {
+        let mut list: Vec<Split> = Vec::new();
+        for item in self.journal.known() {
+            let offers: Vec<Offer> = self.journal.offers(item).into_iter().filter(|o| o.at >= since && !self.journal.suspicious(item, o.lot)).collect();
+            let gain = |buy: &Offer, sell: &Offer| {
+                let count = u64::from(buy.lot / sell.lot.max(1));
+                let earned = self.prefs.after_tax(sell.price.saturating_sub(1)) * count;
+                (2..=10).contains(&count).then(|| earned.saturating_sub(buy.price)).filter(|g| *g * 10 > buy.price)
+            };
+            let pairs = offers.iter().flat_map(|b| offers.iter().filter_map(move |s| Some((b, s, gain(b, s)?))));
+            if let (Some((buy, sell, gain)), Some(view)) = (pairs.max_by_key(|p| p.2), self.view_id(item)) {
+                list.push(Split { item: view, buy: *buy, sell: *sell, gain });
+            }
+        }
+        list.sort_by(|a, b| b.gain.cmp(&a.gain).then_with(|| a.item.name.cmp(&b.item.name)));
+        list.truncate(40);
+        list
     }
 
     /// Prix exacts reçus par le jeu.
