@@ -1,0 +1,188 @@
+//! Journal des prix relevés, une ligne par lecture.
+
+use crate::catalog::ItemId;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+/// Tailles de lot de l'HDV.
+pub const LOTS: [u32; 4] = [1, 10, 100, 1000];
+/// Lot fictif : prix moyen à l'unité affiché par le jeu.
+pub const AVERAGE: u32 = 0;
+const MAX_PRICE: u64 = 1_000_000_000_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    Manual,
+    Screen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reading {
+    pub item: ItemId,
+    pub lot: u32,
+    /// Prix du lot entier. `None` : aucune offre.
+    pub price: Option<u64>,
+    /// Secondes depuis 1970.
+    pub at: i64,
+    pub source: Source,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Offer {
+    pub lot: u32,
+    pub price: u64,
+    pub at: i64,
+}
+
+pub struct Journal {
+    path: PathBuf,
+    /// Une écriture interrompue a laissé une ligne sans fin.
+    needs_newline: bool,
+    history: HashMap<ItemId, Vec<Reading>>,
+    latest: HashMap<ItemId, BTreeMap<u32, Reading>>,
+}
+
+impl Journal {
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let text = match fs::read(path) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e),
+        };
+        let mut journal = Self { needs_newline: !text.is_empty() && !text.ends_with('\n'), ..Self::empty(path) };
+        for reading in text.lines().filter_map(|line| serde_json::from_str(line).ok()) {
+            journal.keep(reading);
+        }
+        Ok(journal)
+    }
+
+    pub fn empty(path: &Path) -> Self {
+        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new() }
+    }
+
+    fn keep(&mut self, r: Reading) {
+        self.history.entry(r.item).or_default().push(r);
+        self.latest.entry(r.item).or_default().insert(r.lot, r);
+    }
+
+    pub fn record(&mut self, r: Reading) -> Result<(), String> {
+        if r.lot != AVERAGE && !LOTS.contains(&r.lot) {
+            return Err(format!("Lot inconnu : {}", r.lot));
+        }
+        if r.price.is_some_and(|p| p == 0 || p > MAX_PRICE) {
+            return Err("Ce prix n'est pas possible.".into());
+        }
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let start = if self.needs_newline { "\n" } else { "" };
+        let line = format!("{start}{}\n", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+            .and_then(|mut f| f.write_all(line.as_bytes()))
+            .map_err(|e| format!("Prix non enregistré : {e}"))?;
+        self.needs_newline = false;
+        self.keep(r);
+        Ok(())
+    }
+
+    fn last(&self, item: ItemId, lot: u32) -> Option<Offer> {
+        let r = self.latest.get(&item)?.get(&lot)?;
+        Some(Offer { lot, price: r.price?, at: r.at })
+    }
+
+    /// Dernières offres connues, du plus petit lot au plus grand.
+    pub fn offers(&self, item: ItemId) -> Vec<Offer> {
+        LOTS.iter().filter_map(|&lot| self.last(item, lot)).collect()
+    }
+
+    pub fn average(&self, item: ItemId) -> Option<Offer> {
+        self.last(item, AVERAGE)
+    }
+
+    pub fn history(&self, item: ItemId) -> &[Reading] {
+        self.history.get(&item).map_or(&[], Vec::as_slice)
+    }
+
+    /// Dernier prix plus de 5 fois au-dessus ou au-dessous du précédent, pas encore confirmé.
+    pub fn suspicious(&self, item: ItemId, lot: u32) -> bool {
+        let mut prices = self.history(item).iter().rev().filter(|r| r.lot == lot).filter_map(|r| r.price);
+        match (prices.next(), prices.next()) {
+            (Some(last), Some(before)) => last > before * 5 || last * 5 < before,
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn read(item: u32, lot: u32, price: Option<u64>, at: i64) -> Reading {
+        Reading { item, lot, price, at, source: Source::Manual }
+    }
+
+    #[test]
+    fn garde_le_dernier_prix_et_tout_l_historique() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("prix.jsonl");
+        let mut j = Journal::open(&path).unwrap();
+        for r in [read(7, 1, Some(120), 10), read(7, 10, Some(1000), 11), read(7, 1, Some(100), 20), read(7, AVERAGE, Some(105), 21)] {
+            j.record(r).unwrap();
+        }
+        let again = Journal::open(&path).unwrap();
+        assert_eq!(again.offers(7), [Offer { lot: 1, price: 100, at: 20 }, Offer { lot: 10, price: 1000, at: 11 }]);
+        assert_eq!(again.average(7), Some(Offer { lot: AVERAGE, price: 105, at: 21 }));
+        assert_eq!(again.history(7).len(), 4);
+        assert!(again.offers(8).is_empty());
+    }
+    #[test]
+    fn aucune_offre_efface_le_lot() {
+        let d = tempfile::tempdir().unwrap();
+        let mut j = Journal::open(&d.path().join("p")).unwrap();
+        j.record(read(7, 10, Some(1000), 1)).unwrap();
+        j.record(read(7, 10, None, 2)).unwrap();
+        assert!(j.offers(7).is_empty());
+        assert_eq!(j.history(7).len(), 2);
+    }
+    #[test]
+    fn une_ligne_abimee_ne_perd_pas_les_autres() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("p");
+        Journal::open(&path).unwrap().record(read(7, 1, Some(5), 1)).unwrap();
+        // Coupure de courant au milieu d'une écriture.
+        fs::write(&path, fs::read_to_string(&path).unwrap() + r#"{"item":7,"lo"#).unwrap();
+        let mut j = Journal::open(&path).unwrap();
+        assert_eq!(j.offers(7).len(), 1);
+        j.record(read(8, 1, Some(9), 2)).unwrap();
+        assert_eq!(Journal::open(&path).unwrap().offers(8).len(), 1);
+    }
+    #[test]
+    fn refuse_un_prix_ou_un_lot_impossible() {
+        let d = tempfile::tempdir().unwrap();
+        let mut j = Journal::open(&d.path().join("p")).unwrap();
+        assert!(j.record(read(7, 5, Some(5), 1)).is_err());
+        assert!(j.record(read(7, 1, Some(0), 1)).is_err());
+        assert!(j.record(read(7, 1, Some(2_000_000_000_000), 1)).is_err());
+    }
+    #[test]
+    fn prix_tres_different_a_verifier() {
+        let d = tempfile::tempdir().unwrap();
+        let mut j = Journal::open(&d.path().join("p")).unwrap();
+        j.record(read(7, 1, Some(100), 1)).unwrap();
+        assert!(!j.suspicious(7, 1));
+        j.record(read(7, 1, Some(500), 2)).unwrap();
+        assert!(!j.suspicious(7, 1));
+        j.record(read(7, 1, Some(99), 3)).unwrap();
+        assert!(j.suspicious(7, 1));
+        j.record(read(7, 1, Some(98), 4)).unwrap();
+        assert!(!j.suspicious(7, 1), "confirmé par une seconde lecture");
+    }
+}
