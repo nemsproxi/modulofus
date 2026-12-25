@@ -3,7 +3,7 @@
   import data from '../data/quetes.json'
   import { copy, toast } from './CopyName.svelte'
   import Frame from './Frame.svelte'
-  import { guide, openSite, questPage } from './links'
+  import { guide, openSite, questPage, searchGuide } from './links'
   import { onTarget } from './live.svelte'
   import { copyChoice, elsewhere, fold, hopsOf, route, spot } from './world'
 
@@ -46,7 +46,8 @@
   {:else if picked}
     <h2>{picked.name}</h2>
     <p class="mut">Niveau {picked.level}</p>
-    <div class="buttons"><button class="btn" onclick={() => openSite(guide(picked!.name))}>Chercher un guide</button>
+    <div class="buttons">{#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Ouvrir le guide</button>{/if}
+        <button class="btn" onclick={() => openSite(searchGuide(picked!.name))}>{guide(picked.name) ? 'Chercher' : 'Chercher un guide'}</button>
       <button class="btn" onclick={() => openSite(questPage(picked!.id))}>Fiche DofusDB</button></div>
     {#if picked.start}<h3>Départ</h3>{@render goal([picked.start[0] || 'Début de la quête', picked.start[1], picked.start[2], picked.start[3]])}{/if}
     {#each picked.steps as [name, goals], i (i)}<h3>{name}</h3>{#each goals as g, j (j)}{@render goal(g)}{/each}{/each}

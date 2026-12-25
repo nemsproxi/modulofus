@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import { chance, removed } from '../lib/combat'
 import { bossLoot, dungeons, entry, items, others, type Worth } from '../lib/dungeons'
+import { guide } from '../lib/links'
 import quests from '../data/quetes.json'
 import DungeonsModule from '../lib/DungeonsModule.svelte'
 import QuestsModule from '../lib/QuestsModule.svelte'
@@ -53,8 +54,10 @@ test('fiche : trajet, clé, faiblesse et guide', async () => {
   expect(screen.getByText('Air 5 %')).toHaveClass('weak')
   await user.click(screen.getByRole('button', { name: 'Copier le trajet' }))
   expect(writeText).toHaveBeenCalledWith('/travel 2,-34')
-  await user.click(screen.getByRole('button', { name: 'Chercher un guide' }))
-  expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.dofuspourlesnoobs.com/search?q=Cour%20du%20Bouftou%20Royal' })
+  await user.click(screen.getByRole('button', { name: 'Ouvrir le guide' }))
+  expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.dofuspourlesnoobs.com/cour-du-bouftou-royal.html' })
+  await user.click(screen.getByRole('button', { name: 'Chercher' }))
+  expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.google.com/search?q=site%3Adofuspourlesnoobs.com%20Cour%20du%20Bouftou%20Royal' })
   await user.click(screen.getByRole('tab', { name: 'Retrait PA/PM' }))
   expect(plain()).toMatch(/Bouftou RoyalEsquive 19 PA, 27 PM ?−\d,\d PA/)
 })
@@ -68,6 +71,10 @@ test('fiche : mécanique du boss et quêtes liées, qui existent toutes', async 
   const [id, name] = dungeons.find((d) => d.name === 'Donjon du Comte Harebourg')!.quests[0]
   await user.click(screen.getByRole('button', { name }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'quests', target: String(id) })
+})
+test('guide : adresse directe seulement quand elle est sûre', () => {
+  expect([guide('Clairière du Chêne Mou'), guide("Antre d'El Piko"), guide('Quoi ?')]).toEqual([null, null, null])
+  expect(guide('Offrande à Kuri')).toMatch(/calendrier-de-lalmanax\.html$/)
 })
 test('rentabilité pour toute l’équipe', async () => {
   render(DungeonsModule, { state: sample() })

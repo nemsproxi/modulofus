@@ -1,5 +1,8 @@
 # Versions de ModuloFus
 
+## 0.1.17
+- Donjons et quêtes : le guide de Dofus pour les Noobs s'ouvre directement quand son adresse est sûre, sinon une recherche sur ce site le trouve
+
 ## 0.1.16
 - Récolte : ce que rapporte un tour de circuit, et par heure. Ton temps se mesure tout seul en suivant la boucle
 - Donjons : chronomètre un run, et la rentabilité s'affiche aussi par heure

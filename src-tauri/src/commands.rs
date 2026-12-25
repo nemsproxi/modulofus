@@ -220,7 +220,12 @@ pub async fn hunt_open(handle: AppHandle) -> Reply {
 /// Ouvre une fiche dans le navigateur. Seuls les sites prévus sont acceptés.
 #[tauri::command]
 pub async fn open_site(url: String) -> Reply {
-    const SITES: [&str; 3] = ["https://dofusdb.fr/", "https://www.dofuspourlesnoobs.com/", "https://npcap.com/"];
+    const SITES: [&str; 4] = [
+        "https://www.google.com/search?q=site%3Adofuspourlesnoobs.com%20",
+        "https://dofusdb.fr/",
+        "https://www.dofuspourlesnoobs.com/",
+        "https://npcap.com/",
+    ];
     if !SITES.iter().any(|s| url.starts_with(s)) {
         return Err("Ce site n'est pas prévu.".into());
     }

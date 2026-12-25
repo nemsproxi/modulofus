@@ -7,7 +7,7 @@
   import Field from './Field.svelte'
   import { kamas, parseCount, percent, plural, signed } from './format'
   import Frame from './Frame.svelte'
-  import { guide, openSite } from './links'
+  import { guide, openSite, searchGuide } from './links'
   import { changes, onTarget } from './live.svelte'
   import { clock, forget, hourly, note, pace } from './pace'
   import { copyChoice, elsewhere, fold, hopsOf, route, spot } from './world'
@@ -91,7 +91,8 @@
       <p class="mut">Niveau conseillé {picked.level}, {plural(picked.rooms, 'salle')}</p>
       <div class="buttons">
         {#if picked.at}<button class="btn" onclick={() => go(picked!)}>Copier le trajet</button>{/if}
-        <button class="btn" onclick={() => openSite(guide(picked!.name))}>Chercher un guide</button>
+        {#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Ouvrir le guide</button>{/if}
+        <button class="btn" onclick={() => openSite(searchGuide(picked!.name))}>{guide(picked.name) ? 'Chercher' : 'Chercher un guide'}</button>
         <button class="btn" onclick={() => chrono(picked!)}>{run?.name === picked.name ? 'Run fini' : 'Chronométrer un run'}</button>
       </div>
       {#if missed}<p class="mut">Durée non retenue : il faut entre 20 secondes et 2 heures.</p>{/if}
