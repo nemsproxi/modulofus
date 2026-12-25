@@ -1,0 +1,192 @@
+//! Fenêtres ouvertes : les trouver, les mesurer, les afficher. Rien n'est lu dans le programme lui-même.
+
+use modulofus_core::{accounts::WindowId, geometry::Rect, repeat::Client};
+use windows::core::{BOOL, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
+use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+use windows::Win32::System::Threading::{
+    AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess, OpenProcessToken,
+    QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Clone, Debug)]
+pub struct Window {
+    pub id: WindowId,
+    pub title: String,
+    /// Nom du fichier du programme, sans dossier.
+    pub process: String,
+    pub class: String,
+    pub w: i32,
+    pub h: i32,
+    pub minimized: bool,
+    /// `None` si Windows refuse de répondre.
+    pub elevated: Option<bool>,
+}
+
+pub(crate) fn hwnd(id: WindowId) -> HWND {
+    HWND(id as *mut _)
+}
+
+unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
+    (*(list.0 as *mut Vec<HWND>)).push(hwnd);
+    true.into()
+}
+
+/// Fenêtres principales visibles et titrées dont le programme convient.
+pub fn list(process_ok: impl Fn(&str) -> bool) -> Vec<Window> {
+    let mut all: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut _ as isize));
+        all.into_iter()
+            .filter(|&h| IsWindowVisible(h).as_bool() && GetWindow(h, GW_OWNER).is_err())
+            .filter_map(|h| {
+                let title = text(|buffer| GetWindowTextW(h, buffer));
+                if title.is_empty() {
+                    return None;
+                }
+                let (process, elevated) = process_of(h)?;
+                if !process_ok(&process) {
+                    return None;
+                }
+                let size = client(h.0 as WindowId)?;
+                Some(Window {
+                    id: h.0 as WindowId,
+                    title,
+                    process,
+                    class: text(|buffer| GetClassNameW(h, buffer)),
+                    w: size.w,
+                    h: size.h,
+                    minimized: IsIconic(h).as_bool(),
+                    elevated,
+                })
+            })
+            .collect()
+    }
+}
+
+fn text(read: impl Fn(&mut [u16]) -> i32) -> String {
+    let mut buffer = [0u16; 512];
+    let len = read(&mut buffer).max(0) as usize;
+    String::from_utf16_lossy(&buffer[..len])
+}
+
+struct Handle(HANDLE);
+impl Drop for Handle {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+unsafe fn process_of(h: HWND) -> Option<(String, Option<bool>)> {
+    let mut pid = 0;
+    GetWindowThreadProcessId(h, Some(&mut pid));
+    let process = Handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
+    let (mut buffer, mut len) = ([0u16; 1024], 1024);
+    QueryFullProcessImageNameW(process.0, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut len).ok()?;
+    let path = String::from_utf16_lossy(&buffer[..len as usize]);
+    let name = path.rsplit(['\\', '/']).next().unwrap_or_default().to_string();
+    Some((name, elevated(process.0)))
+}
+
+unsafe fn elevated(process: HANDLE) -> Option<bool> {
+    let mut token = HANDLE::default();
+    OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
+    let token = Handle(token);
+    let (mut info, mut len) = (TOKEN_ELEVATION::default(), 0);
+    let size = size_of::<TOKEN_ELEVATION>() as u32;
+    GetTokenInformation(token.0, TokenElevation, Some(&mut info as *mut _ as *mut _), size, &mut len).ok()?;
+    Some(info.TokenIsElevated != 0)
+}
+
+pub fn self_elevated() -> bool {
+    unsafe {
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, GetCurrentProcessId())
+            .ok()
+            .map(Handle)
+            .and_then(|p| elevated(p.0))
+            .unwrap_or(false)
+    }
+}
+
+/// Taille de la zone de jeu, sans les bordures de la fenêtre.
+pub fn client(id: WindowId) -> Option<Client> {
+    let mut r = RECT::default();
+    unsafe { GetClientRect(hwnd(id), &mut r).ok()? };
+    Some(Client { id, w: r.right, h: r.bottom })
+}
+
+pub fn exists(id: WindowId) -> bool {
+    unsafe { IsWindow(Some(hwnd(id))).as_bool() }
+}
+
+pub fn foreground() -> Option<WindowId> {
+    let h = unsafe { GetForegroundWindow() };
+    (!h.is_invalid()).then_some(h.0 as WindowId)
+}
+
+/// Vrai si la fenêtre appartient à ModuloFus.
+pub fn is_own(id: WindowId) -> bool {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd(id), Some(&mut pid));
+        pid == GetCurrentProcessId()
+    }
+}
+
+/// Fenêtre principale sous un point de l'écran.
+pub fn at(x: i32, y: i32) -> Option<WindowId> {
+    let h = unsafe { GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT) };
+    (!h.is_invalid()).then_some(h.0 as WindowId)
+}
+
+/// Met une fenêtre devant, après l'avoir restaurée si elle est réduite.
+pub fn activate(id: WindowId) -> bool {
+    if !exists(id) {
+        return false;
+    }
+    let target = hwnd(id);
+    unsafe {
+        if IsIconic(target).as_bool() {
+            // Sans attendre : une fenêtre de jeu occupée ne doit pas bloquer ModuloFus.
+            let _ = ShowWindowAsync(target, SW_RESTORE);
+        }
+        if SetForegroundWindow(target).as_bool() && foreground() == Some(id) {
+            return true;
+        }
+        // Windows refuse parfois : on se rattache un instant au fil de la fenêtre active.
+        let current = GetCurrentThreadId();
+        let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let attached = front != 0 && front != current && AttachThreadInput(current, front, true).as_bool();
+        let _ = BringWindowToTop(target);
+        let ok = SetForegroundWindow(target).as_bool();
+        if attached {
+            let _ = AttachThreadInput(current, front, false);
+        }
+        ok
+    }
+}
+
+unsafe extern "system" fn collect_screen(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if GetMonitorInfoW(m, &mut info).as_bool() {
+        let r = info.rcWork;
+        let rect = Rect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top };
+        let main = info.dwFlags & MONITORINFOF_PRIMARY != 0;
+        (*(list.0 as *mut Vec<(bool, Rect)>)).push((main, rect));
+    }
+    true.into()
+}
+
+/// Écrans sans la barre des tâches, le principal en premier.
+pub fn screens() -> Vec<Rect> {
+    let mut found: Vec<(bool, Rect)> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(collect_screen), LPARAM(&mut found as *mut _ as isize));
+    }
+    found.sort_by_key(|(main, _)| !main);
+    found.into_iter().map(|(_, r)| r).collect()
+}
