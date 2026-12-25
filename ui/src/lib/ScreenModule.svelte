@@ -20,7 +20,7 @@
 
 <Frame title="Lecture automatique" state={app} pinned={app.settings.panels.screen.pinned}>
   {#if status?.error}<p class="warn" role="alert">{status.error}</p>
-  {:else}<p class="mut">ModuloFus lit l'image de tes fenêtres Dofus. Survole un objet pour son prix moyen, ouvre-le en HDV pour ses offres : tout s'enregistre seul. Tes achats et tes ventes se lisent dans le chat, si l'heure y est affichée.</p>{/if}
+  {:else}<p class="mut">ModuloFus lit l'image de tes fenêtres Dofus. Survole un objet pour son prix moyen, fais défiler la liste de l'HDV pour en relever beaucoup d'un coup, ouvre une fiche pour ses offres et ton stock : tout s'enregistre seul. Tes achats et tes ventes se lisent dans le chat, si l'heure y est affichée.</p>{/if}
   <div class="row"><span class="grow">Petite fenêtre au survol</span>
     <Switch label="Petite fenêtre au survol" on={app.settings.glance} change={(on) => backend.invoke('set_glance', { on })} /></div>
   {#if status}

@@ -2,6 +2,8 @@
 
 ## 0.1.5
 - Lecture automatique : plus aucun prix à taper. Survole un objet dans Dofus pour son prix moyen, ouvre-le en HDV pour ses offres
+- La liste de l'HDV se lit en entier : fais-la défiler, tous les prix moyens affichés sont relevés
+- Ton stock (inventaire, banque, havre-sac) se lit dans la fiche HDV et se déduit de ta liste de courses
 - Petite fenêtre au survol d'un objet : coût du craft et premier prix HDV
 - Tes achats et tes ventes sont notés tout seuls depuis le chat
 - La fiche de Prix & craft suit l'objet que tu survoles

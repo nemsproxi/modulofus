@@ -6,6 +6,8 @@ use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
 use crate::prices::{AVERAGE, Journal, LOTS, Offer, Reading, Source};
 use crate::screen::Seen;
+#[cfg(test)]
+use crate::screen::Kind;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -498,6 +500,11 @@ impl Workshop {
         };
         let read = seen.offers.iter().map(|(lot, price)| (*lot, *price)).chain(seen.average.map(|p| (AVERAGE, Some(p))));
         let mut new = false;
+        // Le stock suit ce que le jeu affiche. Inutile de retenir zéro pour un objet jamais compté.
+        if let Some(owned) = seen.owned.filter(|n| *n != self.prefs.stock.get(&seen.item).copied().unwrap_or(0)) {
+            self.set_stock(seen.item, owned);
+            new = true;
+        }
         for (lot, price) in read {
             if price.is_some_and(|p| lot != AVERAGE && !likely(lot, p)) {
                 continue;
@@ -1184,7 +1191,8 @@ mod tests {
             item: ring,
             average,
             offers: price.map(|p| (1, Some(p))).into_iter().collect(),
-            market: true,
+            owned: None,
+            kind: Kind::Market,
             x: 0.0,
             y: 0.0,
             h: 12.0,
@@ -1204,7 +1212,8 @@ mod tests {
             item: ring,
             average,
             offers: offers.iter().copied().collect(),
-            market: true,
+            owned: None,
+            kind: Kind::Market,
             x: 0.0,
             y: 0.0,
             h: 12.0,
@@ -1219,6 +1228,8 @@ mod tests {
         // « 41 500 » amputé de ses premiers chiffres.
         assert!(!b.w.observe(&seen(None, &[(1, Some(500))]), 2602).unwrap());
         assert_eq!(b.w.glance(ring, 2602).unwrap().market, Some(41_500));
+        assert!(b.w.observe(&Seen { owned: Some(3), ..seen(None, &[]) }, 2602).unwrap());
+        assert_eq!(b.w.prefs().stock[&ring], 3, "stock lu dans la fiche");
         assert!(b.w.observe(&seen(None, &[(1, None)]), 2603).unwrap());
         assert_eq!(b.w.glance(ring, 2603).unwrap().market, None);
     }

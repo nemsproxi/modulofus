@@ -3,7 +3,7 @@
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::accounts::WindowId;
-use modulofus_core::screen::{self, agree, chat_areas, confirmed, market_area, pointed, read_chat, sentence, ChatTrade, Line, Seen};
+use modulofus_core::screen::{self, agree, chat_areas, confirmed, list_area, market_area, pointed, read_chat, sentence, ChatTrade, Kind, Line, Pinned, Seen};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::workshop::Glance;
 use modulofus_win::{engine::App, reader};
@@ -102,7 +102,7 @@ pub fn watch(handle: AppHandle) {
     let other = handle.clone();
     thread::spawn(move || {
         if let Some(watcher) = Watcher::new(handle, true) {
-            Hover { watcher, overlay, shown: None }.run();
+            Hover { watcher, overlay, pinned: Pinned::default(), shown: None }.run();
         }
     });
     thread::spawn(move || {
@@ -163,37 +163,51 @@ impl Watcher {
         screen::read(&lines, &self.handle.state::<Shop>().lock().catalog)
     }
 
-    /// Enregistre des prix sûrs. Rend vrai s'il y a du nouveau.
-    fn keep(&self, seen: &Seen) -> bool {
-        let (saved, name) = {
-            let shop = self.handle.state::<Shop>();
+    /// Enregistre des prix sûrs et prévient les fenêtres s'il y a du nouveau.
+    fn keep(&self, list: &[Seen]) {
+        let shop = self.handle.state::<Shop>();
+        let (mut new, mut recent) = (false, Vec::new());
+        let result = {
             let mut shop = shop.lock();
-            let saved = shop.observe(seen, now());
-            (saved, shop.catalog.item(seen.item).map(|i| i.name.clone()).unwrap_or_default())
+            let mut result = Ok(());
+            for seen in list {
+                let changed = shop.observe(seen, now()).unwrap_or_else(|e| {
+                    result = Err(e);
+                    false
+                });
+                new |= changed;
+                // Une ligne de la liste déjà connue n'a pas à repasser en tête.
+                if changed || seen.kind != Kind::List {
+                    let name = shop.catalog.item(seen.item).map(|i| i.name.clone()).unwrap_or_default();
+                    let offers = seen.offers.iter().map(|(l, p)| (*l, *p)).collect();
+                    recent.push(Recent { id: seen.item, name, average: seen.average, offers, market: seen.kind == Kind::Market, at: now() });
+                }
+            }
+            // Le stock lu dans une fiche fait partie des réglages de l'atelier.
+            result.and(shop.save())
         };
-        let new = saved.unwrap_or_else(|e| {
+        if let Err(e) = result {
             self.app.warn(e);
-            false
-        });
+        }
         {
             let watch = self.handle.state::<Watch>();
             let mut status = watch.lock();
-            let offers = seen.offers.iter().map(|(l, p)| (*l, *p)).collect();
-            let recent = Recent { id: seen.item, name, average: seen.average, offers, market: seen.market, at: now() };
-            status.recent.retain(|r| r.id != seen.item || r.market != seen.market);
-            status.recent.push_front(recent);
+            for r in recent {
+                status.recent.retain(|old| old.id != r.id || old.market != r.market);
+                status.recent.push_front(r);
+            }
             status.recent.truncate(12);
         }
         if new {
             let _ = self.handle.emit("workshop", ());
         }
-        new
     }
 }
 
 struct Hover {
     watcher: Watcher,
     overlay: isize,
+    pinned: Pinned,
     /// Point où la petite fenêtre a été montrée.
     shown: Option<(i32, i32)>,
 }
@@ -238,8 +252,14 @@ impl Hover {
         let lines = self.watcher.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), 2.0);
         let text = lines.iter().map(|l: &Line| sentence(std::slice::from_ref(l))).collect::<Vec<_>>().join("\n");
         self.watcher.handle.state::<Watch>().lock().text = text;
-        let seen = screen::read(&lines, &self.watcher.handle.state::<Shop>().lock().catalog);
-        let Some(found) = pointed(&seen, (at.0 - shot.x) as f32, (at.1 - shot.y) as f32).cloned() else {
+        let (left, top) = (shot.x as f32, shot.y as f32);
+        let mut seen = screen::read(&lines, &self.watcher.handle.state::<Shop>().lock().catalog);
+        seen.retain(|s| s.kind == Kind::Tip);
+        // En place à l'écran, pour reconnaître une infobulle épinglée d'un survol à l'autre.
+        seen.iter_mut().for_each(|s| (s.x, s.y) = (s.x + left, s.y + top));
+        let mouse = (at.0 as f32, at.1 as f32);
+        let found = pointed(&self.pinned.moving(seen, mouse), mouse.0, mouse.1).cloned();
+        let Some(found) = found.map(|f| Seen { x: f.x - left, y: f.y - top, ..f }) else {
             self.hide();
             return false;
         };
@@ -250,7 +270,7 @@ impl Hover {
         let area = (found.x - 6.0 * found.h, found.y - 2.0 * found.h, 46.0 * found.h, 60.0 * found.h);
         let sure = agree(std::slice::from_ref(&found), &self.watcher.read(&shot, area, 2.6));
         if let Some(sure) = sure.first() {
-            self.watcher.keep(sure);
+            self.watcher.keep(std::slice::from_ref(sure));
             let _ = self.watcher.handle.emit("seen", sure.item);
         }
         if self.watcher.app.settings().glance {
@@ -265,9 +285,9 @@ impl Hover {
     fn show(&mut self, view: &Glance, x: i32, y: i32, h: i32, cursor: (i32, i32)) {
         let _ = self.watcher.handle.emit_to(OVERLAY, "glance", Some(view));
         let (top, scale) = reader::screen_at(cursor.0, cursor.1);
-        // Juste au-dessus du nom de l'objet, ou sous la souris s'il n'y a pas la place.
-        let above = y - h / 2 - (HEIGHT * scale) as i32;
-        reader::float(self.overlay, x - h / 2, if above >= top { above } else { cursor.1 + 28 });
+        // Posée sur le bord haut de l'infobulle, qui commence un peu avant l'icône ; sous la souris s'il n'y a pas la place.
+        let above = y - 2 * h - (HEIGHT * scale) as i32;
+        reader::float(self.overlay, x - 9 * h, if above >= top { above } else { cursor.1 + 28 });
         // Le temps que la fenêtre dessine le nouvel objet, sinon l'ancien se verrait un instant.
         thread::sleep(Duration::from_millis(25));
         reader::set_seen(self.overlay, true);
@@ -317,13 +337,25 @@ impl Scan {
         let scale = if shot.image.h < 1200 { 1.5 } else { 1.0 };
         let lines = self.watcher.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), scale);
         let market = self.market(id, &shot, &lines);
+        self.list(&shot, &lines);
         self.chat(id, account, &shot, &lines) || market
+    }
+
+    /// Liste de l'HDV : le prix moyen de chaque ligne visible.
+    fn list(&self, shot: &reader::Shot, lines: &[Line]) {
+        let Some(area) = list_area(lines) else { return };
+        let [first, second] = [1.8, 2.5].map(|scale| self.watcher.read(shot, area, scale));
+        let mut sure = agree(&first, &second);
+        sure.retain(|s| s.kind == Kind::List && s.average.is_some());
+        if !sure.is_empty() {
+            self.watcher.keep(&sure);
+        }
     }
 
     fn market(&mut self, id: WindowId, shot: &reader::Shot, lines: &[Line]) -> bool {
         let read = market_area(lines).and_then(|area| {
             let [first, second] = [2.0, 2.7].map(|scale| self.watcher.read(shot, area, scale));
-            agree(&first, &second).into_iter().find(|s| s.market)
+            agree(&first, &second).into_iter().find(|s| s.kind == Kind::Market)
         });
         let Some(seen) = read else {
             self.market = None;
@@ -333,7 +365,7 @@ impl Scan {
         let before = self.market.replace((id, seen.clone())).filter(|(window, s)| *window == id && s.item == seen.item);
         let Some((_, before)) = before else { return true };
         if let Some(sure) = agree(std::slice::from_ref(&seen), std::slice::from_ref(&before)).first() {
-            self.watcher.keep(sure);
+            self.watcher.keep(std::slice::from_ref(sure));
             if self.last_market.replace(sure.item) != Some(sure.item) {
                 let _ = self.watcher.handle.emit("seen", sure.item);
             }

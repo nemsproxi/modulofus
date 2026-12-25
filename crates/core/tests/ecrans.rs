@@ -1,0 +1,64 @@
+//! Reconnaissance sur de vrais écrans de Dofus 3. Les fichiers contiennent les mots lus et leur place, sans aucune image.
+
+use modulofus_core::catalog::Catalog;
+use modulofus_core::screen::{market_area, read, Kind, Line, Seen, Word};
+use std::collections::BTreeMap;
+
+/// Texte, x, y, largeur, hauteur.
+type Raw = (String, f32, f32, f32, f32);
+
+fn screen(name: &str) -> (Vec<Seen>, Catalog, Vec<Line>) {
+    let path = format!("{}/tests/ecrans/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    let raw: Vec<Vec<Raw>> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let lines: Vec<Line> = raw.into_iter().map(|l| l.into_iter().map(|(text, x, y, w, h)| Word { text, x, y, w, h }).collect()).collect();
+    let catalog = Catalog::embedded();
+    (read(&lines, &catalog), catalog, lines)
+}
+fn found(name: &str) -> Vec<(String, Kind, Option<u64>)> {
+    let (seen, catalog, _) = screen(name);
+    seen.into_iter().map(|s| (catalog.item(s.item).unwrap().name.clone(), s.kind, s.average)).collect()
+}
+
+#[test]
+fn infobulles() {
+    let tip = |name: &str, price| vec![(name.to_string(), Kind::Tip, Some(price))];
+    assert_eq!(found("infobulle-epinglee"), tip("Baguette Rikiki", 308_943));
+    assert_eq!(found("infobulle-inventaire"), tip("Masque de Koutoulou", 2_929_596));
+    assert_eq!(found("infobulle-hdv"), tip("Bottes de Brouce", 1_964_939));
+    // Prix à l'unité, et non celui des 13 exemplaires écrit juste en dessous.
+    assert_eq!(found("recette-ingredient"), tip("Lamelle de Mérulette", 341));
+}
+#[test]
+fn fiche_d_une_ressource() {
+    let (seen, catalog, lines) = screen("hdv-ressource");
+    assert_eq!(seen.len(), 1);
+    assert_eq!((seen[0].item, seen[0].kind, seen[0].average), (catalog.named("Fer").unwrap().id, Kind::Market, Some(24)));
+    // Le « 1 » et le « 1 000 » sont mal lus : la place des lignes suffit.
+    assert_eq!(seen[0].offers, BTreeMap::from([(1, Some(68)), (10, Some(386)), (100, Some(3454)), (1000, Some(29_637))]));
+    assert_eq!(seen[0].owned, Some(1471));
+    let (x, y, w, h) = market_area(&lines).unwrap();
+    assert!(x < 115.0 && y < 200.0 && x + w > 520.0 && y + h > 560.0, "{x} {y} {w} {h}");
+}
+#[test]
+fn fiche_d_un_equipement() {
+    let (seen, _, _) = screen("hdv-equipement");
+    assert_eq!((seen.len(), seen[0].average), (1, Some(1_964_939)));
+    assert_eq!(seen[0].offers, BTreeMap::from([(1, Some(1_111_111))]));
+}
+#[test]
+fn liste_de_l_hdv() {
+    let list: Vec<(String, u64)> = found("hdv-liste").into_iter().map(|(name, kind, price)| {
+        assert_eq!(kind, Kind::List);
+        (name, price.unwrap())
+    }).collect();
+    let expected = [
+        ("Corne de Rhinoféroce", 1139),
+        ("Crâne de Chafer", 1057),
+        ("Dentier du Chafer d'Élite", 406),
+        ("Eau Ferrugineuse", 757),
+        ("Fer", 24),
+        ("Fermeture éclair", 50_191),
+        ("Ferrite", 155),
+    ];
+    assert_eq!(list, expected.map(|(n, p)| (n.to_string(), p)));
+}

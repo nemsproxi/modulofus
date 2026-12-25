@@ -74,6 +74,17 @@ pub fn replace(lines: Vec<Line>, x: f32, y: f32, scale: f32) -> Vec<Line> {
     lines.into_iter().map(|l| l.into_iter().map(back).collect()).collect()
 }
 
+/// Endroit de l'écran où un objet est vu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// Infobulle au survol, ou épinglée.
+    Tip,
+    /// Fiche ouverte à l'HDV, avec ses offres.
+    Market,
+    /// Ligne de la liste de l'HDV.
+    List,
+}
+
 /// Objet reconnu à l'écran.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Seen {
@@ -82,8 +93,9 @@ pub struct Seen {
     pub average: Option<u64>,
     /// Lot et prix le plus bas. `None` : « Aucune offre ».
     pub offers: BTreeMap<u32, Option<u64>>,
-    /// Fiche de l'HDV, et non une infobulle.
-    pub market: bool,
+    /// Exemplaires en inventaire, en banque et en havre-sac.
+    pub owned: Option<u64>,
+    pub kind: Kind,
     /// Coin haut gauche du nom, et hauteur du texte.
     pub x: f32,
     pub y: f32,
@@ -162,11 +174,15 @@ pub fn identify(catalog: &Catalog, name: &str, level: Option<u16>) -> Option<Ite
 
 /// Montant écrit en groupes de trois chiffres. Le symbole du kama est souvent lu « K » ou « * ».
 fn amount<'a>(words: impl Iterator<Item = &'a Word>) -> Option<(u64, f32)> {
-    let mut groups: Vec<String> = Vec::new();
-    let mut end = 0.0;
-    for word in words {
+    // Chaque groupe de chiffres, et l'endroit où il finit.
+    let mut groups: Vec<(String, f32)> = Vec::new();
+    let mut words = words.peekable();
+    while let Some(word) = words.next() {
+        // Le cadre d'un mot déborde parfois sur le symbole du kama qui le suit.
+        let limit = words.peek().map_or(f32::MAX, |next| next.x.max(word.x));
         let text = word.text.as_str();
-        if groups.is_empty() && matches!(text, ":" | "•" | "-") {
+        // Étoile, icône ou deux-points avant le nombre.
+        if groups.is_empty() && !text.chars().any(|c| c.is_ascii_digit()) {
             continue;
         }
         let text = if groups.is_empty() { text.trim_start_matches(':') } else { text };
@@ -178,14 +194,20 @@ fn amount<'a>(words: impl Iterator<Item = &'a Word>) -> Option<(u64, f32)> {
         if rest.chars().count() > 1 || rest.chars().any(|c| c.is_ascii_digit()) {
             return None;
         }
-        end = word.right() - if rest.is_empty() { 0.0 } else { word.w / text.chars().count() as f32 };
-        groups.extend(digits.split(|c: char| !c.is_ascii_digit()).filter(|g| !g.is_empty()).map(String::from));
+        let end = word.right().min(limit) - if rest.is_empty() { 0.0 } else { word.w / text.chars().count() as f32 };
+        groups.extend(digits.split(|c: char| !c.is_ascii_digit()).filter(|g| !g.is_empty()).map(|g| (g.to_string(), end)));
         if !rest.is_empty() {
             break;
         }
     }
-    let ok = groups.first().is_some_and(|g| groups.len() == 1 || g.len() <= 3) && groups.iter().skip(1).all(|g| g.len() == 3);
-    let value = groups.concat().parse().ok().filter(|v| *v > 0)?;
+    // Le symbole du kama est parfois lu comme un chiffre isolé après le prix.
+    if groups.len() > 1 && groups.last().is_some_and(|(g, _)| g.len() == 1) {
+        groups.pop();
+    }
+    // « 1774 000 » : une espace n'a pas été vue, le nombre reste le bon.
+    let ok = !groups.is_empty() && groups.iter().skip(1).all(|(g, _)| g.len() == 3);
+    let end = groups.last()?.1;
+    let value = groups.iter().map(|(g, _)| g.as_str()).collect::<String>().parse().ok().filter(|v| *v > 0)?;
     ok.then_some((value, end))
 }
 
@@ -281,41 +303,96 @@ fn band<'a>(words: &'a [Word], anchor: &Word, left: f32, right: f32) -> Vec<&'a 
     found
 }
 
-fn offers(words: &[Word], lot: &Word, price: &Word) -> BTreeMap<u32, Option<u64>> {
+/// Offres d'une fiche de l'HDV. `gear` : un équipement se vend à l'unité, une ligne par exemplaire.
+fn offers(words: &[Word], lot: &Word, price: &Word, gear: bool) -> BTreeMap<u32, Option<u64>> {
     let h = lot.h;
     let split = lot.x + (price.x - lot.x) * 0.45;
     let left = lot.x - 2.0 * h;
+    let below = |w: &&Word| w.middle() > lot.middle() + h && w.middle() < lot.middle() + 60.0 * h;
+    let button = |w: &&Word| w.x > price.x && fold(&w.text).starts_with("achet");
+    let none = |w: &&Word| w.x > split && w.x < price.x + 20.0 * h && is(w, "aucune");
+    let number = |w: &&Word| (left..split).contains(&w.x) && w.text.starts_with(|c: char| c.is_ascii_digit());
+    // Une ligne se repère à son bouton, à « Aucune offre » ou à la taille de son lot.
+    let mut rows: Vec<&Word> = Vec::new();
+    for find in [&button as &dyn Fn(&&Word) -> bool, &none, &number] {
+        for w in words.iter().filter(below).filter(|w| find(w)) {
+            if rows.iter().all(|r| (r.middle() - w.middle()).abs() > 1.2 * h) {
+                rows.push(w);
+            }
+        }
+    }
+    rows.sort_by(|a, b| a.middle().total_cmp(&b.middle()));
+    let size = |row: &Word| {
+        let cells = band(words, row, left, split);
+        let one = cells.len() == 1 && matches!(cells[0].text.as_str(), "l" | "I" | "|");
+        let read = if one { Some(1) } else { amount(cells.into_iter()).map(|(n, _)| n) };
+        read.and_then(|n| u32::try_from(n).ok()).filter(|n| LOTS.contains(n))
+    };
+    let mut sizes: Vec<Option<u32>> = rows.iter().map(|r| size(r)).collect();
+    if gear {
+        sizes.iter_mut().for_each(|s| *s = Some(1));
+    } else if rows.len() == LOTS.len() && sizes.iter().any(Option::is_some) && sizes.iter().zip(LOTS).all(|(s, lot)| s.is_none_or(|s| s == lot)) {
+        // Quatre lignes dans l'ordre : une taille mal lue se déduit de sa place.
+        sizes = LOTS.map(Some).to_vec();
+    }
     let mut empty = Vec::new();
     let mut read: Vec<(u32, u64, f32)> = Vec::new();
-    let mut anchors: Vec<&Word> = words
-        .iter()
-        .filter(|w| (left..split).contains(&w.x) && w.middle() > lot.middle() + h && w.middle() < lot.middle() + 40.0 * h)
-        .filter(|w| w.text.starts_with(|c: char| c.is_ascii_digit()) || matches!(w.text.as_str(), "l" | "I"))
-        .collect();
-    anchors.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let mut rows: Vec<f32> = Vec::new();
-    for anchor in anchors {
-        // « 1 000 » : ses deux morceaux désignent la même ligne.
-        if rows.iter().any(|y| (y - anchor.middle()).abs() < h) {
-            continue;
-        }
-        rows.push(anchor.middle());
-        let size = band(words, anchor, left, split);
-        let size = if size.len() == 1 && matches!(size[0].text.as_str(), "l" | "I") { Some(1) } else { amount(size.into_iter()).map(|(n, _)| n) };
-        let Some(size) = size.and_then(|n| u32::try_from(n).ok()).filter(|n| LOTS.contains(n)) else { continue };
-        let cells = band(words, anchor, split, price.x + 20.0 * h);
+    for (row, size) in rows.iter().zip(sizes).filter_map(|(r, s)| Some((r, s?))) {
+        let end = if button(row) { row.x } else { price.x + 20.0 * h };
+        let cells = band(words, row, split, end);
         if cells.iter().any(|w| is(w, "aucune")) {
             empty.push(size);
         } else if let Some((value, end)) = amount(cells.into_iter()) {
             read.push((size, value, end));
         }
     }
-    // Les prix sont alignés à droite : une ligne qui finit plus tôt a perdu ses derniers chiffres.
-    let edge = read.iter().map(|r| r.2).fold(0.0, f32::max);
+    // Les prix sont alignés à droite : une ligne qui finit plus tôt que les autres a perdu ses derniers chiffres.
+    let mut ends: Vec<f32> = read.iter().map(|r| r.2).collect();
+    ends.sort_by(f32::total_cmp);
+    let edge = ends.get(ends.len() / 2).copied().unwrap_or(0.0);
     let mut out: BTreeMap<u32, Option<u64>> = empty.into_iter().map(|size| (size, None)).collect();
-    for (size, value, _) in read.into_iter().filter(|r| edge - r.2 <= 1.2 * h) {
+    for (size, value, _) in read.into_iter().filter(|r| edge - r.2 <= 1.6 * h) {
         let lowest = out.entry(size).or_insert(Some(value));
         *lowest = Some(lowest.map_or(value, |v| v.min(value)));
+    }
+    out
+}
+
+/// Liste de l'HDV : « Nom / Niveau / Prix moyen », une ligne par objet.
+fn list(lines: &[Line], words: &[Word], catalog: &Catalog) -> Vec<Seen> {
+    let title = words.iter().filter(|w| is(w, "nom")).find_map(|name| {
+        let level = band(words, name, name.x + 8.0 * name.h, name.x + 40.0 * name.h).into_iter().find(|w| is(w, "niveau"))?;
+        let price = band(words, name, level.right(), level.right() + 30.0 * name.h).into_iter().find(|w| is(w, "prix"))?;
+        Some((name, level, price))
+    });
+    let Some((name, level, price)) = title else { return Vec::new() };
+    let h = name.h;
+    let center = level.x + level.w / 2.0;
+    let under = |w: &&Word| w.y > name.y + h && w.text.starts_with(|c: char| c.is_ascii_digit());
+    let priced = |w: &&Word| (price.x - 4.0 * h..price.x + 9.0 * h).contains(&w.x);
+    // Un niveau à un seul chiffre échappe souvent à la lecture : la ligne se repère à son prix.
+    let mut rows: Vec<&Word> = Vec::new();
+    for w in words.iter().filter(under).filter(priced) {
+        if rows.iter().all(|r| (r.middle() - w.middle()).abs() > 1.5 * h) {
+            rows.push(w);
+        }
+    }
+    rows.sort_by(|a, b| a.y.total_cmp(&b.y));
+    let mut out = Vec::new();
+    for row in rows {
+        let number = band(words, row, center - 3.0 * h, center + 3.0 * h).first().and_then(|w| w.text.parse().ok()).filter(|n| (1..=200).contains(n));
+        let near = |l: &&Line| (l[0].x - name.x).abs() < 1.2 * h && (l[0].middle() - row.middle()).abs() < 3.0 * h;
+        let mut column: Vec<&Line> = lines.iter().filter(near).collect();
+        column.sort_by(|a, b| a[0].y.total_cmp(&b[0].y));
+        let text = |l: &Line| l.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+        // La dernière ligne est la catégorie. Un nom long en prend deux.
+        let both = (column.len() > 2).then(|| format!("{} {}", text(column[0]), text(column[1])));
+        let item = both.and_then(|n| identify(catalog, &n, number)).or_else(|| identify(catalog, &text(column.first()?), number));
+        let average = amount(band(words, row, price.x - 4.0 * h, price.x + 14.0 * h).into_iter()).map(|(v, _)| v);
+        if let (Some(item), Some(average)) = (item, average) {
+            let (x, y) = (column[0][0].x, column[0][0].y);
+            out.push(Seen { item, average: Some(average), offers: BTreeMap::new(), owned: None, kind: Kind::List, x, y, h });
+        }
     }
     out
 }
@@ -330,7 +407,7 @@ pub fn read(lines: &[Line], catalog: &Catalog) -> Vec<Seen> {
     let headers = headers(&lines, catalog);
     let mut seen: Vec<Seen> = headers
         .iter()
-        .map(|p| Seen { item: p.item.unwrap_or(UNKNOWN), average: None, offers: BTreeMap::new(), market: false, x: p.x, y: p.y, h: p.h })
+        .map(|p| Seen { item: p.item.unwrap_or(UNKNOWN), average: None, offers: BTreeMap::new(), owned: None, kind: Kind::Tip, x: p.x, y: p.y, h: p.h })
         .collect();
     // Titre d'objet le plus proche au-dessus d'un repère.
     let owner = |at: &Word, reach: f32| {
@@ -342,9 +419,10 @@ pub fn read(lines: &[Line], catalog: &Catalog) -> Vec<Seen> {
         if is(word, "prix") {
             let next = band(&words, word, word.right() - 1.0, word.right() + 14.0 * word.h);
             if next.first().is_some_and(|w| fold(&w.text) == "moyen") {
-                // « Prix moyen du lot » n'est pas suivi d'un nombre : il est ignoré.
-                let value = amount(next.into_iter().skip(1)).map(|(v, _)| v);
-                if let (Some(value), Some(i)) = (value, owner(word, 40.0)) {
+                // « Prix moyen du lot » n'est pas un prix à l'unité.
+                let whole_lot = next.iter().skip(1).take(2).any(|w| matches!(fold(&w.text).as_str(), "du" | "lot"));
+                let value = amount(next.into_iter().skip(1)).map(|(v, _)| v).filter(|_| !whole_lot);
+                if let (Some(value), Some(i)) = (value, owner(word, 75.0)) {
                     seen[i].average = seen[i].average.or(Some(value));
                 }
             }
@@ -352,11 +430,23 @@ pub fn read(lines: &[Line], catalog: &Catalog) -> Vec<Seen> {
         if is(word, "lot") {
             let title = band(&words, word, word.x + 6.0 * word.h, word.x + 36.0 * word.h).into_iter().find(|w| is(w, "prix"));
             if let (Some(price), Some(i)) = (title, owner(word, 30.0)) {
-                seen[i].offers = offers(&words, word, price);
-                seen[i].market = true;
+                let gear = catalog.item(seen[i].item).is_some_and(|item| item.equipment);
+                seen[i].offers = offers(&words, word, price, gear);
+                seen[i].kind = Kind::Market;
             }
         }
     }
+    for (i, seen) in seen.iter_mut().enumerate().filter(|(_, s)| s.kind == Kind::Market) {
+        // « Quantité en inventaire : 0 », « en banque : 1 471 », « en havre-Sac : 0 ». Les trois, ou rien.
+        let count = |place: &str| {
+            let word = words.iter().find(|w| fold(&w.text).starts_with(place) && w.y > headers[i].level_y && w.y < headers[i].level_y + 12.0 * w.h && (w.x - headers[i].x).abs() < 20.0 * w.h)?;
+            let after = band(&words, word, word.right() - 1.0, word.right() + 16.0 * word.h);
+            let zero = after.last().is_some_and(|w| matches!(w.text.as_str(), "O" | "o" | "O0" | "0"));
+            amount(after.into_iter()).map(|(n, _)| n).or(zero.then_some(0))
+        };
+        seen.owned = (|| Some(count("inventaire")? + count("banque")? + count("havre")?))();
+    }
+    seen.extend(list(&lines, &words, catalog));
     seen.retain(|s| s.item != UNKNOWN);
     seen
 }
@@ -381,6 +471,16 @@ fn starts_with_time(line: &Line) -> bool {
     let text: String = line.iter().take(3).map(|w| w.text.as_str()).collect();
     let Some(colon) = text.find(':').filter(|i| *i <= 4) else { return false };
     text[..colon].ends_with(|c: char| c.is_ascii_digit()) && text[colon + 1..].starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// Liste de l'HDV, à relire de plus près.
+pub fn list_area(lines: &[Line]) -> Option<(f32, f32, f32, f32)> {
+    let words: Vec<Word> = lines.iter().flatten().cloned().collect();
+    words.iter().filter(|w| is(w, "nom")).find_map(|name| {
+        let h = name.h;
+        band(&words, name, name.x + 8.0 * h, name.x + 40.0 * h).into_iter().find(|w| is(w, "niveau"))?;
+        Some((name.x - 3.0 * h, name.y - 2.0 * h, 46.0 * h, 75.0 * h))
+    })
 }
 
 /// Lignes du chat qui parlent d'un achat ou d'une vente : leur texte, et leur zone à relire de plus près.
@@ -428,19 +528,50 @@ pub fn sentence(lines: &[Line]) -> String {
     lines.iter().flatten().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ")
 }
 
+/// Infobulles épinglées : elles restent en place quand la souris va ailleurs, ce n'est pas elles que le joueur regarde.
+#[derive(Default)]
+pub struct Pinned {
+    /// Objet, place, et souris la première fois.
+    seen: Vec<(ItemId, f32, f32, (f32, f32))>,
+}
+
+impl Pinned {
+    /// Écarte les infobulles déjà là quand la souris était loin d'ici. Places et souris en pixels de l'écran.
+    pub fn moving(&mut self, tips: Vec<Seen>, mouse: (f32, f32)) -> Vec<Seen> {
+        let same = |a: &(ItemId, f32, f32, (f32, f32)), s: &Seen| a.0 == s.item && (a.1 - s.x).abs() < 5.0 && (a.2 - s.y).abs() < 5.0;
+        // Une infobulle au survol suit l'objet : elle ne reste pas au même endroit d'un objet à l'autre.
+        self.seen.retain(|a| tips.iter().any(|s| same(a, s)));
+        let mut out = Vec::new();
+        for tip in tips {
+            let first = match self.seen.iter().find(|a| same(a, &tip)) {
+                Some(known) => known.3,
+                None => {
+                    self.seen.push((tip.item, tip.x, tip.y, mouse));
+                    mouse
+                }
+            };
+            if (first.0 - mouse.0).abs().max((first.1 - mouse.1).abs()) < 90.0 {
+                out.push(tip);
+            }
+        }
+        out
+    }
+}
+
 /// L'infobulle la plus proche de la souris.
 pub fn pointed(seen: &[Seen], x: f32, y: f32) -> Option<&Seen> {
     let far = |s: &Seen| (s.x - x).powi(2) + (s.y - y).powi(2);
-    seen.iter().filter(|s| !s.market).min_by(|a, b| far(a).total_cmp(&far(b)))
+    seen.iter().filter(|s| s.kind == Kind::Tip).min_by(|a, b| far(a).total_cmp(&far(b)))
 }
 
 /// Ne garde que ce que deux lectures différentes de la même image donnent pareil.
 pub fn agree(first: &[Seen], second: &[Seen]) -> Vec<Seen> {
     let same = |a: &Seen| {
-        let b = second.iter().find(|b| b.item == a.item && b.market == a.market)?;
+        let b = second.iter().find(|b| b.item == a.item && b.kind == a.kind)?;
         let average = a.average.filter(|v| b.average == Some(*v));
         let offers = a.offers.iter().filter(|(lot, price)| b.offers.get(lot) == Some(price)).map(|(l, p)| (*l, *p)).collect();
-        Some(Seen { average, offers, ..a.clone() })
+        let owned = a.owned.filter(|n| b.owned == Some(*n));
+        Some(Seen { average, offers, owned, ..a.clone() })
     };
     first.iter().filter_map(same).collect()
 }
@@ -506,6 +637,8 @@ mod tests {
     }
     fn market() -> Vec<Line> {
         let mut lines = tooltip();
+        lines[0] = line(60.0, &[("Sable", 100.0), ("Fin", 144.0)]);
+        lines[1] = line(84.0, &[("Niv.", 100.0), (&catalog().named("Sable Fin").unwrap().level.to_string(), 135.0)]);
         lines[2] = line(110.0, &[("Prix", 100.0), ("moyen", 136.0), (":", 181.0), ("125", 195.0), ("000K", 220.0)]);
         lines.extend([
             line(216.0, &[("Lot", 75.0), ("Prix", 307.0)]),
@@ -539,14 +672,14 @@ mod tests {
         let c = catalog();
         let seen = read(&tooltip(), &c);
         assert_eq!(seen.len(), 1);
-        assert_eq!((seen[0].item, seen[0].average, seen[0].market), (id(&c, "Anneau Ouroboulos"), Some(41_500), false));
+        assert_eq!((seen[0].item, seen[0].average, seen[0].kind), (id(&c, "Anneau Ouroboulos"), Some(41_500), Kind::Tip));
         assert_eq!((seen[0].x, seen[0].y), (100.0, 60.0));
     }
     #[test]
     fn hdv_prix_le_plus_bas_par_lot() {
         let seen = read(&market(), &catalog());
         assert_eq!(seen[0].average, Some(125_000));
-        assert!(seen[0].market);
+        assert_eq!(seen[0].kind, Kind::Market);
         assert_eq!(seen[0].offers, BTreeMap::from([(1, Some(5900)), (10, Some(50_000)), (100, None)]));
     }
     #[test]
@@ -589,13 +722,13 @@ mod tests {
         let c = catalog();
         let mut lines = market();
         // Même hauteur, autre colonne : chacune garde son prix.
-        lines.push(line(60.0, &[("Sable", 700.0), ("Fin", 742.0)]));
-        lines.push(line(84.0, &[("Niv.", 700.0), (&c.named("Sable Fin").unwrap().level.to_string(), 735.0)]));
+        lines.push(line(60.0, &[("Anneau", 700.0), ("Ouroboulos", 751.0)]));
+        lines.push(line(84.0, &[("Niveau", 700.0), ("80", 749.0)]));
         lines.push(line(130.0, &[("Prix", 700.0), ("moyen", 736.0), ("62", 790.0)]));
         let seen = read(&lines, &c);
-        let sand = seen.iter().find(|s| s.item == id(&c, "Sable Fin")).unwrap();
-        assert_eq!((sand.average, sand.market), (Some(62), false));
-        assert_eq!(seen.iter().find(|s| s.market).unwrap().average, Some(125_000));
+        let ring = seen.iter().find(|s| s.item == id(&c, "Anneau Ouroboulos")).unwrap();
+        assert_eq!((ring.average, ring.kind), (Some(62), Kind::Tip));
+        assert_eq!(seen.iter().find(|s| s.kind == Kind::Market).unwrap().average, Some(125_000));
     }
     #[test]
     fn zones_a_relire() {
@@ -642,6 +775,17 @@ mod tests {
         let mut lines = tooltip();
         lines.insert(2, line(250.0, &[("Niveau", 100.0), ("50", 150.0)]));
         assert_eq!(read(&lines, &c)[0].average, Some(41_500));
+    }
+    #[test]
+    fn une_infobulle_epinglee_n_est_pas_survolee() {
+        let tip = read(&tooltip(), &catalog())[0].clone();
+        let mut pinned = Pinned::default();
+        assert_eq!(pinned.moving(vec![tip.clone()], (500.0, 500.0)).len(), 1);
+        assert_eq!(pinned.moving(vec![tip.clone()], (540.0, 510.0)).len(), 1, "même case de l'inventaire");
+        let other = Seen { item: 1, x: 600.0, ..tip.clone() };
+        assert_eq!(pinned.moving(vec![tip.clone(), other.clone()], (900.0, 500.0)), [other]);
+        assert!(pinned.moving(Vec::new(), (900.0, 500.0)).is_empty());
+        assert_eq!(pinned.moving(vec![tip], (900.0, 500.0)).len(), 1, "refermée puis rouverte");
     }
     #[test]
     fn deux_images_de_suite() {
