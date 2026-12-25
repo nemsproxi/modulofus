@@ -297,7 +297,7 @@ fn remplace_le_prix_dans_un_vrai_champ() {
         let _ = SetForegroundWindow(field);
         let _ = SetFocus(Some(field));
         pump();
-        let typing = std::thread::spawn(|| modulofus_win::act::replace_with(7874));
+        let typing = std::thread::spawn(|| modulofus_win::act::clear(|| true) && modulofus_win::act::write(7874, || true) && !modulofus_win::act::write(99, || false));
         for _ in 0..300 {
             pump();
             std::thread::sleep(std::time::Duration::from_millis(10));

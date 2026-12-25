@@ -5,6 +5,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
+use modulofus_core::sell::{Key, Sheet};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stock::Stocks;
 use modulofus_core::wire::{Event, Segment, Talk};
@@ -58,6 +59,10 @@ struct Heard {
     offers: HashMap<ItemId, i64>,
     /// Comptes dont un achat a été reconnu.
     buyers: HashSet<String>,
+    /// Dernière fiche de chaque objet reçue par chaque compte, telle quelle.
+    sheets: HashMap<(String, ItemId), (Instant, Sheet)>,
+    /// Ventes de chaque compte dans le dernier HDV ouvert : numéro, puis vente.
+    sales: HashMap<String, Vec<(u64, Key)>>,
 }
 
 #[derive(Default)]
@@ -79,9 +84,13 @@ impl Net {
     pub fn knows(&self, item: ItemId) -> bool {
         lock(&self.heard).offers.get(&item).is_some_and(|at| now() - at < 600)
     }
-    /// Offres de cet objet reçues depuis `since`.
-    pub fn heard_since(&self, item: ItemId, since: i64) -> bool {
-        lock(&self.heard).offers.get(&item).is_some_and(|at| *at >= since)
+    /// Fiche de cet objet reçue par ce compte depuis `since`. Jamais une valeur gardée d'avant.
+    pub fn sheet_since(&self, account: &str, item: ItemId, since: Instant) -> Option<Sheet> {
+        lock(&self.heard).sheets.get(&(account.to_string(), item)).filter(|(at, s)| *at >= since && (s.average.is_some() || at.elapsed() > Duration::from_millis(1500))).map(|(_, s)| s.clone())
+    }
+    /// Ventes de ce compte dans l'HDV ouvert, à jour de chaque changement confirmé par le jeu.
+    pub fn sales(&self, account: &str) -> Vec<Key> {
+        lock(&self.heard).sales.get(account).map(|l| l.iter().map(|(_, k)| *k).collect()).unwrap_or_default()
     }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
     pub fn has_stock(&self) -> bool {
@@ -93,6 +102,17 @@ impl Net {
     }
 }
 
+/// Télécharge l'installeur officiel de Npcap et l'ouvre. Le joueur le suit lui-même.
+#[tauri::command]
+pub async fn net_install() -> Result<(), String> {
+    let work = || {
+        let content = modulofus_update::npcap()?;
+        let file = std::env::temp_dir().join("ModuloFus-npcap.exe");
+        std::fs::write(&file, content).map_err(|e| format!("Impossible d'enregistrer l'installeur ({e})."))?;
+        modulofus_win::companion::launch(&file)
+    };
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
+}
 #[tauri::command]
 pub async fn net_status(net: State<'_, Net>) -> Result<Status, String> {
     Ok(lock(&net.status).clone())
@@ -268,7 +288,13 @@ impl Desk {
                 if !known(item) {
                     return Ok(false);
                 }
-                let before = lock(&net.heard).offers.insert(item, now);
+                let before = {
+                    let mut heard = lock(&net.heard);
+                    // Le prix moyen arrive dans un message à part, juste avant ou juste après.
+                    let average = heard.sheets.get(&(account.to_string(), item)).filter(|(at, _)| at.elapsed() < Duration::from_secs(2)).and_then(|(_, s)| s.average);
+                    heard.sheets.insert((account.to_string(), item), (Instant::now(), Sheet { offers: offers.clone(), average }));
+                    heard.offers.insert(item, now)
+                };
                 let new = shop.lock().from(world, true).exact(item, &offers, None, now)?;
                 if new || before.is_none_or(|at| now - at > 5) {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));
@@ -287,6 +313,9 @@ impl Desk {
             Event::Average { item, price } => {
                 if !known(item) {
                     return Ok(false);
+                }
+                if let Some((_, sheet)) = lock(&net.heard).sheets.get_mut(&(account.to_string(), item)) {
+                    sheet.average = Some(price);
                 }
                 shop.lock().from(world, true).exact(item, &BTreeMap::new(), Some(price), now)
             }
@@ -353,6 +382,8 @@ impl Desk {
                     shop.apply(modulofus_core::workshop::Change::Tax(rate));
                     shop.save()?;
                 }
+                let sale = |l: &modulofus_core::wire::Listing| Some((l.uid, Key { item: l.item, lot: u32::try_from(l.quantity).ok()?, price: l.price }));
+                lock(&net.heard).sales.insert(account.to_string(), list.iter().filter_map(sale).collect());
                 let place = named_place(account, Some(place));
                 // Vrai si rien n'a pu échapper à l'écoute depuis la liste précédente de cet HDV.
                 let sure = !self.followed.insert(place.clone());
@@ -360,6 +391,9 @@ impl Desk {
                 Ok(true)
             }
             Event::Listed { new, place } => {
+                if let (Some(list), Ok(lot)) = (lock(&net.heard).sales.get_mut(account), u32::try_from(new.quantity)) {
+                    list.push((new.uid, Key { item: new.item, lot, price: new.price }));
+                }
                 lock(&net.stocks).add(account, new.item, -(new.quantity as i64))?;
                 self.restock()?;
                 book.lock().listed(&new, &named_place(account, place), tax, now)?;
@@ -367,10 +401,16 @@ impl Desk {
                 Ok(true)
             }
             Event::Repriced { uid, price } => {
+                if let Some((_, key)) = lock(&net.heard).sales.get_mut(account).and_then(|l| l.iter_mut().find(|(u, _)| *u == uid)) {
+                    key.price = price;
+                }
                 book.lock().repriced(uid, price, tax, now)?;
                 Ok(true)
             }
             Event::Removed(uid) => {
+                if let Some(list) = lock(&net.heard).sales.get_mut(account) {
+                    list.retain(|(u, _)| *u != uid);
+                }
                 book.lock().removed(uid, now)?;
                 Ok(true)
             }

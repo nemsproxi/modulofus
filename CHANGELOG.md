@@ -2,8 +2,9 @@
 
 ## 0.1.22
 - Prix partagés : le prix le plus récent est toujours retenu, puisqu'on est entre joueurs de confiance
-- Nouveau module Prix de vente : remet tes ventes 1 kama sous le moins cher. Il vérifie d'abord sans rien changer, te montre la liste et la taxe, et n'applique que si tu valides. Échap ou un mouvement de souris arrête tout
-- Il ne descend jamais sous ton minimum, jamais sous tes propres ventes, et n'utilise jamais les prix d'autres joueurs
+- Nouveau module Prix de vente : remet tes ventes 1 kama sous le moins cher. Il vérifie d'abord sans rien changer, te montre la liste et la taxe, et n'applique que ce que tu laisses coché. Échap ou un mouvement de souris arrête tout
+- Il demande l'Écoute réseau : les prix viennent du jeu, pas d'une lecture de l'écran. Il ne descend jamais sous ton minimum, ni sous tes propres ventes, ni de plus de 30 % d'un coup
+- Écoute réseau : un bouton « Installer Npcap » télécharge l'installeur officiel et l'ouvre
 - Chasse au trésor : la fenêtre de confidentialité et le badge reCAPTCHA ne recouvrent plus l'outil
 
 ## 0.1.21

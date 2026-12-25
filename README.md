@@ -6,10 +6,10 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 |---|---|
 | Fenêtres & souris | passer d'un compte à l'autre, ranger les fenêtres à l'écran, aller à celle qui appelle, répéter un clic |
 | Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
-| Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ, demande [Npcap](https://npcap.com)) |
+| Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ ; un bouton installe [Npcap](https://npcap.com), le pilote gratuit nécessaire) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
-| Prix de vente | remet tes ventes au bon prix dans l'HDV, après te les avoir montrées. Clique et tape à ta place : Ankama l'interdit |
+| Prix de vente | remet tes ventes au bon prix dans l'HDV, après te les avoir montrées. Demande l'Écoute réseau. Clique et tape à ta place : Ankama l'interdit |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
 | Bonnes affaires | équipements sous-cotés d'après leurs jets, et lots à redécouper |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |

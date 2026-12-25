@@ -15,12 +15,12 @@
     add()
     for (const box of document.body?.children ?? []) {
       // Seulement une fenêtre posée par-dessus la page, jamais la page elle-même.
-      if (box.dataset.masque || !QUESTION.test(box.textContent)) continue
-      const over = [box, ...box.querySelectorAll('*')].find((e) => getComputedStyle(e).position === 'fixed' && QUESTION.test(e.textContent))
+      if (!QUESTION.test(box.textContent)) continue
+      const over = [box, ...box.querySelectorAll('*')].find((e) => !e.dataset.masque && getComputedStyle(e).position === 'fixed' && QUESTION.test(e.textContent))
       if (!over) continue
-      const target = over === box || !box.querySelector('input') ? box : over
-      target.style.setProperty('display', 'none', 'important')
-      target.dataset.masque = '1'
+      // Rien d'autre que la fenêtre elle-même : la question peut être posée à l'intérieur de la page.
+      over.style.setProperty('display', 'none', 'important')
+      over.dataset.masque = '1'
     }
     // La page est parfois figée tant que la question est ouverte.
     for (const e of [document.documentElement, document.body]) if (e && getComputedStyle(e).overflowY === 'hidden') e.style.setProperty('overflow-y', 'auto', 'important')

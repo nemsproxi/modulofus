@@ -13,6 +13,13 @@
     void live.count
     void backend.invoke<NetStatus>('net_status').then((s) => (status = s))
   })
+  let busy = $state(false)
+  let error = $state('')
+  async function install() {
+    ;[busy, error] = [true, '']
+    try { await backend.invoke('net_install') } catch (e) { error = String(e) }
+    busy = false
+  }
   const words = { offers: 'Prix de l’HDV', bought: 'Acheté', listed: 'Mis en vente', sold: 'Vendu', crushed: 'Brisé' }
 </script>
 
@@ -20,11 +27,12 @@
   {#if status?.phase === 'missing'}
     <p>Pour écouter Dofus, il faut <b>Npcap</b>, un pilote gratuit, à installer une seule fois.</p>
     <ol>
-      <li>Télécharge la ligne « Npcap … installer ».</li>
-      <li>Installe-le en gardant les options proposées.</li>
-      <li>Reviens ici : l'écoute démarre toute seule.</li>
+      <li>Clique sur « Installer Npcap » : ModuloFus le prend sur le site officiel et l'ouvre.</li>
+      <li>Accepte la demande de Windows, puis garde les options proposées.</li>
+      <li>C'est tout : l'écoute démarre toute seule.</li>
     </ol>
-    <div class="buttons"><button class="btn" onclick={() => openSite('https://npcap.com/#download')}>Télécharger Npcap</button></div>
+    <div class="buttons"><button class="btn" disabled={busy} onclick={install}>{busy ? 'Téléchargement…' : 'Installer Npcap'}</button></div>
+    {#if error}<p class="warn" role="alert">{error}</p><div class="buttons"><button class="btn" onclick={() => openSite('https://npcap.com/#download')}>Ouvrir la page de Npcap</button></div>{/if}
   {:else if status?.phase === 'failed'}
     <p class="warn" role="alert">{status.error}</p>
   {:else if status?.phase === 'listening' && !status.traffic}

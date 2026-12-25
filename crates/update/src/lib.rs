@@ -103,10 +103,21 @@ pub fn latest() -> Result<Option<Release>, String> {
 
 /// Télécharge l'installeur et vérifie son empreinte.
 pub fn download(release: &Release) -> Result<Vec<u8>, String> {
-    let mut response = agent().get(&release.url).call().map_err(|e| format!("Téléchargement impossible ({e})."))?;
+    fetch(&release.url, &release.sha256)
+}
+
+/// Installeur de Npcap, pris sur son site officiel : sa licence interdit de le fournir nous-mêmes. Relevé le 25/12/2026,
+/// signé « Nmap Software LLC ». Tout autre fichier est refusé.
+const NPCAP: (&str, &str) = ("https://npcap.com/dist/npcap-1.90.exe", "682b57e1c05ef375931975c9d6ded40888f4bfdf9f4b11571e654f962f1199b6");
+pub fn npcap() -> Result<Vec<u8>, String> {
+    fetch(NPCAP.0, NPCAP.1)
+}
+
+fn fetch(url: &str, sha256: &str) -> Result<Vec<u8>, String> {
+    let mut response = agent().get(url).call().map_err(|e| format!("Téléchargement impossible ({e})."))?;
     let content = response.body_mut().with_config().limit(MAX_SIZE).read_to_vec();
     let content = content.map_err(|e| format!("Téléchargement interrompu ({e})."))?;
-    if !matches(&content, &release.sha256) {
+    if !matches(&content, sha256) {
         return Err("Le fichier téléchargé est abîmé, il n'a pas été installé.".into());
     }
     Ok(content)

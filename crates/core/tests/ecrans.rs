@@ -66,28 +66,22 @@ fn liste_de_l_hdv() {
 #[test]
 fn onglet_vente() {
     let (_, catalog, lines) = screen("hdv-vente");
-    let tab = sell::read(&lines, &catalog, &Default::default()).expect("onglet Vente");
-    let rows: Vec<(&str, u32, u64)> = tab.rows.iter().map(|r| (catalog.item(r.key.item).unwrap().name.as_str(), r.key.lot, r.key.price)).collect();
-    println!("{rows:?}\n{:?}", tab.panel);
+    let tab = sell::read(&lines, &catalog).expect("onglet Vente");
+    let rows: Vec<(&str, u64)> = tab.rows.iter().map(|r| (catalog.item(r.item).unwrap().name.as_str(), r.price)).collect();
     // Certaines lignes ne sont pas lues sur cette image : elles sont absentes, jamais fausses.
-    assert!(rows.len() >= 4, "{rows:?}");
-    for (name, lot, price) in rows {
+    assert!(rows.len() >= 7, "{rows:?}");
+    for (name, price) in rows {
         let expected = match name { "Bave de Mol Usk" => 7970, "Caleçon Brun" => 10_440, "Chouchou de Doublure" => 6660, _ => panic!("{name}") };
-        assert_eq!((lot, price), (1, expected), "{name}");
+        assert_eq!(price, expected, "{name}");
     }
-    // Avec ses ventes connues, les « 1 » qui manquent se retrouvent.
-    let own = [("Caleçon Brun", 10_440), ("Chouchou de Doublure", 6660)].map(|(n, price)| sell::Key { item: catalog.named(n).unwrap().id, lot: 1, price });
-    let more = sell::read(&lines, &catalog, &sell::lots(own)).unwrap();
-    assert!(more.rows.len() >= tab.rows.len() && more.rows.len() >= 7, "{}", more.rows.len());
     let (x, y, w, h) = sell::area(&lines).unwrap();
     assert!(x < 24.0 && y < 60.0 && x + w > 770.0 && y + h > 640.0, "{x} {y} {w} {h}");
     let p = tab.panel.expect("lot choisi");
-    assert_eq!((catalog.item(p.item).unwrap().name.as_str(), p.price, p.average), ("Bave de Mol Usk", Some(7970), Some(7655)));
-    assert_eq!(p.offers.get(&1).or(Some(&7875)), Some(&7875));
-    // Milieu du champ du prix et du bouton Modifier.
+    assert_eq!((catalog.item(p.item).unwrap().name.as_str(), p.shown, p.whole), ("Bave de Mol Usk", Some(7970), true));
+    // Milieu du champ du prix et du bouton Modifier, loin de Retirer.
     assert!((24..168).contains(&p.field.0) && (197..226).contains(&p.field.1), "{:?}", p.field);
     assert!((140..248).contains(&p.modify.0) && (411..439).contains(&p.modify.1), "{:?}", p.modify);
     for name in ["hdv-ressource", "hdv-liste", "infobulle-hdv"] {
-        assert!(sell::read(&screen(name).2, &catalog, &Default::default()).is_none(), "{name} n'est pas l'onglet Vente");
+        assert!(sell::read(&screen(name).2, &catalog).is_none(), "{name} n'est pas l'onglet Vente");
     }
 }

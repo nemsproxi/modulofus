@@ -18,9 +18,15 @@ function show(status: Partial<NetStatus>) {
 }
 beforeEach(() => invoke.mockReset())
 
-test('sans Npcap : le téléchargement est proposé', async () => {
+test('sans Npcap : un bouton l’installe, et la page officielle reste possible en cas d’échec', async () => {
   show({ phase: 'missing' })
-  await user.click(await screen.findByRole('button', { name: 'Télécharger Npcap' }))
+  await user.click(await screen.findByRole('button', { name: 'Installer Npcap' }))
+  expect(invoke).toHaveBeenCalledWith('net_install')
+  expect(screen.queryByRole('button', { name: 'Ouvrir la page de Npcap' })).toBeNull()
+  invoke.mockImplementation((async (c: string) => { if (c === 'net_install') throw 'Téléchargement impossible.' }) as never)
+  await user.click(screen.getByRole('button', { name: 'Installer Npcap' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Téléchargement impossible.')
+  await user.click(screen.getByRole('button', { name: 'Ouvrir la page de Npcap' }))
   expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://npcap.com/#download' })
 })
 test('écoute sans Dofus, puis avec', async () => {

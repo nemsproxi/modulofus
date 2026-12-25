@@ -46,6 +46,12 @@ pub fn browse(url: &str) -> Result<(), String> {
     (result.0 as usize > 32).then_some(()).ok_or_else(|| "Le navigateur n'a pas pu s'ouvrir.".into())
 }
 
+/// Lance un installeur. Windows demande lui-même l'accord du joueur s'il faut des droits d'administrateur.
+pub fn launch(file: &std::path::Path) -> Result<(), String> {
+    let result = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(file), None, None, SW_SHOWNORMAL) };
+    (result.0 as usize > 32).then_some(()).ok_or_else(|| "L'installation n'a pas été lancée.".into())
+}
+
 /// À droite de `other`, ou à gauche s'il n'y a pas la place.
 pub fn place_beside(id: WindowId, other: WindowId) {
     let (Some(own), Some(base)) = (snap::rect(id), snap::rect(other)) else { return };
