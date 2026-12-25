@@ -109,6 +109,12 @@ impl Desk {
         &self.content
     }
 
+    /// Remplace tout par une sauvegarde.
+    pub fn restore(&mut self, content: Content) -> Result<(), String> {
+        self.content = content;
+        self.save()
+    }
+
     fn save(&self) -> Result<(), String> {
         if !self.writable {
             return Err("Pense-bête non enregistré : son fichier était inaccessible au lancement.".into());
@@ -261,6 +267,13 @@ mod tests {
         let again = Desk::open(dir.path()).0;
         assert_eq!(again.content().favorites, ["0|Enileda|2|-16"]);
         assert_eq!(again.content().captures, BTreeMap::from([("Kiwi".to_string(), BTreeSet::from([2271]))]));
+    }
+    #[test]
+    fn restaure_une_sauvegarde() {
+        let ((mut a, _d), (mut b, dir)) = (desk(), desk());
+        a.apply(DeskChange::Capture { character: "Kiwi".into(), monster: 9, on: true }, 0).unwrap();
+        b.restore(a.content().clone()).unwrap();
+        assert_eq!(Desk::open(dir.path()).0.content(), a.content());
     }
     #[test]
     fn sessions_de_jeu() {

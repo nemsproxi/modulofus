@@ -3,6 +3,7 @@
   import data from '../data/almanax.json'
   import type { Cost } from '../workshop'
   import CopyName, { toast } from './CopyName.svelte'
+  import CostHint from './CostHint.svelte'
   import { day } from './desk'
   import { kamas } from './format'
   import Frame from './Frame.svelte'
@@ -44,7 +45,8 @@
       {#each shown as [date, id, name, quantity, receiver, bonus, reward], i (date)}
         <li class={{ today: i === 0 }}>
           <span class="mut">{i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : long(date)}, {receiver}</span>
-          <div class="line"><span class="grow">{kamas(quantity)} × <CopyName {name} /></span>{@render price(i)}</div>
+          <div class="line"><span class="grow">{kamas(quantity)} × <CopyName {name} />{#if costs[i]}<small><CostHint cost={costs[i]!} /></small>{/if}</span>
+            {#if costs[i]?.craft}<span class="tag">à crafter</span>{/if}{@render price(i)}</div>
           <span class="mut">{bonus}{#if i === 0 && reward}{' '}Récompense : {kamas(reward)} kamas.{/if}</span>
           {#if editing === date}<PriceEditor {id} saved={live.bump} />{/if}
         </li>
@@ -59,5 +61,7 @@
   li { padding: 8px 0; border-bottom: 1px solid var(--line); }
   li:last-child { border: 0; }
   .line { display: flex; gap: 8px; margin: 2px 0; }
+  small { font-weight: 400; }
+  .line .tag { align-self: center; }
   .today .line { font-size: 17px; font-weight: 700; }
 </style>

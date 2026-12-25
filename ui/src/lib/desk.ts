@@ -24,14 +24,14 @@ export function isDone(task: Task, now = new Date()): boolean {
 
 /** « 45 » (minutes), « 1h30 », « 10 min », « 90s ». `null` : illisible. */
 export function parseDuration(text: string): number | null {
-  const t = text.toLowerCase().replace(/\s/g, '')
+  const t = text.toLowerCase().replace(/\s/g, '').replace(',', '.')
+  const clock = /^(\d+):(\d{2})(?::(\d{2}))?$/.exec(t)
+  if (clock) return Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3] ?? 0) || null
   if (/^\d+$/.test(t)) return Number(t) * 60 || null
-  const m = /^(?:(\d+)h)?(?:(\d+)(?:min|mn|m)?)?(?:(\d+)s)?$/.exec(t)
+  // Un nombre sans unité n'est des minutes qu'à la fin : « 1h30 », mais « 1h30s » est 1 h et 30 s.
+  const m = /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+)(?:min|mn|m|$))?(?:(\d+)s)?$/.exec(t)
   if (!t || !m) return null
-  // « 90s » : le nombre avant « s » n'est pas des minutes.
-  const only = /^(\d+)s$/.exec(t)
-  if (only) return Number(only[1]) || null
-  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) || null
+  return Math.round(Number(m[1] ?? 0) * 3600) + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) || null
 }
 
 /** Temps restant. */

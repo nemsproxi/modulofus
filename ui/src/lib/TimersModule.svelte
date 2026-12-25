@@ -25,13 +25,13 @@
     error = ''
     try { await backend.invoke('desk_change', { change }) } catch (e) { error = String(e) }
     live.bump()
+    return !error
   }
-  function add(e: SubmitEvent) {
+  async function add(e: SubmitEvent) {
     e.preventDefault()
     const seconds = parseDuration(duration)
     if (seconds === null) { error = 'Durée illisible. Exemples : 45 (minutes), 1h30, 90s'; return }
-    void change({ addTimer: { text: text.trim() || 'Minuteur', seconds } })
-    text = duration = ''
+    if (await change({ addTimer: { text: text.trim() || 'Minuteur', seconds } })) text = duration = ''
   }
 </script>
 
@@ -49,6 +49,7 @@
       {/if}
     </div>
   {:else}<p class="mut">Enclos, four, récolte : lance un minuteur, un son te prévient même pendant que tu joues.</p>{/each}
+  {#if desk?.timers.some((t) => t.endsAt !== null)}<p class="mut">Masque cette fenêtre si elle te gêne, mais laisse le module activé : coupé, il ne sonne plus.</p>{/if}
   <form onsubmit={add}>
     <input class="name" aria-label="Nom" placeholder="Nom" maxlength="200" bind:value={text} />
     <input class="time" aria-label="Durée" placeholder="1h30" bind:value={duration} />

@@ -27,7 +27,7 @@ test('une tâche se décoche chaque jour, ou chaque lundi', () => {
   expect(isDone(task({}), friday)).toBe(false)
 })
 test('les durées se tapent simplement', () => {
-  const cases: [string, number | null][] = [['45', 2700], ['1h30', 5400], ['2h', 7200], ['90s', 90], ['1 h 5 min', 3900], ['10min', 600], ['', null], ['demain', null], ['0', null]]
+  const cases: [string, number | null][] = [['45', 2700], ['1h30', 5400], ['2h', 7200], ['90s', 90], ['1 h 5 min', 3900], ['10min', 600], ['', null], ['demain', null], ['0', null], ['1h30s', 3630], ['1h45s', 3645], ['5min30s', 330], ['1:30', 5400], ['1,5h', 5400], ['0h', null]]
   for (const [text, s] of cases) expect(parseDuration(text), text).toBe(s)
   expect([left(59), left(61), left(3700), left(90_000)]).toEqual(['0:59', '1:01', '1:01:40', '1 j 1 h'])
 })
@@ -66,6 +66,14 @@ test('lancer un minuteur, voir le temps restant et le terminer', async () => {
   await user.type(screen.getByLabelText('Nom'), 'Récolte')
   await user.type(screen.getByLabelText('Durée'), '1h30{Enter}')
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { addTimer: { text: 'Récolte', seconds: 5400 } } })
+})
+test('une saisie refusée n’est pas perdue', async () => {
+  invoke.mockImplementation((async (c: string) => { if (c === 'desk_change') throw 'Choisis une durée entre 1 seconde et 30 jours.'; return content }) as never)
+  render(TimersModule, { state: sample() })
+  await user.type(await screen.findByLabelText('Nom'), 'Vacances')
+  await user.type(screen.getByLabelText('Durée'), '900h{Enter}')
+  expect(await screen.findByText(/30 jours/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Nom')).toHaveValue('Vacances')
 })
 test('durée illisible', async () => {
   render(TimersModule, { state: sample() })

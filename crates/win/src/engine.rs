@@ -220,7 +220,18 @@ impl App {
     /// Annonce des minuteurs terminés, sans prendre la main sur le jeu.
     pub fn alarm(&self, names: Vec<String>) {
         lock(&self.inner).alarms.extend(names);
-        game::beep();
+        self.emit();
+        // Trois fois : un seul son se perd dans ceux du jeu.
+        thread::spawn(|| {
+            for _ in 0..3 {
+                game::beep();
+                thread::sleep(Duration::from_millis(700));
+            }
+        });
+    }
+
+    pub fn forget_alarm(&self, name: &str) {
+        lock(&self.inner).alarms.retain(|n| n != name);
         self.emit();
     }
 
