@@ -105,3 +105,60 @@ for i in sorted(wanted & normal.keys()):
                   sorted({text(areas[z]["nameId"]) for z in zones if z in areas} - {""})])
 write("archimonstres", {"version": version, "monsters": sorted(found, key=lambda f: (f[3], f[1]))})
 print(f"  {len(found)} archimonstres, {sum(not f[5] for f in found)} sans zone")
+
+# Butin et récolte, pour les objets du catalogue des prix.
+catalogue = json.loads((target.parent.parent.parent / "crates/core/data/catalogue.json").read_text(encoding="utf-8"))
+known = {i[0]: i[1] for i in catalogue["items"]}
+zones, zone_index = [], {}
+
+
+def zone(i):
+    name = text(areas[i]["nameId"]) if i in areas else ""
+    if name and name not in zone_index:
+        zone_index[name] = len(zones)
+        zones.append(name)
+    return zone_index.get(name)
+
+
+def zone_list(ids):
+    return sorted({z for z in map(zone, ids) if z is not None})
+
+
+drops, beasts = {}, {}
+for m in monsters.values():
+    for d in m["drops"]["Array"]:
+        if d["objectId"] not in known or not text(m["nameId"]):
+            continue
+        # Un taux nul est un grade qui n'existe pas.
+        rates = [r for r in d["percentDropsForGrades"]["Array"] or [d["minDropPercentage"], d["maxDropPercentage"]] if r > 0]
+        if not rates:
+            continue
+        low, high = round(min(rates), 3), round(max(rates), 3)
+        beasts[m["id"]] = m
+        # Un même monstre peut avoir plusieurs lignes pour un objet : la meilleure est gardée, sans condition d'abord.
+        row = (int(d["hasCriterions"]), -high, low, m["id"])
+        lines = drops.setdefault(d["objectId"], {})
+        lines[m["id"]] = min(lines.get(m["id"], row), row)
+harvest = {}
+for a in areas.values():
+    for i in a["harvestables"]["Array"]:
+        if i in known:
+            harvest.setdefault(i, set()).add(a["id"])
+
+
+def beast(m):
+    grades = [g["level"] for g in m["grades"]["Array"]]
+    return [text(m["nameId"]), min(grades, default=0), max(grades, default=0), zone_list(m["subareas"]["Array"])]
+
+
+write("butin", {
+    "version": version,
+    "monsters": {i: beast(m) for i, m in sorted(beasts.items())},
+    # objet, nom, [monstre, taux mini, taux maxi, sous condition], zones de récolte
+    "items": [
+        [i, known[i], [[m, low, -high, cond] for cond, high, low, m in sorted(drops.get(i, {}).values())], zone_list(harvest.get(i, ()))]
+        for i in sorted(drops.keys() | harvest.keys())
+    ],
+    "zones": zones,
+})
+print(f"  {len(drops)} objets sur des monstres, {len(harvest)} à récolter, {len(beasts)} monstres")

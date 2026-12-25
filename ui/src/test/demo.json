@@ -1161,6 +1161,15 @@
     },
     "favorites": [],
     "notes": "Rendez-vous guilde 21 h",
+    "sessions": [
+      {
+        "after": 1460000,
+        "before": 1000000,
+        "endedAt": 1798194600,
+        "startedAt": 1798191000,
+        "text": "Donjons"
+      }
+    ],
     "tasks": [
       {
         "doneOn": null,

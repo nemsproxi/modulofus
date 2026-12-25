@@ -2,7 +2,23 @@
 
 Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active au besoin, dans une fenêtre qui s'aimante aux autres et reste ou non par-dessus le jeu.
 
-**Modules :** Fenêtres & souris, Prix & craft, Métiers, Ganymède. **À venir :** lecture des prix à l'écran ; pour l'instant, ils se saisissent à la main.
+| Module | À quoi il sert |
+|---|---|
+| Fenêtres & souris | passer d'un compte à l'autre avec un bouton de souris, répéter un clic |
+| Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
+| Métiers | les recettes les moins chères pour monter un métier |
+| Ganymède | lancer l'appli officielle et placer sa fenêtre |
+| Déplacements | PNJ, zaaps, donjons, ateliers et autres lieux : un clic copie `/travel x,y` |
+| Butin | quels monstres donnent une ressource, ou où la récolter |
+| Almanax | offrande du jour et des six suivants, avec son coût |
+| Archimonstres | les 286 de l'éternelle moisson, cochés par personnage |
+| Pense-bête | notes et tâches quotidiennes ou hebdomadaires |
+| Minuteurs | un son et un bandeau quand c'est fini |
+| Session | kamas gagnés par heure |
+
+Les prix se saisissent à la main ; leur lecture à l'écran viendra plus tard.
+
+Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofusdude](https://github.com/dofusdude/dofus3-main) et [dofus-sqlite](https://github.com/ledouxm/dofus-sqlite), et appartiennent à Ankama. Un PNJ sans position dans ces fichiers n'apparaît pas : environ 2 000 noms sur 6 500 sont situés.
 
 ## Installer
 
@@ -29,4 +45,5 @@ ModuloFus lance l'appli [Ganymède](https://ganymede-app.com) officielle, à ins
 - `crates/core` : les décisions, sans Windows
 - `crates/win` : souris, clavier, fenêtres et moteur
 - `src-tauri` : l'appli et ses fenêtres
+- `tools` : fabrication des données à partir des fichiers du jeu
 - `ui` : l'interface (`npm run dev`, puis `localhost:1420/#windows` pour voir un module)

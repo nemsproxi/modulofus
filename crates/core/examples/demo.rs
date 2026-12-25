@@ -60,6 +60,7 @@ fn main() {
                 { "id": 4, "text": "Four", "seconds": 600, "endsAt": null, "rang": true },
             ],
             "favorites": [],
+            "sessions": [{ "startedAt": now - 9000, "endedAt": now - 5400, "before": 1_000_000, "after": 1_460_000, "text": "Donjons" }],
             "captures": { "Kiwi-Bleu": [2354, 2312] },
         },
     });

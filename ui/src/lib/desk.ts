@@ -2,7 +2,13 @@ export interface Task { id: number; text: string; repeat: 'never' | 'daily' | 'w
 export interface Timer { id: number; text: string; seconds: number; endsAt: number | null; rang: boolean }
 export interface Desk {
   notes: string; tasks: Task[]; timers: Timer[]; favorites: string[]; captures: Record<string, number[]>
+  sessions: Session[]
 }
+export interface Session { startedAt: number; endedAt: number | null; before: number; after: number | null; text: string }
+
+/** Kamas gagnés par heure. `null` sous une minute : le chiffre ne voudrait rien dire. */
+export const perHour = (before: number, after: number, seconds: number) =>
+  seconds < 60 ? null : Math.round(((after - before) * 3600) / seconds)
 
 /** Jour local, « 2026-12-25 ». */
 export const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

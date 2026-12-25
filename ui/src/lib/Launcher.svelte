@@ -12,10 +12,12 @@
     { id: 'jobs', name: 'Métiers' },
     { id: 'ganymede', name: 'Ganymède' },
     { id: 'travel', name: 'Déplacements' },
+    { id: 'loot', name: 'Butin' },
     { id: 'almanax', name: 'Almanax' },
     { id: 'archi', name: 'Archimonstres' },
     { id: 'notes', name: 'Pense-bête' },
     { id: 'timers', name: 'Minuteurs' },
+    { id: 'session', name: 'Session' },
   ]
 </script>
 
