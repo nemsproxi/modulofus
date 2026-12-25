@@ -1,5 +1,6 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
+  import BattleGrid from './BattleGrid.svelte'
   import { removed } from './combat'
   import CopyName, { copy, toast } from './CopyName.svelte'
   import { bossLoot, type Dungeon, dungeons, elements, entry, items, others, rate, type Monster, type Worth } from './dungeons'
@@ -12,7 +13,7 @@
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
-  const tabs = { sheet: 'Donjons', worth: 'Rentabilité', removal: 'Retrait PA/PM' }
+  const tabs = { sheet: 'Donjons', worth: 'Rentabilité', removal: 'Retrait PA/PM', grid: 'Grille' }
   let tab = $state<keyof typeof tabs>('sheet')
   let query = $state('')
   let picked = $state.raw<Dungeon | null>(null)
@@ -87,6 +88,7 @@
       {/each}
       <h3>Boss</h3>
       {#each picked.bosses as m (m.id)}{@render fighter(m, true)}{/each}
+      {#each picked.notes as [name, text], i (i)}<details open={picked.notes.length === 1}><summary>Mécanique : {name}</summary><p class="rules">{text}</p></details>{/each}
       {#if picked.bosses.some((b) => b.loot.length)}
         <h3>Butin, à {mine.prospecting} de prospection</h3>
         {#each picked.bosses.flatMap((b) => b.loot) as [id, base], i (i)}
@@ -95,6 +97,7 @@
         {/each}
       {/if}
       {#if picked.others.length}<h3>Autres monstres</h3>{#each picked.others as m (m.id)}{@render fighter(m, false)}{/each}{/if}
+      {#if picked.quests.length}<h3>Quêtes liées</h3>{#each picked.quests as [id, name] (id)}<button class="row result link" onclick={() => backend.invoke('open_on', { id: 'quests', target: String(id) })}><span class="grow">{name}</span></button>{/each}{/if}
       {#if picked.wins.length}<h3>Succès</h3>{#each picked.wins as [name, goal], i (i)}<div class="row"><span class="grow text">{name}<br /><span class="mut">{goal}</span></span></div>{/each}{/if}
     {/if}
   {:else if tab === 'worth'}
@@ -105,6 +108,7 @@
         <span class={['num', { gain: r.gain > 0 }]}>{signed(r.gain)}</span></div>
     {:else}<p class="mut">Il manque les prix des butins de boss et des clés. Ils se relèvent quand tu ouvres l'HDV.</p>{/each}
     {#if ranking.length}<p class="mut">Butin moyen des boss, moins les clés, pour {plural(team, 'personnage')}. Les autres monstres s'ajoutent en plus.</p>{/if}
+  {:else if tab === 'grid'}<BattleGrid />
   {:else}
     <div class="row"><span class="grow">Ton retrait</span><Field label="Ton retrait" value={String(mine.removal)} commit={(t) => set('removal', t, 2000)} /></div>
     <div class="row"><span class="grow">Points visés par le sort</span><Field label="Points visés par le sort" value={String(mine.tries)} commit={(t) => set('tries', t, 12)} /></div>
@@ -134,4 +138,6 @@
   .weak { color: var(--ac); font-weight: 650; }
   .gain { color: var(--ac); }
   .right { text-align: right; }
+  .rules { white-space: pre-line; font-size: 13px; }
+  summary { cursor: pointer; padding: 6px 0; }
 </style>

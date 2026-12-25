@@ -1,5 +1,9 @@
 # Versions de ModuloFus
 
+## 0.1.15
+- Fiches de donjon : la mécanique du boss quand le jeu l'explique, et les quêtes liées, en un clic
+- Donjons, nouvel onglet Grille : place ton perso et la cible, et vois où mènent une symétrie ou un sort dévié par la confusion, comme chez le Comte Harebourg
+
 ## 0.1.14
 - Ganymède : l'étape affichée disparaît quand aucun guide n'est ouvert, au lieu de rester sur l'ancienne
 - Bonnes affaires : tes propres ventes ne sont plus proposées, même celles d'un autre personnage

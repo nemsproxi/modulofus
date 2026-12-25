@@ -11,9 +11,13 @@ export interface Monster {
 export interface Dungeon {
   name: string; level: number; at: [number, number, string] | null; rooms: number
   keys: [number, number][]; bosses: Monster[]; others: Monster[]; wins: [string, string][]
+  /** Mécaniques du boss, d'après les textes du jeu. */
+  notes: [string, string][]
+  /** Quêtes liées : numéro et nom. */
+  quests: [number, string][]
 }
 type RawMonster = [string, number, number, number, number, number[], number[], number[], number[]]
-type RawDungeon = [string, number, [number, number, string] | null, number, [number, number][], number[], number[], [string, string][]]
+type RawDungeon = [string, number, [number, number, string] | null, number, [number, number][], number[], number[], [string, string][], [string, string][], [number, string][]]
 
 export const elements = ['Neutre', 'Terre', 'Feu', 'Eau', 'Air']
 export const items = data.items as Record<string, string>
@@ -26,8 +30,8 @@ const monster = (id: number): Monster => {
   for (let i = 0; i < list.length; i += 2) loot.push([list[i], list[i + 1]])
   return { id, name, level, life, ap, mp, percent, flat, dodgeAp: dodge[0], dodgeMp: dodge[1], loot }
 }
-export const dungeons: Dungeon[] = (data.dungeons as unknown as RawDungeon[]).map(([name, level, at, rooms, keys, bosses, others, wins]) => ({
-  name, level, at, rooms, keys, bosses: bosses.map(monster), others: others.map(monster), wins,
+export const dungeons: Dungeon[] = (data.dungeons as unknown as RawDungeon[]).map(([name, level, at, rooms, keys, bosses, others, wins, notes, quests]) => ({
+  name, level, at, rooms, keys, bosses: bosses.map(monster), others: others.map(monster), wins, notes, quests,
 }))
 
 export type Worth = Map<number, { sale: number | null; cost: number | null }>

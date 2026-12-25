@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import { chance, removed } from '../lib/combat'
 import { bossLoot, dungeons, entry, items, others, type Worth } from '../lib/dungeons'
+import quests from '../data/quetes.json'
 import DungeonsModule from '../lib/DungeonsModule.svelte'
 import QuestsModule from '../lib/QuestsModule.svelte'
 
@@ -56,6 +57,17 @@ test('fiche : trajet, clé, faiblesse et guide', async () => {
   expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.dofuspourlesnoobs.com/search?q=Cour%20du%20Bouftou%20Royal' })
   await user.click(screen.getByRole('tab', { name: 'Retrait PA/PM' }))
   expect(plain()).toMatch(/Bouftou RoyalEsquive 19 PA, 27 PM ?−\d,\d PA/)
+})
+test('fiche : mécanique du boss et quêtes liées, qui existent toutes', async () => {
+  const known = new Set((quests.quests as unknown as [number][]).map((q) => q[0]))
+  for (const d of dungeons) for (const [id, name] of d.quests) expect(known.has(id), `${d.name} ${name}`).toBe(true)
+  for (const d of dungeons) for (const [, text] of d.notes) expect(text).not.toMatch(/[{}<>]|#\d/)
+  render(DungeonsModule, { state: sample() })
+  await user.type(screen.getByRole('searchbox'), 'comte harebourg{Enter}')
+  expect(screen.getByText(/Alternance : lorsqu'il est attaqué/)).toBeInTheDocument()
+  const [id, name] = dungeons.find((d) => d.name === 'Donjon du Comte Harebourg')!.quests[0]
+  await user.click(screen.getByRole('button', { name }))
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'quests', target: String(id) })
 })
 test('rentabilité pour toute l’équipe', async () => {
   render(DungeonsModule, { state: sample() })

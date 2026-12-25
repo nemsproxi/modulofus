@@ -3,7 +3,7 @@
 
 Usage : python3 -I tools/monde.py VERSION DOSSIER [DOSSIER...]
 Fichiers de dofusdude/dofus3-main : fr, npcs, quests, quest_objectives, quest_steps, maps_information, subareas, areas,
-monsters, dungeons, items, achievements, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
+monsters, dungeons, spells, spell_levels, items, achievements, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
 worldmapsdata, monsterminibossesdata, skillsdata, maps.sqlite.
 
 Aucune position n'est inventée : un PNJ sans position dans les fichiers est absent du résultat.
@@ -170,6 +170,23 @@ print(f"  {len(drops)} objets sur des monstres, {len(harvest)} à récolter, {le
 
 # --- Donjons ---
 
+quest_of = {i: q for q in rows("quests", "stepIds") for i in q["stepIds"]["Array"]}
+
+
+def linked(d, bosses):
+    """Quêtes dont une étape se passe dans ce donjon ou demande son boss."""
+    places, found = set(d["mapIds"]["Array"]), {}
+    for o in rows_goals:
+        if o["mapId"] in places or o["typeId"] in (6, 14, 16) and o["parameters"]["parameter0"] in bosses:
+            q = quest_of.get(o["stepId"])
+            name = text(q["nameId"]) if q else ""
+            if name and not name.startswith("[") and not q["isEvent"]:
+                found[q["id"]] = name
+    return sorted(([i, n] for i, n in found.items()), key=lambda q: q[1])
+
+
+rows_goals = rows("quest_objectives", "typeId")
+
 
 def spot(map_id):
     """x, y et monde d'une carte. Monde vide : on peut y aller avec /travel."""
@@ -199,6 +216,27 @@ def loot(m):
     return [n for pair in sorted(best.items(), key=lambda p: -p[1]) for n in pair]
 
 
+spells = {x["id"]: x for x in rows("spells", "spellLevels")}
+spell_levels = {x["id"]: x for x in rows("spell_levels", "effects")}
+# Effets qui font lancer un autre sort.
+CASTS = {792, 793, 1017, 1018, 1160, 2160, 2794, 2960}
+
+
+def mechanics(m):
+    """Textes du jeu sur les sorts et l'état de départ d'un boss. Les sorts sans explication sont laissés de côté."""
+    found = list(m["spells"]["Array"])
+    start = spell_levels.get(m["grades"]["Array"][-1]["startingSpellId"])
+    if start:
+        found += [start["spellId"]] + [e["diceNum"] for e in start["effects"]["Array"] if e["actionId"] in CASTS]
+    out = []
+    for i in dict.fromkeys(found):
+        raw = french.get(str(spells.get(i, {}).get("descriptionId"))) or ""
+        raw = re.sub(r"<[^>]*>", "", re.sub(r"\{\{[^{}]*?::(.*?)\}\}", r"\1", raw)).strip()
+        if len(raw) >= 40 and "#" not in raw and "{" not in raw:
+            out.append([text(spells[i]["nameId"]), re.sub(r"\s*\n\s*", "\n", raw)])
+    return out
+
+
 achievements = {a["id"]: a for a in rows("achievements", "descriptionId")}
 
 
@@ -222,7 +260,8 @@ for d in sorted(rows("dungeons", "bosses"), key=lambda d: (d["optimalPlayerLevel
         used_monsters[i] = monsters[i]
     keys = [[o["id"], o["quantity"]] for o in d["requiredObjects"]["Array"]]
     wins = [win(achievements[a]) for a in d["achievements"]["Array"] if a in achievements]
-    dungeons.append([name, d["optimalPlayerLevel"], spot(d["entranceMapId"]), len(rooms), keys, bosses, others, wins])
+    notes = [n for b in bosses for n in mechanics(monsters[b])]
+    dungeons.append([name, d["optimalPlayerLevel"], spot(d["entranceMapId"]), len(rooms), keys, bosses, others, wins, notes, linked(d, bosses)])
 beasts = {i: fighter(m) + [loot(m)] for i, m in sorted(used_monsters.items())}
 for b in beasts.values():
     used_items |= set(b[8][::2])
@@ -230,7 +269,7 @@ used_items |= {k for d in dungeons for k, _ in d[4]}
 names = {i["id"]: i["nameId"] for i in rows("items", "nameId")}
 write("donjons", {
     "version": version,
-    # nom, niveau conseillé, [x, y, monde] de l'entrée, salles, [clé, quantité], boss, autres monstres, succès [nom, but]
+    # nom, niveau conseillé, [x, y, monde] de l'entrée, salles, [clé, quantité], boss, autres monstres, succès [nom, but], mécaniques [sort, texte], quêtes [numéro, nom]
     "dungeons": dungeons,
     "monsters": beasts,
     "items": {i: known[i] for i in sorted(used_items) if i in known},
