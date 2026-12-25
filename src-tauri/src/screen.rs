@@ -378,6 +378,10 @@ impl Scan {
             // Les prix reçus par le réseau sont exacts : ils ne sont pas relus à l'écran.
             let net = self.watcher.handle.state::<Net>();
             if !net.knows(sure.item) {
+                // Sans aucune offre, le jeu n'envoie rien que l'écoute puisse reconnaître.
+                if sure.offers.values().any(Option::is_some) && net.missed(sure.item) {
+                    let _ = self.watcher.handle.emit("workshop", ());
+                }
                 let owned = sure.owned.filter(|_| !net.has_stock());
                 self.watcher.keep(account, &[Seen { owned, ..sure.clone() }]);
             }

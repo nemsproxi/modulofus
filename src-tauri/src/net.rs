@@ -6,6 +6,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
+use modulofus_core::grasp::{self, Review};
 use crate::copy::Copying;
 use modulofus_core::paste::Sheets;
 use modulofus_core::sell::{Key, Mine, Sheet};
@@ -39,6 +40,8 @@ pub struct Status {
     pub error: Option<String>,
     /// Des paquets de Dofus arrivent.
     pub traffic: bool,
+    /// Ils ne sont plus compris, sans doute depuis une mise à jour du jeu.
+    pub lost: bool,
     /// Kamas de chaque compte.
     pub kamas: BTreeMap<String, u64>,
     /// Objets différents en stock, et nombre de prix moyens reçus.
@@ -64,6 +67,10 @@ struct Heard {
     buyers: HashSet<String>,
     sheets: Sheets,
     sales: OnSale,
+    /// Plus rien n'est reconnu.
+    deaf: bool,
+    /// Fiches de l'HDV vues à l'écran, mais jamais reçues.
+    missed: HashSet<ItemId>,
 }
 
 #[derive(Default)]
@@ -102,8 +109,30 @@ impl Net {
         lock(&self.stocks).places(item)
     }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
+    /// Quand l'écoute ne comprend plus le jeu, il vieillit : l'écran reprend la main.
     pub fn has_stock(&self) -> bool {
-        !lock(&self.stocks).is_empty()
+        let lost = lock(&self.status).lost;
+        !lost && !lock(&self.stocks).is_empty()
+    }
+    /// L'écran montre les offres de cet objet, que l'écoute n'a pas reçues. Vrai s'il faut prévenir les fenêtres.
+    pub fn missed(&self, item: ItemId) -> bool {
+        // Sans paquets, l'écoute attend seulement le jeu : ce n'est pas qu'elle ne le comprend plus.
+        let traffic = lock(&self.status).traffic;
+        traffic && self.judge(|h| { h.missed.insert(item); })
+    }
+    /// Note ce qui est compris ou non. Vrai si l'avis change.
+    fn judge(&self, note: impl FnOnce(&mut Heard)) -> bool {
+        let lost = {
+            let mut heard = lock(&self.heard);
+            note(&mut heard);
+            let lost = heard.deaf || heard.missed.len() >= grasp::MISSED;
+            if lost {
+                // Ce qui a été reçu avant ne se met plus à jour : la lecture d'écran reprend tout.
+                *heard = Heard { deaf: heard.deaf, missed: std::mem::take(&mut heard.missed), ..Heard::default() };
+            }
+            lost
+        };
+        std::mem::replace(&mut lock(&self.status).lost, lost) != lost
     }
     /// Les achats de ce compte arrivent par le réseau.
     pub fn follows_purchases(&self, account: &str) -> bool {
@@ -138,6 +167,7 @@ pub fn watch(handle: AppHandle) {
                 let changed = status.phase != phase || status.error != error;
                 (status.phase, status.error) = (phase, error);
                 status.traffic &= phase == Phase::Listening;
+                status.lost &= phase == Phase::Listening;
                 if phase != Phase::Listening {
                     // Plus rien n'arrive par ici : la lecture d'écran reprend tout.
                     *lock(&net.heard) = Heard::default();
@@ -255,6 +285,17 @@ impl Desk {
             };
             self.handle_all(port, events, false);
         }
+        let deaf = match grasp::review(&mut self.talks, ms) {
+            Review::Nothing => return,
+            Review::Understood => false,
+            // Seulement un personnage en jeu : un autre programme peut utiliser le même port.
+            Review::Lost(ports) if ports.iter().any(|p| !self.account(*p).is_empty()) => true,
+            Review::Lost(_) => return,
+        };
+        let changed = self.handle.state::<Net>().judge(|h| h.deaf = deaf);
+        if changed {
+            let _ = self.handle.emit("workshop", ());
+        }
     }
 
     fn handle_all(&mut self, port: u16, events: Vec<Event>, first: bool) {
@@ -320,10 +361,11 @@ impl Desk {
         let now = now();
         match event {
             Event::Offers { item, offers } => {
+                let back = net.judge(|h| h.missed.clear());
                 if !known(item) {
                     // Le prix de l'objet d'avant est quand même retiré du presse-papiers.
                     self.handle.state::<Copying>().offers(account, item);
-                    return Ok(false);
+                    return Ok(back);
                 }
                 let before = {
                     let mut heard = lock(&net.heard);
@@ -336,7 +378,7 @@ impl Desk {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));
                     let _ = self.handle.emit("seen", item);
                 }
-                Ok(new)
+                Ok(new || back)
             }
             Event::Stalls { item, stalls } => {
                 let market = shop.lock().from(world, true).market();

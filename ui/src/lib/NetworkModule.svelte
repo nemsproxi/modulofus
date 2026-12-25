@@ -2,6 +2,7 @@
   import { type AppState, backend } from '../api'
   import type { NetStatus } from '../workshop'
   import { ago, kamas, plural } from './format'
+  import { LOST, relay } from './listening'
   import Frame from './Frame.svelte'
   import { openSite } from './links'
   import { changes } from './live.svelte'
@@ -35,6 +36,9 @@
     {#if error}<p class="warn" role="alert">{error}</p><div class="buttons"><button class="btn" onclick={() => openSite('https://npcap.com/#download')}>Ouvrir la page de Npcap</button></div>{/if}
   {:else if status?.phase === 'failed'}
     <p class="warn" role="alert">{status.error}</p>
+  {:else if status?.phase === 'listening' && status.lost}
+    <p class="warn" role="alert">{LOST}</p>
+    <p class="mut">{relay(app)}</p>
   {:else if status?.phase === 'listening' && !status.traffic}
     <p class="mut">En attente de Dofus. Change de carte ou ouvre l'HDV si tu es déjà en jeu.</p>
   {:else if status?.phase === 'listening'}

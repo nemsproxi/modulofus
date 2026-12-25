@@ -70,6 +70,8 @@ export interface ScreenStatus {
 }
 export interface NetStatus {
   phase: 'off' | 'missing' | 'listening' | 'failed'; error: string | null; traffic: boolean
+  /** Dofus parle, mais ses messages ne sont plus reconnus. */
+  lost: boolean
   kamas: Record<string, number>; stock: number; averages: number
   recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold' | 'crushed'; name: string; quantity: number; price: number }[]
 }

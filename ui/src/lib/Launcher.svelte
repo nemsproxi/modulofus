@@ -4,10 +4,13 @@
   import ChooseWindows from './ChooseWindows.svelte'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
+  import { LOST, relay } from './listening'
+  import { changes } from './live.svelte'
   import { groups, type Pane } from './modules'
   import Settings from './Settings.svelte'
   import { BAR, DRAWER, shell } from './shell.svelte'
   import UpdateNotice from './UpdateNotice.svelte'
+  import type { NetStatus } from '../workshop'
 
   let { state: app }: { state: AppState } = $props()
   type Drawer = 'modules' | 'settings' | 'notice'
@@ -15,7 +18,13 @@
   let installing = $derived(app.update.status === 'installing')
   /** Le choix des fenêtres attend une réponse : le moteur ne suit aucun personnage avant. */
   let asking = $derived(app.choosing || installing)
-  let messages = $derived([app.needsAdmin && 'admin', app.warning && `avis ${app.warning}`, app.whatsNew && 'nouveautés', ...app.alarms.map((a) => `alarme ${a}`)].filter((m) => typeof m === 'string'))
+  const heard = changes()
+  let lost = $state(false)
+  $effect(() => {
+    void heard.count
+    void backend.invoke<NetStatus>('net_status').then((s) => (lost = !!s?.lost))
+  })
+  let messages = $derived([app.needsAdmin && 'admin', app.warning && `avis ${app.warning}`, app.whatsNew && 'nouveautés', lost && 'écoute', ...app.alarms.map((a) => `alarme ${a}`)].filter((m) => typeof m === 'string'))
   /** Messages refermés par le joueur : ils ne se rouvrent pas tout seuls, sauf s'ils ont disparu entre-temps. */
   let closed = $state<string[]>([])
   $effect(() => {
@@ -85,6 +94,7 @@
           <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
         {/if}
         {#if app.newerGame}<p class="warn">Dofus est passé en {app.newerGame}. Des objets, recettes ou lieux récents peuvent manquer ici jusqu'à la prochaine version de ModuloFus.</p>{/if}
+        {#if lost && drawer !== 'settings'}<p class="warn">{LOST} {relay(app)}</p>{/if}
         {#if drawer !== 'settings'}<UpdateNotice state={app} />{/if}
         {#if app.whatsNew}
           <div class="news"><b>Nouveautés de la version {app.version}</b>

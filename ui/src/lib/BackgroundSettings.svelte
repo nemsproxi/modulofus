@@ -10,13 +10,14 @@
   let { state: app }: { state: AppState } = $props()
   const live = changes()
   let sharing = $state(false)
-  let missing = $state(false)
+  /** Ce qui empêche l'écoute réseau de servir. */
+  let trouble = $state('')
   let open = $state<Id | null>(null)
   let error = $state('')
   $effect(() => {
     void live.count
     void backend.invoke<{ on: boolean }>('share_status').then((s) => (sharing = !!s?.on))
-    void backend.invoke<NetStatus>('net_status').then((s) => (missing = s?.phase === 'missing'))
+    void backend.invoke<NetStatus>('net_status').then((s) => (trouble = s?.phase === 'missing' ? 'Npcap reste à installer' : s?.lost ? 'Ne comprend plus Dofus depuis sa mise à jour' : ''))
   })
   const on = (id: Id) => app.settings.panels[id].enabled && (id !== 'share' || sharing)
   async function set(id: Id, value: boolean) {
@@ -32,7 +33,8 @@
 </script>
 
 {#each background as b (b.id)}
-  <div class="row"><span class="grow text">{b.name}<br /><span class={b.id === 'network' && missing && on('network') ? 'warn' : 'mut'}>{b.id === 'network' && missing && on('network') ? 'Npcap reste à installer' : b.help}</span></span>
+  {let problem = $derived(b.id === 'network' && on('network') ? trouble : '')}
+  <div class="row"><span class="grow text">{b.name}<br /><span class={problem ? 'warn' : 'mut'}>{problem || b.help}</span></span>
     <button class="small-link" aria-expanded={open === b.id} aria-label={`Détails : ${b.name}`} onclick={() => (open = open === b.id ? null : b.id)}>{open === b.id ? 'Fermer' : 'Détails'}</button>
     <Switch label={b.name} on={on(b.id)} change={(value) => set(b.id, value)} /></div>
   {#if open === b.id}<div class="details"><ModuleView id={b.id} state={app} embedded /></div>{/if}

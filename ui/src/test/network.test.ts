@@ -2,13 +2,15 @@ import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
+import BackgroundSettings from '../lib/BackgroundSettings.svelte'
+import Launcher from '../lib/Launcher.svelte'
 import NetworkModule from '../lib/NetworkModule.svelte'
 import type { NetStatus } from '../workshop'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
 const now = 1_798_200_000
-const off: NetStatus = { phase: 'off', error: null, traffic: false, kamas: {}, stock: 0, averages: 0, recent: [] }
+const off: NetStatus = { phase: 'off', error: null, traffic: false, lost: false, kamas: {}, stock: 0, averages: 0, recent: [] }
 const plain = () => document.body.textContent!.replace(/\s+/g, ' ')
 function show(status: Partial<NetStatus>) {
   vi.spyOn(Date, 'now').mockReturnValue(now * 1000)
@@ -46,4 +48,39 @@ test('écoute sans Dofus, puis avec', async () => {
 test('échec : la raison est donnée', async () => {
   show({ phase: 'failed', error: 'Npcap n’a pas pu être chargé.' })
   expect(await screen.findByRole('alert')).toHaveTextContent('Npcap n’a pas pu être chargé.')
+})
+test('l’écoute ne comprend plus le jeu : plus rien ne laisse croire que ses prix sont à jour', async () => {
+  const { unmount } = show({ phase: 'listening', traffic: true, lost: true, stock: 1207, kamas: { 'Kiwi-Bleu': 5 } })
+  expect(await screen.findByRole('alert')).toHaveTextContent(/ne comprend plus Dofus, sans doute depuis sa dernière mise à jour. Une nouvelle version de ModuloFus est nécessaire/)
+  expect(plain()).toContain('la lecture automatique prend le relais')
+  expect(plain()).not.toMatch(/Dofus est écouté|1 207/)
+  unmount()
+  const state = sample()
+  state.settings.panels.screen.enabled = false
+  render(NetworkModule, { state })
+  expect(await screen.findByText(/active la lecture automatique/)).toBeInTheDocument()
+})
+test('réglages : la ligne de l’écoute dit ce qui ne va pas', async () => {
+  show({ phase: 'listening', traffic: true, lost: true }).unmount()
+  const state = sample()
+  state.settings.panels.network.enabled = true
+  render(BackgroundSettings, { state })
+  expect(await screen.findByText('Ne comprend plus Dofus depuis sa mise à jour')).toBeInTheDocument()
+})
+test('fenêtre principale : dit une fois, et retiré dès que l’écoute comprend de nouveau', async () => {
+  const lost = { phase: 'listening', traffic: true, lost: true } as const
+  show(lost).unmount()
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    render(Launcher, { state: sample() })
+    expect(await screen.findByText(/ne comprend plus Dofus/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Refermer' }))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(screen.queryByText(/ne comprend plus Dofus/), 'refermé, il ne revient pas tout seul').toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Mes modules' }))
+    expect(screen.getByText(/ne comprend plus Dofus/), 'mais il reste lisible').toBeInTheDocument()
+    invoke.mockImplementation((async (c: string) => (c === 'net_status' ? { ...off, phase: 'listening', traffic: true } : undefined)) as never)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(screen.queryByText(/ne comprend plus Dofus/)).toBeNull()
+  } finally { vi.useRealTimers() }
 })

@@ -5,6 +5,7 @@
 
 use crate::catalog::{Catalog, ItemId};
 use crate::crush::Own;
+use crate::grasp::Pulse;
 use crate::prices::LOTS;
 use std::collections::{BTreeMap, HashMap};
 
@@ -392,6 +393,8 @@ pub struct Talk {
     uids: HashMap<u64, (ItemId, u64)>,
     /// Exemplaires posés dans le briseur, d'après les demandes du joueur.
     placed: HashMap<u64, i64>,
+    /// De quoi savoir si ses messages sont encore compris.
+    pub(crate) pulse: Pulse,
 }
 
 /// Nom du message des kamas dans la version 3.8.4 du jeu. Un autre nom s'apprend au premier achat.
@@ -404,11 +407,18 @@ const BOUGHT_NOTICE: u64 = 252;
 impl Talk {
     pub fn push(&mut self, segment: &Segment, catalog: &Catalog) -> Vec<Event> {
         if segment.start && !segment.incoming {
-            *self = Self::default();
+            *self = Self { pulse: Pulse::new(), ..Self::default() };
         }
         let flow = if segment.incoming { &mut self.incoming } else { &mut self.outgoing };
         let messages = flow.push(segment);
-        messages.iter().flat_map(|(name, body)| self.read(segment.incoming, name, body, catalog)).collect()
+        if !segment.data.is_empty() {
+            self.pulse.beat(segment.incoming, messages.iter().map(|(name, _)| name.as_str()));
+        }
+        let events: Vec<Event> = messages.iter().flat_map(|(name, body)| self.read(segment.incoming, name, body, catalog)).collect();
+        if !events.is_empty() {
+            self.pulse.recognized();
+        }
+        events
     }
 
     /// À appeler régulièrement : reprend l'écoute quand un morceau s'est perdu.
@@ -420,12 +430,19 @@ impl Talk {
                 out.extend(self.read(incoming, &name, &body, catalog));
             }
         }
+        if !out.is_empty() {
+            self.pulse.recognized();
+        }
         out
     }
 
     /// Des messages ont-ils été perdus depuis la dernière question ?
     pub fn lost(&mut self) -> bool {
-        std::mem::take(&mut self.incoming.lost) | std::mem::take(&mut self.outgoing.lost)
+        let lost = std::mem::take(&mut self.incoming.lost) | std::mem::take(&mut self.outgoing.lost);
+        if lost {
+            self.pulse.torn();
+        }
+        lost
     }
 
     /// Reconnaît un message à sa forme.
@@ -564,6 +581,8 @@ impl Talk {
                 self.uids.clear();
             }
             self.uids.insert(uid, (id, count));
+            // Un objet du sac ne donne rien à montrer, mais prouve que le jeu est compris.
+            self.pulse.recognized();
             let effects: Vec<(u32, u32)> = item.bytes(2).filter_map(effect).collect();
             if !effects.is_empty() {
                 gear.push(Own { uid, item: id, effects, worn });
