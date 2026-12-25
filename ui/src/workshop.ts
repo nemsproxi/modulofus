@@ -73,6 +73,13 @@ export interface NetStatus {
   kamas: Record<string, number>; stock: number; averages: number
   recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold' | 'crushed'; name: string; quantity: number; price: number }[]
 }
+/** Que faire d'un objet possédé. `craft` : fabrication qui rapporte plus que le vendre. `places` : qui l'a. */
+export interface StockRow {
+  item: Item; quantity: number; outlet: 'sell' | 'crush'; value: number; lots: [number, number][]; estimated: boolean; old: boolean; careful: boolean
+  craft: { id: number; name: string; profit: number; ready: number } | null
+  places: { name: string; bank: boolean; count: number }[]
+}
+export interface Stash { rows: StockRow[]; more: number; total: number; unpriced: number }
 /** Vente en cours à revoir. `rival` : autre vendeur moins cher. `above` : pour cent au-dessus du prix moyen. */
 export interface ToReview {
   item: Item; lot: number; price: number; count: number; sellers: string[]; rival: Offer | null; slow: number | null; endsIn: number | null

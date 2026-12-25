@@ -7,7 +7,7 @@ export interface Group { id: 'kamas' | 'monde' | 'aventure' | 'outils'; title: s
 export const groups: Group[] = [
   { id: 'kamas', title: 'Kamas', panes: [
     { id: 'craft', name: 'Prix & craft' },
-    { id: 'ideas', name: 'Bons plans', tabs: [{ id: 'ideas', name: 'À crafter' }, { id: 'deals', name: 'À acheter' }, { id: 'jobs', name: 'Métiers' }] },
+    { id: 'ideas', name: 'Bons plans', tabs: [{ id: 'ideas', name: 'À crafter' }, { id: 'deals', name: 'À acheter' }, { id: 'stock', name: 'Mon stock' }, { id: 'jobs', name: 'Métiers' }] },
     { id: 'trades', name: 'Ventes', tabs: [{ id: 'trades', name: 'Achats & ventes' }, { id: 'sell', name: 'Prix à mettre' }, { id: 'session', name: 'Session' }] },
     { id: 'crush', name: 'Brisage' },
   ] },

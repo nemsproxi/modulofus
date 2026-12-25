@@ -36,10 +36,11 @@ pub enum ModuleId {
     Hunt,
     Share,
     Sell,
+    Stock,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 23] = [
+    pub const ALL: [ModuleId; 24] = [
         ModuleId::Windows,
         ModuleId::Craft,
         ModuleId::Jobs,
@@ -63,6 +64,7 @@ impl ModuleId {
         ModuleId::Hunt,
         ModuleId::Share,
         ModuleId::Sell,
+        ModuleId::Stock,
     ];
 
     /// Fenêtre où ce module s'affiche : la sienne, ou celle dont il est un onglet. `None` : il travaille en arrière-plan et
@@ -70,7 +72,7 @@ impl ModuleId {
     pub fn home(self) -> Option<ModuleId> {
         match self {
             ModuleId::Screen | ModuleId::Network | ModuleId::Share => None,
-            ModuleId::Deals | ModuleId::Jobs => Some(ModuleId::Ideas),
+            ModuleId::Deals | ModuleId::Jobs | ModuleId::Stock => Some(ModuleId::Ideas),
             ModuleId::Sell | ModuleId::Session => Some(ModuleId::Trades),
             ModuleId::Loot => Some(ModuleId::Harvest),
             ModuleId::Travel | ModuleId::Quests => Some(ModuleId::Search),
@@ -308,6 +310,19 @@ mod tests {
         tempfile::tempdir().unwrap()
     }
 
+    #[test]
+    fn un_onglet_ajoute_suit_sa_fenetre() {
+        // Réglages d'avant l'onglet Mon stock.
+        let mut s = Settings::default();
+        s.panels.remove(&ModuleId::Stock);
+        for id in [ModuleId::Ideas, ModuleId::Deals] {
+            let panel = s.panels.get_mut(&id).unwrap();
+            (panel.enabled, panel.pinned) = (true, false);
+        }
+        let s = parse(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(s.panels[&ModuleId::Stock], s.panels[&ModuleId::Ideas]);
+        assert!(s.panels[&ModuleId::Stock].enabled);
+    }
     #[test]
     fn valeurs_par_defaut() {
         let s = Settings::default();

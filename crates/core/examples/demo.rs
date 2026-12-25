@@ -131,6 +131,14 @@ fn main() {
     });
     out["purse_get"] = purse_get;
     out["sales_review"] = json!(modulofus_core::relist::review(&w, &waiting, 70, now));
+    // À la fin : ces ajouts ne changent pas les autres vues.
+    let place = |name: &str, bank, count| modulofus_core::stock::Place { name: name.into(), bank, count };
+    let (sand, blade) = (id(&w, "Sable Fin"), id(&w, "Carapace du Mantiscore"));
+    for (item, count) in [(iron, 240), (scale, 45), (sand, 30), (sub, 6), (blade, 15), (ring, 2)] {
+        w.set_stock(item, count);
+    }
+    let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
+    out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, now));
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
 }

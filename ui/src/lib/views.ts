@@ -25,6 +25,7 @@ const loaders: Record<Exclude<ModuleId, 'hunt'>, () => Promise<{ default: View }
   deals: () => import('./DealsModule.svelte'),
   share: () => import('./ShareModule.svelte'),
   sell: () => import('./SellModule.svelte'),
+  stock: () => import('./StockModule.svelte'),
   timers: () => import('./TimersModule.svelte'),
 }
 const loaded: Partial<Record<ModuleId, View>> = {}

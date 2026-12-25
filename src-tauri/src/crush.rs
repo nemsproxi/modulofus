@@ -1,11 +1,14 @@
 //! Commandes du module Brisage. Le calcul est dans `modulofus_core::crush`.
 
+use crate::net::Net;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use modulofus_core::crush::{Crushed, Crusher, Fusion};
 use modulofus_core::deals::{Deal, Market};
+use modulofus_core::stash::{self, Stash};
 use modulofus_core::workshop::{Idea, IdeaFilter, Split};
+use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, State};
 
@@ -87,4 +90,11 @@ pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: 
     let stands = stands.lock();
     let now = now();
     Ok(Deals { deals: stands.deals(&shop, &mill, &own, now), splits: shop.splits(now - 86_400), watched: stands.len(now) })
+}
+/// Quoi faire de tout le stock. `kept` : objets à laisser de côté.
+#[tauri::command]
+pub async fn stock_advice(shop: State<'_, Shop>, mill: State<'_, Mill>, net: State<'_, Net>, kept: BTreeSet<ItemId>) -> Reply<Stash> {
+    let shop = shop.lock();
+    let mill = mill.lock();
+    Ok(stash::stash(&shop, &mill, &kept, |item| net.places(item), now()))
 }

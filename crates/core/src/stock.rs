@@ -17,6 +17,15 @@ struct Holder {
     at: i64,
 }
 
+/// Où se trouve une partie d'un objet.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Place {
+    pub name: String,
+    /// Dans la banque ou le havre-sac de ce personnage.
+    pub bank: bool,
+    pub count: u64,
+}
+
 #[derive(Default)]
 pub struct Stocks {
     path: PathBuf,
@@ -67,6 +76,14 @@ impl Stocks {
             }
         }
         self.save()
+    }
+
+    /// Où trouver un objet, la plus grosse part d'abord.
+    pub fn places(&self, item: ItemId) -> Vec<Place> {
+        let sides = self.holders.iter().flat_map(|(name, h)| [(name, false, &h.bag), (name, true, &h.bank)]);
+        let mut list: Vec<Place> = sides.filter_map(|(name, bank, items)| Some(Place { name: name.clone(), bank, count: *items.get(&item)? })).collect();
+        list.sort_by_key(|p| std::cmp::Reverse(p.count));
+        list
     }
 
     pub fn total(&self) -> HashMap<ItemId, u64> {
@@ -137,6 +154,8 @@ mod tests {
         // Mangue partage la banque de Kiwi, où il a pris un peu.
         s.set("Mangue", &m(&[(2, 10)]), &m(&[(2, 90), (3, 7)]), 4).unwrap();
         assert_eq!(s.total(), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
+        let places = s.places(2).into_iter().map(|p| (p.name, p.bank, p.count)).collect::<Vec<_>>();
+        assert_eq!(places, [("Mangue".to_string(), true, 90), ("Prune".into(), true, 40), ("Mangue".into(), false, 10)]);
         s.add("Prune", 1, 10).unwrap();
         s.add("Prune", 9, -20).unwrap();
         s.add("Inconnu", 1, 50).unwrap();

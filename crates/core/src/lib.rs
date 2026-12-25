@@ -23,3 +23,4 @@ pub mod paste;
 pub mod ganymede;
 pub mod purse;
 pub mod relist;
+pub mod stash;

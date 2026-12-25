@@ -7,6 +7,7 @@ export const icons = {
   craft: '<path d="M12 5l7 7-3 3-7-7zM10.5 9.5L4 16l4 4 6.5-6.5"/>',
   ideas: '<path d="M9.5 17c0-1.2-.5-1.9-1.3-2.7a5.8 5.8 0 1 1 7.6 0c-.8.8-1.3 1.5-1.3 2.7zM10 20.5h4"/>',
   deals: '<path d="M3.5 5H6l2.2 10h9.6L20 8H7M9.5 19.5h.01M16.5 19.5h.01"/>',
+  stock: '<path d="M4 8l8-4 8 4v8.5l-8 4-8-4zM4 8l8 4 8-4M12 12v8.5"/>',
   share: '<circle cx="6" cy="12" r="2.5"/><circle cx="17.5" cy="6" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="M8.3 10.8l6.9-3.6M8.3 13.2l6.9 3.6"/>',
   jobs: '<path d="M3.5 7H20a6 6 0 0 1-6 6v3h2.5v3h-9v-3H10v-3C6.5 13 3.5 11 3.5 7z"/>',
   trades: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',

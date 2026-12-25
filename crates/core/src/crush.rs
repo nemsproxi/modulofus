@@ -169,6 +169,11 @@ impl Crusher {
         self.save()
     }
 
+    /// Ce que portent tous les personnages.
+    pub fn worn(&self) -> impl Iterator<Item = ItemId> + '_ {
+        self.saved.worn.values().flat_map(|(_, gear)| gear.iter().map(|o| o.item))
+    }
+
     /// Qualité d'un jet, d'après le poids de ses lignes : 1 pour un jet parfait, plus avec un exotique ou un over.
     pub fn quality(&self, item: ItemId, effects: &[(u32, u32)]) -> Option<f64> {
         let unit = |e: &u32| self.kinds.get(e).map_or(0.0, |k| k.unit);

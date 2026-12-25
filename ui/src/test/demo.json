@@ -2598,6 +2598,204 @@
     ],
     "trades": 3
   },
+  "stock_advice": {
+    "more": 0,
+    "rows": [
+      {
+        "careful": false,
+        "craft": null,
+        "estimated": false,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "lots": [
+          [
+            1,
+            1
+          ]
+        ],
+        "old": false,
+        "outlet": "sell",
+        "places": [
+          {
+            "bank": false,
+            "count": 2,
+            "name": "Kiwi-Bleu"
+          }
+        ],
+        "quantity": 1,
+        "value": 40669
+      },
+      {
+        "careful": false,
+        "craft": null,
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 59653,
+          "id": 18368,
+          "kind": "Peau",
+          "level": 80,
+          "name": "Écailles d'Ouroboulos"
+        },
+        "lots": [
+          [
+            1,
+            23
+          ]
+        ],
+        "old": false,
+        "outlet": "sell",
+        "places": [
+          {
+            "bank": false,
+            "count": 45,
+            "name": "Kiwi-Bleu"
+          }
+        ],
+        "quantity": 23,
+        "value": 18446
+      },
+      {
+        "careful": false,
+        "craft": null,
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 107738,
+          "id": 18371,
+          "kind": "Carapace",
+          "level": 80,
+          "name": "Carapace du Mantiscore"
+        },
+        "lots": [
+          [
+            1,
+            5
+          ]
+        ],
+        "old": false,
+        "outlet": "sell",
+        "places": [
+          {
+            "bank": false,
+            "count": 15,
+            "name": "Kiwi-Bleu"
+          }
+        ],
+        "quantity": 5,
+        "value": 11265
+      },
+      {
+        "careful": false,
+        "craft": null,
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 39024,
+          "id": 312,
+          "kind": "Minerai",
+          "level": 1,
+          "name": "Fer"
+        },
+        "lots": [
+          [
+            10,
+            24
+          ]
+        ],
+        "old": false,
+        "outlet": "sell",
+        "places": [
+          {
+            "bank": true,
+            "count": 200,
+            "name": "Kiwi-Bleu"
+          },
+          {
+            "bank": false,
+            "count": 40,
+            "name": "Prune"
+          }
+        ],
+        "quantity": 240,
+        "value": 11256
+      },
+      {
+        "careful": false,
+        "craft": null,
+        "estimated": false,
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 26018,
+          "id": 2543,
+          "kind": "Substrat",
+          "level": 80,
+          "name": "Substrat de Fascine"
+        },
+        "lots": [
+          [
+            1,
+            2
+          ]
+        ],
+        "old": false,
+        "outlet": "sell",
+        "places": [
+          {
+            "bank": false,
+            "count": 6,
+            "name": "Kiwi-Bleu"
+          }
+        ],
+        "quantity": 2,
+        "value": 7642
+      },
+      {
+        "careful": false,
+        "craft": null,
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 48691,
+          "id": 18366,
+          "kind": "Poudre",
+          "level": 80,
+          "name": "Sable Fin"
+        },
+        "lots": [
+          [
+            1,
+            24
+          ]
+        ],
+        "old": true,
+        "outlet": "sell",
+        "places": [
+          {
+            "bank": false,
+            "count": 30,
+            "name": "Kiwi-Bleu"
+          }
+        ],
+        "quantity": 24,
+        "value": 1368
+      }
+    ],
+    "total": 90646,
+    "unpriced": 0
+  },
   "trades_get": {
     "names": {
       "18368": "Écailles d'Ouroboulos",

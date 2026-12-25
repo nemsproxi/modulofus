@@ -9,7 +9,7 @@ use modulofus_core::catalog::ItemId;
 use crate::copy::Copying;
 use modulofus_core::sell::{Key, Sheet};
 use modulofus_core::settings::ModuleId;
-use modulofus_core::stock::{OnSale, Stocks};
+use modulofus_core::stock::{OnSale, Place, Stocks};
 use modulofus_core::wire::{Event, Segment, Talk};
 use modulofus_win::{engine::App, net};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -96,6 +96,10 @@ impl Net {
     /// `None` : liste pas reçue, ou perdue avec un morceau du trafic.
     pub fn known_sales(&self, account: &str) -> Option<Vec<Key>> {
         lock(&self.heard).sales.of(account)
+    }
+    /// Où trouver un objet. Vide sans l'écoute réseau.
+    pub fn places(&self, item: ItemId) -> Vec<Place> {
+        lock(&self.stocks).places(item)
     }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
     pub fn has_stock(&self) -> bool {
