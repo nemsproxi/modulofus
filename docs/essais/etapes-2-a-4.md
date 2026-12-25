@@ -30,6 +30,8 @@ Les prix se saisissent à la main pour l'instant : clique sur un prix, tape-le (
 - [ ] Un clic, puis Ctrl + V et Entrée dans le chat : Dofus accepte `/travel x,y` ? Sinon, coche « Espace au lieu de la virgule »
 - [ ] Essayer aussi un lieu à l'intérieur d'un bâtiment, et un lieu d'un autre monde (Incarnam, Srambad…)
 
+- [ ] « Ajouter un lieu » : ton enclos, ta maison, un spot de farm
+
 ## Autres modules
 - [ ] Almanax : l'offrande du jour est la bonne
 - [ ] Archimonstres : cocher, changer de personnage, retrouver ses coches au redémarrage

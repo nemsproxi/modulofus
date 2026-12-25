@@ -1,9 +1,10 @@
 export interface Task { id: number; text: string; repeat: 'never' | 'daily' | 'weekly'; doneOn: string | null }
 export interface Timer { id: number; text: string; seconds: number; endsAt: number | null; rang: boolean }
 export interface Desk {
-  notes: string; tasks: Task[]; timers: Timer[]; favorites: string[]; captures: Record<string, number[]>
+  notes: string; tasks: Task[]; timers: Timer[]; favorites: string[]; places: CustomPlace[]; captures: Record<string, number[]>
   sessions: Session[]
 }
+export interface CustomPlace { id: number; name: string; x: number; y: number }
 export interface Session { startedAt: number; endedAt: number | null; before: number; after: number | null; text: string }
 
 /** Kamas gagnés par heure. `null` sous une minute : le chiffre ne voudrait rien dire. */

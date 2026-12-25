@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const MAX_TEXT: usize = 200;
+const MAX_COORDINATE: i32 = 999;
 const MAX_NOTES: usize = 200_000;
 const MAX_SECONDS: i64 = 30 * 86_400;
 
@@ -44,6 +45,15 @@ pub struct Timer {
     pub rang: bool,
 }
 
+/// Lieu ajouté par le joueur.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub id: u32,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+}
+
 /// Une séance de jeu, pour les kamas par heure.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,6 +74,7 @@ pub struct Content {
     pub timers: Vec<Timer>,
     /// Lieux favoris du module Déplacements, tels que l'interface les nomme.
     pub favorites: Vec<String>,
+    pub places: Vec<Place>,
     /// Archimonstres capturés, par personnage.
     pub captures: BTreeMap<String, BTreeSet<u32>>,
     /// La plus récente à la fin.
@@ -82,6 +93,8 @@ pub enum DeskChange {
     Stop(u32),
     RemoveTimer(u32),
     Favorite { place: String, on: bool },
+    AddPlace { name: String, x: i32, y: i32 },
+    RemovePlace(u32),
     Capture { character: String, monster: u32, on: bool },
     ForgetCaptures(String),
     StartSession { kamas: u64, text: String },
@@ -124,7 +137,8 @@ impl Desk {
 
     fn next_id(&self) -> u32 {
         let c = &self.content;
-        c.tasks.iter().map(|t| t.id).chain(c.timers.iter().map(|t| t.id)).max().unwrap_or(0) + 1
+        let used = c.tasks.iter().map(|t| t.id).chain(c.timers.iter().map(|t| t.id)).chain(c.places.iter().map(|p| p.id));
+        used.max().unwrap_or(0) + 1
     }
 
     pub fn apply(&mut self, change: DeskChange, now: i64) -> Result<(), String> {
@@ -160,6 +174,17 @@ impl Desk {
                     c.favorites.push(label(&place)?);
                 }
             }
+            DeskChange::AddPlace { name, x, y } => {
+                let name = label(&name)?;
+                if x.abs() > MAX_COORDINATE || y.abs() > MAX_COORDINATE {
+                    return Err("Cette position n'existe pas.".into());
+                }
+                if c.places.iter().any(|p| (&p.name, p.x, p.y) == (&name, x, y)) {
+                    return Err("Ce lieu est déjà enregistré.".into());
+                }
+                c.places.push(Place { id, name, x, y });
+            }
+            DeskChange::RemovePlace(id) => c.places.retain(|p| p.id != id),
             DeskChange::Capture { character, monster, on } => {
                 let list = c.captures.entry(label(&character)?).or_default();
                 if on {
@@ -267,6 +292,22 @@ mod tests {
         let again = Desk::open(dir.path()).0;
         assert_eq!(again.content().favorites, ["0|Enileda|2|-16"]);
         assert_eq!(again.content().captures, BTreeMap::from([("Kiwi".to_string(), BTreeSet::from([2271]))]));
+    }
+    #[test]
+    fn lieux_personnels() {
+        let (mut desk, dir) = desk();
+        let add = |name: &str, x, y| DeskChange::AddPlace { name: name.into(), x, y };
+        desk.apply(add(" Mon enclos ", -12, 5), 0).unwrap();
+        desk.apply(add("Banque de guilde", 3, -5), 0).unwrap();
+        assert!(desk.apply(add("Mon enclos", -12, 5), 0).is_err(), "déjà enregistré");
+        assert!(desk.apply(add("Mon enclos", -12, 6), 0).is_ok(), "même nom, autre position");
+        assert!(desk.apply(add("", 1, 1), 0).is_err());
+        assert!(desk.apply(add("Loin", 5000, 1), 0).is_err());
+        let id = desk.content().places[1].id;
+        desk.apply(DeskChange::RemovePlace(id), 0).unwrap();
+        let places = Desk::open(dir.path()).0.content().places.clone();
+        assert_eq!(places.iter().map(|p| (p.name.as_str(), p.x, p.y)).collect::<Vec<_>>(), [("Mon enclos", -12, 5), ("Mon enclos", -12, 6)]);
+        assert_ne!(places[0].id, places[1].id);
     }
     #[test]
     fn restaure_une_sauvegarde() {

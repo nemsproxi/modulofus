@@ -8,7 +8,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Métiers | les recettes les moins chères pour monter un métier |
 | Ganymède | lancer l'appli officielle et placer sa fenêtre |
-| Déplacements | PNJ, zaaps, donjons, ateliers et autres lieux : un clic copie `/travel x,y` |
+| Déplacements | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
 | Butin | quels monstres donnent une ressource, ou où la récolter |
 | Almanax | offrande du jour et des six suivants, avec son coût |
 | Archimonstres | les 286 de l'éternelle moisson, cochés par personnage |

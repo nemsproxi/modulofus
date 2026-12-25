@@ -1159,8 +1159,18 @@
         2312
       ]
     },
-    "favorites": [],
+    "favorites": [
+      "PNJ|Casper Kolateur|-76|-46|"
+    ],
     "notes": "Rendez-vous guilde 21 h",
+    "places": [
+      {
+        "id": 7,
+        "name": "Mon enclos",
+        "x": -16,
+        "y": 4
+      }
+    ],
     "sessions": [
       {
         "after": 1460000,
