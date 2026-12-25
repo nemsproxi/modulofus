@@ -19,10 +19,20 @@
 
   $effect(() => {
     void live.count
-    void backend.invoke<Desk>('desk_get').then((d) => (captures = d?.captures ?? {}))
+    void backend.invoke<Desk>('desk_get').then((d) => { captures = d?.captures ?? {}; loaded = true })
   })
-  let names = $derived([...new Set([...app.accounts.flatMap((a) => a.name ?? []), ...Object.keys(captures)])])
-  let character = $derived(names.includes(picked) ? picked : (names[0] ?? ''))
+  let names = $derived([...new Set([...(picked ? [picked] : []), ...app.accounts.flatMap((a) => a.name ?? []), ...Object.keys(captures)])])
+  let character = $derived(picked || (names[0] ?? ''))
+  // Retenu dès l'affichage : fermer ou réordonner les comptes ne doit pas changer la liste qu'on coche.
+  $effect(() => { if (loaded && !picked && names[0]) picked = names[0] })
+  let loaded = $state(false)
+  let erasing = $state(false)
+  async function forget() {
+    await backend.invoke('desk_change', { change: { forgetCaptures: character } })
+    picked = ''
+    erasing = false
+    live.bump()
+  }
   let owned = $derived(new Set(captures[character] ?? []))
   let shown = $derived.by(() => {
     const words = fold(query).split(' ')
@@ -36,7 +46,7 @@
 
 <Frame title="Archimonstres" state={app} pinned={app.settings.panels.archi.pinned}>
   {#if character}
-    <div class="row"><select class="grow" aria-label="Personnage" value={character} onchange={(e) => (picked = e.currentTarget.value)}>
+    <div class="row"><select class="grow" aria-label="Personnage" value={character} onchange={(e) => { picked = e.currentTarget.value; erasing = false }}>
         {#each names as n (n)}<option value={n}>{n}</option>{/each}
       </select><b class="num">{owned.size} / {all.length}</b></div>
     <input type="search" aria-label="Chercher un monstre ou une zone" placeholder="Monstre ou zone" autocomplete="off" bind:value={query} />
@@ -48,6 +58,11 @@
             <span class="mut">{m.base}, niv. {m.low === m.high ? m.low : `${m.low} à ${m.high}`}<br />{m.zones.join(', ')}</span></span></li>
       {:else}<li class="mut">Rien trouvé</li>{/each}
     </ul>
+    {#if owned.size}
+      {#if erasing}<div class="row"><span class="grow warn">Effacer les {owned.size} captures de {character} ?</span>
+          <button class="btn" onclick={forget}>Oui, effacer</button><button class="btn" onclick={() => (erasing = false)}>Non</button></div>
+      {:else}<button class="btn" onclick={() => (erasing = true)}>Effacer les captures de {character}</button>{/if}
+    {/if}
   {:else}<p class="mut">Connecte un personnage dans Dofus : ses captures seront suivies ici, chacun à part.</p>{/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>

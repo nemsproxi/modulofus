@@ -12,9 +12,14 @@ export const places: Place[] = (data.places as Row[]).map(([kind, name, x, y, zo
 export const fold = (text: string) =>
   text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim()
 
+export const key = (p: Place) => `${p.kind}|${p.name}|${p.x}|${p.y}|${p.world}`
+
 /** Un même lieu en plein air et à l'intérieur : seul le plein air est gardé, la commande est la même. */
 const outdoor = new Set(places.filter((p) => p.world === '').map((p) => `${p.kind}|${p.name}|${p.x}|${p.y}`))
+const seen = new Set<string>()
 const index = places
+  // Un même lieu à cheval sur deux zones n'a qu'une ligne : la commande est identique.
+  .filter((p) => !seen.has(key(p)) && seen.add(key(p)))
   .filter((p) => p.world !== 'intérieur' || !outdoor.has(`${p.kind}|${p.name}|${p.x}|${p.y}`))
   .map((place) => ({ place, name: fold(place.name), all: fold(`${place.name} ${place.zone} ${place.kind}`) }))
 
@@ -33,8 +38,9 @@ export function search(text: string, kind = '', limit = 40): Place[] {
     .map(({ e }) => e.place)
 }
 
-export const key = (p: Place) => `${p.kind}|${p.name}|${p.x}|${p.y}|${p.world}`
 export const byKey = new Map(places.map((p) => [key(p), p]))
+/** Autre monde : ses coordonnées existent aussi sur la carte principale, la commande y mènerait ailleurs. */
+export const elsewhere = (p: Place) => (p.world === '' || p.world === 'intérieur' ? '' : p.world)
 export const travel = (p: Place, space: boolean) => `/travel ${p.x}${space ? ' ' : ','}${p.y}`
 
 /** À vol d'oiseau : le chemin réel peut être plus long. L'intérieur d'un bâtiment partage la carte principale. */

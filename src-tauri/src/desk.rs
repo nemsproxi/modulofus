@@ -22,9 +22,28 @@ pub async fn desk_get(desk: State<'_, Shared>) -> Result<Content, String> {
 }
 #[tauri::command]
 pub async fn desk_change(handle: AppHandle, desk: State<'_, Shared>, change: DeskChange) -> Result<(), String> {
+    let app = handle.state::<Arc<App>>();
+    // Relancer ou retirer un minuteur vaut « vu ».
+    let seen = match &change {
+        DeskChange::Start(id) | DeskChange::RemoveTimer(id) => {
+            desk.lock().content().timers.iter().find(|t| t.id == *id).map(|t| t.text.clone())
+        }
+        _ => None,
+    };
+    let saves = matches!(change, DeskChange::Capture { .. } | DeskChange::Favorite { .. });
     let result = desk.lock().apply(change, now());
+    if let Some(name) = seen {
+        app.forget_alarm(&name);
+    }
     let _ = handle.emit("workshop", ());
-    result
+    match result {
+        // Ces écrans n'ont pas de place pour une erreur : elle s'affiche dans la fenêtre principale.
+        Err(e) if saves => {
+            app.warn(e);
+            Ok(())
+        }
+        other => other,
+    }
 }
 
 /// Surveille les minuteurs tant que leur module est actif.

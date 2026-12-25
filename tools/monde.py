@@ -59,6 +59,9 @@ def add(kind, name, map_id, level=0):
     zone = text(areas.get(place["subAreaId"], {}).get("nameId"))
     # Monde 1 : la carte principale. -1 : l'intérieur d'un bâtiment.
     world = {1: "", -1: "intérieur"}.get(place["worldMap"], worlds.get(place["worldMap"], "autre carte"))
+    # Cartes de scènes et de quêtes, hors du monde : leurs coordonnées ne mènent nulle part.
+    if world == "Mappemondes" or zone in ("Domaine des dieux", "Ankama"):
+        return
     places.add((kinds.index(kind), name, place["posX"], place["posY"], zone, world, level))
 
 

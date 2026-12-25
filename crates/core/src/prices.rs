@@ -65,8 +65,13 @@ impl Journal {
     }
 
     fn keep(&mut self, r: Reading) {
-        self.history.entry(r.item).or_default().push(r);
-        self.latest.entry(r.item).or_default().insert(r.lot, r);
+        // Un import peut apporter d'anciens relevés : l'historique reste dans l'ordre et le plus récent gagne.
+        let history = self.history.entry(r.item).or_default();
+        history.insert(history.partition_point(|other| other.at <= r.at), r);
+        let latest = self.latest.entry(r.item).or_default().entry(r.lot).or_insert(r);
+        if r.at >= latest.at {
+            *latest = r;
+        }
     }
 
     pub fn record(&mut self, r: Reading) -> Result<(), String> {
@@ -170,6 +175,18 @@ mod tests {
         assert_eq!(j.offers(7).len(), 1);
         j.record(read(8, 1, Some(9), 2)).unwrap();
         assert_eq!(Journal::open(&path).unwrap().offers(8).len(), 1);
+    }
+    #[test]
+    fn un_vieux_prix_importe_ne_remplace_pas_le_recent() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("p");
+        let mut j = Journal::open(&path).unwrap();
+        j.record(read(7, 1, Some(500), 9000)).unwrap();
+        j.record(read(7, 1, Some(100), 1000)).unwrap();
+        for j in [j, Journal::open(&path).unwrap()] {
+            assert_eq!(j.offers(7)[0].price, 500);
+            assert_eq!(j.history(7).iter().map(|r| r.at).collect::<Vec<_>>(), [1000, 9000]);
+        }
     }
     #[test]
     fn refuse_un_prix_ou_un_lot_impossible() {

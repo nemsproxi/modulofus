@@ -45,6 +45,28 @@ test('une position en plein air passe avant l’intérieur du même endroit', ()
   expect(ax).toHaveLength(1)
   expect(ax[0].world).toBe('')
 })
+test('aucun doublon : chaque ligne a sa propre clé', () => {
+  for (const kind of ['PNJ', 'Divers', 'Transports']) {
+    const keys = search('', kind, 5000).map(key)
+    expect(new Set(keys).size, kind).toBe(keys.length)
+  }
+  expect(search('ninartu')).toHaveLength(1)
+})
+test('un lieu d’un autre monde prévient avant le clic et dans le message', async () => {
+  render(TravelModule, { state: sample() })
+  const place = places.find((p) => p.world === 'Srambad')!
+  await user.type(await screen.findByRole('searchbox'), place.name)
+  const row = screen.getAllByRole('listitem').find((r) => plain(r).includes('Srambad'))!
+  expect(plain(row)).toContain('Commande à utiliser une fois dans Srambad')
+  await user.click(within(row).getAllByRole('button')[0])
+  expect(await screen.findByText(/^Copié : .*, à utiliser une fois dans Srambad$/)).toBeInTheDocument()
+})
+test('une liste coupée le dit', async () => {
+  render(TravelModule, { state: sample() })
+  await user.selectOptions(await screen.findByLabelText('Type de lieu'), 'PNJ')
+  expect(screen.getAllByRole('listitem')).toHaveLength(200)
+  expect(plain(document.body)).toMatch(/200 premiers sur 2 4\d\d, précise ta recherche/)
+})
 test('commande /travel et zaap le plus proche', () => {
   const ax = search('mage ax')[0]
   expect(travel(ax, false)).toBe('/travel 3,-21')
@@ -120,6 +142,20 @@ test('archimonstres : cocher par personnage, chercher par zone', async () => {
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { capture: { character: 'Kiwi-Bleu', monster: 2354, on: false } } })
   await user.selectOptions(screen.getByLabelText('Personnage'), 'Prune')
   expect(await screen.findByText('0 / 286')).toBeInTheDocument()
+})
+test('archimonstres : le personnage choisi ne change pas tout seul', async () => {
+  const { rerender } = render(ArchiModule, { state: sample() })
+  await screen.findByText('1 / 286')
+  await rerender({ state: { ...sample(), accounts: sample().accounts.filter((a) => a.name !== 'Kiwi-Bleu').reverse() } })
+  expect(screen.getByLabelText('Personnage')).toHaveValue('Kiwi-Bleu')
+})
+test('archimonstres : effacer un ancien personnage', async () => {
+  desk.captures = { Ancien: [2354] }
+  render(ArchiModule, { state: sample() })
+  await user.selectOptions(await screen.findByLabelText('Personnage'), 'Ancien')
+  await user.click(screen.getByRole('button', { name: 'Effacer les captures de Ancien' }))
+  await user.click(screen.getByRole('button', { name: 'Oui, effacer' }))
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { forgetCaptures: 'Ancien' } })
 })
 test('archimonstres : cacher ceux qu’on a', async () => {
   render(ArchiModule, { state: sample() })

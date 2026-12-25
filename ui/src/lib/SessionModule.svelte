@@ -28,13 +28,13 @@
     error = ''
     try { await backend.invoke('desk_change', { change }) } catch (e) { error = String(e) }
     live.bump()
+    return !error
   }
-  function submit(e: SubmitEvent) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault()
     const kamas = amount.trim() === '0' ? 0 : parsePrice(amount)
     if (kamas === null || kamas === undefined) { error = 'Montant illisible. Exemples : 250000, 12k, 1,5m'; return }
-    void change(open ? { endSession: { kamas } } : { startSession: { kamas, text: text.trim() } })
-    amount = text = ''
+    if (await change(open ? { endSession: { kamas } } : { startSession: { kamas, text: text.trim() } })) amount = text = ''
   }
   const hourly = (s: Session) => perHour(s.before, s.after!, s.endedAt! - s.startedAt)
   const date = (at: number) => new Date(at * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
