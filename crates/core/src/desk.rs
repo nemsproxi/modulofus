@@ -69,6 +69,17 @@ pub struct Session {
     pub auto: bool,
 }
 
+/// Offrande de l'Almanax, par personnage.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Almanax {
+    /// Jour des offrandes cochées, « 2026-12-25 ». Celles d'un autre jour ne comptent plus.
+    pub day: String,
+    pub done: BTreeSet<String>,
+    /// Personnages qui ne la font pas.
+    pub away: BTreeSet<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Content {
@@ -84,6 +95,7 @@ pub struct Content {
     pub captures_saved: bool,
     /// La plus récente à la fin.
     pub sessions: Vec<Session>,
+    pub almanax: Almanax,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -100,6 +112,10 @@ pub enum DeskChange {
     Favorite { place: String, on: bool },
     AddPlace { name: String, x: i32, y: i32 },
     RemovePlace(u32),
+    /// Offrande du jour faite, ou décochée.
+    Offered { character: String, day: String, on: bool },
+    /// Ce personnage fait-il l'Almanax ?
+    AlmanaxFor { character: String, on: bool },
     StartSession {
         kamas: u64,
         text: String,
@@ -233,6 +249,14 @@ impl Desk {
                 open.before = before.unwrap_or(open.before);
             }
             DeskChange::RemoveSession(start) => c.sessions.retain(|s| s.started_at != start),
+            DeskChange::Offered { character, day, on } => {
+                let character = label(&character)?;
+                if c.almanax.day != day {
+                    (c.almanax.day, c.almanax.done) = (label(&day)?, BTreeSet::new());
+                }
+                put(&mut c.almanax.done, character, on);
+            }
+            DeskChange::AlmanaxFor { character, on } => put(&mut c.almanax.away, label(&character)?, !on),
         }
         self.save()
     }
@@ -250,6 +274,14 @@ impl Desk {
             let _ = self.save();
         }
         names
+    }
+}
+
+fn put(list: &mut BTreeSet<String>, name: String, on: bool) {
+    if on {
+        list.insert(name);
+    } else {
+        list.remove(&name);
     }
 }
 
@@ -322,6 +354,22 @@ mod tests {
         let mut again = Desk::open(dir.path()).0;
         assert_eq!(again.export_captures(dir.path()), Ok(None));
         assert_eq!(again.content().captures["Kiwi"].len(), 1, "la liste reste aussi dans ModuloFus");
+    }
+    #[test]
+    fn offrandes_par_personnage_oubliees_le_lendemain() {
+        let (mut desk, dir) = desk();
+        let offer = |character: &str, day: &str, on| DeskChange::Offered { character: character.into(), day: day.into(), on };
+        for c in [offer("Kiwi-Bleu", "2026-12-25", true), offer("Prune", "2026-12-25", true), offer("Prune", "2026-12-25", false)] {
+            desk.apply(c, 0).unwrap();
+        }
+        desk.apply(DeskChange::AlmanaxFor { character: "Mangue".into(), on: false }, 0).unwrap();
+        let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
+        let saved = || Desk::open(dir.path()).0.content().almanax.clone();
+        assert_eq!(saved(), Almanax { day: "2026-12-25".into(), done: set(&["Kiwi-Bleu"]), away: set(&["Mangue"]) });
+        desk.apply(offer("Prune", "2026-12-26", true), 0).unwrap();
+        desk.apply(DeskChange::AlmanaxFor { character: "Mangue".into(), on: true }, 0).unwrap();
+        assert_eq!(saved(), Almanax { day: "2026-12-26".into(), done: set(&["Prune"]), away: set(&[]) });
+        assert!(desk.apply(offer(" ", "2026-12-26", true), 0).is_err());
     }
     #[test]
     fn lieux_personnels() {

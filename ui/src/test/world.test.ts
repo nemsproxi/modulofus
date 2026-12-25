@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import almanax from '../data/almanax.json'
+import { almanaxDay, needs } from '../lib/almanax'
 import AlmanaxModule from '../lib/AlmanaxModule.svelte'
 import TravelModule from '../lib/TravelModule.svelte'
 import { key, nearestZaap, parsePosition, places, search, travel } from '../lib/world'
@@ -147,17 +148,70 @@ test('PNJ introuvable : dire pourquoi', async () => {
   expect(screen.getByText(/Tous les PNJ n'ont pas de position dans les fichiers du jeu/)).toBeInTheDocument()
 })
 
+const gift = 27734 // Joli cadeau de Nowel, 4 par personnage le 25 décembre 2026
+/** `away` : retirés du compte. `stock` : ce que le jeu annonce, tous personnages réunis. */
+function almanaxOn(at: Date, { accounts = ['Kiwi-Bleu'], almanax = {}, stock = {}, captures = {}, dressed = [] as string[] } = {}) {
+  vi.useFakeTimers({ toFake: ['Date'], now: at })
+  desk = { ...desk, captures, almanax: { day: '', done: [], away: [], ...almanax } }
+  const base = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a?: any) => {
+    if (c === 'craft_prefs') return { stock }
+    if (c === 'purse_get') return { hands: dressed.map((name) => ({ name, kamas: 1, today: 0 })) }
+    if (c === 'craft_costs') return a.items.map(([, n]: number[]) => ({ total: n * 100, craft: false, estimated: false, missing: 0, old: false, oldest: 1, lots: [], surplus: 0, suspicious: false, uncompared: false, blocked: false }))
+    return base(c as never, a)
+  }) as never)
+  const state = sample()
+  state.accounts = accounts.map((name, id) => ({ ...state.accounts[0], id, name }))
+  render(AlmanaxModule, { state })
+}
+const noon = new Date('2026-12-25T11:00:00Z')
+const today = () => within(screen.getAllByRole('listitem')[0])
+afterEach(() => vi.useRealTimers())
+
 test('Almanax du jour, bonus, coût et jours suivants', async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 25, 10) })
-  try {
-    render(AlmanaxModule, { state: sample() })
-    const text = plain(document.body)
-    expect(text).toContain('4 × Joli cadeau de Nowel')
-    expect(text).toContain('Petits plaisirs de Nowel')
-    expect(await screen.findAllByText(/1 200/)).not.toHaveLength(0)
-    expect(screen.getAllByRole('listitem')).toHaveLength(7)
-    expect(invoke).toHaveBeenCalledWith('craft_costs', { items: expect.arrayContaining([[27734, 4]]) })
-  } finally { vi.useRealTimers() }
+  almanaxOn(noon)
+  const text = plain(document.body)
+  expect(text).toContain('4 × Joli cadeau de Nowel')
+  expect(text).toContain('Petits plaisirs de Nowel')
+  expect(text, 'un seul personnage : rien de plus à lire').not.toContain('par personnage')
+  expect(await today().findByText('400')).toBeInTheDocument()
+  expect(screen.getAllByRole('listitem')).toHaveLength(7)
+  expect(invoke).toHaveBeenCalledWith('craft_costs', { items: expect.arrayContaining([[gift, 4]]) })
+})
+test('Almanax de l’équipe : personnages connus, moins le stock et ceux qui l’ont faite', async () => {
+  almanaxOn(noon, { accounts: ['Kiwi-Bleu', 'Prune'], captures: { Mangue: [2354] }, dressed: ['Prune', 'Mirabelle'], stock: { [gift]: 5 }, almanax: { day: '2026-12-25', done: ['Prune'], away: ['Mirabelle'] } })
+  expect(await today().findByText('300')).toBeInTheDocument()
+  const text = () => today().getByRole('group').parentElement!.textContent!.replace(/\s+/g, ' ')
+  expect(text()).toContain('8 × Joli cadeau de Nowel')
+  expect(text()).toContain('4 par personnage, 5 en stock, il en manque 3')
+  expect(text()).toContain('5 981 kamas par personnage')
+  expect(text()).toContain('Offrande faite : 1 sur 3')
+  expect(today().getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Kiwi-Bleu', 'Prune', 'Mangue'].map((n) => `Offrande faite : ${n}`))
+  expect(plain(screen.getAllByRole('listitem')[1]), 'demain, toute l’équipe').toContain('12 × Poil de barbe du Shamansot')
+  await user.click(today().getByRole('checkbox', { name: 'Offrande faite : Mangue' }))
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { offered: { character: 'Mangue', day: '2026-12-25', on: true } } })
+  await user.click(screen.getByRole('button', { name: 'Choisir les personnages' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Compter Mirabelle' }))
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { almanaxFor: { character: 'Mirabelle', on: true } } })
+})
+test('Almanax : tout le monde l’a faite, ou tout est en stock', async () => {
+  almanaxOn(noon, { stock: { 11229: 4 }, almanax: { day: '2026-12-25', done: ['Kiwi-Bleu'] } })
+  expect(await today().findByText('fait')).toBeInTheDocument()
+  expect(await within(screen.getAllByRole('listitem')[1]).findByText('en stock')).toBeInTheDocument()
+  expect(invoke).not.toHaveBeenCalledWith('craft_costs', { items: expect.arrayContaining([[11229, expect.anything()]]) })
+})
+test('Almanax : à minuit à Paris, tout se décoche', async () => {
+  almanaxOn(new Date('2026-12-25T23:30:00Z'), { almanax: { day: '2026-12-25', done: ['Kiwi-Bleu'] } })
+  expect(plain(document.body)).toContain('4 × Poil de barbe du Shamansot')
+  await screen.findAllByText('400')
+  expect(today().getByRole('checkbox')).not.toBeChecked()
+  expect([almanaxDay(new Date('2026-07-14T21:59:00Z')), almanaxDay(new Date('2026-07-14T22:00:00Z'))]).toEqual(['2026-07-14', '2026-07-15'])
+})
+test('un même stock ne sert pas à deux jours', () => {
+  const day = { item: 1, quantity: 4, heads: 2 }
+  expect(needs([day, { ...day, item: 2 }, day], { 1: 10 })).toEqual([
+    { need: 8, stock: 8, missing: 0 }, { need: 8, stock: 0, missing: 8 }, { need: 8, stock: 2, missing: 6 },
+  ])
 })
 test('Almanax terminé : prévenir au lieu de se taire', () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2029, 0, 1) })

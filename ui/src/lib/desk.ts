@@ -3,6 +3,10 @@ export interface Timer { id: number; text: string; seconds: number; endsAt: numb
 export interface Desk {
   notes: string; tasks: Task[]; timers: Timer[]; favorites: string[]; places: CustomPlace[]
   sessions: Session[]
+  /** Archimonstres d'un module retiré : seuls les noms des personnages servent encore. */
+  captures?: Record<string, number[]>
+  /** Qui a fait l'offrande de ce jour, et qui ne la fait jamais. */
+  almanax: { day: string; done: string[]; away: string[] }
 }
 export interface CustomPlace { id: number; name: string; x: number; y: number }
 export interface Session { startedAt: number; endedAt: number | null; before: number; after: number | null; text: string; /** Les kamas viennent du jeu. */ auto?: boolean }
