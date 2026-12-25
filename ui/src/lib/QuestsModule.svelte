@@ -3,6 +3,7 @@
   import data from '../data/quetes.json'
   import { copy, toast } from './CopyName.svelte'
   import Frame from './Frame.svelte'
+  import Icon from './Icon.svelte'
   import { guide, openSite, questPage, searchGuide } from './links'
   import { onTarget } from './live.svelte'
   import { command, elsewhere, fold, spot } from './world'
@@ -32,7 +33,7 @@
 
 {#snippet goal([text, x, y, world]: Goal)}
   {#if x !== undefined && y !== undefined}
-    <button class="row result link" title="Copier le trajet" onclick={() => go(x, y, world)}><span class="grow text">{text}</span><span class="num pos">{x},{y}</span></button>
+    <button class="row go" title="Copier le trajet" onclick={() => go(x, y, world)}><span class="grow text">{text}</span><b class="num pos">{x},{y}</b></button>
   {:else}<div class="row"><span class="grow text">{text}</span></div>{/if}
 {/snippet}
 
@@ -40,25 +41,29 @@
   <input type="search" aria-label="Chercher une quête ou un PNJ" placeholder="Quête ou PNJ de départ" autocomplete="off" bind:value={query}
     onkeydown={(e) => e.key === 'Enter' && found[0] && open(found[0])} />
   {#if query.trim()}
-    {#each found as q (q.id)}<button class="row result link" onclick={() => open(q)}><span class="grow">{q.name}</span><span class="mut">niv. {q.level}</span></button>
-    {:else}<p class="mut">Aucune quête trouvée</p>{/each}
+    <div class="list">
+      {#each found as q (q.id)}<button class="row go" onclick={() => open(q)}><span class="grow">{q.name}</span><span class="mut">niv. {q.level}</span></button>
+      {:else}<p class="empty"><b>Aucune quête trouvée</b>Essaie un seul mot de son nom, ou le PNJ qui la donne.</p>{/each}
+    </div>
   {:else if picked}
-    <h2>{picked.name}</h2>
-    <p class="mut">Niveau {picked.level}</p>
-    <div class="buttons">{#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Ouvrir le guide</button>{/if}
-        <button class="btn" onclick={() => openSite(searchGuide(picked!.name))}>{guide(picked.name) ? 'Chercher' : 'Chercher un guide'}</button>
+    {let start = $derived(picked.start)}
+    <div class="head"><h2>{picked.name}</h2></div>
+    <p class="mut">Niveau {picked.level}{start?.[0] ? `, départ : ${start[0]}` : ''}</p>
+    {#if start}<button class="btn main" onclick={() => go(start[1], start[2], start[3])}><Icon name="copy" />Copier le départ<b aria-hidden="true">{start[1]},{start[2]}</b></button>{/if}
+    <div class="even">{#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Ouvrir le guide</button>{/if}
+      <button class="btn" onclick={() => openSite(searchGuide(picked!.name))}>{guide(picked.name) ? 'Chercher' : 'Chercher un guide'}</button>
       <button class="btn" onclick={() => openSite(questPage(picked!.id))}>Fiche DofusDB</button></div>
-    {#if picked.start}<h3>Départ</h3>{@render goal([picked.start[0] || 'Début de la quête', picked.start[1], picked.start[2], picked.start[3]])}{/if}
-    {#each picked.steps as [name, goals], i (i)}<h3>{name}</h3>{#each goals as g, j (j)}{@render goal(g)}{/each}{/each}
-    <p class="mut">Clique sur une ligne qui a une position pour copier son trajet. Toutes les étapes n'ont pas de position dans les fichiers du jeu.</p>
-  {:else}<p class="mut">Cherche une quête : ses étapes, leurs positions en un clic, et son guide.</p>{/if}
+    {#each picked.steps as [name, goals], i (i)}{#if picked.steps.length > 1 || name !== picked.name}<h3>{name}</h3>{/if}<div class="list">{#each goals as g, j (j)}{@render goal(g)}{/each}</div>{/each}
+    <p class="mut">Clique sur une position pour copier son trajet. Toutes les étapes n'en ont pas dans les fichiers du jeu.</p>
+  {:else}<p class="empty"><b>Cherche une quête</b>Tu auras son départ à copier, ses étapes avec leurs positions, et son guide.</p>{/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
 <style>
-  h2 { margin: 8px 0 0; font-size: 18px; }
+  .head { margin-top: 10px; }
   p { margin: 4px 0; }
-  .result { width: 100%; }
-  .text { padding: 4px 0; }
-  .pos { color: var(--ac); }
+  .btn.main { margin: 8px 0 2px; }
+  .even .btn { padding: 7px 2px; font-size: 13px; }
+  .text { padding: 5px 0; line-height: 1.3; }
+  .pos { color: var(--ac); font-weight: 600; }
 </style>
