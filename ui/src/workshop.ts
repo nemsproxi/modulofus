@@ -15,7 +15,11 @@ export interface Sheet {
   offers: Offer[]; average: Offer | null; toVerify: number[]; followed: boolean; inBasket: number; makes: number
 }
 export interface Reading { item: number; lot: number; price: number | null; at: number }
-export interface Count { item: Item; quantity: number; feasible: boolean }
+export interface Count {
+  item: Item; quantity: number; feasible: boolean
+  /** Le joueur a choisi de l'acheter. `buyPrice` : acheter vaut mieux, ou le craft n'est pas chiffrable. */
+  buying: boolean; buyPrice: number | null; saving: number | null
+}
 export interface Shopping {
   basket: Count[]; buy: Line[]; craft: Count[]; total: number; estimated: boolean; missing: number; old: boolean; suspicious: boolean
   stock: Record<string, number>; inStock: Count[]
@@ -46,7 +50,7 @@ export interface TradesView {
   trades: Trade[]; names: Record<string, string>
   summary: { bought: number; sold: number; fees: number; balance: number; pending: number; items: { item: number; soldQuantity: number; balance: number }[] }
 }
-export interface Sale { item: number; quantity: number; price: number }
-export interface SalesView { sales: { found: Sale[]; unknown: string[] }; names: Record<string, string> }
+export interface Sale { item: number; quantity: number; price: number; /** Ligne du chat, pour reconnaître une vente déjà notée. */ line?: string }
+export interface SalesView { sales: { found: Sale[]; known: boolean[]; unknown: string[] }; names: Record<string, string> }
 export type TradeChange = { buy: Sale } | { list: Sale } | { sold: number } | { sales: Sale[] }
   | { reprice: { id: number; price: number; fee: number } } | { withdraw: number } | { remove: number }

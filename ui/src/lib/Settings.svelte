@@ -61,7 +61,7 @@
     const path = inTauri ? await open({ filters }) : null
     if (!path) return ''
     await backend.invoke('import_settings', { path })
-    return 'Réglages importés.'
+    return 'Réglages importés. Les précédents sont gardés dans avant-import.json, à côté des données de ModuloFus.'
   })
   const diagnostic = () => files(async () => {
     await navigator.clipboard.writeText(await backend.invoke<string>('diagnostic'))

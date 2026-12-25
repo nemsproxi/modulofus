@@ -28,22 +28,24 @@ fn absolute(pos: i32, start: i32, len: i32) -> i32 {
     ((pos * 65536 + len / 2) / len) as i32
 }
 
-/// Clic gauche simulé. La position voyage avec le clic : bouger la souris entre-temps ne le dévie pas.
-pub fn press_left(x: i32, y: i32) {
+/// Envoie la souris à cet endroit de l'écran, avec ou sans bouton.
+fn send_mouse(x: i32, y: i32, button: MOUSE_EVENT_FLAGS) {
     let metric = |index| unsafe { GetSystemMetrics(index) };
     let dx = absolute(x, metric(SM_XVIRTUALSCREEN), metric(SM_CXVIRTUALSCREEN));
     let dy = absolute(y, metric(SM_YVIRTUALSCREEN), metric(SM_CYVIRTUALSCREEN));
-    let send = |button: MOUSE_EVENT_FLAGS| {
-        let dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | button;
-        let input = INPUT {
-            r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, dwFlags, ..Default::default() } },
-        };
-        unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+    let dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | button;
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, dwFlags, ..Default::default() } },
     };
-    send(MOUSEEVENTF_LEFTDOWN);
+    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+}
+
+/// Clic gauche simulé. La position voyage avec le clic : bouger la souris entre-temps ne le dévie pas.
+pub fn press_left(x: i32, y: i32) {
+    send_mouse(x, y, MOUSEEVENTF_LEFTDOWN);
     sleep(PRESS);
-    send(MOUSEEVENTF_LEFTUP);
+    send_mouse(x, y, MOUSEEVENTF_LEFTUP);
 }
 
 /// Refait dans chaque cible le clic fait en (x, y) à l'écran dans `source`.
@@ -104,6 +106,9 @@ fn foreground(id: WindowId, x: i32, y: i32) {
             return;
         }
     }
+    // Le jeu doit voir le survol avant l'appui, sinon il peut ignorer le clic.
+    send_mouse(p.x, p.y, MOUSE_EVENT_FLAGS(0));
+    sleep(PRESS);
     press_left(p.x, p.y);
     sleep(PRESS);
 }

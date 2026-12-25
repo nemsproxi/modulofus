@@ -7,3 +7,4 @@
 - [ ] Déplacements : `/zaap x,y;/travel x,y` collé dans le chat fonctionne ? Sinon, reste sur `/travel`
 - [ ] Achats & ventes : colle une ligne « Banque : + … Kamas (vente : …) » de ton chat. Est-elle reconnue ?
 - [ ] Prix & craft, Fiche DofusDB : la bonne page s'ouvre
+- [ ] Même clic partout, réglé sur « Fenêtre par fenêtre » : le clic part sur chaque compte coché

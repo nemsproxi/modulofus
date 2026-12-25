@@ -78,8 +78,10 @@
         <Flags suspicious={view.suspicious} estimated={view.estimated || view.resaleEstimated} old={view.old} {oldAfter} />
         {#if goal.pack}
           {#if view.reached < goal.to}<p class="mut">Ton pack ne peut pas être comparé : le plan ne va pas jusqu'au bout.</p>
-          {:else}<p class="pack"><b>{view.cost <= goal.pack ? 'Faire soi-même' : 'Acheter le pack'} : {kamas(Math.abs(goal.pack - view.cost))} kamas d'économie</b><br />
-            <span class="mut">Pack comparé au coût des crafts, sans la revente</span></p>{/if}
+          {:else}
+            {let own = $derived(view.cost - (goal.resale ? view.resale : 0))}
+            <p class="pack"><b>{own <= goal.pack ? 'Faire soi-même' : 'Acheter le pack'} : {kamas(Math.abs(goal.pack - own))} kamas d'économie</b><br />
+            <span class="mut">{goal.resale ? 'En comptant la revente de tes crafts' : 'Sans compter la revente de tes crafts'}</span></p>{/if}
         {/if}
         <button class="btn" onclick={shop} disabled={added === plan}>{added === plan ? 'Ajouté aux courses' : 'Ajouter aux courses'}</button>
       {/if}

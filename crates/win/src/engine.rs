@@ -11,6 +11,7 @@ use modulofus_core::repeat::{same_shape, targets, Client};
 use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
 use serde::Serialize;
 use std::path::PathBuf;
+use windows::Win32::UI::WindowsAndMessaging::WINDOWPLACEMENT;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::thread;
@@ -52,7 +53,7 @@ struct Inner {
     /// Fenêtres qui clignotent, la plus ancienne d'abord.
     alerts: Vec<WindowId>,
     /// Places d'avant le dernier rangement.
-    before_arrange: Vec<(WindowId, Rect)>,
+    before_arrange: Vec<(WindowId, WINDOWPLACEMENT)>,
     warning: Option<String>,
     /// Minuteurs terminés, à montrer dans toutes les fenêtres.
     alarms: Vec<String>,
@@ -247,7 +248,7 @@ impl App {
             update: inner.update.clone(),
             whats_new: inner.whats_new.clone(),
             newer_game: newer(&inner),
-            can_undo_arrange: !inner.before_arrange.is_empty(),
+            can_undo_arrange: inner.before_arrange.iter().any(|(id, _)| inner.accounts.iter().any(|a| a.id == *id)),
             new_windows: if inner.choosing { 0 } else { new_windows(&inner) },
             alarms: inner.alarms.clone(),
         }
@@ -611,26 +612,28 @@ impl App {
             center.is_some_and(|(x, y)| (s.x..s.x + s.w).contains(&x) && (s.y..s.y + s.h).contains(&y))
         };
         let Some(area) = screens.iter().find(holds).or(screens.first()) else { return };
-        // Une fenêtre réduite n'a pas de vraie place à retenir.
-        let place = |id: &WindowId| Some((*id, snap::rect(*id).filter(|_| !game::minimized(*id))?));
-        let before: Vec<(WindowId, Rect)> = ids.iter().filter_map(place).collect();
         {
             let mut inner = lock(&self.inner);
-            // Ranger deux fois de suite garde les places d'origine.
-            if inner.before_arrange.is_empty() {
-                inner.before_arrange = before;
+            // Ranger deux fois de suite garde les places d'origine. Un compte relancé entre-temps est ajouté.
+            inner.before_arrange.retain(|(id, _)| game::exists(*id));
+            for id in &ids {
+                if inner.before_arrange.iter().all(|(known, _)| known != id) {
+                    inner.before_arrange.extend(game::placement(*id).map(|p| (*id, p)));
+                }
             }
         }
-        for (id, place) in ids.iter().zip(geometry::arrange(layout, ids.len(), *area)) {
-            game::place(*id, place);
-        }
+        let places: Vec<_> = ids.iter().copied().zip(geometry::arrange(layout, ids.len(), *area)).collect();
+        places.iter().for_each(|(id, r)| game::place(*id, *r));
         self.emit();
+        // Une fenêtre qui change d'écran ou finit de se réduire peut bouger après coup : une seconde fois suffit.
+        thread::sleep(Duration::from_millis(350));
+        places.iter().for_each(|(id, r)| game::place(*id, *r));
     }
 
     pub fn undo_arrange(&self) {
         let before = std::mem::take(&mut lock(&self.inner).before_arrange);
-        for (id, r) in before {
-            companion::resize_to(id, r);
+        for (id, place) in before {
+            game::restore(id, place);
         }
         self.emit();
     }

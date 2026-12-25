@@ -152,7 +152,9 @@ pub fn open_on(handle: &AppHandle, app: &Arc<App>, id: ModuleId, target: String)
 /// Barre de recherche demandée au clavier. Un deuxième appui la referme.
 pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
     let window = handle.get_webview_window(label(ModuleId::Search));
-    match window.filter(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)) {
+    // La page web a le clavier, pas sa fenêtre : on demande à Windows laquelle est devant.
+    let front = |w: &WebviewWindow| w.hwnd().is_ok_and(|h| game::foreground() == Some(h.0 as isize));
+    match window.filter(|w| w.is_visible().unwrap_or(false) && front(w)) {
         Some(window) => {
             hide(&window, app);
             app.back_to_game();

@@ -53,7 +53,7 @@ fn main() {
         "craft_review": w.review(now),
         "craft_read_list": w.read_list("2x Gelano\nPotion inconnue"),
         "trades_get": { "trades": book.all(), "summary": book.summary(None), "names": names },
-        "trades_read": { "sales": read_sales("Banque : + 900 000 Kamas (vente : 1 Gelano).", &w.catalog), "names": names },
+        "trades_read": { "sales": read_sales("Banque : + 900 000 Kamas (vente : 1 Gelano).", &w.catalog, book.all()), "names": names },
         "now": now,
         "craft_prefs": w.prefs(),
         "craft_search": w.search("ouroboulos", true),

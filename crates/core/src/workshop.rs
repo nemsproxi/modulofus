@@ -202,6 +202,12 @@ pub struct BasketLine {
     pub quantity: u64,
     /// Faux si les métiers du joueur ne permettent pas de le fabriquer.
     pub feasible: bool,
+    /// Le joueur a choisi de l'acheter.
+    pub buying: bool,
+    /// Prix d'achat, s'il vaut mieux acheter ou si le craft n'est pas chiffrable.
+    pub buy_price: Option<u64>,
+    /// Économie faite en achetant.
+    pub saving: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -620,20 +626,26 @@ impl Workshop {
 
     /// Prix manquants, douteux ou vieux dont dépendent les objets suivis et la liste de courses.
     pub fn review(&self, now: i64) -> Vec<Review> {
+        let calc = self.calc();
         let mut uses: HashMap<ItemId, usize> = HashMap::new();
         let targets: std::collections::BTreeSet<ItemId> =
             self.prefs.followed.iter().chain(self.prefs.basket.keys()).copied().collect();
         for target in targets {
-            *uses.entry(target).or_default() += 1;
-            for (ingredient, _) in self.catalog.recipe(target).map_or(&[][..], |r| &r.ingredients) {
-                *uses.entry(*ingredient).or_default() += 1;
+            let direct = self.catalog.recipe(target).map_or(&[][..], |r| &r.ingredients).iter().map(|(i, _)| *i);
+            // Un sous-craft choisi peut manquer de prix plus loin dans ses propres ingrédients.
+            let deep = calc.craft(target, 1).map(|c| c.missing).unwrap_or_default();
+            let all: std::collections::BTreeSet<ItemId> = std::iter::once(target).chain(direct).chain(deep).collect();
+            for item in all {
+                *uses.entry(item).or_default() += 1;
             }
         }
         let look = |(id, uses): (ItemId, usize)| {
             let offers = self.journal.offers(id);
             let known: Vec<Offer> = offers.iter().copied().chain(self.journal.average(id)).collect();
             let at = known.iter().map(|o| o.at).min();
-            let reason = if known.is_empty() {
+            // Le classement veut un prix à l'unité pour un objet suivi.
+            let unranked = self.prefs.followed.contains(&id) && self.unit_price(id).is_none();
+            let reason = if known.is_empty() || unranked {
                 Reason::Missing
             } else if known.iter().any(|o| self.journal.suspicious(id, o.lot)) {
                 Reason::Suspicious
@@ -673,7 +685,7 @@ impl Workshop {
         let calc = self.calc();
         let view = |(id, quantity): (ItemId, u64)| {
             let feasible = self.catalog.recipe(id).is_none_or(|r| calc.can_craft(r));
-            Some(BasketLine { item: self.view_id(id)?, quantity, feasible })
+            Some(BasketLine { item: self.view_id(id)?, quantity, feasible, buying: false, buy_price: None, saving: None })
         };
         Pasted { found: found.into_values().filter_map(view).collect(), unknown }
     }
@@ -690,14 +702,27 @@ impl Workshop {
         let calc = self.calc();
         let line = |(id, quantity): &(ItemId, u64)| {
             let feasible = self.catalog.recipe(*id).is_none_or(|r| calc.can_craft(r));
-            Some(BasketLine { item: self.view_id(*id)?, quantity: *quantity, feasible })
+            let item = self.view_id(*id)?;
+            Some(BasketLine { item, quantity: *quantity, feasible, buying: false, buy_price: None, saving: None })
+        };
+        let goal = |target: &(ItemId, u64)| {
+            let mut line = line(target)?;
+            let crafted = calc.craft(target.0, target.1)?;
+            let bought = calc.purchase(target.0, target.1);
+            line.buying = self.prefs.forced.get(&target.0) == Some(&Force::Buy);
+            let cheaper = crafted.complete() && bought.total < crafted.total;
+            if bought.complete() && (cheaper || !crafted.complete() || !line.feasible) {
+                line.buy_price = Some(bought.total);
+                line.saving = cheaper.then(|| crafted.total - bought.total);
+            }
+            Some(line)
         };
         let plan = calc.plan(&targets, &self.prefs.stock);
         let shown = |id: &ItemId| plan.buy.iter().any(|l| l.item == *id) || plan.craft.iter().any(|(i, _)| i == id);
         let hidden: Vec<(ItemId, u64)> =
             self.prefs.stock.iter().filter(|(id, _)| !shown(id)).map(|(id, n)| (*id, *n)).collect();
         Shopping {
-            basket: targets.iter().filter_map(line).collect(),
+            basket: targets.iter().filter_map(|t| goal(t).or_else(|| line(t))).collect(),
             craft: plan.craft.iter().filter_map(line).collect(),
             total: plan.total,
             estimated: plan.estimated,
@@ -1031,6 +1056,28 @@ mod tests {
         b.w.add_basket(&[(ring, 2), (sand, 5)]);
         assert_eq!((b.w.prefs().basket[&ring], b.w.prefs().basket[&sand]), (3, 5));
         assert_eq!(b.w.shopping(1000).buy.iter().find(|l| l.item.id == sand).unwrap().quantity, 9 + 5);
+    }
+    #[test]
+    fn un_objectif_moins_cher_a_l_achat_le_dit_et_peut_s_acheter() {
+        let (mut b, ring) = bench().ring();
+        b.set("Anneau Ouroboulos", 20_000);
+        b.w.set_basket(ring, 2);
+        let s = b.w.shopping(1000);
+        assert_eq!((s.basket[0].buy_price, s.basket[0].saving), (Some(40_000), Some(s.total - 40_000)));
+        b.w.apply(Change::Force { item: ring, way: Some(Force::Buy) });
+        let s = b.w.shopping(1000);
+        assert_eq!((s.total, s.basket[0].buying, s.craft.len(), s.buy[0].item.id), (40_000, true, 0, ring));
+    }
+    #[test]
+    fn revue_des_prix_caches_plus_loin() {
+        let (mut b, ring) = bench().ring();
+        b.w.follow(ring, true);
+        let (sub, deep) = (b.id("Substrat de Fascine"), b.id("Potion de Souvenir"));
+        b.w.apply(Change::Force { item: sub, way: Some(Force::Craft) });
+        assert!(b.w.review(1000).iter().any(|r| r.item.id == deep && r.reason == Reason::Missing));
+        b.w.set_price(ring, 10, Some(400_000), 1000).unwrap();
+        let r = b.w.review(1000);
+        assert!(r.iter().any(|r| r.item.id == ring && r.reason == Reason::Missing), "lot de 10 seul : pas classable");
     }
     #[test]
     fn choix_force_visible_et_annulable() {

@@ -118,8 +118,10 @@
     <PasteList saved={live.bump} />
     {#if shopping.basket.length}
       <h3>Objectif</h3>
-      {#each shopping.basket as { item, quantity: n } (item.id)}
+      {#each shopping.basket as { item, quantity: n, buying, buyPrice, saving } (item.id)}
         <div class="row"><button class="grow link" onclick={() => open(item.id)}>{item.name}</button>{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</div>
+        {#if buying}<p class="mut">Acheté, pas fabriqué. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: null } })}>Le fabriquer</button></p>
+        {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>À l'achat : {kamas(buyPrice)}{saving ? `, ${kamas(saving)} d'économie` : ''}. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}
       {/each}
       <h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
       {#each shopping.buy as { item, quantity: n, cost } (item.id)}
@@ -138,7 +140,7 @@
       {#if shopping.missing}<p class="warn">Total incomplet : {shopping.missing} prix inconnu{shopping.missing > 1 ? 's' : ''}</p>{/if}
       <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
       <button class="btn" onclick={() => clear('clearBasket')}>Vider la liste</button>
-    {:else}<p class="mut">Ajoute des objets depuis leur fiche, avec « À crafter ».</p>{/if}
+    {:else}<p class="mut">Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste.</p>{/if}
     {#if shopping.inStock.length}
       <h3 class="split"><span>Aussi en stock</span><span>Possédé</span></h3>
       {#each shopping.inStock as { item, quantity: n } (item.id)}

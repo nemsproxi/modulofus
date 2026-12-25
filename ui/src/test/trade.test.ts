@@ -106,14 +106,14 @@ test('forcer un ingrédient et copier le prix moins 1', async () => {
 })
 test('métiers : bonus et pack', async () => {
   const plan = replies.job_plan as typeof demo.job_plan
-  plan.goal.pack = plan.cost + 1000
+  // Revente comprise, faire soi-même rapporte : un pack même bon marché ne vaut pas le coup.
+  plan.goal.pack = 100_000
   show(JobsModule)
   const bonus = await screen.findByLabelText("Bonus d'XP (%)")
   await user.clear(bonus)
   await user.type(bonus, '50{Enter}')
   expect(invoke).toHaveBeenCalledWith('craft_change', { change: { goal: { bonus: 50 } } })
-  if (plan.reached >= plan.goal.to) expect(plain(document.body)).toMatch(/Faire soi-même : 1 000 kamas d'économie/)
-  else expect(screen.getByText(/ne peut pas être comparé/)).toBeInTheDocument()
+  expect(plain(document.body)).toContain("Faire soi-même : 183 650 kamas d'économie")
 })
 
 test('achats et ventes : bilan, vendu, nouveau prix', async () => {
@@ -144,6 +144,32 @@ test('ventes collées depuis le chat', async () => {
   await user.click(screen.getByRole('button', { name: 'Lire' }))
   await user.click(await screen.findByRole('button', { name: 'Ajouter 1 vente' }))
   expect(invoke).toHaveBeenCalledWith('trades_change', { change: { sales: demo.trades_read.sales.found } })
+})
+
+test('une vente déjà notée est décochée, et un prix ancien signalé', async () => {
+  const reply = replies.trades_read as typeof demo.trades_read
+  reply.sales.found.push(reply.sales.found[0])
+  reply.sales.known = [true, false]
+  const sheet = replies.craft_sheet as typeof demo.craft_sheet
+  sheet.offers[0].at = demo.now - 21 * 86_400
+  show(TradesModule)
+  await user.click(await screen.findByRole('button', { name: 'Coller le chat' }))
+  await user.type(screen.getByRole('textbox', { name: 'Texte du chat' }), 'Banque')
+  await user.click(screen.getByRole('button', { name: 'Lire' }))
+  expect(await screen.findByText('déjà notée')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Ajouter 1 vente' })).toBeInTheDocument()
+  await user.type(screen.getByRole('searchbox'), 'anneau')
+  await user.click(await screen.findByRole('button', { name: /^Anneau Ouroboulos/ }))
+  await user.click(screen.getByRole('radio', { name: 'Je le mets en vente' }))
+  expect(await screen.findByText(/il y a 21 j, à revérifier avant de vendre/)).toBeInTheDocument()
+})
+test('un objectif moins cher à acheter', async () => {
+  const goal = (replies.craft_shopping as typeof demo.craft_shopping).basket[0] as { buyPrice: number | null; saving: number | null }
+  Object.assign(goal, { buyPrice: 40_000, saving: 7000 })
+  show(CraftModule)
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await user.click(await screen.findByRole('button', { name: "L'acheter" }))
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { force: { item: ring, way: 'buy' } } })
 })
 
 test('recherche globale : un lieu se copie et rend la main au jeu', async () => {

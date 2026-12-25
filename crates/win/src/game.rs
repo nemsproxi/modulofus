@@ -200,6 +200,25 @@ pub fn activate(id: WindowId) -> bool {
     }
 }
 
+/// Place, taille et état d'une fenêtre, y compris agrandie ou réduite.
+pub fn placement(id: WindowId) -> Option<WINDOWPLACEMENT> {
+    let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+    unsafe { GetWindowPlacement(hwnd(id), &mut p) }.ok().map(|_| p)
+}
+
+pub fn restore(id: WindowId, mut place: WINDOWPLACEMENT) {
+    // Sans prendre le clavier au joueur.
+    place.showCmd = match SHOW_WINDOW_CMD(place.showCmd as i32) {
+        SW_SHOWMINIMIZED | SW_MINIMIZE => SW_SHOWMINNOACTIVE.0 as u32,
+        SW_SHOWMAXIMIZED => SW_SHOWMAXIMIZED.0 as u32,
+        _ => SW_SHOWNOACTIVATE.0 as u32,
+    };
+    place.flags |= WPF_ASYNCWINDOWPLACEMENT;
+    unsafe {
+        let _ = SetWindowPlacement(hwnd(id), &place);
+    }
+}
+
 /// Place une fenêtre, bords visibles compris : Windows ajoute autour une bordure invisible.
 pub fn place(id: WindowId, wanted: Rect) {
     let target = hwnd(id);
@@ -212,6 +231,11 @@ pub fn place(id: WindowId, wanted: Rect) {
         let known = GetWindowRect(target, &mut outer).is_ok()
             && DwmGetWindowAttribute(target, DWMWA_EXTENDED_FRAME_BOUNDS, &mut seen as *mut _ as *mut _, size).is_ok()
             && seen.right > seen.left;
+        // Pendant une animation, Windows peut donner l'ancien cadre : des bords absurdes sont ignorés.
+        let known = known
+            && [seen.left - outer.left, seen.top - outer.top, outer.right - seen.right, outer.bottom - seen.bottom]
+                .iter()
+                .all(|edge| (0..=40).contains(edge));
         if !known {
             seen = outer;
         }

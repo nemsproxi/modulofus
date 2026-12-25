@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::{thread, time::Duration};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::UI::WindowsAndMessaging::{IsZoomed, ShowWindow, SW_SHOWMAXIMIZED};
 
 struct Log(Arc<Mutex<Vec<bool>>>, Arc<Mutex<Vec<AppState>>>);
 impl Ui for Log {
@@ -185,6 +186,30 @@ fn range_les_fenetres_et_les_remet() {
     assert!(wait_for(|| kiwi.rect().2 == prune.rect().2 && kiwi.rect().3 == mangue.rect().3));
     b.app.undo_arrange();
     assert!(wait_for(|| [kiwi.rect(), prune.rect(), mangue.rect()] == before));
+}
+
+#[test]
+fn rangement_d_une_fenetre_agrandie_puis_d_une_nouvelle() {
+    let _g = start();
+    let (kiwi, prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    let zoomed = |w: &TestWindow| unsafe { IsZoomed(w.hwnd()) }.as_bool();
+    unsafe { let _ = ShowWindow(kiwi.hwnd(), SW_SHOWMAXIMIZED); }
+    assert!(wait_for(|| zoomed(&kiwi)));
+    b.app.arrange(Layout::Row);
+    assert!(!zoomed(&kiwi));
+    b.app.undo_arrange();
+    assert!(wait_for(|| zoomed(&kiwi)), "de nouveau agrandie");
+    // Rangées, puis fermées : le bouton ne vise plus des fenêtres mortes, et celles qui restent se remettent.
+    b.app.arrange(Layout::Row);
+    kiwi.close();
+    prune.close();
+    assert!(wait_for(|| b.names().len() == 1));
+    let place = mangue.rect();
+    b.app.undo_arrange();
+    assert!(wait_for(|| mangue.rect() != place));
+    assert!(!b.app.view().can_undo_arrange);
 }
 
 #[test]

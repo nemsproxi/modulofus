@@ -8,6 +8,7 @@
 - Copie du prix HDV moins 1 kama et meilleure découpe en lots pour vendre
 - Métiers : bonus d'XP et comparaison avec un pack
 - Déplacements : zaap copié avant le /travel, répété si ta carte charge lentement
+- Même clic partout, Fenêtre par fenêtre : la souris survole avant de cliquer, pour que Dofus voie mieux le clic
 - Quatre thèmes, liens vers DofusDB et avertissement quand Dofus est plus récent que nos données
 
 ## 0.1.3

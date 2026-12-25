@@ -26,6 +26,15 @@ struct Everything {
     trades: Vec<Trade>,
 }
 
+fn everything(app: &App, shop: &Shop, desk: &Desk, book: &Book) -> Everything {
+    Everything {
+        settings: app.settings(),
+        workshop: Some(shop.lock().backup()),
+        desk: Some(desk.lock().content().clone()),
+        trades: book.lock().all().to_vec(),
+    }
+}
+
 type Shared<'a> = State<'a, Arc<App>>;
 type Reply<T = ()> = Result<T, String>;
 
@@ -111,8 +120,7 @@ pub async fn set_binding(app: Shared<'_>, action: Action, trigger: Option<Trigge
 }
 #[tauri::command]
 pub async fn export_settings(app: Shared<'_>, shop: State<'_, Shop>, desk: State<'_, Desk>, book: State<'_, Book>, path: PathBuf) -> Reply {
-    let content = desk.lock().content().clone();
-    let all = Everything { settings: app.settings(), workshop: Some(shop.lock().backup()), desk: Some(content), trades: book.lock().all().to_vec() };
+    let all = everything(&app, &shop, &desk, &book);
     files::save(&path, &all).map_err(|e| format!("Export impossible : {e}"))
 }
 #[tauri::command]
@@ -135,6 +143,10 @@ pub async fn import_settings(
     // Absente des exports d'avant la version 0.1.4.
     let trades: Option<Vec<Trade>> =
         serde_json::from_value(all["trades"].clone()).map_err(|_| "La partie « ventes » de ce fichier est abîmée.")?;
+    // L'import remplace réglages et carnets : l'état d'avant reste récupérable.
+    let folder = handle.path().app_config_dir().map_err(|e| e.to_string())?;
+    let before = everything(&app, &shop, &desk, &book);
+    files::save(&folder.join("avant-import.json"), &before).map_err(|e| format!("Import annulé, copie de secours impossible : {e}"))?;
     app.import(settings);
     let mut result = Ok(());
     if let Some(backup) = workshop {

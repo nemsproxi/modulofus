@@ -236,8 +236,9 @@ impl Calculator<'_> {
             let need = needs.get(&item).copied().unwrap_or(0).saturating_sub(stock.get(&item).copied().unwrap_or(0));
             let mut crafted = wanted.get(&item).copied().unwrap_or(0);
             let mut need = need;
-            if crafted > 0 && self.catalog.recipe(item).is_none() {
-                // Une ressource demandée directement : elle s'achète, moins ce qui est en stock.
+            let bought = self.catalog.recipe(item).is_none() || self.forced.get(&item) == Some(&Force::Buy);
+            if crafted > 0 && bought {
+                // Une ressource demandée directement, ou un objet que le joueur préfère acheter : il s'achète, moins ce qui est en stock.
                 let all = needs.get(&item).copied().unwrap_or(0).saturating_add(crafted);
                 need = all.saturating_sub(stock.get(&item).copied().unwrap_or(0));
                 crafted = 0;

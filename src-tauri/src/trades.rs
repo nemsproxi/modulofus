@@ -52,8 +52,9 @@ pub async fn trades_change(handle: AppHandle, book: State<'_, Book>, shop: State
     result
 }
 #[tauri::command]
-pub async fn trades_read(shop: State<'_, Shop>, text: String) -> Reply<SalesView> {
-    let sales = read_sales(&text, &shop.lock().catalog);
+pub async fn trades_read(book: State<'_, Book>, shop: State<'_, Shop>, text: String) -> Reply<SalesView> {
+    let journal = book.lock().all().to_vec();
+    let sales = read_sales(&text, &shop.lock().catalog, &journal);
     let names = names(&shop, sales.found.iter().map(|s| s.item));
     Ok(SalesView { sales, names })
 }

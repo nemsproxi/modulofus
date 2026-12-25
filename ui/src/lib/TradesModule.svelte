@@ -1,6 +1,6 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
-  import type { Item, SalesView, Sheet, Trade, TradeChange, TradesView } from '../workshop'
+  import type { Item, Prefs, SalesView, Sheet, Trade, TradeChange, TradesView } from '../workshop'
   import CopyName, { copy, toast } from './CopyName.svelte'
   import { ago, kamas, lots, parseCount, parsePrice, plural, signed } from './format'
   import Frame from './Frame.svelte'
@@ -26,6 +26,10 @@
   let pasting = $state(false)
   let text = $state('')
   let read = $state.raw<SalesView | null>(null)
+  /** Ventes à ajouter. Celles déjà notées sont décochées d'avance. */
+  let checked = $state<boolean[]>([])
+  let chosen = $derived(read?.sales.found.filter((_, i) => checked[i]) ?? [])
+  let oldAfter = $state(24)
 
   $effect(() => {
     void live.count
@@ -41,7 +45,22 @@
     picked = item
     query = ''
     sheet = null
+    // Ne pas garder le prix d'un autre objet.
+    quantity = '1'
+    price = ''
+  }
+  // Relue à chaque changement : le prix vient peut-être d'être corrigé dans une autre fenêtre.
+  $effect(() => {
+    void live.count
+    const item = picked
+    if (!item) return
     void backend.invoke<Sheet>('craft_sheet', { id: item.id }).then((s) => { if (picked === item) sheet = s })
+    void backend.invoke<Prefs>('craft_prefs').then((p) => (oldAfter = p?.oldAfter ?? 24))
+  })
+  async function readChat() {
+    const r = await backend.invoke<SalesView>('trades_read', { text })
+    checked = r.sales.known.map((k) => !k)
+    read = r
   }
   async function change(change: TradeChange) {
     error = ''
@@ -63,14 +82,16 @@
     if (await change({ reprice: { id: repricing!, price: to, fee: paid ?? 0 } })) repricing = null
   }
   const closePaste = () => { pasting = false; text = ''; read = null }
-  async function addSales() { if (await change({ sales: read!.sales.found })) closePaste() }
+  async function addSales() { if (await change({ sales: chosen })) closePaste() }
 
   const name = (id: number) => view?.names[id] ?? `Objet ${id}`
   let listed = $derived(view?.trades.filter((t) => t.state === 'listed') ?? [])
   let past = $derived((view?.trades.filter((t) => t.state !== 'listed') ?? []).sort((a, b) => (b.closedAt ?? b.at) - (a.closedAt ?? a.at)))
   const states = { bought: 'acheté', sold: 'vendu', withdrawn: 'retiré', listed: 'en vente' }
   let best = $derived(sheet && !sheet.item.equipment ? bestSale(parseCount(quantity, 1, 1_000_000) ?? 0, sheet.offers) : null)
-  let lowest = $derived(sheet?.offers.find((o) => o.lot === (parseCount(quantity) ?? 0))?.price ?? 0)
+  let offer = $derived(sheet?.offers.find((o) => o.lot === (parseCount(quantity) ?? 0)) ?? null)
+  let doubtful = $derived(offer !== null && (sheet!.toVerify.includes(offer.lot) || Date.now() / 1000 - offer.at > oldAfter * 3600))
+  let oldest = $derived(best?.lots.length ? Math.min(...sheet!.offers.filter((o) => best.lots.some(([l]) => l === o.lot)).map((o) => o.at)) : 0)
 </script>
 
 <Frame title="Achats & ventes" state={app} pinned={app.settings.panels.trades.pinned}>
@@ -83,9 +104,10 @@
       </div>
       <div class="row"><span class="grow">Quantité</span><input class="small" aria-label="Quantité" inputmode="numeric" autocomplete="off" bind:value={quantity} /></div>
       <div class="row"><span class="grow">Prix total</span><input class="wide" aria-label="Prix total" inputmode="decimal" autocomplete="off" bind:value={price} /></div>
-      {#if selling && lowest > 1}<button type="button" class="small-link" onclick={() => { price = String(lowest - 1); void copy(price) }}>Copier 1 kama de moins que l'HDV : {kamas(lowest - 1)}</button>{/if}
+      {#if selling && offer && offer.price > 1}<button type="button" class="small-link" onclick={() => { price = String(offer.price - 1); void copy(price) }}>Copier 1 kama de moins que l'HDV : {kamas(offer.price - 1)}</button>
+        <p class={doubtful ? 'warn' : 'mut'}>Prix relevé {ago(offer.at)}{doubtful ? ', à revérifier avant de vendre' : ''}</p>{/if}
       {#if selling && best?.lots.length}
-        <p class="mut">Meilleure découpe : {lots(best.lots)}, soit {kamas(best.total)} kamas avant taxe{best.left ? `, ${kamas(best.left)} sans lot` : ''}</p>
+        <p class="mut">Meilleure découpe : {lots(best.lots)}, soit {kamas(best.total)} kamas avant taxe{best.left ? `, ${kamas(best.left)} sans lot` : ''}. Prix relevés {ago(oldest)}</p>
       {/if}
       <div class="buttons"><button class="btn">Noter</button></div>
     </form>
@@ -121,13 +143,13 @@
     {#if pasting}
       <textarea aria-label="Texte du chat" placeholder={'Colle ici les lignes du chat :\nBanque : + 12 000 Kamas (vente : 100 Sable Fin).'} bind:value={text} oninput={() => (read = null)}></textarea>
       {#if read}
-        {#each read.sales.found as s, i (i)}<div class="row"><span class="grow">{kamas(s.quantity)} × {read.names[s.item]}</span><span class="num">{kamas(s.price)}</span></div>
+        {#each read.sales.found as s, i (i)}<label class="row"><input type="checkbox" bind:checked={checked[i]} /><span class="grow">{kamas(s.quantity)} × {read.names[s.item]}{#if read.sales.known[i]}<br /><span class="mut">déjà notée</span>{/if}</span><span class="num">{kamas(s.price)}</span></label>
         {:else}<p class="mut">Aucune vente reconnue dans ce texte.</p>{/each}
         {#each read.sales.unknown as line, i (i)}<p class="warn">Objet pas reconnu : {line}</p>{/each}
       {/if}
       <div class="buttons">
-        {#if read?.sales.found.length}<button class="btn" onclick={addSales}>Ajouter {plural(read.sales.found.length, 'vente')}</button>
-        {:else}<button class="btn" disabled={!text.trim()} onclick={() => backend.invoke<SalesView>('trades_read', { text }).then((r) => (read = r))}>Lire</button>{/if}
+        {#if read?.sales.found.length}<button class="btn" disabled={!chosen.length} onclick={addSales}>Ajouter {plural(chosen.length, 'vente')}</button>
+        {:else}<button class="btn" disabled={!text.trim()} onclick={readChat}>Lire</button>{/if}
         <button class="btn" onclick={closePaste}>Annuler</button>
       </div>
     {:else}<div class="buttons"><button class="btn" onclick={() => (pasting = true)}>Coller le chat</button></div>{/if}
