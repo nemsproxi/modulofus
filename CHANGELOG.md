@@ -3,7 +3,12 @@
 ## 0.1.25
 - Recherche flottante : Ctrl + Maj + F l'ouvre au milieu de l'écran, à tout moment, même hors du jeu. Échap ou un clic ailleurs la referme. Le raccourci se change dans les réglages
 - Recherche : l'image de chaque objet, son prix en HDV et son coût de craft. Ctrl + Entrée montre où le trouver
-- Une seule ligne par objet, et plus de lieux sans rapport avec ta recherche
+- Mon stock, nouvel onglet de Bons plans : tout ce que tu possèdes, du plus rentable au moins rentable. À vendre et en quels lots, à briser, ou à utiliser dans un craft, et quel personnage l'a
+- Prix à mettre : tes ventes à revoir, quand un autre vend moins cher, quand un lot ne part pas depuis 7 jours ou quand il va te revenir
+- Session : tes kamas se comptent tout seuls avec l'Écoute réseau, par personnage et jour par jour
+- Intérieur des modules refait : la réponse en premier et en grand, les détails ensuite. Récolte montre une vraie carte et la prochaine étape
+- Achats & ventes : la vente d'un personnage ne solde plus le lot d'un autre, et rien n'est perdu si le fichier est bloqué un instant
+- Stock : les personnages d'un autre serveur de jeu ne comptent plus dans tes crafts
 
 ## 0.1.24
 - 12 fenêtres au lieu de 16. Recherche réunit la recherche, tes lieux et les quêtes. Où trouver réunit la récolte et le butin. Métiers devient un onglet de Bons plans, et Ganymède retrouve sa petite fenêtre

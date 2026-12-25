@@ -9,7 +9,7 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ ; un bouton installe [Npcap](https://npcap.com), le pilote gratuit nécessaire) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
-| Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet. Demande l'Écoute réseau |
+| Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet, et liste les ventes à revoir. Demande l'Écoute réseau |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
 | Bonnes affaires | équipements sous-cotés d'après leurs jets, et lots à redécouper |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
@@ -26,7 +26,8 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Almanax | offrande du jour et des six suivants, avec son coût |
 | Pense-bête | notes et tâches quotidiennes ou hebdomadaires |
 | Minuteurs | un son et un bandeau quand c'est fini |
-| Session | kamas gagnés par heure |
+| Session | kamas gagnés par heure, par personnage et par jour, sans rien taper avec l'Écoute réseau |
+| Mon stock | quoi vendre, briser ou fabriquer avec ce que tu possèdes |
 
 Les prix se relèvent tout seuls : ModuloFus lit l'image de tes fenêtres Dofus, avec la reconnaissance de texte de Windows. Rien n'est cliqué, rien n'est envoyé, aucune image n'est gardée. Ankama n'a pas validé ce type d'outil.
 
