@@ -265,3 +265,11 @@ fn sans_npcap_l_ecoute_est_indisponible_sans_planter() {
         assert!(net::Ear::open().is_err());
     }
 }
+
+#[test]
+fn copie_un_texte_sans_fenetre_active() {
+    let _g = start();
+    modulofus_win::clipboard::copy("/travel -20,58 é").unwrap();
+    modulofus_win::clipboard::copy("/travel 5,-18 é").unwrap();
+    assert_eq!(modulofus_win::clipboard::read().as_deref(), Some("/travel 5,-18 é"));
+}

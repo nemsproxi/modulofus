@@ -6,6 +6,7 @@ mod commands;
 mod crush;
 #[cfg(windows)]
 mod desk;
+mod ganymede;
 #[cfg(windows)]
 mod trades;
 #[cfg(windows)]
@@ -120,6 +121,8 @@ fn main() {
             trades::trades_get,
             trades::trades_change,
             trades::trades_read,
+            ganymede::ganymede_step,
+            ganymede::copy_text,
             commands::companion_open,
             commands::companion_choose,
             commands::companion_pin,
@@ -159,6 +162,8 @@ fn main() {
             for text in warning.into_iter().chain(desk_warning).chain(trades_warning) {
                 app.warn(text);
             }
+            tauri_app.manage(ganymede::Guide::new());
+            ganymede::watch(handle.clone());
             desk::watch(handle.clone());
             update::start(&handle, &app);
             let flashed = app.clone();

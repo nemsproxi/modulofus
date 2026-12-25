@@ -1,4 +1,4 @@
-//! Appli Ganymède officielle : la lancer et placer sa fenêtre. Son contenu n'est jamais touché.
+//! Appli Ganymède officielle : la lancer et placer sa fenêtre. Sa fenêtre n'est jamais lue ni modifiée.
 
 use crate::game::{self, hwnd};
 use crate::snap;

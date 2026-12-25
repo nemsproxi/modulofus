@@ -17,3 +17,4 @@ pub mod files;
 pub mod crush;
 pub mod desk;
 pub mod deals;
+pub mod ganymede;

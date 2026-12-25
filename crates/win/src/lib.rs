@@ -3,6 +3,7 @@
 
 pub mod alerts;
 pub mod click;
+pub mod clipboard;
 pub mod companion;
 pub mod engine;
 pub mod game;

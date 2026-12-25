@@ -63,8 +63,8 @@ export const modes = [
 ]
 
 /** Le zaap est répété pour laisser à la carte le temps de se charger. */
-export function route(p: Place, space: boolean, hops: number): string {
-  const zaap = hops && !elsewhere(p) ? (p.kind === 'Zaap' ? p : nearestZaap(p)?.zaap) : undefined
+export function route(p: Place, space: boolean, hops: number, advised?: { x: number; y: number }): string {
+  const zaap = hops && !elsewhere(p) ? advised ?? (p.kind === 'Zaap' ? p : nearestZaap(p)?.zaap) : undefined
   if (!zaap) return travel(p, space)
   const hop = `/zaap ${zaap.x}${space ? ' ' : ','}${zaap.y}`
   if (zaap.x === p.x && zaap.y === p.y) return hop

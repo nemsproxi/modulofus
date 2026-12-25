@@ -5,10 +5,15 @@
   export async function copy(name: string, note = '') {
     try {
       await navigator.clipboard.writeText(name)
-      copied = `Copié : ${name}${note}`
+      say(name, note)
     } catch {
-      copied = 'Copie impossible'
+      show('Copie impossible', note)
     }
+  }
+  /** Annonce une copie faite autrement. */
+  export const say = (name: string, note = '') => show(`Copié : ${name}${note}`, note)
+  function show(text: string, note: string) {
+    copied = text
     clearTimeout(timer)
     timer = setTimeout(() => (copied = ''), note ? 5000 : 1500)
   }

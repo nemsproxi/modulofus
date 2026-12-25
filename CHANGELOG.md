@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.11
+- Ganymède : le guide et l'étape en cours s'affichent tout seuls, avec le trajet de chaque position en un clic
+- Au choix, le trajet se copie dès que tu changes d'étape, et le zaap conseillé par le guide est utilisé
+- ModuloFus lit seulement les fichiers que Ganymède enregistre, sans rien y changer
+
 ## 0.1.10
 - Nouveau module Bonnes affaires : les équipements vendus moins cher que des jets équivalents, ou moins cher que leurs runes
 - Lots à redécouper : acheter un gros lot et le revendre en petits lots, quand ça rapporte vraiment après taxe
