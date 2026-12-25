@@ -1,5 +1,8 @@
 # Versions de ModuloFus
 
+## 0.1.18
+- Les modules ouverts pour la première fois se placent côte à côte, au lieu de s'empiler au même endroit
+
 ## 0.1.17
 - Donjons et quêtes : le guide de Dofus pour les Noobs s'ouvre directement quand son adresse est sûre, sinon une recherche sur ce site le trouve
 

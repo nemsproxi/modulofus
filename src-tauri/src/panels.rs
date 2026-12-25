@@ -1,6 +1,6 @@
 //! Fenêtres de ModuloFus : la principale et une par module.
 
-use modulofus_core::geometry::{bring_back, Rect};
+use modulofus_core::geometry::{bring_back, free_place, Rect};
 use modulofus_core::settings::{ModuleId, PanelState, Settings};
 use modulofus_win::{engine::App, game, snap};
 use std::sync::Arc;
@@ -55,12 +55,18 @@ fn width(label: &str) -> f64 {
     }
 }
 
-/// Place de départ, à côté de la fenêtre principale.
-fn first_place(label: &str, scale: f64) -> (i32, i32) {
+/// Place de départ : à côté de la fenêtre principale et des modules déjà ouverts.
+fn first_place(handle: &AppHandle, label: &str, scale: f64) -> (i32, i32) {
     let main = game::screens().first().copied().unwrap_or(Rect { x: 0, y: 0, w: 1280, h: 720 });
     let px = |v: f64| (v * scale).round() as i32;
     let x = if label == LAUNCHER { 16.0 } else { 16.0 + width(LAUNCHER) };
-    (main.x + px(x), main.y + px(16.0))
+    let wanted = Rect { x: main.x + px(x), y: main.y + px(16.0), w: px(width(label)), h: px(200.0) };
+    if label == LAUNCHER {
+        return (wanted.x, wanted.y);
+    }
+    let known = handle.webview_windows().into_iter().filter(|(other, _)| other != label && (other == LAUNCHER || module(other).is_some()));
+    let open: Vec<Rect> = known.filter(|(_, w)| w.is_visible().unwrap_or(false)).filter_map(|(_, w)| snap::rect(w.hwnd().ok()?.0 as isize)).collect();
+    free_place(wanted, &open, main)
 }
 
 /// Ouvre la fenêtre, ou l'affiche si elle existe déjà.
@@ -87,7 +93,7 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
             let r = bring_back(r, &game::screens());
             (r.x, r.y)
         }
-        None => first_place(label, window.scale_factor()?),
+        None => first_place(handle, label, window.scale_factor()?),
     };
     window.set_position(PhysicalPosition::new(x, y))?;
     let id = window.hwnd()?.0 as isize;

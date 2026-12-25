@@ -1,5 +1,6 @@
 //! Liste les fenêtres de ModuloFus et leur place, pour le lancement de contrôle avant chaque publication.
-//! Une fenêtre ne se montre qu'une fois sa page chargée et sa hauteur calculée : la voir prouve que son module marche.
+//! Une fenêtre s'ouvre avec 200 points de haut, puis prend la hauteur de son contenu : une autre hauteur prouve que sa
+//! page s'est affichée.
 //! `cargo run -p modulofus-win --example fenetres -- 23` échoue s'il y en a moins de 23.
 
 #[cfg(windows)]
@@ -14,7 +15,7 @@ fn main() {
         let Some(r) = snap::rect(w.id) else { continue };
         let below = screens.first().is_some_and(|s| r.y + r.h > s.y + s.h);
         println!("{} {}x{} en {},{}{}", w.title, r.w, r.h, r.x, r.y, if below { " dépasse en bas" } else { "" });
-        seen += usize::from(r.w > 100 && r.h > 60);
+        seen += usize::from(r.w > 250 && r.h != 200);
     }
     println!("{seen} fenêtres");
     if seen < least {

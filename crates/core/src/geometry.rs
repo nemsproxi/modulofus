@@ -15,6 +15,10 @@ impl Rect {
     fn bottom(&self) -> i32 {
         self.y + self.h
     }
+    fn touches(&self, o: &Rect) -> bool {
+        let (x, y) = self.overlap(o);
+        x > 0 && y > 0
+    }
     /// Longueurs communes sur chaque axe, négatives quand il y a un écart.
     fn overlap(&self, o: &Rect) -> (i32, i32) {
         (
@@ -69,6 +73,24 @@ pub fn attached_group(rects: &[Rect], root: usize) -> Vec<usize> {
 }
 
 /// Ramène dans l'écran principal (`screens[0]`) une fenêtre dont la barre de titre est hors de vue.
+/// Place d'une nouvelle fenêtre : `wanted` si elle est libre, sinon la première colonne libre à droite, sinon en cascade.
+/// La hauteur définitive n'est pas encore connue : une colonne déjà commencée est donc prise.
+pub fn free_place(wanted: Rect, others: &[Rect], screen: Rect) -> (i32, i32) {
+    const GAP: i32 = 8;
+    const STEP: i32 = 32;
+    let taken = |x: i32| others.iter().filter(|o| Rect { x, y: screen.y, h: screen.h, ..wanted }.touches(o)).map(Rect::right).max();
+    let mut x = wanted.x;
+    while x + wanted.w <= screen.right() {
+        match taken(x) {
+            None => return (x, wanted.y),
+            Some(right) => x = right + GAP,
+        }
+    }
+    let used = |x: i32, y: i32| others.iter().any(|o| (o.x - x).abs() < STEP / 2 && (o.y - y).abs() < STEP / 2);
+    let room = ((screen.right() - wanted.right()) / STEP).min((screen.bottom() - wanted.bottom()) / STEP).max(0);
+    (0..=room).map(|i| (wanted.x + i * STEP, wanted.y + i * STEP)).find(|(x, y)| !used(*x, *y)).unwrap_or((wanted.x, wanted.y))
+}
+
 pub fn bring_back(rect: Rect, screens: &[Rect]) -> Rect {
     const MARGIN: i32 = 16;
     let title = Rect { h: rect.h.min(40), ..rect };
@@ -125,6 +147,28 @@ mod tests {
         Rect { x, y, w, h }
     }
 
+    #[test]
+    fn chaque_nouvelle_fenetre_a_sa_place() {
+        let screen = Rect { x: 0, y: 0, w: 1920, h: 1080 };
+        let wanted = Rect { x: 272, y: 16, w: 340, h: 200 };
+        let mut open = vec![Rect { x: 16, y: 16, w: 256, h: 700 }];
+        let mut places = Vec::new();
+        for _ in 0..22 {
+            let (x, y) = free_place(wanted, &open, screen);
+            places.push((x, y));
+            // La fenêtre grandit une fois son contenu affiché.
+            open.push(Rect { x, y, w: 340, h: 700 });
+        }
+        assert_eq!(places[..4], [(272, 16), (620, 16), (968, 16), (1316, 16)], "côte à côte");
+        assert_eq!(places[4], (304, 48), "puis en cascade");
+        let unique: std::collections::HashSet<_> = places.iter().collect();
+        assert_eq!(unique.len(), 22);
+        assert!(places.iter().all(|(x, y)| x + 340 <= 1920 && y + 200 <= 1080));
+        // Une fenêtre rangée ailleurs par le joueur laisse sa colonne libre, un petit écran ne bloque rien.
+        assert_eq!(free_place(wanted, &[Rect { x: 1500, y: 600, w: 340, h: 300 }], screen), (272, 16));
+        let small = Rect { x: 0, y: 0, w: 600, h: 210 };
+        assert_eq!(free_place(wanted, &[Rect { x: 272, y: 16, w: 340, h: 200 }], small), (272, 16));
+    }
     #[test]
     fn colle_au_bord_droit_du_voisin() {
         assert_eq!(snap(r(309, 100, 200, 100), &[r(100, 100, 200, 300)], &[S], 12), r(300, 100, 200, 100));
