@@ -59,4 +59,14 @@ mod tests {
         let page: Page = serde_json::from_str(r#"{"next":9,"more":false,"prices":[[312,100,3454,5,"a1"]]}"#).unwrap();
         assert_eq!(page, Page { next: 9, more: false, prices: vec![(312, 100, 3454, 5, "a1".into())] });
     }
+    #[test]
+    fn reponse_coupee_ou_de_travers() {
+        let good = r#"{"next":9,"more":false,"prices":[[312,100,3454,5,"a1"]]}"#;
+        let read = |t: &str| serde_json::from_str::<Page>(t).is_ok();
+        assert!((0..good.len()).all(|cut| !read(&good[..cut])));
+        // Un nombre négatif, trop grand ou à virgule ne devient pas un autre prix.
+        for price in ["-1", "1.5", "99999999999999999999999", "null", "\"5\""] {
+            assert!(!read(&good.replace("3454", price)), "{price}");
+        }
+    }
 }

@@ -3,4 +3,6 @@
 
 mod fichiers;
 mod hasard;
+mod kamas;
+mod lecture;
 mod reseau;

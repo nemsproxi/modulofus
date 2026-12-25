@@ -144,6 +144,24 @@ mod tests {
         assert_eq!(parse(&format!(r#"{{"version":"+0.02.0","sha256":"{HASH}"}}"#)).unwrap().version, "0.2.0", "jamais recopié tel quel");
     }
     #[test]
+    fn annonce_coupee_ou_abimee() {
+        let good = format!(r#"{{"version":"0.2.0","sha256":"{HASH}","notes":"- Été","at":1}}"#);
+        for (cut, _) in good.char_indices() {
+            assert!(parse(&good[..cut]).is_err(), "{cut}");
+        }
+        // Un signe remplacé, à chaque endroit : refusé, ou toujours une version, une empreinte et une adresse correctes.
+        for (at, old) in good.char_indices() {
+            for new in ['"', '9', '/', '.', '-', 'é', '\0', '}'] {
+                let bad = format!("{}{new}{}", &good[..at], &good[at + old.len_utf8()..]);
+                if let Ok(r) = parse(&bad) {
+                    assert!(numbers(&r.version).is_some() && r.url == format!("{SERVER}/dl/{}", r.version), "{bad}");
+                    assert!(r.sha256.len() == 64 && !matches(b"autre chose", &r.sha256), "{bad}");
+                }
+            }
+        }
+        assert!(parse(&format!(r#"{{"version":"99999999999.0.0","sha256":"{HASH}"}}"#)).is_err());
+    }
+    #[test]
     fn compare_les_versions() {
         for (new, old) in [("0.1.10", "0.1.9"), ("0.2.0", "0.1.99"), ("1.0.0", "0.9.9")] {
             assert!(is_newer(new, old) && !is_newer(old, new), "{new} {old}");
