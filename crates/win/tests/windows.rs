@@ -11,10 +11,11 @@ use modulofus_core::settings::ClickMethod;
 use modulofus_win::{click, companion, game, hook, reader, snap};
 use std::sync::{atomic::AtomicBool, mpsc};
 use std::{thread, time::Duration};
-use windows::Win32::Foundation::{LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{COLORREF, LPARAM, POINT, RECT};
 use windows::core::w;
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, CreateFontW, GdiFlush, GetDC, ReleaseDC, SelectObject, TextOutW, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
+    ClientToScreen, CreateFontW, CreateSolidBrush, FillRect, GdiFlush, GetDC, ReleaseDC, SelectObject, SetBkMode, SetTextColor, TextOutW,
+    TRANSPARENT, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
     OUT_DEFAULT_PRECIS,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY};
@@ -215,6 +216,10 @@ fn lit_un_objet_affiche_dans_une_fenetre() {
     thread::sleep(Duration::from_millis(200));
     unsafe {
         let dc = GetDC(Some(w.hwnd()));
+        // Fond sombre et texte clair, comme dans Dofus. Sans fond, ce qui est derrière la fenêtre se verrait.
+        FillRect(dc, &RECT { left: 0, top: 0, right: 460, bottom: 220 }, CreateSolidBrush(COLORREF(0x20_24_26)));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, COLORREF(0xF0_F0_F0));
         let font = CreateFontW(-20, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
         SelectObject(dc, font.into());
         for (y, text) in [(20, "Anneau Ouroboulos"), (52, "Niv. 80"), (120, "Prix moyen : 41 500")] {
@@ -223,6 +228,7 @@ fn lit_un_objet_affiche_dans_une_fenetre() {
         let _ = GdiFlush();
         ReleaseDC(Some(w.hwnd()), dc);
     }
+    assert_eq!(game::foreground(), Some(w.0), "une autre fenêtre est passée devant");
     let shot = reader::capture(w.0, None).unwrap();
     let lines = reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), 2.0);
     let text: Vec<String> = lines.iter().map(|l| screen::sentence(std::slice::from_ref(l))).collect();
