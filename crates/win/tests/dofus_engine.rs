@@ -1,0 +1,166 @@
+//! Le moteur complet sur de vraies fenêtres.
+//! Ce fichier doit garder un nom qui commence par « dofus » : le programme de test porte ce nom,
+//! et c'est ce qui fait passer ses fenêtres pour des comptes.
+#![cfg(windows)]
+
+mod common;
+
+use common::*;
+use modulofus_core::input::{Action, InputEvent, MouseButton, Trigger};
+use modulofus_core::settings::ModuleId;
+use modulofus_win::{engine::{App, AppState, Ui}, game};
+use std::sync::{Arc, Mutex};
+use std::{thread, time::Duration};
+use windows::Win32::Foundation::POINT;
+use windows::Win32::Graphics::Gdi::ClientToScreen;
+
+struct Log(Arc<Mutex<Vec<bool>>>);
+impl Ui for Log {
+    fn state(&self, _: AppState) {}
+    fn repeat(&self, on: bool) {
+        self.0.lock().unwrap().push(on);
+    }
+}
+
+struct Bench {
+    app: Arc<App>,
+    repeats: Arc<Mutex<Vec<bool>>>,
+    dir: tempfile::TempDir,
+}
+
+fn bench() -> Bench {
+    let (dir, repeats) = (tempfile::tempdir().unwrap(), Arc::new(Mutex::new(Vec::new())));
+    let app = App::start(Log(repeats.clone()), dir.path().join("settings.json"));
+    Bench { app, repeats, dir }
+}
+
+impl Bench {
+    fn names(&self) -> Vec<Option<String>> {
+        self.app.view().accounts.into_iter().map(|a| a.name).collect()
+    }
+    fn press(&self, trigger: Trigger, x: i32, y: i32) -> bool {
+        let event = |down, time_ms| InputEvent {
+            trigger, down, x, y, time_ms, injected: false, under_cursor: game::at(x, y),
+        };
+        let swallowed = self.app.on_input(&event(true, 1000));
+        self.app.on_input(&event(false, 1060));
+        swallowed
+    }
+}
+
+const X2: Trigger = Trigger::Mouse(MouseButton::X2);
+const F8: Trigger = Trigger::Key { vk: 0x77, ctrl: false, alt: false, shift: false };
+
+fn accounts() -> (TestWindow, TestWindow, TestWindow) {
+    (
+        TestWindow::new("Kiwi - Iop - 3", 0, 0, 200, 200),
+        TestWindow::new("Prune - Cra - 3", 220, 0, 200, 200),
+        TestWindow::new("Mangue - Eni - 3", 440, 0, 200, 200),
+    )
+}
+fn some(names: &[&str]) -> Vec<Option<String>> {
+    names.iter().map(|n| Some(n.to_string())).collect()
+}
+
+#[test]
+fn passe_d_un_compte_a_l_autre_dans_l_ordre_choisi() {
+    let _g = start();
+    let (kiwi, prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_order(vec!["Mangue".into(), "Kiwi".into(), "Prune".into()]);
+    assert_eq!(b.names(), some(&["Mangue", "Kiwi", "Prune"]));
+    game::activate(mangue.0);
+    assert!(b.press(X2, 5, 5), "le bouton est avalé en jeu");
+    assert!(wait_for(|| game::foreground() == Some(kiwi.0)));
+    // Un compte fermé est sauté.
+    prune.close();
+    assert!(wait_for(|| b.names().len() == 2));
+    b.press(X2, 5, 5);
+    assert!(wait_for(|| game::foreground() == Some(mangue.0)));
+}
+
+#[test]
+fn deux_appuis_rapides_avancent_de_deux_comptes() {
+    let _g = start();
+    let (kiwi, _prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_order(vec!["Kiwi".into(), "Prune".into(), "Mangue".into()]);
+    game::activate(kiwi.0);
+    assert!(wait_for(|| b.app.view().accounts[0].active));
+    b.press(X2, 5, 5);
+    b.press(X2, 5, 5);
+    thread::sleep(Duration::from_millis(400));
+    assert_eq!(game::foreground(), Some(mangue.0));
+}
+
+#[test]
+fn repete_le_clic_sur_les_comptes_coches_puis_f8() {
+    let _g = start();
+    let (kiwi, prune, _mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_checked("Mangue".into(), false);
+    game::activate(kiwi.0);
+    let mut p = POINT { x: 50, y: 70 };
+    unsafe { ClientToScreen(kiwi.hwnd(), &mut p).unwrap() };
+    let left = Trigger::Mouse(MouseButton::Left);
+    b.press(left, p.x, p.y);
+    thread::sleep(Duration::from_millis(300));
+    assert!(CLICKS.lock().unwrap().is_empty(), "coupé au lancement");
+    b.app.set_repeat(true);
+    assert!(!b.press(left, p.x, p.y), "le clic du joueur continue vers le jeu");
+    assert!(wait_for(|| !CLICKS.lock().unwrap().is_empty()));
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(*CLICKS.lock().unwrap(), [(prune.0, 50, 70)]);
+    assert!(b.press(F8, 0, 0));
+    assert!(wait_for(|| b.repeats.lock().unwrap().last() == Some(&false)));
+    assert!(!b.app.view().repeat);
+    b.press(left, p.x, p.y);
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(CLICKS.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn module_coupe_plus_de_repetition() {
+    let _g = start();
+    let b = bench();
+    b.app.set_repeat(true);
+    assert!(b.app.view().repeat);
+    b.app.change(|s| s.panels.get_mut(&ModuleId::Windows).unwrap().enabled = false);
+    b.app.update_hooks();
+    assert!(!b.app.view().repeat);
+    b.app.set_repeat(true);
+    assert!(!b.app.view().repeat);
+}
+
+#[test]
+fn saisie_d_un_raccourci() {
+    let _g = start();
+    let b = bench();
+    let app = b.app.clone();
+    let wait = thread::spawn(move || app.capture_trigger());
+    assert!(wait_for(|| b.press(Trigger::Mouse(MouseButton::Middle), 0, 0)));
+    assert_eq!(wait.join().unwrap(), Some(Trigger::Mouse(MouseButton::Middle)));
+    let app = b.app.clone();
+    let wait = thread::spawn(move || app.capture_trigger());
+    assert!(wait_for(|| b.press(Trigger::Key { vk: 0x1B, ctrl: false, alt: false, shift: false }, 0, 0)));
+    assert_eq!(wait.join().unwrap(), None);
+    assert!(b.app.set_binding(Action::Previous, Some(X2)).is_err(), "déjà pris par Suivante");
+    assert!(b.app.set_binding(Action::Previous, Some(Trigger::Mouse(MouseButton::Middle))).is_ok());
+}
+
+#[test]
+fn enregistre_exporte_et_importe() {
+    let _g = start();
+    let b = bench();
+    let (file, export) = (b.dir.path().join("settings.json"), b.dir.path().join("export.json"));
+    b.app.export(export.clone()).unwrap();
+    b.app.set_checked("Prune".into(), false);
+    assert!(wait_for(|| std::fs::read_to_string(&file).is_ok_and(|t| t.contains("Prune"))));
+    b.app.import(export).unwrap();
+    assert!(b.app.settings().repeat_unchecked.is_empty());
+    std::fs::write(&file, "{oups").unwrap();
+    assert!(b.app.import(file).is_err());
+}

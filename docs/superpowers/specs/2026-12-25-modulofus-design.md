@@ -67,7 +67,7 @@ Une boîte à outils Windows pour Dofus 3, pour un seul joueur en multicompte. C
 - Quand le joueur fait un clic gauche dans une fenêtre Dofus, le clic est refait dans chaque autre fenêtre Dofus non réduite et cochée, à la même position relative.
 - Clic gauche simple seulement : ni glisser, ni clic droit, ni clavier.
 - Les clics produits par ModuloFus ne sont jamais répétés à leur tour.
-- **Premier essai à faire, avant le reste du module :** envoyer le clic à une fenêtre en arrière-plan. Si Dofus l'ignore, afficher tour à tour chaque fenêtre, y cliquer, puis revenir à la première. Si aucune des deux méthodes n'est fiable, on arrête cette fonction et on en parle avec l'utilisateur.
+- **Premier essai à faire en jeu** (les deux méthodes sont fournies, au choix dans les réglages) : envoyer le clic à une fenêtre en arrière-plan. Si Dofus l'ignore, afficher tour à tour chaque fenêtre, y cliquer, puis revenir à la première. Si aucune des deux méthodes n'est fiable, on arrête cette fonction et on en parle avec l'utilisateur.
 
 *Terminé quand :* avec trois comptes, l'utilisateur change de fenêtre à la souris, déplace, aimante et épingle les modules, retrouve sa disposition au redémarrage, et répète un clic sur les comptes cochés ou sait pourquoi c'est impossible.
 

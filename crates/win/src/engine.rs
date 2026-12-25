@@ -1,17 +1,22 @@
-//! État partagé : réglages, comptes ouverts, raccourcis et file des actions.
+//! Moteur de ModuloFus : réglages, comptes ouverts, raccourcis et file des actions.
+//! Il ignore tout de l'interface, qui est prévenue par le trait `Ui`.
 
-use crate::{panels, tray};
+use crate::{click, game, hook::Hooks};
 use modulofus_core::accounts::{is_dofus, merge_order, sort_accounts, step, Account, GameWindow, WindowId};
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
 use modulofus_core::repeat::{same_shape, targets, Client};
 use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
-use modulofus_win::{click, game, hook::Hooks};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::{thread, time::Duration};
-use tauri::{AppHandle, Emitter};
+
+/// Ce que le moteur annonce à l'interface.
+pub trait Ui: Send + Sync + 'static {
+    fn state(&self, state: AppState);
+    fn repeat(&self, on: bool);
+}
 
 const ESCAPE: u16 = 0x1B;
 
@@ -36,7 +41,7 @@ enum Job {
 }
 
 pub struct App {
-    handle: AppHandle,
+    ui: Box<dyn Ui>,
     path: PathBuf,
     self_elevated: bool,
     inner: Mutex<Inner>,
@@ -46,25 +51,25 @@ pub struct App {
     stop: AtomicBool,
 }
 
-#[derive(Serialize, Clone, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountView {
-    id: WindowId,
-    name: Option<String>,
-    minimized: bool,
-    active: bool,
-    checked: bool,
-    same_shape: bool,
+    pub id: WindowId,
+    pub name: Option<String>,
+    pub minimized: bool,
+    pub active: bool,
+    pub checked: bool,
+    pub same_shape: bool,
 }
 
-#[derive(Serialize, Clone, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AppState {
-    settings: Settings,
-    accounts: Vec<AccountView>,
-    repeat: bool,
-    needs_admin: bool,
-    warning: Option<String>,
+    pub settings: Settings,
+    pub accounts: Vec<AccountView>,
+    pub repeat: bool,
+    pub needs_admin: bool,
+    pub warning: Option<String>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -72,12 +77,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl App {
-    pub fn start(handle: AppHandle, path: PathBuf) -> Arc<Self> {
+    pub fn start(ui: impl Ui, path: PathBuf) -> Arc<Self> {
         let (settings, warning) = settings::load(&path);
         let router = Router::new(settings.bindings.clone()).expect("raccourcis vérifiés au chargement");
         let (jobs, todo) = mpsc::sync_channel(5);
         let app = Arc::new(Self {
-            handle,
+            ui: Box::new(ui),
             path,
             self_elevated: game::self_elevated(),
             inner: Mutex::new(Inner {
@@ -138,7 +143,7 @@ impl App {
     }
 
     pub fn emit(&self) {
-        let _ = self.handle.emit("state", self.view());
+        self.ui.state(self.view());
     }
 
     /// Change les réglages, les enregistre sous peu et prévient les fenêtres.
@@ -180,15 +185,16 @@ impl App {
 
     fn refresh(&self) {
         let windows = game::list(is_dofus);
-        let front = game::foreground();
         let changed = {
             let mut inner = lock(&self.inner);
+            // Lue sous le verrou : une valeur plus ancienne effacerait un changement de compte en cours.
+            let front = game::foreground();
             let open = windows
                 .iter()
                 .map(|w| GameWindow { id: w.id, title: w.title.clone(), minimized: w.minimized })
                 .collect();
             let accounts = sort_accounts(open, &inner.settings.order);
-            let active = front.filter(|id| accounts.iter().any(|a| a.id == *id));
+            let active = front.or(inner.active).filter(|id| accounts.iter().any(|a| a.id == *id));
             let sizes = |list: &[game::Window]| list.iter().map(|w| (w.id, w.w, w.h)).collect::<Vec<_>>();
             let changed =
                 accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
@@ -224,13 +230,14 @@ impl App {
     }
 
     /// Appelé par Windows à chaque clic ou touche : doit répondre tout de suite.
-    fn on_input(&self, event: &InputEvent) -> bool {
+    pub fn on_input(&self, event: &InputEvent) -> bool {
         let front = game::foreground();
         let mut inner = lock(&self.inner);
         if let Some(swallowed) = capture(&mut inner, event) {
             return swallowed;
         }
-        let foreground = match front {
+        // Pendant un changement de fenêtre, Windows n'en annonce aucune : on garde le dernier compte connu.
+        let foreground = match front.or(inner.active) {
             Some(id) if inner.accounts.iter().any(|a| a.id == id) => Foreground::Dofus(id),
             Some(id) if game::is_own(id) => Foreground::ModuloFus,
             _ => Foreground::Other,
@@ -304,7 +311,8 @@ impl App {
     }
 
     fn repeat_changed(&self) {
-        tray::show_repeat(&self.handle, lock(&self.inner).router.repeat());
+        let on = lock(&self.inner).router.repeat();
+        self.ui.repeat(on);
         self.emit();
     }
 
@@ -373,7 +381,6 @@ impl App {
             inner.dirty = true;
         }
         self.update_hooks();
-        panels::apply_all(&self.handle, self);
         self.refresh();
         self.emit();
         Ok(())

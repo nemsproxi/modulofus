@@ -1,9 +1,8 @@
 //! Fenêtres de ModuloFus : la principale et une par module.
 
-use crate::state::App;
 use modulofus_core::geometry::{bring_back, Rect};
 use modulofus_core::settings::{ModuleId, PanelState, Settings};
-use modulofus_win::{game, snap};
+use modulofus_win::{engine::App, game, snap};
 use std::sync::Arc;
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
