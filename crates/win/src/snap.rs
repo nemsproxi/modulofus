@@ -73,7 +73,7 @@ fn begin(id: WindowId) {
             return;
         }
     }
-    let leader = shared.windows.iter().any(|w| *w == (id, true));
+    let leader = shared.windows.contains(&(id, true));
     let others = if leader { visible_others(&shared, id) } else { Vec::new() };
     let rects: Vec<Rect> = std::iter::once(own).chain(others.iter().map(|(_, r)| *r)).collect();
     let group = attached_group(&rects, 0)
