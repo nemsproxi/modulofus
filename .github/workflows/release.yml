@@ -1,19 +1,36 @@
 name: release
-# Un numéro « v0.1.3 » poussé sur GitHub fabrique l'installeur, le teste et publie la version.
+# Quand `main` contient un numéro de version pas encore publié, fabrique l'installeur, le teste et le publie.
 on:
   push:
-    tags: ['v*.*.*']
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
+concurrency: release
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.read.outputs.number }}
+      new: ${{ steps.read.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(node -p "require('./package.json').version")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          if gh release view "v$number" > /dev/null 2>&1; then new=false; else new=true; fi
+          echo "new=$new" >> "$GITHUB_OUTPUT"
   windows:
+    needs: version
+    if: needs.version.outputs.new == 'true' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     defaults:
       run: { shell: bash }
     steps:
       - uses: actions/checkout@v4
-      - name: Le numéro doit être celui de package.json
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: Swatinem/rust-cache@v2
@@ -25,7 +42,8 @@ jobs:
       - name: Publier
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.number }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          awk -v title="## $version" '$0 == title {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" target/release/bundle/nsis/*-setup.exe --title "ModuloFus $version" --notes-file notes.md --verify-tag
+          awk -v title="## $VERSION" '{sub(/\r$/, "")} $0 == title {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "v$VERSION" "target/release/bundle/nsis/ModuloFus_${VERSION}_x64-setup.exe" --title "ModuloFus $VERSION" --notes-file notes.md --target "$GITHUB_SHA"

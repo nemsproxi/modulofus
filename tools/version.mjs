@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Passe à une nouvelle version : `node tools/version.mjs 0.1.4`, après avoir rempli CHANGELOG.md.
-// Ensuite : commit, puis `git tag v0.1.4 && git push origin v0.1.4`. GitHub fabrique et publie l'installeur.
+// Une fois fusionnée dans `main`, GitHub fabrique, teste et publie l'installeur.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const next = process.argv[2] ?? ''
