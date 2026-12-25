@@ -77,6 +77,10 @@ textarea::placeholder { color: var(--mut); opacity: 1; }
 .pick label:has(:checked) { background: color-mix(in srgb, var(--off) 75%, var(--field)); color: var(--ink); font-weight: 600; }
 .pick label:has(:focus-visible) { outline: 2px solid var(--ac); }
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+/* Champs côte à côte, nom au-dessus. */
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+.fields label { display: block; font-size: 13px; color: var(--mut); }
+.fields input:not([type='checkbox']), .fields select { display: block; width: 100%; max-width: none; height: 34px; margin-top: 2px; font-size: 14px; color: var(--ink); }
 /* Chiffres clés côte à côte, puis le résultat en grand. */
 .tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin: 8px 0; }
 .tiles > div { padding: 6px 9px 7px; background: var(--field); }
