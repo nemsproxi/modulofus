@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maquettes de ModuloFus</title>
+<meta name="claude:search" content="Maquette interactive de ModuloFus, une boîte à outils Windows pour Dofus. On compare trois looks, on déplace et on aimante les fenêtres des modules, on les épingle et on les active. Prix de craft, métiers, fenêtres de jeu.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Alegreya+Sans:wght@400;500;800&family=Alegreya+Sans+SC:wght@800&family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark}
+body{margin:0;background:#12211d;color:#eef4e6;font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(16px,2vw) 14px;display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:clamp(28px,4vw,38px);line-height:1.05;font-weight:800}
+header p{margin:6px 0 0;max-width:62ch;color:#b9c9b8}
+.looks{display:flex;flex-wrap:wrap;gap:8px}
+.looks button{font:600 16px Figtree,sans-serif;min-height:44px;padding:0 16px;border:2px solid #4b6358;background:none;color:inherit;border-radius:8px;cursor:pointer}
+.looks button[aria-pressed=true]{background:#f3e36b;border-color:#f3e36b;color:#1c211b}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#stage{position:relative;height:720px;overflow:hidden;background:#5f9a4c}
+#stage>svg{position:absolute;inset:0;width:100%;height:100%}
+#guide{position:absolute;background:#fff;opacity:0;pointer-events:none;z-index:99}
+.win{position:absolute;width:300px;background:var(--bg);color:var(--ink);border:var(--bd);border-radius:var(--r);font:15px/1.4 var(--f);box-shadow:var(--sh);overflow:hidden}
+.win[hidden]{display:none}
+.win.back{opacity:.45}
+.bar{display:flex;align-items:center;gap:6px;height:40px;padding:0 4px 0 12px;background:var(--bar,var(--barbg));color:var(--barink);cursor:grab;touch-action:none;user-select:none}
+.bar:active{cursor:grabbing}
+.bar b{flex:1;font:var(--tf);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar button{width:32px;height:32px;border:0;background:none;color:inherit;border-radius:6px;cursor:pointer;display:grid;place-items:center;opacity:.6}
+.bar button:hover{background:#0003}.bar button[aria-pressed=true]{opacity:1}
+.bar button[aria-pressed=true] svg{fill:currentColor}
+.bar svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.in{padding:10px 12px 12px}
+.row{display:flex;align-items:center;gap:8px;min-height:32px;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row>:first-child{flex:1}
+.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.m{color:var(--mut);font-size:13px}
+.copy{font:inherit;color:inherit;background:none;border:0;padding:4px 0;text-align:left;cursor:pointer;text-decoration:underline dotted var(--mut);text-underline-offset:3px}
+.copy:hover{color:var(--ac)}
+.tag{background:var(--ac);color:var(--acink);font-weight:700;font-size:13px;padding:1px 7px;border-radius:var(--r2)}
+.big{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding:9px 12px;background:var(--ac);color:var(--acink);border-radius:var(--r2);font-weight:800;font-size:17px}
+.sw{appearance:none;width:40px;height:24px;border-radius:var(--r3);background:var(--off);position:relative;cursor:pointer;margin:0;flex:none}
+.sw::after{content:"";position:absolute;inset:3px auto 3px 3px;width:18px;border-radius:var(--r3);background:var(--knob);transition:translate .15s}
+.sw:checked{background:var(--ac)}.sw:checked::after{translate:16px 0}
+.key{border:1px solid var(--mut);border-radius:var(--r2);padding:0 7px;font-size:13px}
+.now{color:var(--ac);font-weight:800}
+.xp{height:8px;background:var(--off);border-radius:var(--r3);overflow:hidden;margin:6px 0 8px}.xp i{display:block;height:100%;width:62%;background:var(--ac)}
+label.row{cursor:pointer}
+/* A */
+[data-look=a]{--bg:#20251ff2;--ink:#eef0e2;--mut:#a3ab94;--line:#ffffff14;--bd:1px solid #ffffff24;--r:6px;--r2:4px;--r3:12px;--barbg:#161a15;--barink:#eef0e2;--ac:#c3dc3c;--acink:#1a2008;--off:#444c40;--knob:#fff;--f:Figtree,sans-serif;--tf:600 15px Figtree,sans-serif;--sh:0 6px 20px #0006}
+/* B */
+[data-look=b]{--bg:#efdcae;--ink:#35200f;--mut:#76552f;--line:#8a653433;--bd:3px solid #6b3f1e;--r:4px;--r2:3px;--r3:4px;--barbg:#6b3f1e;--barink:#ffeec2;--ac:#0b6a68;--acink:#fff;--off:#b8955c;--knob:#fff7df;--f:"Alegreya Sans",sans-serif;--tf:800 19px "Alegreya Sans SC","Alegreya Sans",sans-serif;--sh:0 5px 0 #3a200d99}
+[data-look=b] .win{font-size:16.5px}
+/* C */
+[data-look=c]{--bg:#fff;--ink:#1d2733;--mut:#5b6876;--line:#e4e9ee;--bd:0;--r:16px;--r2:10px;--r3:12px;--barink:#fff;--acink:#fff;--off:#c5ced6;--knob:#fff;--f:"Baloo 2",sans-serif;--tf:700 17px "Baloo 2",sans-serif;--sh:0 8px 0 #0003}
+[data-look=c] .win{--ac:var(--c);--bar:var(--c)}
+#toast{position:absolute;left:50%;bottom:16px;translate:-50% 0;background:#111;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:opacity .2s;z-index:100;pointer-events:none;white-space:nowrap}
+footer{padding:16px max(16px,2vw) 28px;color:#b9c9b8;font-size:15px}
+footer p{margin:0;max-width:75ch}
+@media(max-width:699px){#stage{height:auto;padding:16px;display:grid;gap:12px}.win{position:relative;width:100%!important;left:0!important;top:0!important}.bar{cursor:default;touch-action:auto}#toast{position:fixed}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div><h1>Maquettes de ModuloFus</h1><p>Choisis un look, puis attrape les fenêtres par leur titre : elles s'aimantent entre elles et aux bords. Clique sur un nom d'objet pour le copier.</p></div>
+<div class="looks" role="group" aria-label="Look">
+<button id="la" data-l="a" aria-pressed="true">A. Discret</button><button id="lb" data-l="b" aria-pressed="false">B. Parchemin</button><button id="lc" data-l="c" aria-pressed="false">C. Coloré</button></div></header>
+<main id="stage" data-look="a">
+<svg id="map" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1200 720" aria-hidden="true"></svg>
+<div id="guide"></div><div id="toast" role="status"></div></main>
+<footer><p>Recette réelle de Dofus 3. Les personnages, les prix, l'XP et les gains sont des exemples. Le décor est dessiné pour la maquette, ce n'est pas une image du jeu.</p></footer>
+<script>{
+const $=s=>document.querySelector(s),st=$('#stage'),k=n=>Math.round(n).toLocaleString('fr-FR');
+// décor
+let g='<rect width="1200" height="720" fill="#5f9a4c"/>';
+for(let r=-1;r<25;r++)for(let c=-1;c<16;c++){const x=c*84+(r%2?42:0),y=r*31;if((r+c*2)%2==0)g+=`<path d="M${x} ${y}l42 -21 42 21 -42 21z" fill="#69a654"/>`}
+g+='<path d="M-20 560C240 470 380 610 640 520S980 330 1230 380V500C1000 450 900 600 660 640S260 600 -20 690z" fill="#3f93ad"/><path d="M-20 575C240 485 380 625 640 535S980 345 1230 395" fill="none" stroke="#8fd0dc" stroke-width="5"/>';
+for(const[x,y,s]of[[560,170,1.3],[90,470,1],[690,110,.9],[1110,260,1.2],[470,420,1],[760,330,1.1],[1000,640,1.2],[350,660,.9]])g+=`<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="14" cy="6" rx="44" ry="14" fill="#3f7236"/><path d="M-7 4L-5-34H6L9 4z" fill="#6d4526"/><circle cy="-62" r="38" fill="#2f6b3a"/><circle cx="-9" cy="-71" r="27" fill="#4a8d47"/></g>`;
+$('#map').innerHTML=g;
+// données
+const ing=[['Écailles d\'Ouroboulos',11,820],['Boule de Boulépique',2,1450],['Sable Fin',3,60],['Carapace du Mantiscore',5,2300],['Substrat de Fascine',2,3900,3150]],hdv=41500;
+const cost=ing.reduce((s,i)=>s+i[1]*Math.min(i[2],i[3]??1e9),0),cp=n=>`<button class="copy" data-c="${n}">${n}</button>`;
+const mods=[
+['base','ModuloFus','#263445',256,`<div>${[['win','Fenêtres & souris'],['craft','Prix & craft'],['job','Métiers'],['gany','Ganymède']].map(([i,n])=>`<label class="row"><span>${n}</span><input class="sw" type="checkbox" id="t-${i}" data-t="${i}" checked></label>`).join('')}</div>`],
+['win','Fenêtres & souris','#0f7f86',256,`<div class="row"><span class="now">Compte 1</span><span class="m">affiché</span></div><div class="row"><span>Compte 2</span></div><div class="row"><span>Compte 3</span></div><div class="row"><span>Fenêtre suivante</span><span class="key">Souris 5</span></div><label class="row"><span>Même clic partout</span><input class="sw" type="checkbox" id="multi"></label>`],
+['craft','Prix & craft','#c23b2e',330,`<div class="row" style="font-size:18px;font-weight:800">${cp('Anneau Ouroboulos')}<span class="m" style="font-weight:400">lu il y a 2 min</span></div>${ing.map(i=>`<div class="row"><span>${i[1]} × ${cp(i[0])}</span>${i[3]?'<span class="tag">à crafter</span>':''}<span class="n">${k(i[1]*Math.min(i[2],i[3]??1e9))}</span></div>`).join('')}<div class="row"><b>Coût du craft</b><b class="n">${k(cost)} kamas</b></div><div class="row"><span>Prix HDV</span><span class="n">${k(hdv)} kamas</span></div><div class="big"><span>Crafter</span><span class="n">${k(hdv-cost)} d'économie</span></div><div class="m" style="margin-top:8px">Revente : +${k(hdv*.98-cost)} kamas après taxe de 2 %</div>`],
+['job','Métiers','#8a5a10',290,`<div class="row"><b>Bijoutier</b><span class="n">80 → 100</span></div><div class="xp"><i></i></div>${[['Anneau Ouroboulos','+10 770'],['Amulette Argie','+2 300'],['Amufafah','−1 150']].map(([n,v])=>`<div class="row"><span>${cp(n)}</span><span class="n">${v}</span></div>`).join('')}<div class="m" style="margin-top:6px">Gain ou perte en kamas par craft, revente comprise</div>`],
+['gany','Ganymède','#4a4f8c',290,`<div class="m" style="padding:14px 0">Ici, la fenêtre de l'appli officielle, lancée et placée par ModuloFus.</div>`]];
+const pin='<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/></svg>',x='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+for(const[i,t,c,w,h]of mods)st.insertAdjacentHTML('beforeend',`<section class="win" id="w-${i}" style="width:${w}px;--c:${c}" aria-label="${t}"><div class="bar"><b>${t}</b><button data-pin aria-pressed="true" title="Garder par-dessus Dofus" aria-label="Garder ${t} par-dessus Dofus">${pin}</button>${i=='base'?'':`<button data-x="${i}" title="Fermer" aria-label="Fermer ${t}" >${x}</button>`}</div><div class="in">${h}</div></section>`);
+const W=i=>$('#w-'+i),wide=()=>innerWidth>=700;
+const put=(e,l,t)=>{e.style.left=l+'px';e.style.top=t+'px'};
+function place(){if(!wide())return;const m=16,r=st.clientWidth;
+put(W('base'),m,m);put(W('win'),m,m+W('base').offsetHeight);
+put(W('craft'),r-m-330,m);put(W('job'),r-m-330-290,m);put(W('gany'),r-m-330-290,m+W('job').offsetHeight);
+if(r<900){put(W('job'),m,m+W('base').offsetHeight+W('win').offsetHeight);put(W('gany'),r-m-330,m+W('craft').offsetHeight)}}
+let z=5,tt;const say=s=>{const t=$('#toast');t.textContent=s;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,1600)};
+const gd=$('#guide');
+for(const e of document.querySelectorAll('.win'))e.querySelector('.bar').addEventListener('pointerdown',ev=>{
+ if(!wide()||ev.target.closest('button'))return;const b=ev.currentTarget;b.setPointerCapture(ev.pointerId);e.style.zIndex=++z;
+ const ox=ev.clientX-e.offsetLeft,oy=ev.clientY-e.offsetTop;
+ const mv=p=>{let l=p.clientX-ox,t=p.clientY-oy;const w=e.offsetWidth,h=e.offsetHeight,X=[0,st.clientWidth],Y=[0,st.clientHeight];
+  for(const o of document.querySelectorAll('.win:not([hidden])'))if(o!=e){X.push(o.offsetLeft,o.offsetLeft+o.offsetWidth);Y.push(o.offsetTop,o.offsetTop+o.offsetHeight)}
+  const near=(p,s,A)=>{let best=[13];for(const a of A)for(const d of[a-p,a-p-s])if(Math.abs(d)<Math.abs(best[0]))best=[d,a];return best};
+  const[a,gx]=near(l,w,X),[c,gy]=near(t,h,Y);if(gx!=null)l+=a;if(gy!=null)t+=c;
+  l=Math.max(60-w,Math.min(l,st.clientWidth-60));t=Math.max(0,Math.min(t,st.clientHeight-40));put(e,l,t);
+  gd.style.opacity=gx!=null||gy!=null?.8:0;gd.style.cssText+=gx!=null?`;left:${gx-1}px;top:0;width:2px;height:100%`:`;top:${(gy??0)-1}px;left:0;height:2px;width:100%`};
+ const up=()=>{gd.style.opacity=0;b.removeEventListener('pointermove',mv);b.removeEventListener('pointerup',up);b.removeEventListener('pointercancel',up)};
+ b.addEventListener('pointermove',mv);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up)});
+const show=(i,on)=>{W(i).hidden=!on;$('#t-'+i).checked=on};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.l){st.dataset.look=b.dataset.l;document.querySelectorAll('[data-l]').forEach(o=>o.setAttribute('aria-pressed',o==b));place()}
+ if('pin'in b.dataset){const on=b.getAttribute('aria-pressed')!='true';b.setAttribute('aria-pressed',on);b.closest('.win').classList.toggle('back',!on);say(on?'Reste par-dessus Dofus':'Peut passer derrière Dofus')}
+ if(b.dataset.x)show(b.dataset.x,false);
+ if(b.dataset.c)navigator.clipboard.writeText(b.dataset.c).then(()=>say('Copié : '+b.dataset.c),()=>say('Copie refusée par le navigateur'))});
+document.addEventListener('change',e=>{if(e.target.dataset.t)show(e.target.dataset.t,e.target.checked);if(e.target.id=='multi')say(e.target.checked?'Clic répété sur les 3 comptes':'Clic sur un seul compte')});
+place();document.fonts?.ready.then(place);let w0=innerWidth;addEventListener('resize',()=>{if(innerWidth!=w0){w0=innerWidth;place()}});
+}</script></body></html>
