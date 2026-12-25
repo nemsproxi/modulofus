@@ -355,7 +355,7 @@ impl Desk {
                         stocks.add(account, *rune, *count as i64)?;
                     }
                     if let Some(item) = broken.item {
-                        stocks.add(account, item, -1)?;
+                        stocks.add(account, item, -(broken.count as i64))?;
                         drop(stocks);
                         mill.lock().set_coef(item, Some(broken.coef), now)?;
                         // Le coefficient est montré à la place du prix.

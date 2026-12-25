@@ -352,6 +352,8 @@ pub struct Stall {
 pub struct Broken {
     pub uid: u64,
     pub item: Option<ItemId>,
+    /// Exemplaires identiques brisés sous ce numéro.
+    pub count: u64,
     pub coef: f64,
     pub runes: Vec<(ItemId, u64)>,
 }
@@ -386,8 +388,10 @@ pub struct Talk {
     sales_name: Option<String>,
     /// Lots que le joueur vient de reprendre, en attente de la réponse du jeu.
     moved: Vec<u64>,
-    /// Objet de chaque exemplaire vu dans l'inventaire.
-    uids: HashMap<u64, ItemId>,
+    /// Objet de chaque exemplaire vu dans l'inventaire, et combien partagent ce numéro.
+    uids: HashMap<u64, (ItemId, u64)>,
+    /// Exemplaires posés dans le briseur, d'après les demandes du joueur.
+    placed: HashMap<u64, i64>,
 }
 
 /// Nom du message des kamas dans la version 3.8.4 du jeu. Un autre nom s'apprend au premier achat.
@@ -464,6 +468,11 @@ impl Talk {
         let back = f.int(2).is_some_and(|n| (n as i64) < 0) && f.only(&[1, 2]);
         if let Some(uid) = f.int(1).filter(|uid| back && self.own.contains(uid) && !self.moved.contains(uid)) {
             self.moved.push(uid);
+        }
+        // Même forme pour poser un objet dans le briseur, ou l'en retirer.
+        if let (Some(uid), Some(count), true) = (f.int(1).filter(|uid| self.uids.contains_key(uid)), f.int(2), f.only(&[1, 2])) {
+            let placed = self.placed.entry(uid).or_default();
+            *placed = placed.saturating_add(count as i64);
         }
         // Achat : numéro de l'offre, prix, taille du lot. Une mise en vente a la même forme, mais pas un numéro d'offre vue.
         let (Some(offer), Some(price), Some(size)) = (f.int(1), f.int(2), f.int(3)) else { return };
@@ -549,12 +558,12 @@ impl Talk {
             let Some(item) = slot.message(2) else { continue };
             // Le premier emplacement vaut zéro, que le jeu n'envoie pas.
             let worn = slot.int(1).unwrap_or(0) <= LAST_WORN;
-            let (Some(uid), Some(_), Some(id)) = (item.int(4), item.int(5), item.int(6)) else { continue };
+            let (Some(uid), Some(count), Some(id)) = (item.int(4), item.int(5), item.int(6)) else { continue };
             let Ok(id) = ItemId::try_from(id) else { continue };
             if self.uids.len() > 50_000 {
                 self.uids.clear();
             }
-            self.uids.insert(uid, id);
+            self.uids.insert(uid, (id, count));
             let effects: Vec<(u32, u32)> = item.bytes(2).filter_map(effect).collect();
             if !effects.is_empty() {
                 gear.push(Own { uid, item: id, effects, worn });
@@ -564,7 +573,7 @@ impl Talk {
     }
 
     /// Résultat d'un brisage : par objet, ses runes, son coefficient et son numéro.
-    fn crushed(&self, f: &Fields, catalog: &Catalog) -> Option<Event> {
+    fn crushed(&mut self, f: &Fields, catalog: &Catalog) -> Option<Event> {
         let rune = |id: u64| ItemId::try_from(id).ok().filter(|i| catalog.item(*i).is_some_and(|i| i.kind == RUNE_KIND));
         let one = |b: &[u8]| {
             let r = Fields::read(b)?;
@@ -572,10 +581,14 @@ impl Talk {
             let coef = r.0.iter().filter_map(|(_, v)| if let Value::Float(c) = v { Some(*c) } else { None }).filter(|c| *c > 0.0).reduce(f32::min)?;
             let runes: Option<Vec<(ItemId, u64)>> = r.bytes(1).map(|b| Fields::read(b).and_then(|p| Some((rune(p.int(2)?)?, p.int(1)?)))).collect();
             let uid = r.int(5)?;
-            Some(Broken { uid, item: self.uids.get(&uid).copied(), coef: (f64::from(coef) * 10_000.0).round() / 100.0, runes: runes?.into_iter().collect() })
+            let known = self.uids.get(&uid);
+            // Jamais plus que ce que le sac contenait : un autre échange a pu passer par la même demande.
+            let count = self.placed.get(&uid).map_or(1, |n| (*n).clamp(1, known.map_or(1, |k| k.1.max(1) as i64)) as u64);
+            Some(Broken { uid, item: known.map(|k| k.0), count, coef: (f64::from(coef) * 10_000.0).round() / 100.0, runes: runes?.into_iter().collect() })
         };
         let list: Option<Vec<Broken>> = f.bytes(1).map(one).collect();
         let list = list.filter(|l| f.only(&[1]) && l.iter().any(|b| !b.runes.is_empty()))?;
+        self.placed.clear();
         Some(Event::Crushed(list))
     }
 
@@ -845,10 +858,28 @@ mod tests {
         let float = |field: u64, v: f32| [vec![(field << 3 | 5) as u8], v.to_le_bytes().to_vec()].concat();
         let rune = |name: &str, q| b(1, &[n(1, q), n(2, id(name))].concat());
         let result = b(1, &[rune("Rune Fo", 14), rune("Rune Vi", 3), float(2, 0.5291), n(5, 4242), float(7, 0.53)].concat());
-        let broken = Broken { uid: 4242, item: Some(id("Anneau Ouroboulos") as ItemId), coef: 52.91, runes: vec![(id("Rune Fo") as ItemId, 14), (id("Rune Vi") as ItemId, 3)] };
+        let broken = Broken { uid: 4242, item: Some(id("Anneau Ouroboulos") as ItemId), count: 1, coef: 52.91, runes: vec![(id("Rune Fo") as ItemId, 14), (id("Rune Vi") as ItemId, 3)] };
         assert_eq!(t.read(true, "x", &result, &c), [Event::Crushed(vec![broken])]);
         let other = b(1, &[rune("Sable Fin", 14), float(2, 0.5), n(5, 4242)].concat());
         assert!(t.read(true, "x", &other, &c).is_empty(), "pas des runes");
+    }
+    #[test]
+    fn plusieurs_exemplaires_brises_d_un_coup() {
+        let c = catalog();
+        let id = |n: &str| u64::from(c.named(n).unwrap().id);
+        let mut t = Talk::default();
+        let ring = [b(2, &[n(2, 25), n(8, 118)].concat()), n(4, 4242), n(5, 5), n(6, id("Anneau Ouroboulos"))].concat();
+        let bag = b(1, &[n(1, 63), b(2, &ring)].concat());
+        let result = b(1, &[b(1, &[n(1, 14), n(2, id("Rune Fo"))].concat()), vec![2 << 3 | 5], 0.5f32.to_le_bytes().to_vec(), n(5, 4242)].concat());
+        // Ce qui est posé (quatre, puis un repris), et combien partent.
+        for (moves, count) in [(vec![4, -1], 3), (vec![], 1), (vec![5, 5], 5), (vec![-2], 1)] {
+            t.read(true, "x", &bag, &c);
+            for m in &moves {
+                t.read(false, "x", &[n(1, 4242), n(2, *m as i64 as u64)].concat(), &c);
+            }
+            let [Event::Crushed(list)] = &t.read(true, "x", &result, &c)[..] else { panic!() };
+            assert_eq!(list[0].count, count, "{moves:?}");
+        }
     }
     #[test]
     fn mes_ventes() {
