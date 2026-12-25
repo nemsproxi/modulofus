@@ -24,7 +24,8 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 
 1. Lance `ModuloFus_…-setup.exe`.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.
-3. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
+3. À chaque lancement, coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Celles de la dernière fois sont cochées d'avance.
+4. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
 ModuloFus n'envoie aucune donnée sur toi. Il va sur Internet seulement pour les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
 

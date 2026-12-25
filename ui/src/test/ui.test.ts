@@ -37,6 +37,38 @@ test('chaque module a son interrupteur', () => {
   show(Launcher)
   expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Prix & craft', 'Métiers', 'Ganymède', 'Déplacements', 'Butin', 'Almanax', 'Archimonstres', 'Pense-bête', 'Minuteurs', 'Session'])
 })
+const candidates = [
+  { id: 1, title: 'Kiwi-Bleu - Iop - 3.8.4.9 - Release', name: 'Kiwi-Bleu', process: 'Dofus.exe', suggested: true },
+  { id: 2, title: 'Prune - Cra - 3.8.4.9 - Release', name: 'Prune', process: 'Dofus.exe', suggested: true },
+  { id: 9, title: 'Python 3.12 - Mozilla Firefox', name: 'Python 3.12', process: 'firefox.exe', suggested: false },
+]
+test('au lancement, le joueur coche ses fenêtres', async () => {
+  const { rerender } = show(Launcher, (s) => { s.choosing = true; s.candidates = candidates })
+  expect(screen.getByText('Quelles fenêtres sont tes personnages ?')).toBeInTheDocument()
+  expect(screen.queryByRole('switch')).toBeNull()
+  expect(screen.getByRole('checkbox', { name: /Kiwi-Bleu/ })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: /Firefox/ })).not.toBeChecked()
+  await user.click(screen.getByRole('checkbox', { name: /Prune/ }))
+  // Une fenêtre s'ouvre pendant le choix : ce qui est déjà coché ou décoché ne bouge pas.
+  const late = { id: 12, title: 'Mangue - Eni - 3.8.4.9', name: 'Mangue', process: 'Dofus.exe', suggested: true }
+  await rerender({ state: { ...sample(), choosing: true, candidates: [...candidates, late] } })
+  expect(screen.getByRole('checkbox', { name: /Prune/ })).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: /Mangue/ })).toBeChecked()
+  await user.click(screen.getByRole('button', { name: 'Valider (2)' }))
+  expect(invoke).toHaveBeenCalledWith('choose_windows', { ids: [1, 12] })
+})
+test('aucune fenêtre au lancement', async () => {
+  show(Launcher, (s) => { s.choosing = true })
+  expect(screen.getByText(/Aucune fenêtre avec une version « 3. » dans son titre/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Plus tard' }))
+  expect(invoke).toHaveBeenCalledWith('skip_choice')
+})
+test('une nouvelle fenêtre est annoncée, et le choix se rouvre', async () => {
+  show(WindowsModule, (s) => { s.newWindows = 1 })
+  expect(screen.getByText('1 nouvelle fenêtre Dofus')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Choisir mes fenêtres' }))
+  expect(invoke).toHaveBeenCalledWith('start_choice')
+})
 test('la croix masque sans couper le module', async () => {
   show(WindowsModule)
   await user.click(screen.getByRole('button', { name: 'Masquer' }))
@@ -60,7 +92,7 @@ test('les comptes : afficher, sans nom, taille différente', async () => {
 })
 test('aucun compte ouvert', () => {
   show(WindowsModule, (s) => { s.accounts = [] })
-  expect(screen.getByText('Aucune fenêtre Dofus ouverte')).toBeInTheDocument()
+  expect(screen.getByText('Aucune fenêtre choisie')).toBeInTheDocument()
 })
 test("l'ordre se change au clavier et ignore les fenêtres sans nom", async () => {
   show(WindowsModule)

@@ -38,6 +38,15 @@ unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
 
 /// Fenêtres principales visibles et titrées dont le programme convient.
 pub fn list(process_ok: impl Fn(&str) -> bool) -> Vec<Window> {
+    find(|_| true, process_ok)
+}
+
+/// Le titre est regardé d'abord : inutile d'interroger les programmes des autres fenêtres.
+pub fn titled(title_ok: impl Fn(&str) -> bool) -> Vec<Window> {
+    find(title_ok, |_| true)
+}
+
+fn find(title_ok: impl Fn(&str) -> bool, process_ok: impl Fn(&str) -> bool) -> Vec<Window> {
     let mut all: Vec<HWND> = Vec::new();
     unsafe {
         let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut _ as isize));
@@ -45,7 +54,7 @@ pub fn list(process_ok: impl Fn(&str) -> bool) -> Vec<Window> {
             .filter(|&h| IsWindowVisible(h).as_bool() && GetWindow(h, GW_OWNER).is_err())
             .filter_map(|h| {
                 let title = text(|buffer| GetWindowTextW(h, buffer));
-                if title.is_empty() {
+                if title.is_empty() || !title_ok(&title) {
                     return None;
                 }
                 let (process, elevated) = process_of(h)?;

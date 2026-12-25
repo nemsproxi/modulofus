@@ -1,5 +1,6 @@
 <script lang="ts">
   import { backend, type AppState, type ModuleId } from '../api'
+  import ChooseWindows from './ChooseWindows.svelte'
   import Frame from './Frame.svelte'
   import Settings from './Settings.svelte'
   import Switch from './Switch.svelte'
@@ -21,7 +22,7 @@
   ]
 </script>
 
-<Frame title={settings ? 'Réglages' : 'ModuloFus'} state={app} pinned={app.settings.launcher.pinned}>
+<Frame title={settings && !app.choosing ? 'Réglages' : 'ModuloFus'} state={app} pinned={app.settings.launcher.pinned}>
   {#snippet actions()}
     <button aria-label="Réglages" title="Réglages" aria-pressed={settings} onclick={() => (settings = !settings)}>
       <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
@@ -34,7 +35,9 @@
   {#if app.needsAdmin}
     <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
   {/if}
-  {#if settings}
+  {#if app.choosing}
+    <ChooseWindows state={app} />
+  {:else if settings}
     <Settings state={app} />
   {:else}
     {#each modules as { id, name } (id)}

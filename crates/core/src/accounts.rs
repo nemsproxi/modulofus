@@ -29,12 +29,68 @@ pub fn merge_order(old: &[String], names: Vec<String>) -> Vec<String> {
     names.into_iter().chain(absent).collect()
 }
 
-/// Le titre commence par le nom du personnage, ou par « Dofus » (et parfois sa version) avant la connexion.
+/// Place du numéro de version de Dofus 3 (« 3.8.4.9 ») dans un titre.
+fn version_at(title: &str) -> Option<usize> {
+    title.match_indices("3.").map(|(at, _)| at).find(|&at| {
+        let alone = !title[..at].ends_with(|c: char| c.is_ascii_digit() || c == '.');
+        alone && title[at + 2..].starts_with(|c: char| c.is_ascii_digit())
+    })
+}
+
+/// Le titre contient une version « 3.x » : c'est peut-être une fenêtre Dofus, au joueur de le dire.
+pub fn has_game_version(title: &str) -> bool {
+    version_at(title).is_some()
+}
+
+/// Nom du personnage : ce qui précède le premier « - », ou à défaut la version. `None` avant la connexion.
 pub fn character_name(title: &str) -> Option<String> {
-    let name = title.split(" - ").next().unwrap_or_default().trim();
+    let before = title.split_once(" - ").map(|(name, _)| name);
+    let name = before.or_else(|| version_at(title).map(|at| &title[..at])).unwrap_or(title);
+    let name = name.trim_matches(|c: char| c.is_whitespace() || "()[]|-:".contains(c));
     let login = name == "Dofus"
         || name.strip_prefix("Dofus ").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
     (!name.is_empty() && !login).then(|| name.to_string())
+}
+
+/// Fenêtres cochées par le joueur depuis le lancement de ModuloFus.
+#[derive(Clone, Debug, Default)]
+pub struct Choice {
+    pub chosen: Vec<WindowId>,
+    /// Toutes celles qui étaient proposées. Celles ouvertes depuis n'y sont pas.
+    pub seen: Vec<WindowId>,
+}
+
+impl Choice {
+    /// Une fenêtre ouverte depuis le choix est suivie si son personnage avait déjà été choisi.
+    pub fn follows(&self, window: &GameWindow, remembered: &[String]) -> bool {
+        if self.seen.contains(&window.id) {
+            return self.chosen.contains(&window.id);
+        }
+        character_name(&window.title).is_some_and(|n| remembered.contains(&n))
+    }
+
+    /// Ouverte depuis le choix, et pas suivie : à signaler au joueur.
+    pub fn is_new(&self, window: &GameWindow, remembered: &[String]) -> bool {
+        !self.seen.contains(&window.id) && !self.follows(window, remembered)
+    }
+
+    /// Windows peut redonner le numéro d'une fenêtre fermée à une autre.
+    pub fn forget_closed(&mut self, open: &[GameWindow]) {
+        let still_open = |id: &WindowId| open.iter().any(|w| w.id == *id);
+        self.chosen.retain(still_open);
+        self.seen.retain(still_open);
+    }
+}
+
+/// Personnages à cocher d'avance la prochaine fois : les choisis, et ceux d'avant qui ne sont pas ouverts.
+pub fn remember_choice(old: &[String], open: &[GameWindow], chosen: &[WindowId]) -> Vec<String> {
+    let named = |w: &GameWindow| character_name(&w.title);
+    let shown: Vec<String> = open.iter().filter_map(named).collect();
+    let picked = open.iter().filter(|w| chosen.contains(&w.id)).filter_map(named);
+    let mut names: Vec<String> = old.iter().filter(|n| !shown.contains(n)).cloned().chain(picked).collect();
+    let mut seen = std::collections::HashSet::new();
+    names.retain(|n| seen.insert(n.clone()));
+    names
 }
 
 /// Range les fenêtres selon `order` ; les personnages inconnus suivent, par identifiant.
@@ -120,6 +176,35 @@ mod tests {
         for other in ["Dofus Retro.exe", "DofusTouch.exe", "Ankama Launcher.exe", "modulofus.exe"] {
             assert!(!is_dofus(other), "{other}");
         }
+    }
+    #[test]
+    fn reconnait_la_version_dans_le_titre() {
+        for title in ["Kiwi - Iop - 3.8.4.9 - Release", "Dofus 3.8", "3.10"] {
+            assert!(has_game_version(title), "{title}");
+        }
+        for title in ["Kiwi - Iop - 3", "Rapport 13.2", "Version 3. finale", "2.3.4", "v1.29", ""] {
+            assert!(!has_game_version(title), "{title}");
+        }
+    }
+    #[test]
+    fn retient_les_personnages_choisis() {
+        let open = [w(1, "Kiwi - Iop - 3.8"), w(2, "Prune - Cra - 3.8"), w(3, "Dofus 3.8")];
+        let old = ["Prune".to_string(), "Absent".into()];
+        // Prune était choisie et ne l'est plus ; Absent n'est pas ouvert et reste retenu.
+        assert_eq!(remember_choice(&old, &open, &[1, 3]), ["Absent", "Kiwi"]);
+        assert_eq!(remember_choice(&old, &open, &[1, 2]), ["Absent", "Kiwi", "Prune"]);
+    }
+    #[test]
+    fn fenetres_suivies() {
+        let open = [w(1, "Kiwi - Iop - 3.8"), w(2, "Prune - Cra - 3.8"), w(3, "Notes Python 3.12"), w(4, "Mangue - Eni - 3.8")];
+        // 1 choisie ; 2 vue et refusée, même si son personnage est retenu ; 4 ouverte depuis, personnage retenu.
+        let choice = Choice { chosen: vec![1], seen: vec![1, 2, 3] };
+        let known = ["Kiwi".to_string(), "Prune".into(), "Mangue".into()];
+        assert_eq!([1, 2, 3, 4].map(|i| choice.follows(&open[i - 1], &known)), [true, false, false, true]);
+        // Ouverte depuis et inconnue : à proposer.
+        let new = w(5, "Fraise - Sram - 3.8");
+        assert!(!choice.follows(&new, &known) && choice.is_new(&new, &known));
+        assert!(!choice.is_new(&open[3], &known) && !choice.is_new(&open[1], &known));
     }
     #[test]
     fn l_ordre_garde_les_absents() {

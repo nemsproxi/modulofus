@@ -11,6 +11,9 @@ Ouvre trois comptes Dofus en mode fenêtré, puis ModuloFus.
 - [ ] Tout est retrouvé au redémarrage
 
 ## Fenêtres et souris
+- [ ] Au lancement, tes fenêtres Dofus sont proposées avec le bon nom de personnage
+- [ ] Au lancement suivant, elles sont cochées d'avance
+- [ ] Ouvrir un compte de plus : il est annoncé dans « Fenêtres & souris »
 - [ ] Les trois comptes apparaissent avec leur nom
 - [ ] Bouton de souris 5 : compte suivant. Bouton 4 : compte précédent
 - [ ] Dans ton navigateur, ces boutons gardent leur rôle normal
