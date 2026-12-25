@@ -7,6 +7,7 @@ use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use crate::copy::Copying;
+use modulofus_core::paste::Sheets;
 use modulofus_core::sell::{Key, Sheet};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stock::{OnSale, Place, Stocks};
@@ -61,8 +62,7 @@ struct Heard {
     offers: HashMap<ItemId, i64>,
     /// Comptes dont un achat a été reconnu.
     buyers: HashSet<String>,
-    /// Dernière fiche de chaque objet reçue par chaque compte, telle quelle.
-    sheets: HashMap<(String, ItemId), (Instant, Sheet)>,
+    sheets: Sheets,
     sales: OnSale,
 }
 
@@ -87,7 +87,7 @@ impl Net {
     }
     /// Fiche de cet objet reçue par ce compte depuis `since`. Jamais une valeur gardée d'avant.
     pub fn sheet_since(&self, account: &str, item: ItemId, since: Instant) -> Option<Sheet> {
-        lock(&self.heard).sheets.get(&(account.to_string(), item)).filter(|(at, s)| *at >= since && (s.average.is_some() || at.elapsed() > Duration::from_millis(1500))).map(|(_, s)| s.clone())
+        lock(&self.heard).sheets.since(account, item, since, Instant::now())
     }
     /// Ventes de ce compte dans l'HDV ouvert, à jour de chaque changement confirmé par le jeu.
     pub fn sales(&self, account: &str) -> Vec<Key> {
@@ -158,7 +158,7 @@ pub fn watch(handle: AppHandle) {
                 Err(e) => phase(Phase::Failed, Some(e)),
                 Ok((ear, segments)) => {
                     phase(Phase::Listening, None);
-                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), talks: HashMap::new(), owners: HashMap::new(), followed: HashSet::new() };
+                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), talks: HashMap::new(), owners: HashMap::new(), followed: HashSet::new(), market: None };
                     let start = Instant::now();
                     loop {
                         match segments.recv_timeout(Duration::from_millis(500)) {
@@ -167,6 +167,7 @@ pub fn watch(handle: AppHandle) {
                             Err(RecvTimeoutError::Disconnected) => break,
                         }
                         desk.late(start.elapsed().as_millis() as u64);
+                        desk.moved();
                         if !enabled() {
                             break;
                         }
@@ -200,6 +201,7 @@ struct Desk {
     owners: HashMap<u16, u32>,
     /// HDV dont une liste a été vue depuis le début de l'écoute, sans rien manquer ensuite.
     followed: HashSet<String>,
+    market: Option<(u16, BTreeMap<String, u16>)>,
 }
 
 impl Desk {
@@ -217,6 +219,22 @@ impl Desk {
         };
         let first = !std::mem::replace(&mut lock(&self.handle.state::<Net>().status).traffic, true);
         self.handle_all(segment.local, events, first);
+    }
+
+    /// Le joueur regarde un autre serveur de jeu, ou vient d'en choisir un.
+    fn moved(&mut self) {
+        let market = self.market();
+        if self.market.as_ref() != Some(&market) {
+            let first = self.market.replace(market).is_none();
+            if first || !self.handle.state::<Net>().has_stock() {
+                return;
+            }
+            match self.restock() {
+                Ok(true) => drop(self.handle.emit("workshop", ())),
+                Ok(false) => {}
+                Err(e) => self.app.warn(e),
+            }
+        }
     }
 
     /// Reprend les connexions où un morceau s'est perdu.
@@ -264,10 +282,17 @@ impl Desk {
         self.app.account_of(process).unwrap_or_default()
     }
 
-    /// Reporte le stock de tous les comptes dans l'atelier.
+    /// Marché suivi, et serveur de jeu de chaque personnage.
+    fn market(&self) -> (u16, BTreeMap<String, u16>) {
+        (self.handle.state::<Shop>().lock().market(), self.handle.state::<Sharing>().homes())
+    }
+
+    /// Reporte dans l'atelier le stock des comptes du marché suivi : d'un serveur de jeu à l'autre, rien ne se transporte.
     fn restock(&self) -> Result<bool, String> {
         let net = self.handle.state::<Net>();
-        let all = lock(&net.stocks).total();
+        let (market, homes) = self.market();
+        let world = |name: &str| homes.get(name).copied().unwrap_or(0);
+        let all = lock(&net.stocks).total(|name| market == 0 || world(name) == 0 || world(name) == market);
         let shop = self.handle.state::<Shop>();
         let mut shop = shop.lock();
         let new = shop.replace_stock(&all);
@@ -302,9 +327,7 @@ impl Desk {
                 }
                 let before = {
                     let mut heard = lock(&net.heard);
-                    // Le prix moyen arrive dans un message à part, juste avant ou juste après.
-                    let average = heard.sheets.get(&(account.to_string(), item)).filter(|(at, _)| at.elapsed() < Duration::from_secs(2)).and_then(|(_, s)| s.average);
-                    heard.sheets.insert((account.to_string(), item), (Instant::now(), Sheet { offers: offers.clone(), average }));
+                    heard.sheets.offers(account, item, offers.clone(), Instant::now());
                     heard.offers.insert(item, now)
                 };
                 self.handle.state::<Copying>().offers(account, item);
@@ -327,9 +350,7 @@ impl Desk {
                 if !known(item) {
                     return Ok(false);
                 }
-                if let Some((_, sheet)) = lock(&net.heard).sheets.get_mut(&(account.to_string(), item)) {
-                    sheet.average = Some(price);
-                }
+                lock(&net.heard).sheets.average(account, item, price, Instant::now());
                 shop.lock().from(world, true).exact(item, &BTreeMap::new(), Some(price), now)
             }
             Event::Averages(list) => {
@@ -431,7 +452,7 @@ impl Desk {
                 Ok(true)
             }
             Event::Sold { item, quantity, price } => {
-                let sold = book.lock().sold(item, quantity, price, now)?;
+                let sold = book.lock().sold(account, item, quantity, price, now)?;
                 if sold {
                     self.note("sold", item, quantity, price);
                 }

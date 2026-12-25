@@ -86,9 +86,11 @@ impl Stocks {
         list
     }
 
-    pub fn total(&self) -> HashMap<ItemId, u64> {
+    /// Tout ce que possèdent les personnages retenus par `here`.
+    pub fn total(&self, here: impl Fn(&str) -> bool) -> HashMap<ItemId, u64> {
         let mut all = HashMap::new();
-        for (item, count) in self.holders.values().flat_map(|h| h.bag.iter().chain(&h.bank)) {
+        let holders = self.holders.iter().filter(|(name, _)| here(name)).map(|(_, h)| h);
+        for (item, count) in holders.flat_map(|h| h.bag.iter().chain(&h.bank)) {
             *all.entry(*item).or_default() += count;
         }
         all
@@ -148,18 +150,26 @@ mod tests {
         let mut s = Stocks::open(d.path());
         s.set("", &m(&[(1, 5)]), &m(&[(2, 100), (3, 7)]), 1).unwrap();
         s.set("Kiwi", &m(&[(1, 5)]), &m(&[(2, 100), (3, 7)]), 2).unwrap();
-        assert_eq!(s.total(), m(&[(1, 5), (2, 100), (3, 7)]), "le personnage inconnu était Kiwi");
+        assert_eq!(s.total(|_| true), m(&[(1, 5), (2, 100), (3, 7)]), "le personnage inconnu était Kiwi");
         s.set("Prune", &m(&[(1, 1)]), &m(&[(2, 40), (9, 9)]), 3).unwrap();
-        assert_eq!(s.total(), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
+        assert_eq!(s.total(|_| true), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
         // Mangue partage la banque de Kiwi, où il a pris un peu.
         s.set("Mangue", &m(&[(2, 10)]), &m(&[(2, 90), (3, 7)]), 4).unwrap();
-        assert_eq!(s.total(), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
+        assert_eq!(s.total(|_| true), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
         let places = s.places(2).into_iter().map(|p| (p.name, p.bank, p.count)).collect::<Vec<_>>();
         assert_eq!(places, [("Mangue".to_string(), true, 90), ("Prune".into(), true, 40), ("Mangue".into(), false, 10)]);
         s.add("Prune", 1, 10).unwrap();
         s.add("Prune", 9, -20).unwrap();
         s.add("Inconnu", 1, 50).unwrap();
-        assert_eq!(Stocks::open(d.path()).total(), m(&[(1, 16), (2, 140), (3, 7)]), "retrouvé au redémarrage");
+        assert_eq!(Stocks::open(d.path()).total(|_| true), m(&[(1, 16), (2, 140), (3, 7)]), "retrouvé au redémarrage");
+    }
+    #[test]
+    fn le_stock_d_un_autre_serveur_ne_compte_pas() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Stocks::open(d.path());
+        s.set("Kiwi", &m(&[(1, 5)]), &m(&[(2, 100)]), 1).unwrap();
+        s.set("Mangue", &m(&[(1, 900)]), &m(&[(3, 7)]), 2).unwrap();
+        assert_eq!(s.total(|name| name == "Kiwi"), m(&[(1, 5), (2, 100)]));
     }
     #[test]
     fn un_lot_repris_revient_dans_le_stock() {
@@ -179,10 +189,10 @@ mod tests {
         let mut s = Stocks::open(d.path());
         s.set("Kiwi", &m(&[(1, 30)]), &m(&[(1, 1000), (2, 5)]), 1).unwrap();
         s.add("Kiwi", 1, -100).unwrap();
-        assert_eq!(s.total(), m(&[(1, 930), (2, 5)]));
+        assert_eq!(s.total(|_| true), m(&[(1, 930), (2, 5)]));
         s.add("Kiwi", 1, 100).unwrap();
         s.add("Kiwi", 1, -10).unwrap();
         s.add("Kiwi", 2, -100).unwrap();
-        assert_eq!(s.total(), m(&[(1, 1020)]));
+        assert_eq!(s.total(|_| true), m(&[(1, 1020)]));
     }
 }

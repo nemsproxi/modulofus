@@ -56,6 +56,13 @@ pub struct Trade {
     pub guessed: bool,
 }
 
+impl Trade {
+    /// Personnage qui vend ce lot, s'il est connu.
+    fn owner(&self) -> Option<&str> {
+        self.place.split_once('|').map(|(name, _)| name)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sale {
     pub item: ItemId,
@@ -365,7 +372,7 @@ impl Trades {
 
     /// Lots en vente de ce personnage, quand le jeu n'a pas encore redonné la liste.
     pub fn open_lots(&self, account: &str) -> Vec<Key> {
-        let own = |t: &&Trade| t.state == State::Listed && t.place.split_once('|').is_some_and(|(name, _)| name == account);
+        let own = |t: &&Trade| t.state == State::Listed && t.owner() == Some(account);
         self.list.iter().filter(own).filter_map(|t| Some(Key { item: t.item, lot: u32::try_from(t.quantity).ok()?, price: t.price })).collect()
     }
 
@@ -374,9 +381,11 @@ impl Trades {
         self.apply(TradeChange::Withdraw(id), 0, now)
     }
 
-    /// Vente annoncée. Seulement si le lot est connu : sinon, le chat s'en charge.
-    pub fn sold(&mut self, item: ItemId, quantity: u64, price: u64, now: i64) -> Result<bool, String> {
-        let Some(id) = self.find_open(|t| (t.item, t.quantity, t.price) == (item, quantity, price)) else { return Ok(false) };
+    /// Vente annoncée à ce personnage. Seulement si le lot est connu : sinon, le chat s'en charge.
+    pub fn sold(&mut self, account: &str, item: ItemId, quantity: u64, price: u64, now: i64) -> Result<bool, String> {
+        let same = |t: &Trade| (t.item, t.quantity, t.price) == (item, quantity, price);
+        // Deux personnages peuvent vendre le même lot au même prix.
+        let Some(id) = self.find_open(|t| same(t) && t.owner() == Some(account)).or_else(|| self.find_open(|t| same(t) && t.owner().is_none())) else { return Ok(false) };
         self.apply(TradeChange::Sold(id), 0, now).map(|()| true)
     }
 
@@ -396,11 +405,14 @@ impl Trades {
     /// Solde la mise en vente qui ressemble le plus à cette vente, en partie s'il en reste. Rend faux s'il n'y en a pas.
     fn settle(&mut self, sale: &Sale, id: u32, now: i64) -> bool {
         let Sale { item, quantity, price, .. } = *sale;
+        let seller = sale.line.strip_prefix("chat|").and_then(|l| l.split('|').next());
         // Même prix par unité d'abord, puis même quantité, puis le prix le plus proche.
         let distance = |t: &Trade| {
             let unit = |price: u64, quantity: u64| u128::from(price) * u128::from(quantity);
             let share = price.abs_diff(t.price * quantity / t.quantity);
-            (unit(t.price, quantity) != unit(price, t.quantity), t.quantity != quantity, share)
+            // Le chat est celui d'un personnage : ses lots passent avant ceux des autres.
+            let other = seller.zip(t.owner()).is_some_and(|(a, b)| a != b);
+            (unit(t.price, quantity) != unit(price, t.quantity), t.quantity != quantity, other, share)
         };
         let open = |t: &&mut Trade| {
             // Un lot numéroté par le jeu se vend entier.
@@ -589,7 +601,20 @@ mod tests {
         assert_eq!(t.all()[2].state, State::Withdrawn);
         assert_eq!(t.open_lots("Prune"), [Key { item: RING, lot: 1, price: 70 }]);
         assert!(t.open_lots("Kiwi").is_empty() && t.open_lots("").is_empty(), "tout est vendu ou repris");
-        assert!(t.sold(RING, 1, 70, now).unwrap() && !t.sold(RING, 1, 70, now).unwrap());
+        assert!(t.sold("Prune", RING, 1, 70, now).unwrap() && !t.sold("Prune", RING, 1, 70, now).unwrap());
+    }
+    #[test]
+    fn la_vente_d_un_personnage_ne_solde_pas_le_lot_d_un_autre() {
+        let (mut t, _d) = book();
+        let l = |uid| Listing { uid, item: RING, quantity: 1, price: 500, left: SALE_LASTS };
+        for (i, name) in ["Kiwi", "Prune", "Mangue"].into_iter().enumerate() {
+            t.listed(&l(i as u64), &format!("{name}|1"), 200, 10).unwrap();
+        }
+        assert!(t.sold("Prune", RING, 1, 500, 20).unwrap());
+        let seen = ChatTrade { item: RING, quantity: 1, price: 500, bought: false, minute: 700 };
+        t.follow_chat(&[seen], "Mangue", 200, 90_000_000, 90_000_000).unwrap();
+        assert_eq!(t.open_lots("Kiwi").len(), 1);
+        assert!(!t.sold("Prune", RING, 1, 500, 40).unwrap(), "elle n'en a plus : le chat s'en charge");
     }
     #[test]
     fn lots_identiques_vendus_un_par_un() {
@@ -602,7 +627,7 @@ mod tests {
         t.apply(TradeChange::Sales(vec![sale(1, 500)]), 200, now + 5).unwrap();
         t.listings(&[l(1), l(2)], place, 200, now + 10, true).unwrap();
         assert_eq!((count(&t, State::Sold), count(&t, State::Listed)), (1, 2));
-        assert!(t.sold(RING, 1, 500, now + 20).unwrap());
+        assert!(t.sold("Kiwi", RING, 1, 500, now + 20).unwrap());
         t.listings(&[], place, 200, now + 30, true).unwrap();
         assert_eq!((t.all().len(), count(&t, State::Sold), t.summary(None).fees), (3, 3, 30), "trois ventes, trois taxes");
         // Noté vendu, mais toujours là : il rouvre.

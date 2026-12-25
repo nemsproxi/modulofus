@@ -1,5 +1,6 @@
 //! Lecture automatique : regarde Dofus, enregistre les prix vus et montre la petite fenêtre au survol.
 
+use crate::copy::Copying;
 use crate::net::Net;
 use crate::share::Sharing;
 use crate::trades::Book;
@@ -287,6 +288,9 @@ impl Hover {
     }
 
     fn show(&mut self, view: &Glance, x: i32, y: i32, h: i32, cursor: (i32, i32)) {
+        if self.watcher.handle.state::<Copying>().telling() {
+            return;
+        }
         let _ = self.watcher.handle.emit_to(OVERLAY, "glance", Some(view));
         let (top, scale) = reader::screen_at(cursor.0, cursor.1);
         // Posée sur le bord haut de l'infobulle, qui commence un peu avant l'icône ; sous la souris s'il n'y a pas la place.
@@ -300,7 +304,9 @@ impl Hover {
 
     fn hide(&mut self) {
         if self.shown.take().is_some() {
-            reader::set_seen(self.overlay, false);
+            if !self.watcher.handle.state::<Copying>().telling() {
+                reader::set_seen(self.overlay, false);
+            }
             let _ = self.watcher.handle.emit_to(OVERLAY, "glance", None::<Glance>);
         }
     }

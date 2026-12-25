@@ -14,7 +14,7 @@ use modulofus_core::sell::{self, Advice, Chosen};
 use modulofus_core::settings::ModuleId;
 use modulofus_win::{clipboard, engine::App, reader};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -55,6 +55,8 @@ pub struct Copying {
     recent: Mutex<VecDeque<Copied>>,
     /// Numéro du dernier prix annoncé près de la souris.
     told: AtomicUsize,
+    /// L'annonce est à l'écran.
+    telling: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -62,6 +64,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Copying {
+    /// La petite fenêtre annonce un prix copié : le survol d'un objet n'y touche pas.
+    pub fn telling(&self) -> bool {
+        self.telling.load(Ordering::Relaxed)
+    }
     /// Les offres de cet objet viennent d'arriver pour ce personnage.
     pub fn offers(&self, account: &str, item: ItemId) {
         if account.is_empty() {
@@ -206,8 +212,8 @@ impl Desk {
         match self.read(id) {
             None => Sight::Nothing,
             Some(seen) if seen.item != item => Sight::Other,
-            // Un équipement ne se vend qu'à la pièce.
-            Some(_) if self.catalog.item(item).is_some_and(|i| i.equipment) => Sight::Lot(Some(1)),
+            // Un équipement se vend à la pièce, sauf si l'écran dit clairement autre chose.
+            Some(seen) if self.catalog.item(item).is_some_and(|i| i.equipment) => Sight::Lot(seen.lot.or(Some(1))),
             Some(seen) => Sight::Lot(seen.lot),
         }
     }
@@ -289,7 +295,9 @@ impl Desk {
         let Some((x, y)) = reader::cursor() else { return };
         let handle = self.handle.clone();
         let copied = copied.clone();
-        let turn = self.handle.state::<Copying>().told.fetch_add(1, Ordering::Relaxed) + 1;
+        let copying = self.handle.state::<Copying>();
+        copying.telling.store(true, Ordering::Relaxed);
+        let turn = copying.told.fetch_add(1, Ordering::Relaxed) + 1;
         thread::spawn(move || {
             let _ = handle.emit_to(OVERLAY, "copied", Some(&copied));
             reader::float(overlay, x + 22, y + 22);
@@ -297,7 +305,9 @@ impl Desk {
             thread::sleep(Duration::from_millis(30));
             reader::set_seen(overlay, true);
             thread::sleep(SHOWN);
-            if handle.state::<Copying>().told.load(Ordering::Relaxed) == turn {
+            let copying = handle.state::<Copying>();
+            if copying.told.load(Ordering::Relaxed) == turn {
+                copying.telling.store(false, Ordering::Relaxed);
                 reader::set_seen(overlay, false);
                 let _ = handle.emit_to(OVERLAY, "copied", None::<Copied>);
             }

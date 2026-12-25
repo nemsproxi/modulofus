@@ -110,6 +110,10 @@ impl Shared {
         self.saved.homes.get(account).copied().unwrap_or(0)
     }
 
+    pub fn homes(&self) -> &BTreeMap<String, World> {
+        &self.saved.homes
+    }
+
     /// Chaque serveur de jeu avec sa reprise de lecture. Vide si le partage est coupé.
     pub fn active(&self) -> Vec<(World, i64)> {
         self.saved.rooms.iter().filter(|_| self.saved.on).map(|(world, r)| (*world, r.since)).collect()

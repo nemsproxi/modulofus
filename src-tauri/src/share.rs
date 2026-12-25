@@ -31,6 +31,9 @@ impl Sharing {
     pub fn home(&self, account: &str) -> u16 {
         lock(&self.shared).home(account)
     }
+    pub fn homes(&self) -> std::collections::BTreeMap<String, u16> {
+        lock(&self.shared).homes().clone()
+    }
     pub fn new(folder: &std::path::Path) -> Self {
         Self { shared: Mutex::new(Shared::open(folder)), error: Mutex::new(None), ask: Mutex::new(None) }
     }

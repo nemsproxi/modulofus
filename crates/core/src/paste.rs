@@ -4,7 +4,8 @@
 //! ou ne se lit plus, le prix est retiré.
 
 use crate::catalog::ItemId;
-use std::collections::HashMap;
+use crate::sell::Sheet;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 /// Regards sans quantité lisible avant de le dire.
@@ -122,6 +123,37 @@ impl Choices {
     }
 }
 
+/// Écart entre les offres d'un objet et son prix moyen, envoyés dans deux messages dont l'ordre varie.
+const TOGETHER: Duration = Duration::from_secs(2);
+/// Passé ce délai, le prix moyen ne viendra plus.
+const ALONE: Duration = Duration::from_millis(1500);
+
+/// Ce que chaque compte a reçu pour chaque objet, et quand.
+type Heard<T> = HashMap<(String, ItemId), (Instant, T)>;
+
+/// Dernière fiche de chaque objet reçue par chaque compte, telle quelle.
+#[derive(Default)]
+pub struct Sheets {
+    offers: Heard<BTreeMap<u32, Option<u64>>>,
+    averages: Heard<u64>,
+}
+
+impl Sheets {
+    pub fn offers(&mut self, account: &str, item: ItemId, offers: BTreeMap<u32, Option<u64>>, now: Instant) {
+        self.offers.insert((account.into(), item), (now, offers));
+    }
+    pub fn average(&mut self, account: &str, item: ItemId, price: u64, now: Instant) {
+        self.averages.insert((account.into(), item), (now, price));
+    }
+    /// Fiche reçue depuis `since`, jamais une valeur gardée d'avant. `None` aussi tant que le prix moyen peut encore arriver.
+    pub fn since(&self, account: &str, item: ItemId, since: Instant, now: Instant) -> Option<Sheet> {
+        let key = (account.to_string(), item);
+        let (at, offers) = self.offers.get(&key).filter(|(at, _)| *at >= since)?;
+        let average = self.averages.get(&key).filter(|(seen, _)| *seen + TOGETHER > *at).map(|(_, price)| *price);
+        (average.is_some() || now.saturating_duration_since(*at) > ALONE).then(|| Sheet { offers: offers.clone(), average })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +222,24 @@ mod tests {
         all.pick("Prune", 8, start + long);
         all.expire(start + long + Duration::from_secs(1), long);
         assert!(!all.has("Kiwi-Bleu") && all.has("Prune") && !all.is_empty());
+    }
+    #[test]
+    fn le_prix_moyen_arrive_avant_ou_apres_les_offres() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let offers = || BTreeMap::from([(1, Some(60))]);
+        let average = |s: &Sheets, account, now| s.since(account, 7, start, at(now)).map(|s| s.average);
+        let mut s = Sheets::default();
+        s.average("Kiwi", 7, 55, at(10));
+        s.offers("Kiwi", 7, offers(), at(20));
+        assert_eq!(average(&s, "Kiwi", 30), Some(Some(55)), "avant, au tout premier clic");
+        s.offers("Prune", 7, offers(), at(20));
+        assert_eq!(average(&s, "Prune", 30), None, "il peut encore arriver");
+        assert_eq!(average(&s, "Prune", 1600), Some(None));
+        s.average("Prune", 7, 56, at(40));
+        assert_eq!(average(&s, "Prune", 50), Some(Some(56)), "après");
+        // Rouverte bien plus tard : l'ancien prix moyen ne vaut plus.
+        s.offers("Kiwi", 7, offers(), at(60_000));
+        assert_eq!((average(&s, "Kiwi", 60_100), s.since("Kiwi", 7, at(60_001), at(90_000))), (None, None));
     }
 }

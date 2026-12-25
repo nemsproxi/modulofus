@@ -227,6 +227,20 @@ fn nouveautes_montrees_une_seule_fois() {
 }
 
 #[test]
+fn un_enregistrement_rate_est_retente() {
+    let _g = start();
+    let b = fresh();
+    // Un dossier à la place du brouillon : l'écriture échoue tant qu'il est là.
+    let draft = b.dir.path().join("settings.tmp");
+    std::fs::create_dir(&draft).unwrap();
+    b.app.change(|s| s.theme = "nuit".into());
+    assert!(wait_for(|| b.app.view().warning.is_some()));
+    std::fs::remove_dir(&draft).unwrap();
+    let saved = || std::fs::read_to_string(b.dir.path().join("settings.json")).is_ok_and(|t| t.contains("nuit"));
+    assert!(wait_for(saved), "le réglage serait perdu à la fermeture");
+}
+
+#[test]
 fn deux_appuis_rapides_avancent_de_deux_comptes() {
     let _g = start();
     let (kiwi, prune, mangue) = accounts();

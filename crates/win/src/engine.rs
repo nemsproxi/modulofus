@@ -288,8 +288,12 @@ impl App {
             inner.settings.clone()
         };
         if let Err(e) = settings::save(&self.path, &settings) {
-            lock(&self.inner).warning = Some(format!("Les réglages n'ont pas pu être enregistrés : {e}"));
-            self.emit();
+            // Un antivirus peut bloquer le fichier un instant : un nouvel essai suit.
+            lock(&self.inner).dirty = true;
+            let text = format!("Les réglages n'ont pas pu être enregistrés : {e}");
+            if lock(&self.inner).warning.as_ref().is_none_or(|w| !w.contains(&text)) {
+                self.warn(text);
+            }
         }
     }
 

@@ -56,6 +56,36 @@ pub fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     let draft = path.with_extension("tmp");
-    fs::write(&draft, serde_json::to_string_pretty(value)?)?;
-    fs::rename(draft, path)
+    let text = serde_json::to_string_pretty(value)?;
+    let write = || fs::write(&draft, &text).and_then(|()| fs::rename(&draft, path));
+    // Même patience qu'à la lecture : un achat ou une vente qui ne s'écrit pas serait perdu.
+    for _ in 0..4 {
+        if write().is_ok() {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(60));
+    }
+    write()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_fichier_bloque_un_instant_est_quand_meme_ecrit() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("ventes.json");
+        // Un dossier à la place du brouillon, comme un fichier tenu par un antivirus.
+        fs::create_dir(path.with_extension("tmp")).unwrap();
+        assert!(save(&path, &1).is_err(), "bloqué pour de bon");
+        let draft = path.with_extension("tmp");
+        let release = std::thread::spawn(move || {
+            sleep(Duration::from_millis(100));
+            fs::remove_dir(draft).unwrap();
+        });
+        assert!(save(&path, &2).is_ok());
+        release.join().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "2");
+    }
 }
