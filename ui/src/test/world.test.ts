@@ -7,7 +7,7 @@ import archis from '../data/archimonstres.json'
 import AlmanaxModule from '../lib/AlmanaxModule.svelte'
 import ArchiModule from '../lib/ArchiModule.svelte'
 import TravelModule from '../lib/TravelModule.svelte'
-import { key, nearestZaap, places, search, travel } from '../lib/world'
+import { key, nearestZaap, parsePosition, places, search, travel } from '../lib/world'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
@@ -100,6 +100,48 @@ test('filtre, favori et espace au lieu de la virgule', async () => {
   await user.click(screen.getByRole('checkbox', { name: 'Espace au lieu de la virgule' }))
   await user.click(screen.getAllByRole('button', { name: /^Château d'Amakna/ })[0])
   expect(writeText).toHaveBeenCalledWith('/travel 3 -5')
+})
+test('une position se tape ou se colle de plusieurs façons', () => {
+  const cases: [string, [number, number] | null][] = [
+    ['-12,5', [-12, 5]], ['/travel -12,5', [-12, 5]], ['/travel -12 5', [-12, 5]], ['[-12, 5]', [-12, 5]], [' 3 ; -5 ', [3, -5]], ['−12,5', [-12, 5]],
+    ['12', null], ['', null], ['a,b', null], ['1,2,3', null], ['5000,1', null],
+  ]
+  for (const [text, at] of cases) expect(parsePosition(text), text).toEqual(at)
+})
+test('ajouter son propre lieu', async () => {
+  render(TravelModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: 'Ajouter un lieu' }))
+  await user.type(screen.getByLabelText('Nom du lieu'), 'Mon enclos')
+  await user.type(screen.getByLabelText('Position'), '-12,5{Enter}')
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { addPlace: { name: 'Mon enclos', x: -12, y: 5 } } })
+  expect(screen.queryByLabelText('Nom du lieu')).toBeNull()
+})
+test('une position illisible ou un refus gardent la saisie', async () => {
+  render(TravelModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: 'Ajouter un lieu' }))
+  await user.type(screen.getByLabelText('Nom du lieu'), 'Mon enclos')
+  await user.type(screen.getByLabelText('Position'), 'là-bas{Enter}')
+  expect(screen.getByText('Position illisible. Exemples : -12,5 ou /travel -12,5')).toBeInTheDocument()
+  invoke.mockImplementation((async (c: string) => { if (c === 'desk_change') throw 'Ce lieu est déjà enregistré.'; return desk }) as never)
+  await user.clear(screen.getByLabelText('Position'))
+  await user.type(screen.getByLabelText('Position'), '-12,5{Enter}')
+  expect(await screen.findByText('Ce lieu est déjà enregistré.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Nom du lieu')).toHaveValue('Mon enclos')
+})
+test('ses lieux : à l’accueil, dans la recherche, avec leur zaap, et supprimables', async () => {
+  desk.places = [{ id: 4, name: 'Mon enclos', x: 3, y: -21 }]
+  render(TravelModule, { state: sample() })
+  const row = (await screen.findAllByRole('listitem'))[0]
+  expect(plain(row)).toMatch(/Mon enclos.*Mes lieux.*Zaap/)
+  await user.click(within(row).getByRole('button', { name: /^Mon enclos/ }))
+  expect(writeText).toHaveBeenCalledWith('/travel 3,-21')
+  await user.type(screen.getByRole('searchbox'), 'enclos')
+  expect(plain(screen.getAllByRole('listitem')[0])).toContain('Mon enclos')
+  await user.clear(screen.getByRole('searchbox'))
+  await user.selectOptions(screen.getByLabelText('Type de lieu'), 'Mes lieux')
+  expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: 'Supprimer : Mon enclos' }))
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { removePlace: 4 } })
 })
 test('PNJ introuvable : dire pourquoi', async () => {
   render(TravelModule, { state: sample() })

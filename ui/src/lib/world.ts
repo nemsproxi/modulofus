@@ -1,6 +1,10 @@
 import data from '../data/lieux.json'
 
-export interface Place { kind: string; name: string; x: number; y: number; zone: string; world: string; level: number }
+export interface Place {
+  kind: string; name: string; x: number; y: number; zone: string; world: string; level: number
+  /** Lieu ajouté par le joueur. */
+  id?: number
+}
 type Row = [number, string, number, number, string, string, number]
 
 export const kinds = data.kinds
@@ -41,6 +45,15 @@ export function search(text: string, kind = '', limit = 40): Place[] {
 export const byKey = new Map(places.map((p) => [key(p), p]))
 /** Autre monde : ses coordonnées existent aussi sur la carte principale, la commande y mènerait ailleurs. */
 export const elsewhere = (p: Place) => (p.world === '' || p.world === 'intérieur' ? '' : p.world)
+export const MINE = 'Mes lieux'
+
+/** « -12,5 », « [-12, 5] » ou une commande « /travel -12 5 » collée. `null` : illisible. */
+export function parsePosition(text: string): [number, number] | null {
+  const t = text.replace(/[−–]/g, '-').replace(/^\s*\/travel\s+/i, '').replace(/[[\]()]/g, ' ').trim()
+  const m = /^(-?\d{1,3})(?:\s*[,;]\s*|\s+)(-?\d{1,3})$/.exec(t)
+  return m && [Number(m[1]), Number(m[2])]
+}
+
 export const travel = (p: Place, space: boolean) => `/travel ${p.x}${space ? ' ' : ','}${p.y}`
 
 /** À vol d'oiseau : le chemin réel peut être plus long. L'intérieur d'un bâtiment partage la carte principale. */
