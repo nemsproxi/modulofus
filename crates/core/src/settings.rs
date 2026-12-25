@@ -2,7 +2,8 @@ use crate::files::{self, Loaded};
 use crate::geometry::Rect;
 use crate::input::{Action, MouseButton, Router, Trigger};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io, path::Path};
+use std::path::{Path, PathBuf};
+use std::{collections::BTreeMap, fs, io};
 
 pub const VERSION: u32 = 1;
 
@@ -56,6 +57,23 @@ pub struct Settings {
     pub order: Vec<String>,
     pub repeat_unchecked: Vec<String>,
     pub click_method: ClickMethod,
+    pub companion: Companion,
+}
+
+/// Fenêtre de l'appli Ganymède.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Companion {
+    /// Programme choisi à la main, s'il n'est pas à l'endroit habituel.
+    pub path: Option<PathBuf>,
+    pub pinned: bool,
+    pub rect: Option<Rect>,
+}
+
+impl Default for Companion {
+    fn default() -> Self {
+        Self { path: None, pinned: true, rect: None }
+    }
 }
 
 impl Default for Settings {
@@ -73,6 +91,7 @@ impl Default for Settings {
             order: Vec::new(),
             repeat_unchecked: Vec::new(),
             click_method: ClickMethod::default(),
+            companion: Companion::default(),
         }
     }
 }

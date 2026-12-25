@@ -1,0 +1,56 @@
+//! Appli Ganymède officielle : la lancer et placer sa fenêtre. Son contenu n'est jamais touché.
+
+use crate::game::{self, hwnd};
+use crate::snap;
+use modulofus_core::accounts::WindowId;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+const PROCESS: &str = "ganymede.exe";
+
+pub fn find() -> Option<WindowId> {
+    game::list(|p| p.eq_ignore_ascii_case(PROCESS)).first().map(|w| w.id)
+}
+
+/// Endroit où son installeur la place.
+pub fn default_path() -> Option<PathBuf> {
+    let path = Path::new(&std::env::var_os("LOCALAPPDATA")?).join("Ganymede").join(PROCESS);
+    path.is_file().then_some(path)
+}
+
+pub fn launch(path: &Path) -> Result<(), String> {
+    let mut command = Command::new(path);
+    if let Some(folder) = path.parent() {
+        command.current_dir(folder);
+    }
+    command.spawn().map(|_| ()).map_err(|e| format!("Ganymède n'a pas pu s'ouvrir : {e}"))
+}
+
+pub fn move_to(id: WindowId, x: i32, y: i32) {
+    let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    unsafe {
+        let _ = SetWindowPos(hwnd(id), None, x, y, 0, 0, flags);
+    }
+}
+
+/// À droite de `other`, ou à gauche s'il n'y a pas la place.
+pub fn place_beside(id: WindowId, other: WindowId) {
+    let (Some(own), Some(base)) = (snap::rect(id), snap::rect(other)) else { return };
+    let right = base.x + base.w;
+    let screens = game::screens();
+    let fits = screens.iter().any(|s| base.x >= s.x && base.x < s.x + s.w && right + own.w <= s.x + s.w);
+    move_to(id, if fits { right } else { base.x - own.w }, base.y);
+}
+
+pub fn set_topmost(id: WindowId, on: bool) {
+    let place = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    unsafe {
+        let _ = SetWindowPos(hwnd(id), Some(place), 0, 0, 0, 0, flags);
+    }
+}
+
+pub fn is_topmost(id: WindowId) -> bool {
+    unsafe { GetWindowLongPtrW(hwnd(id), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}

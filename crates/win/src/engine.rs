@@ -1,8 +1,9 @@
 //! Moteur de ModuloFus : réglages, comptes ouverts, raccourcis et file des actions.
 //! Il ignore tout de l'interface, qui est prévenue par le trait `Ui`.
 
-use crate::{click, game, hook::Hooks};
+use crate::{click, companion, game, hook::Hooks, snap};
 use modulofus_core::accounts::{is_dofus, merge_order, sort_accounts, step, Account, GameWindow, WindowId};
+use modulofus_core::geometry::bring_back;
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
 use modulofus_core::repeat::{same_shape, targets, Client};
 use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
@@ -35,6 +36,8 @@ struct Inner {
     /// Dernier compte affiché, point de départ quand Dofus n'est pas devant.
     last: Option<WindowId>,
     warning: Option<String>,
+    /// Fenêtre de Ganymède, si elle est ouverte et que son module est actif.
+    guest: Option<WindowId>,
     capture: Option<mpsc::Sender<Option<Trigger>>>,
     /// Bouton choisi pendant la saisie d'un raccourci : son relâchement est avalé.
     captured: Option<Trigger>,
@@ -79,6 +82,7 @@ pub struct AppState {
     pub repeat: bool,
     pub needs_admin: bool,
     pub warning: Option<String>,
+    pub companion_open: bool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -104,6 +108,7 @@ impl App {
                 active: None,
                 last: None,
                 warning,
+                guest: None,
                 capture: None,
                 captured: None,
             }),
@@ -122,6 +127,7 @@ impl App {
         let watcher = app.clone();
         thread::spawn(move || loop {
             watcher.refresh();
+            watcher.refresh_companion();
             watcher.save();
             thread::sleep(Duration::from_millis(500));
         });
@@ -151,6 +157,7 @@ impl App {
             repeat: inner.router.repeat(),
             needs_admin: !self.self_elevated && inner.windows.iter().any(|w| w.elevated == Some(true)),
             warning: inner.warning.clone(),
+            companion_open: inner.guest.is_some(),
         }
     }
 
@@ -224,6 +231,59 @@ impl App {
         };
         if changed {
             self.emit();
+        }
+    }
+
+    // --- Ganymède ---
+
+    /// Suit la fenêtre de Ganymède : la replace à son ouverture, puis retient où elle se trouve.
+    fn refresh_companion(&self) {
+        let settings = self.settings();
+        let guest = settings.panels[&ModuleId::Ganymede].enabled.then(companion::find).flatten();
+        let before = std::mem::replace(&mut lock(&self.inner).guest, guest);
+        if guest != before {
+            snap::follow(guest);
+            if let Some(id) = guest {
+                companion::set_topmost(id, settings.companion.pinned);
+                if let Some(r) = settings.companion.rect {
+                    let r = bring_back(r, &game::screens());
+                    companion::move_to(id, r.x, r.y);
+                }
+            }
+            self.emit();
+        } else if let Some(id) = guest.filter(|id| !game::minimized(*id)) {
+            let rect = snap::rect(id);
+            if rect.is_some() && rect != settings.companion.rect {
+                self.remember(|s| s.companion.rect = rect);
+            }
+        }
+    }
+
+    pub fn companion_open(&self) -> Result<(), String> {
+        if let Some(id) = companion::find() {
+            game::activate(id);
+            return Ok(());
+        }
+        let chosen = self.settings().companion.path.filter(|p| p.is_file());
+        let path = chosen.or_else(companion::default_path);
+        companion::launch(&path.ok_or("Ganymède n'est pas installé à l'endroit habituel. Choisis son programme.")?)
+    }
+
+    pub fn companion_choose(&self, path: PathBuf) -> Result<(), String> {
+        self.change(|s| s.companion.path = Some(path));
+        self.companion_open()
+    }
+
+    pub fn companion_pin(&self, on: bool) {
+        self.change(|s| s.companion.pinned = on);
+        if let Some(id) = lock(&self.inner).guest {
+            companion::set_topmost(id, on);
+        }
+    }
+
+    pub fn companion_beside(&self, window: WindowId) {
+        if let Some(id) = lock(&self.inner).guest {
+            companion::place_beside(id, window);
         }
     }
 

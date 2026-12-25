@@ -24,9 +24,11 @@ struct Drag {
 struct Shared {
     windows: Vec<(WindowId, bool)>,
     drag: Option<Drag>,
+    /// Fenêtre d'un autre programme, traitée comme un module.
+    guest: Option<WindowId>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { windows: Vec::new(), drag: None });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { windows: Vec::new(), drag: None, guest: None });
 
 fn shared() -> std::sync::MutexGuard<'static, Shared> {
     SHARED.lock().unwrap_or_else(|e| e.into_inner())
@@ -46,11 +48,20 @@ pub fn attach(id: WindowId, leader: bool) {
     }
 }
 
-fn visible_others(windows: &[(WindowId, bool)], id: WindowId) -> Vec<(WindowId, Rect)> {
-    windows
+/// Aimante aussi la fenêtre d'un autre programme. `None` : plus aucune.
+pub fn follow(id: Option<WindowId>) {
+    shared().guest = id;
+}
+
+fn visible_others(shared: &Shared, id: WindowId) -> Vec<(WindowId, Rect)> {
+    let shown = |w: &WindowId| unsafe { IsWindowVisible(hwnd(*w)).as_bool() && !IsIconic(hwnd(*w)).as_bool() };
+    shared
+        .windows
         .iter()
-        .filter(|(other, _)| *other != id && unsafe { IsWindowVisible(hwnd(*other)).as_bool() })
-        .filter_map(|(other, _)| Some((*other, rect(*other)?)))
+        .map(|(other, _)| *other)
+        .chain(shared.guest)
+        .filter(|other| *other != id && shown(other))
+        .filter_map(|other| Some((other, rect(other)?)))
         .collect()
 }
 
@@ -63,7 +74,7 @@ fn begin(id: WindowId) {
         }
     }
     let leader = shared.windows.iter().any(|w| *w == (id, true));
-    let others = if leader { visible_others(&shared.windows, id) } else { Vec::new() };
+    let others = if leader { visible_others(&shared, id) } else { Vec::new() };
     let rects: Vec<Rect> = std::iter::once(own).chain(others.iter().map(|(_, r)| *r)).collect();
     let group = attached_group(&rects, 0)
         .into_iter()
@@ -90,7 +101,7 @@ fn moving(id: WindowId, proposed: &mut RECT) -> bool {
             w: proposed.right - proposed.left,
             h: proposed.bottom - proposed.top,
         };
-        let others: Vec<Rect> = visible_others(&shared.windows, id)
+        let others: Vec<Rect> = visible_others(&shared, id)
             .into_iter()
             .filter(|(other, _)| !drag.group.iter().any(|(g, ..)| g == other))
             .map(|(_, r)| r)

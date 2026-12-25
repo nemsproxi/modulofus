@@ -32,7 +32,7 @@ fn panel<'a>(s: &'a mut Settings, label: &str) -> Option<&'a mut PanelState> {
 fn width(label: &str) -> f64 {
     match label {
         LAUNCHER => 256.0,
-        "windows" => 280.0,
+        "windows" | "ganymede" => 280.0,
         _ => 340.0,
     }
 }

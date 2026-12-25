@@ -2,7 +2,7 @@
 
 Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active au besoin, dans une fenêtre qui s'aimante aux autres et reste ou non par-dessus le jeu.
 
-**Disponible :** Fenêtres & souris. **À venir :** Prix & craft, Métiers, Ganymède.
+**Modules :** Fenêtres & souris, Prix & craft, Métiers, Ganymède. **À venir :** lecture des prix à l'écran ; pour l'instant, ils se saisissent à la main.
 
 ## Installer
 
@@ -17,6 +17,10 @@ ModuloFus n'envoie rien sur Internet, sauf l'installation de WebView2 (Microsoft
 **Cette fonction peut te valoir une sanction d'Ankama, à toi de décider.** Elle est coupée à chaque lancement, et F8 l'arrête à tout moment. Seul le clic gauche simple est répété, jamais sans un vrai clic de ta part. Donne la même taille à toutes tes fenêtres Dofus, sinon le clic peut tomber à côté.
 
 Si les autres comptes ne réagissent pas, va dans **Réglages** et choisis **Fenêtre par fenêtre**.
+
+## Ganymède
+
+ModuloFus lance l'appli [Ganymède](https://ganymede-app.com) officielle, à installer à part, et place sa fenêtre avec les autres. Il ne touche pas à son contenu.
 
 ## Développer
 

@@ -5,6 +5,7 @@
   import { kamas, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
+  import PriceEditor from './PriceEditor.svelte'
   import Switch from './Switch.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -34,6 +35,7 @@
     added = true
   }
   let added = $state(false)
+  let editing = $state<number | null>(null)
 </script>
 
 <Frame title="Métiers" state={app} pinned={app.settings.panels.jobs.pinned}>
@@ -69,9 +71,11 @@
       {#if view.reached < goal.to}<p class="warn">Le plan s’arrête au niveau {view.reached} : plus assez de recettes avec un prix connu.</p>{/if}
       {#if view.incomplete}
         <h3>{plural(view.incomplete, 'recette')} {view.incomplete > 1 ? 'écartées' : 'écartée'}, il manque des prix</h3>
-        <p class="mut">À consulter d'abord en HDV, puis à saisir dans Prix & craft :</p>
+        <p class="mut">À consulter d'abord en HDV :</p>
         {#each view.toCheck as { item, recipes } (item.id)}
-          <div class="row"><span class="grow"><CopyName name={item.name} /></span><span class="mut">{plural(recipes, 'recette')}</span></div>
+          <div class="row"><span class="grow"><CopyName name={item.name} /></span><span class="mut">{plural(recipes, 'recette')}</span>
+            <button class="price none" aria-label={`Prix de ${item.name}`} aria-expanded={editing === item.id} onclick={() => (editing = editing === item.id ? null : item.id)}>prix ?</button></div>
+          {#if editing === item.id}<PriceEditor id={item.id} saved={live.bump} />{/if}
         {/each}
       {/if}
       <p class="mut">L'XP vient de l'ancienne formule du jeu : compare-la à un vrai craft avant d'acheter beaucoup.</p>

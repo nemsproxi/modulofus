@@ -2,6 +2,7 @@
 #![cfg(windows)]
 
 pub mod click;
+pub mod companion;
 pub mod engine;
 pub mod game;
 pub mod hook;
