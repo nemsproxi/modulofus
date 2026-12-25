@@ -9,7 +9,7 @@ import type { Copied, SalesReview, ToReview } from '../workshop'
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
 const now = Date.now() / 1000
-const line = (more: Partial<Copied>): Copied => ({ name: 'Bave de Mol Usk', item: 1, lot: 1, lowest: 7875, advice: { put: 7874 }, at: now, ...more })
+const line = (more: Partial<Copied>): Copied => ({ name: 'Bave de Mol Usk', item: 1, lot: 1, lowest: 7875, advice: { put: 7874 }, standing: null, at: now, ...more })
 let recent: Copied[]
 let review: SalesReview | undefined
 beforeEach(() => {
@@ -84,4 +84,29 @@ test('aucune vente à revoir : rien ne s’affiche', async () => {
   show()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('sales_review'))
   expect(plain()).not.toContain('Ventes à revoir')
+})
+const behind = (more: object) => ({ behind: { mine: 7900, gap: 25, fee: 158, days: 0, wait: true, ...more } })
+test('déjà en vente : la taxe du changement, et le conseil d’attendre ou non', async () => {
+  recent = [
+    line({ item: 1, advice: { put: 7875 }, standing: 'best' }),
+    line({ item: 2, standing: behind({}) }),
+    line({ item: 3, standing: behind({ days: 3, wait: false }) }),
+    line({ item: 4, standing: behind({ mine: 9000, gap: 1125, wait: false }) }),
+  ]
+  show()
+  await screen.findAllByRole('button', { name: /Bave de Mol Usk/ })
+  const text = plain()
+  expect(text).toContain('Tu es déjà le moins cher : rien à changer')
+  expect(text).toContain('Le tien est à 7 900, 25 de trop. Changer coûte 158 de taxe : attends ton tour')
+  expect(text).toContain("Le tien, à 7 900, ne part pas depuis 3 jours. À changer, taxe 158")
+  expect(text).toContain('Le tien est à 9 000, 1 125 de trop. À changer, taxe 158')
+  expect(screen.getAllByRole('button', { name: /Copier 7.87[45], / }), 'le prix reste copié').toHaveLength(4)
+})
+test('près de la souris, le conseil tient en deux lignes avec la quantité', async () => {
+  const { rerender } = render(CopiedView, { copied: line({ lot: 100, standing: behind({}) }) })
+  expect(plain()).toMatch(/7 874 copié × 100 ?Attends : écart 25, taxe 158/)
+  await rerender({ copied: line({ standing: behind({ gap: 200_000, fee: 2_600_000 }) }) })
+  expect(plain()).toMatch(/Attends : écart 200 k, taxe 2,6 M/)
+  await rerender({ copied: line({ advice: { put: 7875 }, standing: 'best' }) })
+  expect(plain()).toMatch(/7 875 copié × 1 ?Tu es déjà le moins cher/)
 })

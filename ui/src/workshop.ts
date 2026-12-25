@@ -111,4 +111,6 @@ export interface IdeaFilter { sort: 'profit' | 'margin'; ready: boolean; budget:
 
 /** Prix à mettre pour un lot. Une clé par cas, comme dans le moteur. */
 export type Advice = { put: number } | 'noOffer' | 'noAverage' | { tooLow: number }
-export interface Copied { name: string; item: number; lot: number | null; lowest: number | null; advice: Advice | null; at: number }
+/** Le même lot, déjà en vente : son retard sur le moins cher, et la taxe d'un changement de prix. */
+export type Standing = 'best' | { behind: { mine: number; gap: number; fee: number; days: number; wait: boolean } }
+export interface Copied { name: string; item: number; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; at: number }

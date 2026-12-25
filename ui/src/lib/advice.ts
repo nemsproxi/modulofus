@@ -10,3 +10,16 @@ export function whyNot(c: Copied): string {
   if (c.advice === 'noAverage') return 'Prix moyen inconnu'
   return 'tooLow' in c.advice ? `Le moins cher, ${kamas(c.lowest ?? c.advice.tooLow)}, est anormalement bas` : ''
 }
+const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 })
+const brief = (n: number) => (n < 100_000 ? kamas(n) : compact.format(n))
+/** Le même lot est déjà en vente : une ligne courte pour la souris, une phrase pour la fenêtre. */
+export function resale(c: Copied): { short: string; long: string } | null {
+  if (!c.standing) return null
+  if (c.standing === 'best') return { short: 'Tu es déjà le moins cher', long: 'Tu es déjà le moins cher : rien à changer' }
+  const { mine, gap, fee, days, wait } = c.standing.behind
+  const tax = `taxe ${brief(fee)}`
+  if (wait) return { short: `Attends : écart ${brief(gap)}, ${tax}`, long: `Le tien est à ${kamas(mine)}, ${kamas(gap)} de trop. Changer coûte ${kamas(fee)} de taxe : attends ton tour` }
+  // Écart plus petit que la taxe, mais le lot ne part pas.
+  if (gap < fee) return { short: `Invendu depuis ${days} j, ${tax}`, long: `Le tien, à ${kamas(mine)}, ne part pas depuis ${days} jours. À changer, taxe ${kamas(fee)}` }
+  return { short: `À changer, ${tax}`, long: `Le tien est à ${kamas(mine)}, ${kamas(gap)} de trop. À changer, taxe ${kamas(fee)}` }
+}

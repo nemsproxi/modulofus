@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
   import type { Copied } from '../workshop'
-  import { lotOf, priceOf, whyNot } from './advice'
+  import { lotOf, priceOf, resale, whyNot } from './advice'
   import { copy, toast } from './CopyName.svelte'
   import Field from './Field.svelte'
   import { ago, kamas, parseCount } from './format'
@@ -31,6 +31,7 @@
     <button class="last" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
       <span class="grow">{c.name}<br /><small>{lotOf(c)}, copié {ago(c.at)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
   {:else}<div class="last no"><span class="grow">{c.name}<br /><small>{lotOf(c)}, {ago(c.at)}</small><br /><small class="warn">{whyNot(c)} : rien n'a été copié</small></span></div>{/if}
+  {#if resale(c)}<p class={['verdict', { mut: c.standing !== 'best' }]}>{resale(c)!.long}</p>{/if}
 {/snippet}
 
 <Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}>
@@ -48,7 +49,7 @@
       {#each recent.slice(1) as c (`${c.item}-${c.lot}`)}
         {let price = $derived(priceOf(c))}
         {#if price !== null}
-          <button class="row go text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow">{c.name}<br /><span class="mut">{lotOf(c)}, {ago(c.at)}</span></span><b class="num">{kamas(price)}</b></button>
+          <button class="row go text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow">{c.name}<br /><span class="mut">{lotOf(c)}, {ago(c.at)}</span>{#if resale(c)}<br /><span class="mut">{resale(c)!.long}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
         {:else}<div class="row text"><span class="grow">{c.name}<br /><span class="mut">{lotOf(c)}, {ago(c.at)}</span><br /><span class="warn">{whyNot(c)} : rien n'a été copié</span></span></div>{/if}
       {/each}
     </div>
@@ -56,6 +57,7 @@
   {#if recent.length}<p class="mut">1 kama sous le moins cher de la même quantité. Si c'est toi le moins cher, c'est ton prix.{recent.some((c) => c.lot === 1) ? ' Pour un équipement, le moins cher peut avoir de moins bons jets que le tien.' : ''}</p>{/if}
   <div class="row"><span class="grow">Copier le prix à chaque clic</span>
     <Switch label="Copier le prix à chaque clic" on={app.settings.copy_price} change={(on) => backend.invoke('set_copy_price', { on })} /></div>
+  {#if recent.some((c) => c.standing)}<p class="mut">Changer un prix coûte la taxe à chaque fois. Tant que l'écart est plus petit qu'elle, mieux vaut attendre, sauf si rien ne part en 2 jours.</p>{/if}
   <div class="row"><span class="grow">Jamais sous ce % du prix moyen</span><Field label="Jamais sous ce % du prix moyen" value={String(app.settings.price_floor)} commit={floor} /></div>
 
   <SalesReview />
@@ -72,4 +74,5 @@
   .no { background: var(--field); color: var(--ink); filter: none; }
   .text { min-height: 46px; line-height: 1.3; }
   .text b { font-size: 16px; font-weight: 600; }
+  .verdict { margin: -2px 2px 8px; }
 </style>

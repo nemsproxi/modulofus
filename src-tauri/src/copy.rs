@@ -10,7 +10,7 @@ use modulofus_core::accounts::WindowId;
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::paste::{Choice, Choices, Sight, Step};
 use modulofus_core::screen::Image;
-use modulofus_core::sell::{self, Advice, Chosen};
+use modulofus_core::sell::{self, Advice, Chosen, Key, Standing};
 use modulofus_core::settings::ModuleId;
 use modulofus_win::{clipboard, engine::App, reader};
 use std::collections::VecDeque;
@@ -46,6 +46,8 @@ pub struct Copied {
     lowest: Option<u64>,
     /// `None` : la quantité n'est pas certaine.
     advice: Option<Advice>,
+    /// Le même lot est déjà en vente : ce qu'un changement de prix coûterait.
+    standing: Option<Standing>,
     at: i64,
 }
 
@@ -259,7 +261,13 @@ impl Desk {
         let floor = self.app.settings().price_floor;
         // Sans la liste du jeu, le journal évite de passer sous ses propres ventes.
         let own = net.known_sales(account).unwrap_or_else(|| self.handle.state::<Book>().lock().open_lots(account));
-        let advice = lot.map(|lot| sell::advise(choice.item, lot, &sheet, &own, floor));
+        let keys: Vec<Key> = own.iter().map(|m| m.key).collect();
+        let advice = lot.map(|lot| sell::advise(choice.item, lot, &sheet, &keys, floor));
+        let lowest = lot.and_then(|l| sheet.offers.get(&l).copied().flatten());
+        let now = crate::workshop::now();
+        let tax = self.handle.state::<crate::workshop::Shop>().lock().prefs().tax;
+        let copies = matches!(advice, Some(Advice::Put(_)));
+        let standing = lot.zip(lowest).filter(|_| copies).and_then(|(lot, lowest)| sell::standing(choice.item, lot, lowest, &own, tax, now));
         // La fenêtre a pu changer pendant la lecture.
         if self.front(account).is_none() {
             return false;
@@ -275,8 +283,7 @@ impl Desk {
             self.held = Some((text, account.into()));
         }
         let name = self.catalog.item(choice.item).map_or_else(|| "Objet".into(), |i| i.name.clone());
-        let lowest = lot.and_then(|l| sheet.offers.get(&l).copied().flatten());
-        let copied = Copied { name, item: choice.item, lot, lowest, advice, at: crate::workshop::now() };
+        let copied = Copied { name, item: choice.item, lot, lowest, advice, standing, at: now };
         self.tell(&copied);
         let copying = self.handle.state::<Copying>();
         {

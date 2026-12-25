@@ -3,7 +3,7 @@
 use crate::catalog::{Catalog, ItemId};
 use crate::files;
 use crate::screen::{read_chat, ChatTrade};
-use crate::sell::Key;
+use crate::sell::{Key, Mine};
 use crate::wire::{Listing, SALE_LASTS};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -57,6 +57,11 @@ pub struct Trade {
 }
 
 impl Trade {
+    /// Depuis quand ce lot est à ce prix : un changement relance la durée de la vente.
+    pub fn priced_at(&self) -> i64 {
+        self.ends.map_or(self.at, |ends| self.at.max(ends - SALE_LASTS))
+    }
+
     /// Personnage qui vend ce lot, s'il est connu.
     fn owner(&self) -> Option<&str> {
         self.place.split_once('|').map(|(name, _)| name)
@@ -371,9 +376,12 @@ impl Trades {
     }
 
     /// Lots en vente de ce personnage, quand le jeu n'a pas encore redonné la liste.
-    pub fn open_lots(&self, account: &str) -> Vec<Key> {
+    pub fn open_lots(&self, account: &str) -> Vec<Mine> {
         let own = |t: &&Trade| t.state == State::Listed && t.owner() == Some(account);
-        self.list.iter().filter(own).filter_map(|t| Some(Key { item: t.item, lot: u32::try_from(t.quantity).ok()?, price: t.price })).collect()
+        self.list.iter().filter(own).filter_map(|t| {
+            let key = Key { item: t.item, lot: u32::try_from(t.quantity).ok()?, price: t.price };
+            Some(Mine { uid: t.uid.unwrap_or(0), key, since: t.priced_at() })
+        }).collect()
     }
 
     pub fn removed(&mut self, uid: u64, now: i64) -> Result<(), String> {
@@ -599,7 +607,7 @@ mod tests {
         assert_eq!(t.all()[1].state, State::Withdrawn);
         t.removed(3, now).unwrap();
         assert_eq!(t.all()[2].state, State::Withdrawn);
-        assert_eq!(t.open_lots("Prune"), [Key { item: RING, lot: 1, price: 70 }]);
+        assert_eq!(t.open_lots("Prune").iter().map(|m| m.key).collect::<Vec<_>>(), [Key { item: RING, lot: 1, price: 70 }]);
         assert!(t.open_lots("Kiwi").is_empty() && t.open_lots("").is_empty(), "tout est vendu ou repris");
         assert!(t.sold("Prune", RING, 1, 70, now).unwrap() && !t.sold("Prune", RING, 1, 70, now).unwrap());
     }

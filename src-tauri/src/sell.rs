@@ -173,7 +173,7 @@ fn run(handle: &AppHandle, expected: Option<String>, robot: &mut Robot) -> (Stri
         }
         let Some((tab, corner)) = hands.look(&catalog) else { return stop(&name, OTHER_WINDOW) };
         let net = handle.state::<Net>();
-        let own = net.sales(&name);
+        let own: Vec<Key> = net.sales(&name).iter().map(|m| m.key).collect();
         let gesture = robot.next(View { tab, own: &own, sheet: &|item| net.sheet_since(&name, item, clicked) });
         publish(handle, &catalog, robot);
         if let Gesture::Stop(end) = gesture {

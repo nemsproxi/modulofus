@@ -2,7 +2,7 @@
 
 use crate::catalog::ItemId;
 use crate::files;
-use crate::sell::Key;
+use crate::sell::{Key, Mine};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -97,36 +97,36 @@ impl Stocks {
     }
 }
 
-/// Ventes de chaque compte dans le dernier HDV ouvert : numéro, puis vente.
+/// Ventes de chaque compte dans le dernier HDV ouvert.
 #[derive(Default)]
-pub struct OnSale(HashMap<String, Vec<(u64, Key)>>);
+pub struct OnSale(HashMap<String, Vec<Mine>>);
 
 impl OnSale {
-    pub fn set(&mut self, account: &str, list: Vec<(u64, Key)>) {
+    pub fn set(&mut self, account: &str, list: Vec<Mine>) {
         self.0.insert(account.into(), list);
     }
-    pub fn add(&mut self, account: &str, uid: u64, sale: Key) {
+    pub fn add(&mut self, account: &str, sale: Mine) {
         if let Some(list) = self.0.get_mut(account) {
-            list.push((uid, sale));
+            list.push(sale);
         }
     }
-    pub fn reprice(&mut self, account: &str, uid: u64, price: u64) {
-        if let Some((_, sale)) = self.0.get_mut(account).and_then(|l| l.iter_mut().find(|(u, _)| *u == uid)) {
-            sale.price = price;
+    pub fn reprice(&mut self, account: &str, uid: u64, price: u64, now: i64) {
+        if let Some(sale) = self.0.get_mut(account).and_then(|l| l.iter_mut().find(|m| m.uid == uid)) {
+            (sale.key.price, sale.since) = (price, now);
         }
     }
     /// Lot repris, qui revient dans le sac.
     pub fn take(&mut self, account: &str, uid: u64) -> Option<Key> {
         let list = self.0.get_mut(account)?;
-        let at = list.iter().position(|(u, _)| *u == uid)?;
-        Some(list.remove(at).1)
+        let at = list.iter().position(|m| m.uid == uid)?;
+        Some(list.remove(at).key)
     }
     pub fn clear(&mut self) {
         self.0.clear();
     }
     /// `None` : liste pas reçue.
-    pub fn of(&self, account: &str) -> Option<Vec<Key>> {
-        self.0.get(account).map(|l| l.iter().map(|(_, k)| *k).collect())
+    pub fn of(&self, account: &str) -> Option<Vec<Mine>> {
+        self.0.get(account).cloned()
     }
 }
 
@@ -173,15 +173,15 @@ mod tests {
     }
     #[test]
     fn un_lot_repris_revient_dans_le_stock() {
-        let key = |lot, price| Key { item: 1, lot, price };
+        let sale = |uid, lot, price, since| Mine { uid, key: Key { item: 1, lot, price }, since };
         let mut sales = OnSale::default();
-        sales.add("Kiwi", 7, key(10, 90));
+        sales.add("Kiwi", sale(7, 10, 90, 5));
         assert_eq!(sales.of("Kiwi"), None, "sans la liste complète, rien n'est affirmé");
-        sales.set("Kiwi", vec![(7, key(10, 90)), (8, key(1, 9))]);
-        sales.add("Kiwi", 9, key(100, 800));
-        sales.reprice("Kiwi", 7, 80);
-        assert_eq!((sales.take("Kiwi", 7), sales.take("Kiwi", 7), sales.take("Prune", 8)), (Some(key(10, 80)), None, None));
-        assert_eq!(sales.of("Kiwi"), Some(vec![key(1, 9), key(100, 800)]));
+        sales.set("Kiwi", vec![sale(7, 10, 90, 5), sale(8, 1, 9, 5)]);
+        sales.add("Kiwi", sale(9, 100, 800, 6));
+        sales.reprice("Kiwi", 9, 700, 60);
+        assert_eq!((sales.take("Kiwi", 7), sales.take("Kiwi", 7), sales.take("Prune", 8)), (Some(Key { item: 1, lot: 10, price: 90 }), None, None));
+        assert_eq!(sales.of("Kiwi"), Some(vec![sale(8, 1, 9, 5), sale(9, 100, 700, 60)]), "un nouveau prix repart de zéro");
     }
     #[test]
     fn une_vente_depuis_la_banque_baisse_le_stock() {

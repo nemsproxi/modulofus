@@ -3,7 +3,6 @@
 use crate::catalog::ItemId;
 use crate::prices::Offer;
 use crate::trades::{State, Trade};
-use crate::wire::SALE_LASTS;
 use crate::workshop::{ItemView, Workshop};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,11 +46,6 @@ pub struct Review {
     pub unseen: usize,
 }
 
-/// Depuis quand ce lot est à ce prix : un changement relance les 28 jours.
-fn priced_at(t: &Trade) -> i64 {
-    t.ends.map_or(t.at, |ends| t.at.max(ends - SALE_LASTS))
-}
-
 /// Cette offre était celle du joueur.
 fn mine(trades: &[Trade], item: ItemId, o: &Offer) -> bool {
     let same = |own: &&Trade| own.state != State::Bought && (own.item, own.quantity, own.price) == (item, u64::from(o.lot), o.price);
@@ -70,7 +64,7 @@ pub fn review(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review
     for ((id, lot, price), group) in groups {
         let Some(item) = shop.view_id(id) else { continue };
         // Le plus ancien parle pour tous.
-        let since = group.iter().map(|t| priced_at(t)).min().unwrap_or(now);
+        let since = group.iter().map(|t| t.priced_at()).min().unwrap_or(now);
         let ends = group.iter().filter_map(|t| t.ends).min();
         let offer = shop.offers(id).into_iter().find(|o| u64::from(o.lot) == lot);
         if now - since > old && offer.is_none_or(|o| now - o.at > old) {
@@ -105,6 +99,7 @@ pub fn review(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::SALE_LASTS;
     use crate::trades::Trades;
     use crate::wire::Listing;
     use std::collections::HashMap;

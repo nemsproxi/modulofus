@@ -8,10 +8,10 @@ use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use crate::copy::Copying;
 use modulofus_core::paste::Sheets;
-use modulofus_core::sell::{Key, Sheet};
+use modulofus_core::sell::{Key, Mine, Sheet};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stock::{OnSale, Place, Stocks};
-use modulofus_core::wire::{Event, Segment, Talk};
+use modulofus_core::wire::{Event, Segment, Talk, SALE_LASTS};
 use modulofus_win::{engine::App, net};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::mpsc::RecvTimeoutError;
@@ -90,11 +90,11 @@ impl Net {
         lock(&self.heard).sheets.since(account, item, since, Instant::now())
     }
     /// Ventes de ce compte dans l'HDV ouvert, à jour de chaque changement confirmé par le jeu.
-    pub fn sales(&self, account: &str) -> Vec<Key> {
+    pub fn sales(&self, account: &str) -> Vec<Mine> {
         self.known_sales(account).unwrap_or_default()
     }
     /// `None` : liste pas reçue, ou perdue avec un morceau du trafic.
-    pub fn known_sales(&self, account: &str) -> Option<Vec<Key>> {
+    pub fn known_sales(&self, account: &str) -> Option<Vec<Mine>> {
         lock(&self.heard).sales.of(account)
     }
     /// Où trouver un objet. Vide sans l'écoute réseau.
@@ -417,7 +417,11 @@ impl Desk {
                     shop.apply(modulofus_core::workshop::Change::Tax(rate));
                     shop.save()?;
                 }
-                let sale = |l: &modulofus_core::wire::Listing| Some((l.uid, Key { item: l.item, lot: u32::try_from(l.quantity).ok()?, price: l.price }));
+                // Fixer un prix relance la durée de la vente : ce qui en reste dit quand il l'a été.
+                let sale = |l: &modulofus_core::wire::Listing| {
+                    let key = Key { item: l.item, lot: u32::try_from(l.quantity).ok()?, price: l.price };
+                    Some(Mine { uid: l.uid, key, since: now - (SALE_LASTS - l.left).max(0) })
+                };
                 lock(&net.heard).sales.set(account, list.iter().filter_map(sale).collect());
                 let place = named_place(account, Some(place));
                 // Vrai si rien n'a pu échapper à l'écoute depuis la liste précédente de cet HDV.
@@ -427,7 +431,7 @@ impl Desk {
             }
             Event::Listed { new, place } => {
                 if let Ok(lot) = u32::try_from(new.quantity) {
-                    lock(&net.heard).sales.add(account, new.uid, Key { item: new.item, lot, price: new.price });
+                    lock(&net.heard).sales.add(account, Mine { uid: new.uid, key: Key { item: new.item, lot, price: new.price }, since: now });
                 }
                 lock(&net.stocks).add(account, new.item, -(new.quantity as i64))?;
                 self.restock()?;
@@ -437,7 +441,7 @@ impl Desk {
             }
             Event::Repriced(list) => {
                 for (uid, price) in list {
-                    lock(&net.heard).sales.reprice(account, uid, price);
+                    lock(&net.heard).sales.reprice(account, uid, price, now);
                     book.lock().repriced(uid, price, tax, now)?;
                 }
                 Ok(true)

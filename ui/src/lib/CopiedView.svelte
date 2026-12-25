@@ -1,14 +1,16 @@
 <script lang="ts">
   import type { Copied } from '../workshop'
-  import { lotOf, priceOf, whyNot } from './advice'
+  import { lotOf, priceOf, resale, whyNot } from './advice'
   import { kamas } from './format'
 
   let { copied: c }: { copied: Copied } = $props()
   let price = $derived(priceOf(c))
+  let own = $derived(resale(c))
 </script>
 
 <div class={['copied', { no: price === null }]}>
-  {#if price !== null}<b>{kamas(price)} copié</b><span>{lotOf(c)}</span>
+  {#if price !== null && own}<b>{kamas(price)} copié <small>× {kamas(c.lot!)}</small></b><span>{own.short}</span>
+  {:else if price !== null}<b>{kamas(price)} copié</b><span>{lotOf(c)}</span>
   {:else}<b>Rien de copié</b><span>{whyNot(c)}</span>{/if}
 </div>
 
@@ -17,6 +19,7 @@
   .no { background: var(--bg); color: var(--ink); }
   b { font-size: 18px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
   .no b { font-size: 14px; }
+  small { font-size: 14px; font-weight: 400; }
   span { font-size: 13px; line-height: 1.2; }
   @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
 </style>

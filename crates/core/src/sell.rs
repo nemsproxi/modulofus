@@ -331,6 +331,45 @@ pub fn advise(item: ItemId, lot: u32, sheet: &Sheet, own: &[Key], floor: u64) ->
     if target < (average * u64::from(lot) * floor).div_ceil(100) { Advice::TooLow(target) } else { Advice::Put(target) }
 }
 
+/// Une vente du joueur. `since` : quand son prix a été fixé.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mine {
+    pub uid: u64,
+    pub key: Key,
+    pub since: i64,
+}
+
+/// Où en est le lot que ce personnage vend déjà, dans la même quantité.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Standing {
+    /// Déjà le moins cher.
+    Best,
+    /// `gap` : ce qui le sépare du moins cher. `fee` : taxe à payer pour passer devant. `days` : jours sans se vendre à ce prix.
+    Behind { mine: u64, gap: u64, fee: u64, days: i64, wait: bool },
+}
+
+/// Sans vente pendant ce temps, attendre son tour ne marche pas.
+const UNSOLD: i64 = 2;
+
+/// Faut-il payer la taxe pour repasser devant ? Elle est perdue à coup sûr, alors qu'on n'y gagne qu'une meilleure place :
+/// le moins cher part d'abord, puis vient notre tour, au prix qu'on voulait.
+/// La règle : attendre tant que l'écart est plus petit que la taxe, sauf si le lot ne s'est pas vendu en deux jours.
+/// Deux vendeurs qui baissent chacun leur tour d'un kama ne paient donc rien. `tax` : en centièmes de pour cent.
+pub fn standing(item: ItemId, lot: u32, lowest: u64, own: &[Mine], tax: u64, now: i64) -> Option<Standing> {
+    // Un lot à nous sous le moins cher n'est plus en vente : il vient de partir.
+    let same = own.iter().filter(|m| (m.key.item, m.key.lot) == (item, lot) && m.key.price >= lowest);
+    // Le mieux placé des nôtres, et parmi ses égaux celui qui attend depuis le plus longtemps.
+    let best = same.min_by_key(|m| (m.key.price, m.since))?;
+    let mine = best.key.price;
+    if mine == lowest {
+        return Some(Standing::Best);
+    }
+    let (gap, fee) = (mine - lowest, ((lowest - 1).max(1) * tax.min(10_000)).div_ceil(10_000));
+    let days = (now - best.since).max(0) / 86_400;
+    Some(Standing::Behind { mine, gap, fee, days, wait: gap < fee && days < UNSOLD })
+}
+
 /// Offres et prix moyen d'un objet, envoyés par le jeu à ce personnage.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sheet {
@@ -715,6 +754,25 @@ mod tests {
         assert_eq!(advise(1, 100, &trap, &[], 70), Advice::TooLow(59), "un lot de 100 au prix d'un seul");
         assert_eq!(advise(1, 1, &Sheet { average: None, ..sheet }, &[], 70), Advice::NoAverage);
         assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(1))].into(), average: Some(1) }, &[], 70), Advice::Put(1));
+    }
+    #[test]
+    fn changer_de_prix_seulement_si_la_taxe_en_vaut_la_peine() {
+        const DAY: i64 = 86_400;
+        let mine = |lot, price, since| Mine { uid: price, key: Key { item: 1, lot, price }, since };
+        let say = |lowest, own: &[Mine], tax| standing(1, 10, lowest, own, tax, 10 * DAY);
+        let behind = |mine, gap, fee, days, wait| Some(Standing::Behind { mine, gap, fee, days, wait });
+        assert_eq!(say(5000, &[mine(100, 6000, 0), Mine { key: Key { item: 2, lot: 10, price: 6000 }, ..mine(10, 0, 0) }], 200), None, "autre quantité, autre objet");
+        assert_eq!(say(5000, &[mine(10, 5400, 0), mine(10, 5000, 0)], 200), Some(Standing::Best));
+        let now = 10 * DAY;
+        assert_eq!(say(5000, &[mine(10, 5001, now)], 200), behind(5001, 1, 100, 0, true), "un kama d'écart ne vaut pas la taxe");
+        assert_eq!(say(5000, &[mine(10, 5100, now)], 200), behind(5100, 100, 100, 0, false), "le marché a vraiment baissé");
+        assert_eq!(say(5000, &[mine(10, 5001, now - 2 * DAY)], 200), behind(5001, 1, 100, 2, false), "il ne se vend pas");
+        assert_eq!(say(5000, &[mine(10, 5001, now)], 0), behind(5001, 1, 0, 0, false), "sans taxe, rien à perdre");
+        assert_eq!(say(5000, &[mine(10, 5060, now)], 100), behind(5060, 60, 50, 0, false), "la taxe est celle du serveur");
+        // Plusieurs lots : le mieux placé compte, et le plus ancien à prix égal.
+        assert_eq!(say(5000, &[mine(10, 9000, 0), mine(10, 5001, now), mine(10, 5001, now - DAY)], 200), behind(5001, 1, 100, 1, true));
+        assert_eq!(say(5000, &[mine(10, 4000, 0)], 200), None, "déjà vendu");
+        assert_eq!(say(1, &[mine(10, 2, now)], 200), behind(2, 1, 1, 0, false));
     }
     #[test]
     fn quantite_affirmee_seulement_si_elle_est_certaine() {
