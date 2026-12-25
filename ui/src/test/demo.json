@@ -50,6 +50,64 @@
       "source": "manual"
     }
   ],
+  "craft_jobs": [
+    [
+      26,
+      "Alchimiste"
+    ],
+    [
+      16,
+      "Bijoutier"
+    ],
+    [
+      65,
+      "Bricoleur"
+    ],
+    [
+      2,
+      "Bûcheron"
+    ],
+    [
+      41,
+      "Chasseur"
+    ],
+    [
+      15,
+      "Cordonnier"
+    ],
+    [
+      79,
+      "Éleveur"
+    ],
+    [
+      60,
+      "Façonneur"
+    ],
+    [
+      11,
+      "Forgeron"
+    ],
+    [
+      24,
+      "Mineur"
+    ],
+    [
+      28,
+      "Paysan"
+    ],
+    [
+      36,
+      "Pêcheur"
+    ],
+    [
+      13,
+      "Sculpteur"
+    ],
+    [
+      27,
+      "Tailleur"
+    ]
+  ],
   "craft_prefs": {
     "basket": {
       "18424": 2
@@ -79,13 +137,17 @@
     {
       "average": null,
       "craft": {
+        "blocked": false,
         "craft": true,
         "estimated": false,
         "lots": [],
         "missing": 0,
         "old": true,
         "oldest": 1797940800,
-        "total": 23960
+        "surplus": 0,
+        "suspicious": false,
+        "total": 23960,
+        "uncompared": true
       },
       "craftable": true,
       "decision": "craft",
@@ -95,6 +157,7 @@
       "ingredients": [
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [
@@ -106,7 +169,10 @@
             "missing": 0,
             "old": false,
             "oldest": 1798200000,
-            "total": 9020
+            "surplus": 0,
+            "suspicious": false,
+            "total": 9020,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -121,6 +187,7 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [
@@ -132,7 +199,10 @@
             "missing": 0,
             "old": false,
             "oldest": 1798200000,
-            "total": 2900
+            "surplus": 0,
+            "suspicious": false,
+            "total": 2900,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -147,6 +217,7 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [
@@ -158,7 +229,10 @@
             "missing": 0,
             "old": true,
             "oldest": 1797940800,
-            "total": 180
+            "surplus": 0,
+            "suspicious": false,
+            "total": 180,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -173,6 +247,7 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [
@@ -184,7 +259,10 @@
             "missing": 0,
             "old": false,
             "oldest": 1798200000,
-            "total": 11500
+            "surplus": 0,
+            "suspicious": false,
+            "total": 11500,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -199,13 +277,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": true,
             "estimated": false,
             "lots": [],
             "missing": 0,
             "old": false,
             "oldest": 1798200000,
-            "total": 360
+            "surplus": 0,
+            "suspicious": false,
+            "total": 360,
+            "uncompared": true
           },
           "item": {
             "craftable": true,
@@ -245,6 +327,7 @@
       },
       "priceEstimated": false,
       "priceOld": false,
+      "priceSuspicious": false,
       "profit": 16710,
       "saving": 17540,
       "toVerify": []
@@ -252,13 +335,17 @@
     {
       "average": null,
       "craft": {
+        "blocked": false,
         "craft": true,
         "estimated": false,
         "lots": [],
         "missing": 8,
         "old": false,
         "oldest": null,
-        "total": 0
+        "surplus": 0,
+        "suspicious": false,
+        "total": 0,
+        "uncompared": false
       },
       "craftable": true,
       "decision": "incomplete",
@@ -268,13 +355,17 @@
       "ingredients": [
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -289,13 +380,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -310,13 +405,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -331,13 +430,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -352,13 +455,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -373,13 +480,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -394,13 +505,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -415,13 +530,17 @@
         },
         {
           "cost": {
+            "blocked": false,
             "craft": false,
             "estimated": false,
             "lots": [],
             "missing": 1,
             "old": false,
             "oldest": null,
-            "total": 0
+            "surplus": 0,
+            "suspicious": false,
+            "total": 0,
+            "uncompared": false
           },
           "item": {
             "craftable": false,
@@ -451,6 +570,7 @@
       "price": null,
       "priceEstimated": false,
       "priceOld": false,
+      "priceSuspicious": false,
       "profit": null,
       "saving": null,
       "toVerify": []
@@ -488,13 +608,17 @@
   "craft_sheet": {
     "average": null,
     "craft": {
+      "blocked": false,
       "craft": true,
       "estimated": false,
       "lots": [],
       "missing": 0,
       "old": true,
       "oldest": 1797940800,
-      "total": 23960
+      "surplus": 0,
+      "suspicious": false,
+      "total": 23960,
+      "uncompared": true
     },
     "craftable": true,
     "decision": "craft",
@@ -504,6 +628,7 @@
     "ingredients": [
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -515,7 +640,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 9020
+          "surplus": 0,
+          "suspicious": false,
+          "total": 9020,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -530,6 +658,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -541,7 +670,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 2900
+          "surplus": 0,
+          "suspicious": false,
+          "total": 2900,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -556,6 +688,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -567,7 +700,10 @@
           "missing": 0,
           "old": true,
           "oldest": 1797940800,
-          "total": 180
+          "surplus": 0,
+          "suspicious": false,
+          "total": 180,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -582,6 +718,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -593,7 +730,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 11500
+          "surplus": 0,
+          "suspicious": false,
+          "total": 11500,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -608,13 +748,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": true,
           "estimated": false,
           "lots": [],
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 360
+          "surplus": 0,
+          "suspicious": false,
+          "total": 360,
+          "uncompared": true
         },
         "item": {
           "craftable": true,
@@ -654,6 +798,7 @@
     },
     "priceEstimated": false,
     "priceOld": false,
+    "priceSuspicious": false,
     "profit": 16710,
     "saving": 17540,
     "toVerify": []
@@ -661,6 +806,7 @@
   "craft_shopping": {
     "basket": [
       {
+        "feasible": true,
         "item": {
           "craftable": true,
           "equipment": true,
@@ -676,6 +822,7 @@
     "buy": [
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -687,7 +834,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 360
+          "surplus": 0,
+          "suspicious": false,
+          "total": 360,
+          "uncompared": true
         },
         "item": {
           "craftable": true,
@@ -702,6 +852,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -713,7 +864,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 360
+          "surplus": 0,
+          "suspicious": false,
+          "total": 360,
+          "uncompared": true
         },
         "item": {
           "craftable": true,
@@ -728,6 +882,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -739,7 +894,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 23000
+          "surplus": 0,
+          "suspicious": false,
+          "total": 23000,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -754,6 +912,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -765,7 +924,10 @@
           "missing": 0,
           "old": true,
           "oldest": 1797940800,
-          "total": 360
+          "surplus": 0,
+          "suspicious": false,
+          "total": 360,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -780,6 +942,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -791,7 +954,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 5800
+          "surplus": 0,
+          "suspicious": false,
+          "total": 5800,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -806,6 +972,7 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [
@@ -817,7 +984,10 @@
           "missing": 0,
           "old": false,
           "oldest": 1798200000,
-          "total": 13940
+          "surplus": 0,
+          "suspicious": false,
+          "total": 13940,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -833,6 +1003,7 @@
     ],
     "craft": [
       {
+        "feasible": true,
         "item": {
           "craftable": true,
           "equipment": false,
@@ -845,6 +1016,7 @@
         "quantity": 4
       },
       {
+        "feasible": true,
         "item": {
           "craftable": true,
           "equipment": true,
@@ -858,23 +1030,29 @@
       }
     ],
     "estimated": false,
+    "inStock": [],
     "missing": 0,
     "old": true,
     "stock": {
       "18368": 5
     },
+    "suspicious": false,
     "total": 43820
   },
   "incomplete": {
     "average": null,
     "craft": {
+      "blocked": false,
       "craft": true,
       "estimated": false,
       "lots": [],
       "missing": 8,
       "old": false,
       "oldest": null,
-      "total": 0
+      "surplus": 0,
+      "suspicious": false,
+      "total": 0,
+      "uncompared": false
     },
     "craftable": true,
     "decision": "incomplete",
@@ -884,13 +1062,17 @@
     "ingredients": [
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -905,13 +1087,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -926,13 +1112,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -947,13 +1137,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -968,13 +1162,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -989,13 +1187,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -1010,13 +1212,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -1031,13 +1237,17 @@
       },
       {
         "cost": {
+          "blocked": false,
           "craft": false,
           "estimated": false,
           "lots": [],
           "missing": 1,
           "old": false,
           "oldest": null,
-          "total": 0
+          "surplus": 0,
+          "suspicious": false,
+          "total": 0,
+          "uncompared": false
         },
         "item": {
           "craftable": false,
@@ -1067,6 +1277,7 @@
     "price": null,
     "priceEstimated": false,
     "priceOld": false,
+    "priceSuspicious": false,
     "profit": null,
     "saving": null,
     "toVerify": []
@@ -1081,72 +1292,11 @@
       "resale": true,
       "to": 84
     },
-    "incomplete": 365,
-    "jobs": [
-      [
-        26,
-        "Alchimiste"
-      ],
-      [
-        1,
-        "Base"
-      ],
-      [
-        16,
-        "Bijoutier"
-      ],
-      [
-        65,
-        "Bricoleur"
-      ],
-      [
-        2,
-        "Bûcheron"
-      ],
-      [
-        41,
-        "Chasseur"
-      ],
-      [
-        15,
-        "Cordonnier"
-      ],
-      [
-        79,
-        "Éleveur"
-      ],
-      [
-        60,
-        "Façonneur"
-      ],
-      [
-        11,
-        "Forgeron"
-      ],
-      [
-        24,
-        "Mineur"
-      ],
-      [
-        28,
-        "Paysan"
-      ],
-      [
-        36,
-        "Pêcheur"
-      ],
-      [
-        13,
-        "Sculpteur"
-      ],
-      [
-        27,
-        "Tailleur"
-      ]
-    ],
+    "incomplete": 361,
     "old": true,
     "reached": 84,
     "resale": 203350,
+    "resaleEstimated": false,
     "steps": [
       {
         "count": 5,
@@ -1163,6 +1313,7 @@
         "to": 84
       }
     ],
+    "suspicious": false,
     "toCheck": [
       {
         "item": {
@@ -1226,18 +1377,6 @@
       },
       {
         "item": {
-          "craftable": true,
-          "equipment": false,
-          "icon": 40487,
-          "id": 749,
-          "kind": "Alliage",
-          "level": 80,
-          "name": "Bakélélite"
-        },
-        "recipes": 14
-      },
-      {
-        "item": {
           "craftable": false,
           "equipment": false,
           "icon": 47011,
@@ -1247,6 +1386,18 @@
           "name": "Sacrum magistral"
         },
         "recipes": 14
+      },
+      {
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 40487,
+          "id": 749,
+          "kind": "Alliage",
+          "level": 80,
+          "name": "Bakélélite"
+        },
+        "recipes": 13
       },
       {
         "item": {
@@ -1314,6 +1465,7 @@
   "resource": {
     "average": null,
     "craft": {
+      "blocked": false,
       "craft": false,
       "estimated": false,
       "lots": [
@@ -1325,7 +1477,10 @@
       "missing": 0,
       "old": false,
       "oldest": 1798200000,
-      "total": 820
+      "surplus": 0,
+      "suspicious": false,
+      "total": 820,
+      "uncompared": false
     },
     "craftable": false,
     "decision": "buy",
@@ -1359,6 +1514,7 @@
     },
     "priceEstimated": false,
     "priceOld": false,
+    "priceSuspicious": false,
     "profit": null,
     "saving": null,
     "toVerify": []

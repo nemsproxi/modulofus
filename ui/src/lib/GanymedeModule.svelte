@@ -26,11 +26,9 @@
     {:else}
       <button class="btn" onclick={() => run('companion_open')}>Ouvrir Ganymède</button>
     {/if}</div>
-  {#if error}
-    <p class="warn" role="alert">{error}</p>
-    <button class="btn" onclick={choose}>Choisir le programme</button>
-  {/if}
+  {#if error}<p class="warn" role="alert">{error}</p>{/if}
   <div class="row"><span class="grow">Ganymède par-dessus Dofus</span>
     <Switch label="Ganymède par-dessus Dofus" on={app.settings.companion.pinned} change={(on) => run('companion_pin', { on })} /></div>
+  <button class="btn" onclick={choose}>Choisir un autre programme</button>
   <p class="mut">Collée à la fenêtre principale, l'appli Ganymède se déplace avec elle.</p>
 </Frame>

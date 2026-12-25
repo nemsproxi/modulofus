@@ -10,6 +10,7 @@ use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess, OpenProcessToken,
     QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Debug)]
@@ -162,7 +163,13 @@ pub fn activate(id: WindowId) -> bool {
         if SetForegroundWindow(target).as_bool() && foreground() == Some(id) {
             return true;
         }
-        // Windows refuse parfois : on se rattache un instant au fil de la fenêtre active.
+        // Windows réserve ce droit au programme qui a reçu la dernière entrée. Un événement de souris vide,
+        // sans mouvement ni bouton, suffit à l'obtenir (méthode des PowerToys de Microsoft).
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+        if SetForegroundWindow(target).as_bool() && foreground() == Some(id) {
+            return true;
+        }
+        // Dernier recours : se rattacher un instant au fil de la fenêtre active.
         let current = GetCurrentThreadId();
         let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let attached = front != 0 && front != current && AttachThreadInput(current, front, true).as_bool();
@@ -186,7 +193,7 @@ pub fn activate(id: WindowId) -> bool {
 /// Message d'erreur de Windows, pour les cas où l'interface ne peut pas s'afficher.
 pub fn alert(text: &str) {
     let text = windows::core::HSTRING::from(text);
-    unsafe { MessageBoxW(None, &text, windows::core::w!("ModuloFus"), MB_OK | MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &text, windows::core::w!("ModuloFus"), MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND) };
 }
 
 unsafe extern "system" fn collect_screen(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {

@@ -16,6 +16,12 @@ export function parsePrice(text: string): number | null | undefined {
   return whole > 0 && Math.abs(value - whole) < 1e-6 ? whole : undefined
 }
 
+/** Entier entre deux bornes. `null` : refusé. Champ vide : zéro. */
+export function parseCount(text: string, min = 0, max = 100_000): number | null {
+  const n = Number(text.replace(/\s/g, '') || 0)
+  return Number.isInteger(n) && n >= min && n <= max ? n : null
+}
+
 export function ago(at: number, now = Date.now() / 1000): string {
   const s = Math.max(0, now - at)
   if (s < 60) return "à l'instant"

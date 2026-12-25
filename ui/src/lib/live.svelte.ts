@@ -11,5 +11,5 @@ export function changes() {
     const timer = setInterval(bump, 60_000)
     return () => { clearInterval(timer); void stop?.then((f) => f()) }
   })
-  return { get count() { return count }, bump: () => { count += 1 } }
+  return { get count() { return count }, /** Dans l'appli, le moteur prévient déjà toutes les fenêtres. */ bump: () => { if (!inTauri) count += 1 } }
 }

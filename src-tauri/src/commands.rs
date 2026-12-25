@@ -2,12 +2,22 @@
 //! depuis une commande synchrone bloque l'appli.
 
 use crate::panels;
+use crate::workshop::Shop;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::input::{Action, Trigger};
-use modulofus_core::settings::{ClickMethod, ModuleId};
+use modulofus_core::files;
+use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
+use modulofus_core::workshop::Backup;
 use modulofus_win::engine::{App, AppState};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
+
+/// Contenu d'un export : réglages, atelier et prix.
+#[derive(serde::Serialize)]
+struct Everything {
+    settings: Settings,
+    workshop: Option<Backup>,
+}
 
 type Shared<'a> = State<'a, Arc<App>>;
 type Reply<T = ()> = Result<T, String>;
@@ -76,14 +86,25 @@ pub async fn set_binding(app: Shared<'_>, action: Action, trigger: Option<Trigge
     app.set_binding(action, trigger)
 }
 #[tauri::command]
-pub async fn export_settings(app: Shared<'_>, path: PathBuf) -> Reply {
-    app.export(path)
+pub async fn export_settings(app: Shared<'_>, shop: State<'_, Shop>, path: PathBuf) -> Reply {
+    let all = Everything { settings: app.settings(), workshop: Some(shop.lock().backup()) };
+    files::save(&path, &all).map_err(|e| format!("Export impossible : {e}"))
 }
 #[tauri::command]
-pub async fn import_settings(handle: AppHandle, app: Shared<'_>, path: PathBuf) -> Reply {
-    app.import(path)?;
+pub async fn import_settings(handle: AppHandle, app: Shared<'_>, shop: State<'_, Shop>, path: PathBuf) -> Reply {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("Lecture impossible : {e}"))?;
+    let all: serde_json::Value = serde_json::from_str(&text).map_err(|_| "Ce fichier est illisible.")?;
+    // Tout est vérifié avant de changer quoi que ce soit.
+    let settings = settings::parse(&all["settings"].to_string())?;
+    let workshop: Option<Backup> =
+        serde_json::from_value(all["workshop"].clone()).map_err(|_| "La partie « prix » de ce fichier est abîmée.")?;
+    app.import(settings);
+    let mut result = Ok(());
+    if let Some(backup) = workshop {
+        shop.change(&handle, |w| result = w.restore(backup))?;
+    }
     panels::apply_all(&handle, &app);
-    Ok(())
+    result
 }
 #[tauri::command]
 pub async fn companion_open(app: Shared<'_>) -> Reply {

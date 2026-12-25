@@ -108,7 +108,7 @@ test('Ganymède introuvable : la raison est affichée', async () => {
   show(GanymedeModule)
   await user.click(screen.getByRole('button', { name: 'Ouvrir Ganymède' }))
   expect(await screen.findByText(/pas installé à l'endroit habituel/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Choisir le programme' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Choisir un autre programme' })).toBeInTheDocument()
 })
 
 test('changer un raccourci', async () => {

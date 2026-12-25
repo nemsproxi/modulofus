@@ -47,7 +47,7 @@ test('âges et lots lisibles', () => {
 
 test('la fiche montre coût, décision et revente', async () => {
   await openRing()
-  expect(plain(screen.getByTestId('decision'))).toContain("Crafter 17 540 d'économie")
+  expect(plain(screen.getByTestId('decision'))).toMatch(/Crafter ?17 540 d'économie/)
   expect(plain(screen.getByTestId('total'))).toContain('23 960')
   expect(plain(document.body)).toContain('Revente : +16 710 kamas après taxe')
   expect(screen.getByText('à crafter')).toBeInTheDocument()
@@ -72,6 +72,72 @@ test('un prix illisible est refusé sans rien enregistrer', async () => {
   await user.type(await screen.findByLabelText('Lot de 10'), 'abc{Enter}')
   expect(await screen.findByText('Prix illisible. Exemples : 1200, 12k, 1,5m')).toBeInTheDocument()
   expect(invoke).not.toHaveBeenCalledWith('craft_set_price', expect.anything())
+})
+test('Entrée puis Tab : un seul relevé', async () => {
+  await openRing()
+  await user.click(screen.getByRole('button', { name: "Prix de Écailles d'Ouroboulos" }))
+  await user.type(await screen.findByLabelText('Lot de 10'), '7900{Enter}')
+  await user.tab()
+  expect(invoke.mock.calls.filter(([c]) => c === 'craft_set_price')).toHaveLength(1)
+})
+test('confirmer un prix qui n’a pas bougé', async () => {
+  await openRing()
+  await user.click(screen.getByRole('button', { name: "Prix de Écailles d'Ouroboulos" }))
+  await user.click(await screen.findByRole('button', { name: 'Toujours ce prix : Lot de 1' }))
+  expect(invoke).toHaveBeenCalledWith('craft_set_price', { id: demo.resource.item.id, lot: 1, price: 820 })
+})
+test('passer au jeu au milieu d’une saisie n’enregistre rien', async () => {
+  await openRing()
+  await user.click(screen.getByRole('button', { name: "Prix de Écailles d'Ouroboulos" }))
+  const field = await screen.findByLabelText('Lot de 10')
+  await user.type(field, '79')
+  // La fenêtre perd le focus, mais le champ reste l'élément actif de la page.
+  field.dispatchEvent(new FocusEvent('blur'))
+  expect(invoke).not.toHaveBeenCalledWith('craft_set_price', expect.anything())
+  expect(field).toHaveValue('79')
+})
+test('les prix douteux, les surplus et les sous-crafts non comparés se voient', async () => {
+  const s = structuredClone(demo.craft_sheet)
+  Object.assign(s.craft, { suspicious: true, estimated: true })
+  Object.assign(s.ingredients[0].cost, { suspicious: true, surplus: 89 })
+  Object.assign(s.ingredients[4].cost, { craft: false, uncompared: true })
+  replies.craft_sheet = s
+  await openRing()
+  const text = plain(document.body)
+  expect(text).toContain('Un prix utilisé est très différent des précédents : vérifie-le')
+  expect(text).toContain('89 en trop')
+  expect(text).toContain('craft non comparé, il manque des prix')
+  expect(screen.getByTitle(/à vérifier/)).toBeInTheDocument()
+})
+test('le classement signale les prix estimés ou douteux', async () => {
+  const [a, b] = structuredClone(demo.craft_ranking)
+  Object.assign(a, { priceEstimated: true, priceSuspicious: true })
+  replies.craft_ranking = [a, b]
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Classement' }))
+  const row = (await screen.findAllByRole('listitem'))[0]
+  expect(plain(row)).toContain('à vérifier')
+  expect(plain(row)).toContain('≈ +16 710')
+})
+test('le classement se trie aussi en pourcentage', async () => {
+  const [a, b] = structuredClone(demo.craft_ranking)
+  Object.assign(b, { profit: 100, margin: 90_000 })
+  replies.craft_ranking = [a, b]
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Classement' }))
+  await user.click(await screen.findByRole('radio', { name: 'En %' }))
+  const rows = screen.getAllByRole('listitem')
+  expect(plain(rows[0])).toContain('Gelano')
+  expect(plain(rows[0])).toContain('+900 %')
+})
+test('le stock caché se voit et se corrige', async () => {
+  replies.craft_shopping = { ...demo.craft_shopping, inStock: [{ item: demo.resource.item, quantity: 200, feasible: true }], buy: [] }
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  const field = await screen.findByLabelText("Possédé : Écailles d'Ouroboulos")
+  expect(field).toHaveValue('200')
+  await user.click(screen.getByRole('button', { name: 'Vider le stock' }))
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: 'clearStock' })
 })
 test('quitter un champ sans le changer n’enregistre rien', async () => {
   await openRing()
@@ -133,9 +199,9 @@ test('réglages de calcul', async () => {
   expect(tax).toHaveValue('2')
   await user.clear(tax)
   await user.type(tax, '1,5{Enter}')
-  expect(invoke).toHaveBeenCalledWith('craft_set_prefs', { prefs: { ...demo.craft_prefs, tax: 150 } })
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { tax: 150 } })
   await user.click(screen.getByRole('switch', { name: 'Seulement mes métiers' }))
-  expect(invoke).toHaveBeenCalledWith('craft_set_prefs', { prefs: expect.objectContaining({ onlyMyJobs: true }) })
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { onlyMyJobs: true } })
 })
 
 test('plan de métier', async () => {
@@ -144,21 +210,48 @@ test('plan de métier', async () => {
   const text = plain(document.body)
   expect(text).toContain('80 à 84 : 5 × Anneau Ouroboulos')
   expect(text).toContain('XP estimée')
-  expect(text).toContain('365 recettes écartées, il manque des prix')
+  expect(text).toContain(`${demo.job_plan.incomplete} recettes écartées, il manque des prix`)
   await user.selectOptions(screen.getByLabelText('Métier'), 'Alchimiste')
-  expect(invoke).toHaveBeenCalledWith('craft_set_prefs', { prefs: { ...demo.craft_prefs, job: { ...demo.craft_prefs.job, job: 26 } } })
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { goal: { job: 26 } } })
 })
 test('objectif hors d’atteinte : le plan le dit', async () => {
   replies.job_plan = { ...demo.job_plan, reached: 82, goal: { ...demo.job_plan.goal, to: 100 } }
   render(JobsModule, { state: sample() })
   expect(await screen.findByText('Le plan s’arrête au niveau 82 : plus assez de recettes avec un prix connu.')).toBeInTheDocument()
 })
+test('la revente estimée ou douteuse se voit dans le bilan', async () => {
+  replies.job_plan = { ...demo.job_plan, resaleEstimated: true, suspicious: true }
+  render(JobsModule, { state: sample() })
+  await screen.findByTestId('job-total')
+  expect(plain(document.body)).toContain('≈ +83 650 kamas')
+  expect(plain(document.body)).toContain('Un prix utilisé est très différent des précédents')
+})
+test('ajouter aux courses, puis changer d’objectif', async () => {
+  render(JobsModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: 'Ajouter aux courses' }))
+  expect(invoke).toHaveBeenCalledWith('job_to_basket')
+  expect(screen.getByRole('button', { name: 'Ajouté aux courses' })).toBeDisabled()
+  replies.job_plan = { ...demo.job_plan, steps: [{ ...demo.job_plan.steps[0], count: 9 }] }
+  await user.selectOptions(screen.getByLabelText('Métier'), 'Alchimiste')
+  expect(await screen.findByRole('button', { name: 'Ajouter aux courses' })).toBeEnabled()
+})
+test('l’éditeur reste ouvert quand l’objet quitte la liste', async () => {
+  render(JobsModule, { state: sample() })
+  const first = demo.job_plan.toCheck[0].item
+  await user.click(await screen.findByRole('button', { name: `Prix de ${first.name}` }))
+  const field = await screen.findByLabelText(/^(Lot de 1|Offre la moins chère)$/)
+  replies.job_plan = { ...demo.job_plan, toCheck: demo.job_plan.toCheck.slice(1) }
+  await user.clear(field)
+  await user.type(field, '55{Enter}')
+  await screen.findByText('Terminé')
+  expect(screen.getByLabelText(/^(Lot de 1|Offre la moins chère)$/)).toBeInTheDocument()
+})
 test('saisir un prix manquant depuis le plan de métier', async () => {
   render(JobsModule, { state: sample() })
   const first = demo.job_plan.toCheck[0].item
   await user.click(await screen.findByRole('button', { name: `Prix de ${first.name}` }))
   replies.craft_sheet = demo.resource
-  expect(await screen.findByLabelText(/Lot de 1$|Offre la moins chère/)).toBeInTheDocument()
+  expect(await screen.findByLabelText(/^(Lot de 1|Offre la moins chère)$/)).toBeInTheDocument()
 })
 test('les ingrédients à consulter se copient', async () => {
   render(JobsModule, { state: sample() })

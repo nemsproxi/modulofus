@@ -3,7 +3,7 @@ use crate::geometry::Rect;
 use crate::input::{Action, MouseButton, Router, Trigger};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::{collections::BTreeMap, fs, io};
+use std::{collections::BTreeMap, io};
 
 pub const VERSION: u32 = 1;
 
@@ -96,7 +96,8 @@ impl Default for Settings {
     }
 }
 
-fn parse(text: &str) -> Result<Settings, String> {
+/// Vérifie et complète des réglages.
+pub fn parse(text: &str) -> Result<Settings, String> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|_| "Ce fichier de réglages est illisible.".to_string())?;
     match value.get("version").and_then(|v| v.as_u64()) {
@@ -124,17 +125,17 @@ pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
     files::save(path, settings)
 }
 
-pub fn import(path: &Path) -> Result<Settings, String> {
-    parse(&fs::read_to_string(path).map_err(|e| format!("Lecture impossible : {e}"))?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn load(path: &Path) -> (Settings, Option<String>) {
         let loaded = open(path);
         (loaded.value.unwrap_or_default(), loaded.warning)
+    }
+    fn import(path: &Path) -> Result<Settings, String> {
+        parse(&fs::read_to_string(path).unwrap())
     }
     fn dir() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
