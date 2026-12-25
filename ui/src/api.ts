@@ -1,0 +1,73 @@
+import { invoke as tauriInvoke } from '@tauri-apps/api/core'
+
+export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede'
+export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2'
+export type Trigger = { mouse: MouseButton } | { key: { vk: number; ctrl: boolean; alt: boolean; shift: boolean } }
+export type Action = 'next' | 'previous' | 'stopRepeat' | { account: string }
+export type ClickMethod = 'background' | 'foreground'
+export interface PanelState { enabled: boolean; visible: boolean; pinned: boolean }
+export interface Settings {
+  launcher: PanelState
+  panels: Record<ModuleId, PanelState>
+  bindings: [Trigger, Action][]
+  order: string[]
+  repeat_unchecked: string[]
+  click_method: ClickMethod
+}
+export interface Account {
+  id: number; name: string | null; minimized: boolean; active: boolean; checked: boolean; sameShape: boolean
+}
+export interface AppState {
+  settings: Settings; accounts: Account[]; repeat: boolean; needsAdmin: boolean; warning: string | null
+}
+
+/** Hors de Tauri (tests, aperçu dans un navigateur), les commandes ne font rien. */
+export const inTauri = '__TAURI_INTERNALS__' in window
+
+export const backend = {
+  invoke: async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
+    inTauri ? tauriInvoke<T>(command, args) : (undefined as T),
+}
+
+const KEYS: Record<number, string> = {
+  8: 'Retour', 9: 'Tab', 13: 'Entrée', 19: 'Pause', 20: 'Verr. maj', 32: 'Espace', 33: 'Page préc.', 34: 'Page suiv.',
+  35: 'Fin', 36: 'Début', 37: '←', 38: '↑', 39: '→', 40: '↓', 45: 'Inser', 46: 'Suppr',
+  106: 'Pavé *', 107: 'Pavé +', 109: 'Pavé -', 110: 'Pavé .', 111: 'Pavé /', 222: '²',
+}
+const BUTTONS: Record<MouseButton, string> = {
+  left: 'Clic gauche', right: 'Clic droit', middle: 'Molette', x1: 'Souris 4', x2: 'Souris 5',
+}
+
+export function triggerName(trigger: Trigger): string {
+  if ('mouse' in trigger) return BUTTONS[trigger.mouse]
+  const { vk, ctrl, alt, shift } = trigger.key
+  let key = KEYS[vk] ?? `Touche ${vk}`
+  if (vk >= 112 && vk <= 135) key = `F${vk - 111}`
+  else if (vk >= 96 && vk <= 105) key = `Pavé ${vk - 96}`
+  else if ((vk >= 48 && vk <= 57) || (vk >= 65 && vk <= 90)) key = String.fromCharCode(vk)
+  return [ctrl && 'Ctrl', alt && 'Alt', shift && 'Maj', key].filter(Boolean).join(' + ')
+}
+
+export const sameAction = (a: Action, b: Action) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Exemple affiché hors de Tauri. */
+export function sample(): AppState {
+  const panel = (enabled: boolean): PanelState => ({ enabled, visible: true, pinned: true })
+  const account = (id: number, name: string | null, more: Partial<Account> = {}): Account => ({
+    id, name, minimized: false, active: false, checked: true, sameShape: true, ...more,
+  })
+  return {
+    settings: {
+      launcher: panel(true),
+      panels: { windows: panel(true), craft: panel(false), jobs: panel(false), ganymede: panel(false) },
+      bindings: [
+        [{ mouse: 'x2' }, 'next'],
+        [{ mouse: 'x1' }, 'previous'],
+        [{ key: { vk: 119, ctrl: false, alt: false, shift: false } }, 'stopRepeat'],
+      ],
+      order: [], repeat_unchecked: [], click_method: 'background',
+    },
+    accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
+    repeat: false, needsAdmin: false, warning: null,
+  }
+}

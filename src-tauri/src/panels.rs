@@ -60,6 +60,7 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
         .shadow(false)
         .resizable(false)
         .maximizable(false)
+        .disable_drag_drop_handler() // sinon le glisser-déposer des comptes ne marche pas
         .skip_taskbar(label != LAUNCHER)
         .always_on_top(state.pinned)
         .visible(false)
