@@ -4,3 +4,8 @@ pub mod accounts;
 pub mod input;
 pub mod repeat;
 pub mod settings;
+pub mod catalog;
+pub mod prices;
+pub mod cost;
+pub mod jobs;
+pub mod workshop;
