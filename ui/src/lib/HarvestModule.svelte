@@ -5,8 +5,9 @@
   import Input from './Field.svelte'
   import { kamas, parseCount, plural } from './format'
   import Frame from './Frame.svelte'
-  import { circuit, type Field, fields, jobs, length, resources } from './harvest'
+  import { circuit, type Field, fields, fieldWorth, jobs, length, resources } from './harvest'
   import { changes, onTarget } from './live.svelte'
+  import { clock, hourly, note, pace } from './pace'
   import { copyChoice, elsewhere, hopsOf, route, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
@@ -18,6 +19,9 @@
   let zone = $state.raw<Field | null>(null)
   let step = $state(-1)
   let prices = $state.raw(new Map<number, number>())
+  /** Départ du tour en cours. */
+  let started = 0
+  let laps = $state(0)
 
   function read(): { picked?: number[]; most?: number; job?: string } { try { return JSON.parse(localStorage.getItem('harvest') ?? '{}') } catch { return {} } }
   function save() { try { localStorage.setItem('harvest', JSON.stringify({ picked: [...picked], most, job })) } catch { /* sans gravité */ } }
@@ -39,9 +43,23 @@
     zone = null
     save()
   }
-  function open(z: Field) { zone = z; step = -1 }
+  function open(z: Field) { zone = z; step = -1; started = 0 }
+  // Un autre choix de ressources ou de cartes fait un autre tour.
+  let lap = $derived(zone ? `récolte|${zone.key}|${[...picked].sort((a, b) => a - b).join(',')}|${loop.length}` : '')
+  let speed = $derived(laps >= 0 && lap ? pace(lap) : null)
+  let worth = $derived(zone ? fieldWorth(picked, zone.key, loop, prices) : null)
   onTarget((name) => { const r = resources.find((r) => r.name === name); if (r) { picked.clear(); picked.add(r.id); job = r.job; zone = null } })
+  /** Seul le bouton « suite » fait un vrai tour : un clic dans la liste saute des cartes. */
+  function next() {
+    const i = (step + 1) % loop.length
+    if (i === 0) {
+      if (started && step === loop.length - 1) { note(lap, Date.now() - started); laps += 1 }
+      started = Date.now()
+    }
+    go(i)
+  }
   function go(i: number) {
+    if (i !== (step + 1) % loop.length) started = 0
     step = i
     const p = spot(loop[i].x, loop[i].y, loop[i].world)
     const { space, mode } = copyChoice()
@@ -58,8 +76,12 @@
       <polygon points={loop.map((p) => `${p.x},${p.y}`).join(' ')} />
       {#each loop as p, i (i)}<circle cx={p.x} cy={p.y} r={0.16 + 0.24 * Math.sqrt(p.count / top)} class={{ now: i === step, done: i < step }}><title>{p.x},{p.y} : {p.count}</title></circle>{/each}
     </svg>
-    <div class="buttons"><button class="btn" onclick={() => go((step + 1) % loop.length)}>{step < 0 ? 'Copier le départ' : `Copier la suite (${((step + 1) % loop.length) + 1}/${loop.length})`}</button></div>
-    <div class="row"><span class="grow">Cartes au plus</span><Input label="Cartes au plus" value={String(most)} commit={(t) => { const n = parseCount(t, 2, 80); if (n === null) return false; most = n; step = -1; save() }} /></div>
+    <div class="buttons"><button class="btn" onclick={next}>{step < 0 ? 'Copier le départ' : `Copier la suite (${((step + 1) % loop.length) + 1}/${loop.length})`}</button></div>
+    {#if worth?.value}
+      <p>Au moins <b>{kamas(worth.value)}</b> kamas par tour{speed ? `, ${kamas(hourly(worth.value, speed.ms))} par heure` : ''}{worth.unknown ? `, ${plural(worth.unknown, 'prix', 'prix')} inconnu${worth.unknown > 1 ? 's' : ''}` : ''}</p>
+      <p class="mut">{speed ? `Tour en ${clock(speed.ms)} en moyenne, sur ${speed.tries}.` : 'Ton temps se mesure tout seul en suivant la boucle avec ce bouton.'} Compté à 1 ressource par récolte.</p>
+    {/if}
+    <div class="row"><span class="grow">Cartes au plus</span><Input label="Cartes au plus" value={String(most)} commit={(t) => { const n = parseCount(t, 2, 80); if (n === null) return false; most = n; step = -1; started = 0; save() }} /></div>
     {#each loop as p, i (i)}
       <button class={['row result link', { now: i === step }]} onclick={() => go(i)}><span class="mut n">{i + 1}</span><span class="grow">{p.x},{p.y}</span><span class="mut">{plural(p.count, 'ressource')}</span></button>
     {/each}

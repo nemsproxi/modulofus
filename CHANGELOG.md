@@ -1,5 +1,9 @@
 # Versions de ModuloFus
 
+## 0.1.16
+- Récolte : ce que rapporte un tour de circuit, et par heure. Ton temps se mesure tout seul en suivant la boucle
+- Donjons : chronomètre un run, et la rentabilité s'affiche aussi par heure
+
 ## 0.1.15
 - Fiches de donjon : la mécanique du boss quand le jeu l'explique, et les quêtes liées, en un clic
 - Donjons, nouvel onglet Grille : place ton perso et la cible, et vois où mènent une symétrie ou un sort dévié par la confusion, comme chez le Comte Harebourg

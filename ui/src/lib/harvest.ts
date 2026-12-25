@@ -40,6 +40,27 @@ export function fields(ids: Iterable<number>): Field[] {
   }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
+/** Valeur d'un tour à une ressource par récolte. Un banc partagé vaut son poisson choisi le moins cher : rien ne dit lequel sort. */
+export function fieldWorth(ids: Iterable<number>, key: string, loop: Stop[], prices: Map<number, number>): { value: number; unknown: number } {
+  const kept = new Set(loop.map((p) => `${p.x},${p.y}`))
+  const groups = new Map<number, number[]>()
+  for (const id of ids) {
+    const group = shared.get(id) || -id
+    groups.set(group, [...(groups.get(group) ?? []), id])
+  }
+  let [value, unknown] = [0, 0]
+  for (const members of groups.values()) {
+    const here = members.filter((id) => (spots.get(id) ?? []).some(([zone, , , , w]) => `${zone}|${w}` === key))
+    if (!here.length) continue
+    const known = here.flatMap((id) => prices.get(id) ?? [])
+    unknown += here.length - known.length
+    if (!known.length) continue
+    const count = (spots.get(here[0]) ?? []).filter(([zone, x, y, , w]) => `${zone}|${w}` === key && kept.has(`${x},${y}`)).reduce((s, p) => s + p[3], 0)
+    value += count * Math.min(...known)
+  }
+  return { value: Math.round(value), unknown }
+}
+
 const gap = (a: Stop, b: Stop) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 /** Cartes à parcourir pour faire la boucle. */
 export const length = (loop: Stop[]) => (loop.length < 2 ? 0 : loop.reduce((s, p, i) => s + gap(p, loop[(i + 1) % loop.length]), 0))

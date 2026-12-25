@@ -9,6 +9,7 @@
   import Frame from './Frame.svelte'
   import { guide, openSite } from './links'
   import { changes, onTarget } from './live.svelte'
+  import { clock, forget, hourly, note, pace } from './pace'
   import { copyChoice, elsewhere, fold, hopsOf, route, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
@@ -42,6 +43,16 @@
     .filter((r) => r.loot.value > 0 && r.key !== null)
     .map((r) => ({ ...r, gain: (r.loot.value - r.key!) * team }))
     .sort((a, b) => b.gain - a.gain).slice(0, 40))
+  /** Run en cours : donjon et départ. */
+  let run = $state.raw<{ name: string; at: number } | null>(null)
+  let timed = $state(0)
+  const lasts = (name: string) => (timed >= 0 ? pace(`donjon|${name}`) : null)
+  let missed = $state(false)
+  function chrono(d: Dungeon) {
+    missed = false
+    if (run?.name === d.name) { missed = !note(`donjon|${d.name}`, Date.now() - run.at); run = null; timed += 1 }
+    else run = { name: d.name, at: Date.now() }
+  }
   function open(d: Dungeon) { picked = d; query = ''; tab = 'sheet' }
   onTarget((name) => { const d = dungeons.find((d) => d.name === name); if (d) open(d) })
   function go(d: Dungeon) {
@@ -81,7 +92,12 @@
       <div class="buttons">
         {#if picked.at}<button class="btn" onclick={() => go(picked!)}>Copier le trajet</button>{/if}
         <button class="btn" onclick={() => openSite(guide(picked!.name))}>Chercher un guide</button>
+        <button class="btn" onclick={() => chrono(picked!)}>{run?.name === picked.name ? 'Run fini' : 'Chronométrer un run'}</button>
       </div>
+      {#if missed}<p class="mut">Durée non retenue : il faut entre 20 secondes et 2 heures.</p>{/if}
+      {#if run && run.name !== picked.name}<p class="mut">Un run est en cours dans {run.name}.</p>{/if}
+      {let took = $derived(lasts(picked.name))}
+      {#if took}<p class="mut">{clock(took.ms)} en moyenne, sur {took.tries} <button class="small-link" onclick={() => { forget(`donjon|${picked!.name}`); timed += 1 }}>effacer</button></p>{/if}
       {#each picked.keys as [id, n] (id)}
         <div class="row"><span class="grow">{n > 1 ? `${n} × ` : ''}<CopyName name={items[id] ?? others[id] ?? `Objet ${id}`} /></span>
           <span class={['num', { mut: others[id] }]}>{others[id] ? 'prix non suivi' : worth.get(id)?.cost == null ? 'prix ?' : kamas(worth.get(id)!.cost! * n)}</span></div>
@@ -105,9 +121,10 @@
     {#each ranking as r (r.d.name)}
       <div class="row"><span class="grow text"><button class="link" onclick={() => open(r.d)}>{r.d.name}</button><br />
           <span class="mut">niv. {r.d.level}, entrée {kamas(r.key!)}{r.d.keys.some(([id]) => others[id]) ? ' plus un objet au prix non suivi' : ''}{r.loot.unknown ? `, ${plural(r.loot.unknown, 'objet')} sans prix` : ''}</span></span>
-        <span class={['num', { gain: r.gain > 0 }]}>{signed(r.gain)}</span></div>
+        {let took = $derived(lasts(r.d.name))}
+        <span class={['num right', { gain: r.gain > 0 }]}>{signed(r.gain)}{#if took}<br /><span class="mut">{signed(hourly(r.gain, took.ms))} par heure</span>{/if}</span></div>
     {:else}<p class="mut">Il manque les prix des butins de boss et des clés. Ils se relèvent quand tu ouvres l'HDV.</p>{/each}
-    {#if ranking.length}<p class="mut">Butin moyen des boss, moins les clés, pour {plural(team, 'personnage')}. Les autres monstres s'ajoutent en plus.</p>{/if}
+    {#if ranking.length}<p class="mut">Butin moyen des boss, moins les clés, pour {plural(team, 'personnage')}. Les autres monstres s'ajoutent en plus. Chronomètre un run dans une fiche pour voir le gain par heure.</p>{/if}
   {:else if tab === 'grid'}<BattleGrid />
   {:else}
     <div class="row"><span class="grow">Ton retrait</span><Field label="Ton retrait" value={String(mine.removal)} commit={(t) => set('removal', t, 2000)} /></div>

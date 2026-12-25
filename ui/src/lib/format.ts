@@ -5,7 +5,7 @@ export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + intege
 export const percent = (n: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: n < 100 ? 1 : 0 }).format(n)} %`
 /** Nombre moyen de runes. */
 export const runes = (n: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: n < 10 ? 2 : 0 }).format(n)
-export const plural = (n: number, word: string) => `${kamas(n)} ${word}${n > 1 ? 's' : ''}`
+export const plural = (n: number, word: string, many = `${word}s`) => `${kamas(n)} ${n > 1 ? many : word}`
 
 /** Prix tapé par le joueur. `null` : champ vide. `undefined` : illisible. */
 export function parsePrice(text: string): number | null | undefined {
