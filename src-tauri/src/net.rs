@@ -109,7 +109,7 @@ pub async fn net_install() -> Result<(), String> {
         let content = modulofus_update::npcap()?;
         let file = std::env::temp_dir().join("ModuloFus-npcap.exe");
         std::fs::write(&file, content).map_err(|e| format!("Impossible d'enregistrer l'installeur ({e})."))?;
-        modulofus_win::companion::launch(&file)
+        modulofus_win::companion::install(&file)
     };
     tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
 }

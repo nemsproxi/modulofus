@@ -47,7 +47,7 @@ pub fn browse(url: &str) -> Result<(), String> {
 }
 
 /// Lance un installeur. Windows demande lui-même l'accord du joueur s'il faut des droits d'administrateur.
-pub fn launch(file: &std::path::Path) -> Result<(), String> {
+pub fn install(file: &Path) -> Result<(), String> {
     let result = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(file), None, None, SW_SHOWNORMAL) };
     (result.0 as usize > 32).then_some(()).ok_or_else(|| "L'installation n'a pas été lancée.".into())
 }
