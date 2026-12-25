@@ -397,6 +397,14 @@ fn list(lines: &[Line], words: &[Word], catalog: &Catalog) -> Vec<Seen> {
     out
 }
 
+/// Nombre de mots qui forment « moyen ». Windows perd parfois une lettre : « mo en ».
+fn means(words: &[&Word]) -> Option<usize> {
+    (1..=2.min(words.len())).find(|n| {
+        let text: String = words[..*n].iter().map(|w| fold(&w.text)).collect();
+        text.starts_with("mo") && distance(&text, "moyen") <= 1
+    })
+}
+
 /// Aucun objet du jeu ne porte ce numéro.
 const UNKNOWN: ItemId = 0;
 
@@ -418,10 +426,11 @@ pub fn read(lines: &[Line], catalog: &Catalog) -> Vec<Seen> {
     for word in &words {
         if is(word, "prix") {
             let next = band(&words, word, word.right() - 1.0, word.right() + 14.0 * word.h);
-            if next.first().is_some_and(|w| fold(&w.text) == "moyen") {
+            if let Some(length) = means(&next) {
                 // « Prix moyen du lot » n'est pas un prix à l'unité.
-                let whole_lot = next.iter().skip(1).take(2).any(|w| matches!(fold(&w.text).as_str(), "du" | "lot"));
-                let value = amount(next.into_iter().skip(1)).map(|(v, _)| v).filter(|_| !whole_lot);
+                let rest = &next[length..];
+                let whole_lot = rest.iter().take(2).any(|w| matches!(fold(&w.text).as_str(), "du" | "lot"));
+                let value = amount(rest.iter().copied()).map(|(v, _)| v).filter(|_| !whole_lot);
                 if let (Some(value), Some(i)) = (value, owner(word, 75.0)) {
                     seen[i].average = seen[i].average.or(Some(value));
                 }
@@ -694,6 +703,17 @@ mod tests {
         let mut lines = market();
         lines.push(line(438.0, &[("1", 91.0), ("000", 103.0), ("999", 267.0), ("000", 292.0)]));
         assert_eq!(read(&lines, &catalog())[0].offers.get(&1000), Some(&Some(999_000)));
+    }
+    #[test]
+    fn moyen_mal_lu() {
+        for words in [&[("mo", 136.0), ("en", 160.0)][..], &[("moyen", 136.0)], &[("moyer", 136.0)], &[("MOYEN:", 136.0)]] {
+            let mut lines = tooltip();
+            let mut all = vec![("Prix", 100.0)];
+            all.extend(words);
+            all.extend([(":", 181.0), ("41", 195.0), ("500", 213.0)]);
+            lines[2] = line(300.0, &all);
+            assert_eq!(read(&lines, &catalog())[0].average, Some(41_500), "{words:?}");
+        }
     }
     #[test]
     fn le_prix_moyen_du_lot_n_est_pas_le_prix_unitaire() {
