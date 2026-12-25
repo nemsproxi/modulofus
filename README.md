@@ -47,7 +47,7 @@ ModuloFus lance l'appli [Ganymède](https://ganymede-app.com) officielle, à ins
 
 `npm ci`, puis `npm test`, `npm run check` et `cargo test -p modulofus-core` partout. Sous Windows : `cargo test --workspace -- --test-threads=1` et `npm run tauri dev`.
 
-Publier une version : remplir `CHANGELOG.md`, `node tools/version.mjs 0.1.4`, commit, puis `git tag v0.1.4 && git push origin v0.1.4`.
+Publier une version : remplir `CHANGELOG.md`, `node tools/version.mjs 0.1.4`, puis fusionner dans `main`. GitHub fabrique, teste et publie l'installeur.
 
 - `crates/core` : les décisions, sans Windows
 - `crates/win` : souris, clavier, fenêtres et moteur
