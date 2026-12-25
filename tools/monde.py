@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Fabrique ui/src/data/{lieux,almanax,archimonstres,butin,donjons,quetes}.json à partir des fichiers du jeu.
+"""Fabrique ui/src/data/{lieux,almanax,archimonstres,butin,donjons,quetes,recolte}.json à partir des fichiers du jeu.
 
 Usage : python3 -I tools/monde.py VERSION DOSSIER [DOSSIER...]
 Fichiers de dofusdude/dofus3-main : fr, npcs, quests, quest_objectives, quest_steps, maps_information, subareas,
 monsters, dungeons, achievements, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
-worldmapsdata, monsterminibossesdata.
+worldmapsdata, monsterminibossesdata, skillsdata, maps.sqlite.
 
 Aucune position n'est inventée : un PNJ sans position dans les fichiers est absent du résultat.
 """
 import json
 import re
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -291,3 +292,67 @@ quests.sort(key=lambda q: (q[1].lower(), q[0]))
 # numéro, nom, niveau, départ [PNJ, x, y, monde], étapes [nom, [but, x, y, monde]]
 write("quetes", {"version": version, "quests": quests})
 print(f"  {len(quests)} quêtes")
+
+# --- Récolte ---
+
+# Image posée sur la carte -> ressource. Trouvé en comparant les zones de chaque image à celles que le jeu donne à chaque
+# ressource. Les poissons partagent leurs images : ils n'y sont pas.
+LOOKS = {
+    "Bois de Frêne": [650], "Bois de Châtaignier": [651], "Bois de Noyer": [652], "Bois de Chêne": [653],
+    "Bois d'Érable": [654], "Bois d'If": [655], "Bois de Merisier": [656], "Bois d'Ébène": [657], "Bois de Charme": [658],
+    "Bois d'Orme": [659], "Bois de Bombu": [681], "Bois d'Oliviolet": [682], "Bois de Bambou": [685],
+    "Bois de Bambou Sombre": [686], "Bois de Bambou Sacré": [1029], "Bois de Kaliptus": [689], "Bois de Tremble": [1289],
+    "Bois de Noisetier": [3222], "Bois d'Aquajou": [3551], "Bois de Pin": [7247],
+    "Blé": [660], "Houblon": [661], "Lin": [662], "Chanvre": [663], "Orge": [664], "Seigle": [665], "Malt": [667],
+    "Avoine": [701], "Riz": [5864, 5865, 5866], "Maïs": [3227, 3228, 3229], "Millet": [3234], "Quisnoa": [3554],
+    "Ortie": [3212], "Sauge": [3213], "Trèfle à 5 feuilles": [677], "Menthe Sauvage": [678], "Orchidée Freyesque": [679],
+    "Edelweiss": [680], "Graine de Pandouille": [684], "Perce-Neige": [1288], "Belladone": [3223], "Mandragore": [3226],
+    "Ginseng": [3230], "Salikrone": [3555],
+    "Fer": [1081], "Cuivre": [1075, 2200], "Bronze": [1074, 2188], "Kobalte": [1063, 2205], "Manganèse": [1078, 2206],
+    "Étain": [1077, 2203], "Argent": [1072, 2186], "Bauxite": [1073], "Or": [1079, 2208], "Dolomite": [2202],
+    "Silicate": [2209], "Obsidienne": [1290], "Écume de mer": [3553], "Cendrepierre": [7249, 7250],
+}
+skills = {s["gatheredRessourceItem"]: s for s in rows("skillsdata", "gatheredRessourceItem") if s["gatheredRessourceItem"] > 0}
+job_names = {2: "Bûcheron", 24: "Mineur", 26: "Alchimiste", 28: "Paysan", 36: "Pêcheur"}
+by_name = {item_names[i]: i for i in skills if i in item_names}
+looks = {look: by_name[name] for name, all_looks in LOOKS.items() for look in all_looks}
+base = next(f / "maps.sqlite" for f in folders if (f / "maps.sqlite").exists())
+
+
+def harvest_zones(item):
+    return {a["id"] for a in areas.values() if item in a["harvestables"]["Array"]}
+
+
+points = {row for row in sqlite3.connect(f"file:{base}?mode=ro", uri=True).execute("select distinct mapId, cellId, gfxId from map_interactions") if row[2] in looks}
+fields, left_out = {}, 0
+for map_id, _, look in points:
+    item, place = looks[look], maps.get(map_id)
+    # Le jeu doit confirmer que cette ressource pousse dans cette zone.
+    if not place or place["subAreaId"] not in harvest_zones(item) or zone(place["subAreaId"]) is None or worlds.get(place["worldMap"]) == "Mappemondes":
+        left_out += 1
+        continue
+    fields.setdefault(item, {}).setdefault(map_id, 0)
+    fields[item][map_id] += 1
+field_worlds = ["", "intérieur"]
+
+
+def world_id(m):
+    name = {1: "", -1: "intérieur"}.get(maps[m]["worldMap"], worlds.get(maps[m]["worldMap"], "autre carte"))
+    if name not in field_worlds:
+        field_worlds.append(name)
+    return field_worlds.index(name)
+
+
+assert left_out < len(points) * 0.08, "trop de points hors des zones officielles : les images ont changé"
+write("recolte", {
+    "version": version,
+    "zones": zones,
+    # objet, nom, métier, niveau, puis [zone, x, y, nombre, monde]
+    "resources": sorted([
+        [i, item_names[i], job_names[skills[i]["parentJobId"]], skills[i]["levelMin"],
+         sorted([zone(maps[m]["subAreaId"]), maps[m]["posX"], maps[m]["posY"], n, world_id(m)] for m, n in spots.items())]
+        for i, spots in fields.items()
+    ], key=lambda r: (r[2], r[3], r[1])),
+    "worlds": field_worlds,
+})
+print(f"  {len(fields)} ressources, {len(points) - left_out} points, {left_out} écartés")

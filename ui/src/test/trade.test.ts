@@ -200,6 +200,12 @@ test('recherche globale : donjon et quête', async () => {
   await user.click(await screen.findByRole('option', { name: /^Antre du Dragon Cochon.*Donjon, niv. 100/ }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'dungeons', target: 'Antre du Dragon Cochon' })
 })
+test('recherche globale : ressource à récolter', async () => {
+  show(SearchModule)
+  await user.type(screen.getByRole('searchbox'), 'orchidée frey')
+  await user.click(await screen.findByRole('option', { name: /Récolte, Alchimiste niv. 80/ }))
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'harvest', target: 'Orchidée Freyesque' })
+})
 test('déplacements : zaap doublé pour laisser charger la carte', async () => {
   show(TravelModule)
   await user.selectOptions(screen.getByRole('combobox', { name: 'Commande copiée' }), 'Zaap doublé, puis /travel')

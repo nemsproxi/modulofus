@@ -15,6 +15,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Recherche globale | une seule barre pour les lieux, objets et archimonstres |
 | Ganymède | lancer l'appli officielle et placer sa fenêtre |
 | Déplacements | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
+| Récolte | où pousse chaque ressource, zones les plus fournies, circuit à suivre carte par carte |
 | Quêtes | étapes et positions de chaque quête, trajet en un clic, lien vers son guide |
 | Donjons | boss, résistances, clé, butin, succès, rentabilité, retrait PA/PM |
 | Butin | quels monstres donnent une ressource, ou où la récolter |

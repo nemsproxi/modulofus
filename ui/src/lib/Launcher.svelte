@@ -25,6 +25,7 @@
     ] },
     { title: 'Monde', modules: [
       { id: 'travel', name: 'Déplacements' },
+      { id: 'harvest', name: 'Récolte' },
       { id: 'quests', name: 'Quêtes' },
       { id: 'dungeons', name: 'Donjons' },
       { id: 'loot', name: 'Butin' },

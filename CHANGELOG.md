@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.9
+- Nouveau module Récolte : où pousse chaque ressource, les zones les plus fournies, et un circuit en boucle à suivre carte par carte
+- Tu peux combiner plusieurs ressources dans le même circuit
+- 58 ressources des quatre métiers de récolte ; les poissons n'y sont pas encore
+
 ## 0.1.8
 - Nouveau module Donjons : boss, résistances, esquives, clé et son prix, butin, succès, et trajet en un clic
 - Rentabilité des donjons pour toute ton équipe, clés déduites, et calcul du retrait de PA et de PM

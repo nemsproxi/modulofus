@@ -4,6 +4,7 @@
   import loot from '../data/butin.json'
   import quests from '../data/quetes.json'
   import { dungeons } from './dungeons'
+  import { resources } from './harvest'
   import type { Item } from '../workshop'
   import { copy, toast } from './CopyName.svelte'
   import type { Desk } from './desk'
@@ -55,6 +56,8 @@
       ...items.slice(0, EACH).map((i) => ({ id: `i${i.id}`, name: i.name, detail: `Prix & craft, ${i.kind}, niv. ${i.level}`, run: goTo('craft', String(i.id)) })),
       ...(loot.items as [number, string][]).filter((i) => has(i[1])).slice(0, EACH)
         .map((i) => ({ id: `l${i[0]}`, name: i[1], detail: "Butin : où l'obtenir", run: goTo('loot', String(i[0])) })),
+      ...resources.filter((r) => has(r.name)).slice(0, EACH)
+        .map((r) => ({ id: `h${r.id}`, name: r.name, detail: `Récolte, ${r.job} niv. ${r.level}`, run: goTo('harvest', r.name) })),
       ...dungeons.filter((d) => has([d.name, ...d.bosses.map((b) => b.name)].join(' '))).slice(0, EACH)
         .map((d) => ({ id: `d${d.name}`, name: d.name, detail: `Donjon, niv. ${d.level}, ${d.bosses.map((b) => b.name).join(', ')}`, run: goTo('dungeons', d.name) })),
       ...(quests.quests as unknown as [number, string, number][]).filter((q) => has(q[1])).slice(0, EACH)
