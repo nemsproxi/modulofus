@@ -9,7 +9,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ ; un bouton installe [Npcap](https://npcap.com), le pilote gratuit nécessaire) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
-| Prix de vente | remet tes ventes au bon prix dans l'HDV, après te les avoir montrées. Demande l'Écoute réseau. Clique et tape à ta place : Ankama l'interdit |
+| Prix de vente | parcourt tes ventes dans l'HDV et donne le prix à mettre pour être le moins cher. Demande l'Écoute réseau. Clique à ta place dans la liste : Ankama l'interdit |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
 | Bonnes affaires | équipements sous-cotés d'après leurs jets, et lots à redécouper |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |

@@ -33,9 +33,15 @@ pub struct Row {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
     pub item: ItemId,
+    /// Taille de lot écrite sous « Quantité ».
+    pub lot: Option<u32>,
     /// Nombre lu dans le champ du prix. `whole` : il commence bien au bord du champ.
     pub shown: Option<u64>,
     pub whole: bool,
+    /// Les deux lectures ont vu ce même nombre.
+    pub sure: bool,
+    /// Rien n'est écrit dans le champ. Un champ illisible n'est pas vide.
+    pub blank: bool,
     pub field: Spot,
     pub modify: Spot,
 }
@@ -148,7 +154,8 @@ pub fn read(lines: &[Line], catalog: &Catalog) -> Option<Tab> {
         let Some(item) = identify(catalog, &label[..long].join(" "), None) else { continue };
         let Some(price) = number(&line.iter().filter(|w| w.x > lot.x + 4.0 * h).copied().collect::<Vec<_>>()) else { continue };
         let cell: Vec<&Word> = line.iter().filter(|w| (w.x - lot.x).abs() < 3.5 * h).copied().collect();
-        let lot = number(&cell).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
+        // Une lettre dans la case : « 1OO » n'est pas 1.
+        let lot = number(&cell).filter(|_| !cell.iter().any(|w| w.text.contains(char::is_alphabetic))).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
         rows.push(Row { item, lot, price, at: spot(name.x + 4.0 * h, y) });
     }
     Some(Tab { rows, panel: panel(&words, left, catalog), list: spot(lot.x - 8.0 * h, name.y + 22.0 * h) })
@@ -165,19 +172,28 @@ fn panel(words: &[&Word], right: f32, catalog: &Catalog) -> Option<Panel> {
     }
     // « Prix du lot », puis le champ juste dessous.
     let title = side.iter().find(|w| is(w, "prix") && side.iter().any(|d| is(d, "du") && near(d, w))).copied()?;
-    let mut field: Vec<&Word> = side.iter().filter(|w| w.y > title.y + 1.2 * h && w.y < title.y + 4.6 * h && w.h < 2.2 * h).copied().collect();
+    let mut field: Vec<&Word> = side.iter().filter(|w| w.y > title.y + 1.2 * h && w.y < title.y + 4.6 * h && w.x < title.x + 13.0 * h).copied().collect();
     field.sort_by(|a, b| a.x.total_cmp(&b.x));
+    // À droite du champ se trouve le symbole du kama, souvent lu comme un chiffre.
+    let amount: Vec<&Word> = field.iter().filter(|w| w.h < 2.2 * h).copied().collect();
+    let quantity = side.iter().find(|w| is(w, "quantite"))?;
+    let lots: Vec<&Word> = side.iter().filter(|w| w.y > quantity.y + 1.8 * h && w.y < quantity.y + 5.0 * h && w.x < quantity.x + 8.0 * h).copied().collect();
+    let lot = number(&lots).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
     // Nom : les lignes au-dessus de « Niv. ».
     let level = find("niv")?;
     let mut names: Vec<&Word> = side.iter().filter(|w| w.y + 0.5 * h < level.y && level.y - w.y < 5.0 * h && w.x > level.x - h).copied().collect();
     names.sort_by(|a, b| (a.y / h).round().total_cmp(&(b.y / h).round()).then(a.x.total_cmp(&b.x)));
     let item = identify(catalog, &names.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "), None)?;
-    let first = field.iter().find(|w| w.text.starts_with(|c: char| c.is_ascii_digit()));
+    let first = amount.iter().find(|w| w.text.starts_with(|c: char| c.is_ascii_digit()));
     Some(Panel {
         item,
-        shown: number(&field),
+        lot,
+        shown: number(&amount).filter(|_| amount.len() == field.len()),
+        sure: false,
+        blank: field.is_empty(),
         whole: first.is_some_and(|w| w.x - title.x < 1.6 * h),
-        field: spot(title.x + 4.0 * h, title.y + 3.4 * h),
+        // Après le dernier chiffre : au milieu, le curseur couperait le nombre en deux.
+        field: spot(title.x + 13.0 * h, title.y + 3.4 * h),
         modify: spot(modify.x + modify.w / 2.0, middle(modify)),
     })
 }
@@ -187,8 +203,10 @@ pub fn agree(a: Tab, b: &Tab) -> Tab {
     let same = |r: &Row, o: &Row| (o.item, o.price) == (r.item, r.price) && (o.at.1 - r.at.1).abs() < 12;
     let rows = a.rows.into_iter().filter_map(|r| b.rows.iter().find(|o| same(&r, o)).map(|o| Row { lot: r.lot.filter(|l| o.lot == Some(*l)), ..r })).collect();
     let panel = a.panel.zip(b.panel.as_ref()).filter(|(a, b)| a.item == b.item).map(|(a, b)| {
-        let sure = (a.shown, a.whole) == (b.shown, b.whole);
-        Panel { shown: a.shown.filter(|_| sure), ..a }
+        let sure = a.shown.is_some() && (a.shown, a.whole) == (b.shown, b.whole);
+        // Une seule des deux lectures a réussi : c'est admis pour regarder, jamais pour valider.
+        let (shown, whole) = if sure || b.shown.is_none() { (a.shown, a.whole) } else if a.shown.is_none() { (b.shown, b.whole) } else { (None, false) };
+        Panel { lot: a.lot.filter(|l| b.lot == Some(*l)), shown, whole, sure, blank: a.blank && b.blank, ..a }
     });
     Tab { rows, panel, list: a.list }
 }
@@ -280,6 +298,8 @@ pub enum End {
     NotTyped,
     /// Le changement n'est pas confirmé par le jeu.
     NotConfirmed,
+    /// Le jeu a changé d'autres ventes en même temps.
+    Several,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -318,8 +338,8 @@ enum Phase {
     Focused(Key, u64),
     Cleared(Key, u64),
     Typed(Key, u64),
-    /// « Modifier » cliqué. Ventes à l'ancien et au nouveau prix avant le clic.
-    Sent(Key, u64, usize, usize),
+    /// « Modifier » cliqué.
+    Sent(Key, u64),
     Scrolled,
 }
 
@@ -332,6 +352,8 @@ pub struct Robot {
     waits: u32,
     decided: HashMap<Key, Verdict>,
     before: Vec<Row>,
+    /// Ses ventes juste avant « Modifier ».
+    sold: Vec<Key>,
     /// Défilements de suite sans rien de nouveau.
     still: u32,
     last: Option<Tab>,
@@ -345,7 +367,7 @@ const STILL: u32 = 4;
 
 impl Robot {
     pub fn new(job: Job, floor: u64, most: usize) -> Self {
-        Self { job, floor, most, phase: Phase::Top, waits: 0, decided: HashMap::new(), before: Vec::new(), still: 0, last: None, changes: 0, notes: Vec::new() }
+        Self { job, floor, most, phase: Phase::Top, waits: 0, decided: HashMap::new(), before: Vec::new(), sold: Vec::new(), still: 0, last: None, changes: 0, notes: Vec::new() }
     }
 
     pub fn changes(&self) -> usize {
@@ -383,9 +405,11 @@ impl Robot {
         if view.own.is_empty() {
             return self.wait(End::NoSales);
         }
+        if let Phase::Sent(key, target) = self.phase {
+            return self.sent(key, target, view.own);
+        }
         let lost = match self.phase {
             Phase::Focused(..) | Phase::Cleared(..) | Phase::Typed(..) => End::NotTyped,
-            Phase::Sent(..) => End::NotConfirmed,
             _ => End::NoTab,
         };
         // Deux regards de suite doivent dire la même chose : le jeu est peut-être en train de changer d'affichage.
@@ -395,7 +419,6 @@ impl Robot {
             return self.wait(lost);
         }
         let own = view.own;
-        let count = |key: Key| own.iter().filter(|k| **k == key).count();
         match self.phase {
             Phase::Top => {
                 self.still = if tab.rows == self.before { self.still + 1 } else { 0 };
@@ -428,7 +451,7 @@ impl Robot {
                 self.to(Phase::Scrolled, Gesture::Down(tab.list))
             }
             Phase::Opening(key) => {
-                let open = tab.panel.filter(|p| p.item == key.item && p.shows(key.price));
+                let open = tab.panel.filter(|p| p.item == key.item && p.lot.is_none_or(|l| l == key.lot) && (matches!(self.job, Job::Check) || p.shows(key.price)));
                 // Un lot identique est déjà décidé : le jeu ne renvoie pas toujours la fiche.
                 let verdict = self.decided.get(&key).copied().or_else(|| (view.sheet)(key.item).map(|s| decide(key, &s, own, self.floor)));
                 let (Some(panel), Some(mut verdict)) = (open, verdict) else {
@@ -452,32 +475,46 @@ impl Robot {
             }
             Phase::Focused(key, target) => match &tab.panel {
                 // Toujours le même lot, et son prix intact.
-                Some(p) if p.item == key.item && p.shows(key.price) => self.to(Phase::Cleared(key, target), Gesture::Clear),
+                Some(p) if p.item == key.item && p.lot == Some(key.lot) && p.shows(key.price) => self.to(Phase::Cleared(key, target), Gesture::Clear),
                 _ => self.wait(End::NotTyped),
             },
             Phase::Cleared(key, target) => match &tab.panel {
                 // Le champ a changé : le curseur y est bien. Sinon, les chiffres lanceraient des raccourcis du jeu.
-                Some(p) if p.item == key.item && p.shown.is_none_or(|n| n < 10) => self.to(Phase::Typed(key, target), Gesture::Type(target)),
+                Some(p) if p.item == key.item && p.lot == Some(key.lot) && p.blank => self.to(Phase::Typed(key, target), Gesture::Type(target)),
                 _ => self.wait(End::NotTyped),
             },
             Phase::Typed(key, target) => match &tab.panel {
-                Some(p) if p.item == key.item && p.shows(target) && count(key) > 0 => {
-                    let (modify, changed) = (p.modify, Key { price: target, ..key });
-                    self.to(Phase::Sent(key, target, count(key), count(changed)), Gesture::Click(modify))
+                Some(p) if p.item == key.item && p.lot == Some(key.lot) && p.sure && p.shows(target) && own.contains(&key) => {
+                    let modify = p.modify;
+                    self.sold = own.to_vec();
+                    self.to(Phase::Sent(key, target), Gesture::Click(modify))
                 }
                 _ => self.wait(End::NotTyped),
             },
-            Phase::Sent(key, target, before, after) => {
-                // La preuve vient du jeu, pas de l'écran.
-                let changed = Key { price: target, ..key };
-                if count(key) < before && count(changed) > after {
-                    self.changes += 1;
-                    self.decided.insert(changed, Verdict::Best);
-                    return self.to(Phase::Pick, Gesture::Look);
-                }
-                self.wait(End::NotConfirmed)
-            }
+            Phase::Sent(..) => Gesture::Look,
         }
+    }
+
+    /// La preuve vient du jeu, pas de l'écran : cette vente a changé, et elle seule.
+    fn sent(&mut self, key: Key, target: u64, own: &[Key]) -> Gesture {
+        let changed = Key { price: target, ..key };
+        let sorted = |mut list: Vec<Key>| {
+            list.sort_unstable_by_key(|k| (k.item, k.lot, k.price));
+            list
+        };
+        let (now, mut wanted) = (sorted(own.to_vec()), self.sold.clone());
+        if now == sorted(wanted.clone()) {
+            return self.wait(End::NotConfirmed);
+        }
+        if let Some(one) = wanted.iter_mut().find(|k| **k == key) {
+            *one = changed;
+        }
+        if now != sorted(wanted) {
+            return Gesture::Stop(End::Several);
+        }
+        self.changes += 1;
+        self.decided.insert(changed, Verdict::Best);
+        self.to(Phase::Pick, Gesture::Look)
     }
 }
 
@@ -544,6 +581,10 @@ mod tests {
         deaf: bool,
         /// Un clic dans le champ ne lui donne pas le curseur.
         lost_focus: bool,
+        /// Le champ devient illisible une fois cliqué.
+        hidden: bool,
+        /// Les cases cochées s'accumulent : « Modifier » vaut pour toutes.
+        boxes: bool,
         clicks: usize,
     }
     const VISIBLE: usize = 5;
@@ -551,12 +592,13 @@ mod tests {
         fn new(rows: &[(ItemId, u64)], rivals: &[(ItemId, u64)]) -> Self {
             Self {
                 rows: rows.iter().map(|(i, p)| key(*i, *p)).collect(), rivals: rivals.iter().copied().collect(), top: 0, chosen: None,
-                field: String::new(), focus: false, silent: false, typo: None, deaf: false, lost_focus: false, clicks: 0,
+                field: String::new(), focus: false, silent: false, typo: None, deaf: false, lost_focus: false, hidden: false, boxes: false, clicks: 0,
             }
         }
         fn tab(&self) -> Tab {
             let shown = self.rows.iter().enumerate().skip(self.top).take(VISIBLE);
-            let panel = self.chosen.map(|i| Panel { item: self.rows[i].item, shown: self.field.parse().ok(), whole: true, field: (1, 1), modify: (2, 2) });
+            let panel = self.chosen.map(|i| Panel {
+                item: self.rows[i].item, lot: Some(1), shown: self.field.parse().ok(), whole: true, sure: true, blank: self.field.is_empty() && !self.hidden, field: (1, 1), modify: (2, 2) });
             Tab { rows: shown.map(|(i, k)| Row { item: k.item, lot: None, price: k.price, at: (100, (i - self.top) as i32) }).collect(), panel, list: (100, 100) }
         }
         fn run(&mut self, job: Job, most: usize) -> (End, Robot) {
@@ -575,14 +617,22 @@ mod tests {
                     Gesture::Click((2, 2)) => {
                         self.clicks += 1;
                         if !self.deaf {
-                            self.rows[self.chosen.unwrap()].price = self.field.parse().unwrap();
+                            let price = self.field.parse().unwrap();
+                            self.rows[self.chosen.unwrap()].price = price;
+                            if self.boxes {
+                                self.rows.iter_mut().for_each(|r| r.price = price);
+                            }
                         }
                     }
                     Gesture::Click((_, y)) => {
                         let i = self.top + y as usize;
                         (self.chosen, self.field, self.focus) = (Some(i), self.rows[i].price.to_string(), false);
                     }
-                    Gesture::Clear => if self.focus { self.field.clear() },
+                    Gesture::Clear => {
+                        if self.focus || self.hidden {
+                            self.field.clear();
+                        }
+                    }
                     Gesture::Type(n) => {
                         assert!(self.focus, "tapé hors du champ : les chiffres lanceraient des raccourcis du jeu");
                         self.field = self.typo.map_or(n.to_string(), Into::into);
@@ -652,6 +702,18 @@ mod tests {
         let mut f = Fake::new(&[(1, 1000)], &[(1, 950)]);
         f.lost_focus = true;
         assert_eq!((f.both(50).0, f.clicks), (End::NotTyped, 0));
+    }
+    #[test]
+    fn un_champ_illisible_n_est_pas_un_champ_vide() {
+        let mut f = Fake::new(&[(1, 1000)], &[(1, 950)]);
+        (f.lost_focus, f.hidden) = (true, true);
+        assert_eq!((f.both(50).0, f.clicks), (End::NotTyped, 0));
+    }
+    #[test]
+    fn plusieurs_ventes_changees_d_un_coup_arretent_tout() {
+        let mut f = Fake::new(&[(1, 1000), (2, 1000), (3, 1000)], &[(1, 950), (2, 950)]);
+        f.boxes = true;
+        assert_eq!((f.both(50).0, f.clicks), (End::Several, 1));
     }
     #[test]
     fn sans_confirmation_du_jeu_tout_s_arrete() {

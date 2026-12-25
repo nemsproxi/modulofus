@@ -1,5 +1,6 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
+  import { copy, toast } from './CopyName.svelte'
   import Field from './Field.svelte'
   import { kamas, parseCount, plural } from './format'
   import Frame from './Frame.svelte'
@@ -8,7 +9,7 @@
   let { state: app }: { state: AppState } = $props()
   type Verdict = 'best' | 'noAverage' | 'unread' | { change: number } | { tooLow: number } | { tooFar: number } | { moved: number }
   interface Note { name: string; item: number; lot: number; price: number; verdict: Verdict; count: number }
-  interface Status { running: boolean; checking: boolean; account: string; changes: number; notes: Note[]; end: string | null; finished: boolean }
+  interface Status { running: boolean; checking: boolean; account: string; changes: number; notes: Note[]; end: string | null; finished: boolean; can_apply: boolean }
   const live = changes()
   let status = $state.raw<Status | null>(null)
   let error = $state('')
@@ -26,7 +27,8 @@
   let lowered = $derived((status?.notes ?? []).filter((n) => target(n) !== null))
   let kept = $derived((status?.notes ?? []).filter((n) => target(n) === null))
   const id = (n: Note) => `${n.item}-${n.lot}-${n.price}`
-  let ready = $derived(!!status?.checking && status.finished && !stale && lowered.length > 0)
+  let fresh = $derived(!!status?.checking && status.finished && !stale && lowered.length > 0)
+  let ready = $derived(fresh && !!status?.can_apply)
   let chosen = $derived(lowered.filter((n) => !off.includes(id(n))))
   /** 2 % du nouveau prix, arrondi au-dessus, pour chaque lot. */
   let tax = $derived(chosen.reduce((s, n) => s + n.count * Math.ceil(target(n)! * 0.02), 0))
@@ -73,10 +75,10 @@
     <ol>
       <li>Dans Dofus, ouvre l'HDV, onglet <b>Vente</b>, sans rien par-dessus.</li>
       <li>Vérifie : ModuloFus lit tes ventes, sans changer aucun prix.</li>
-      <li>Décoche ce que tu veux garder, puis applique.</li>
+      {#if status?.can_apply}<li>Décoche ce que tu veux garder, puis applique.</li>{:else}<li>Copie chaque nouveau prix d'un clic, et colle-le dans le jeu.</li>{/if}
     </ol>
     <div class="row"><span class="grow">Jamais sous ce % du prix moyen</span><Field label="Jamais sous ce % du prix moyen" value={String(rules.floor)} commit={(t) => set('floor', t, 30, 100)} /></div>
-    <div class="row"><span class="grow">Changements au plus</span><Field label="Changements au plus" value={String(rules.most)} commit={(t) => set('most', t, 1, 100)} /></div>
+    {#if status?.can_apply}<div class="row"><span class="grow">Changements au plus</span><Field label="Changements au plus" value={String(rules.most)} commit={(t) => set('most', t, 1, 100)} /></div>{/if}
     <div class="buttons"><button class="btn" onclick={check}>Vérifier mes prix</button>
       {#if ready}<button class="btn" disabled={!chosen.length} onclick={apply}>Appliquer {plural(Math.min(lots, rules.most), 'prix', 'prix')}</button>{/if}</div>
     {#if status?.end}<p class={{ warn: !status.finished }} role="status">{status.end}{status.checking ? '' : ` ${plural(status.changes, 'prix changé', 'prix changés')}.`}</p>{/if}
@@ -86,21 +88,24 @@
   {#if lowered.length}
     <h3>{status!.checking ? 'À baisser' : status!.finished ? 'Baissés' : 'Commencés'}{status!.account ? `, ${status!.account}` : ''}</h3>
     {#each lowered as n (id(n))}
-      <label class="row">{#if ready}<input type="checkbox" checked={!off.includes(id(n))} onchange={() => toggle(n)} />{/if}<span class="grow">{n.count > 1 ? `${n.count} × ` : ''}{n.name}{n.lot > 1 ? `, lot de ${kamas(n.lot)}` : ''}</span><span class="mut num">{kamas(n.price)}</span><span class="num to">{kamas(target(n)!)}</span></label>
+      <svelte:element this={ready ? 'label' : 'div'} class="row">{#if ready}<input type="checkbox" checked={!off.includes(id(n))} onchange={() => toggle(n)} />{/if}<span class="grow">{n.count > 1 ? `${n.count} × ` : ''}{n.name}{n.lot > 1 ? `, lot de ${kamas(n.lot)}` : ''}</span><span class="mut num">{kamas(n.price)}</span>{#if status!.checking && !status!.can_apply}<button class="to num copy" title="Copier ce prix" aria-label={`Copier ${kamas(target(n)!)}, ${n.name}`} onclick={() => copy(String(target(n)))}>{kamas(target(n)!)}</button>{:else}<span class="num to">{kamas(target(n)!)}</span>{/if}</svelte:element>
     {/each}
-    {#if ready}<p class="mut">Taxe à prévoir : environ {kamas(tax)} kamas, 2 % par changement.</p>{/if}
+    {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
+    {#if fresh && !status!.can_apply}<p class="mut">ModuloFus ne change pas encore les prix à ta place. Avant de modifier, regarde qu'une seule vente est cochée dans la liste du jeu.</p>{/if}
+    {#if fresh}<p class="mut">Taxe à prévoir : environ {kamas(tax)} kamas, 2 % par changement.</p>{/if}
   {/if}
   {#if kept.length}
     <details><summary>{plural(kept.length, 'prix laissé', 'prix laissés')}</summary>
       {#each kept as n (id(n))}<div class="row"><span class="grow text">{n.name}{n.lot > 1 ? `, lot de ${kamas(n.lot)}` : ''}<br /><span class="mut">{why(n.verdict)}</span></span><span class="num">{kamas(n.price)}</span></div>{/each}
     </details>
   {/if}
-  <p class="mut">Ici, ModuloFus clique et tape à ta place. Ankama l'interdit : ton compte peut être banni. À toi de décider.</p>
+  <p class="mut">Ici, ModuloFus clique à ta place. Ankama l'interdit : ton compte peut être banni. À toi de décider.</p>
 </Frame>
 
 <style>
   p { margin: 6px 0; }
   ol { margin: 6px 0; padding-left: 20px; }
+  .copy { text-decoration: underline dotted; text-underline-offset: 3px; }
   .to { color: var(--ac); font-weight: 650; }
   .text { padding: 4px 0; }
   summary { cursor: pointer; padding: 6px 0; }

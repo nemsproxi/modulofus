@@ -220,6 +220,7 @@ impl Desk {
                 if talk.lost() {
                     // Un lot a pu être repris sans qu'on le sache.
                     self.followed.clear();
+                    lock(&self.handle.state::<Net>().heard).sales.clear();
                 }
                 events
             };
@@ -400,11 +401,13 @@ impl Desk {
                 self.note("listed", new.item, new.quantity, new.price);
                 Ok(true)
             }
-            Event::Repriced { uid, price } => {
-                if let Some((_, key)) = lock(&net.heard).sales.get_mut(account).and_then(|l| l.iter_mut().find(|(u, _)| *u == uid)) {
-                    key.price = price;
+            Event::Repriced(list) => {
+                for (uid, price) in list {
+                    if let Some((_, key)) = lock(&net.heard).sales.get_mut(account).and_then(|l| l.iter_mut().find(|(u, _)| *u == uid)) {
+                        key.price = price;
+                    }
+                    book.lock().repriced(uid, price, tax, now)?;
                 }
-                book.lock().repriced(uid, price, tax, now)?;
                 Ok(true)
             }
             Event::Removed(uid) => {

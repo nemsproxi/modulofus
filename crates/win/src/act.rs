@@ -1,7 +1,7 @@
 //! Gestes faits à la place du joueur, quand il l'a demandé : clic, saisie d'un prix, défilement.
 #![allow(non_snake_case)] // `dwFlags` est un nom de Windows
 
-use crate::click::press_left;
+use crate::click::{hover, press_left};
 use std::{thread::sleep, time::Duration};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
@@ -19,15 +19,19 @@ fn key(code: VIRTUAL_KEY, unicode: u16, flags: KEYBD_EVENT_FLAGS) {
 }
 
 pub fn click(x: i32, y: i32) {
+    hover(x, y);
     press_left(x, y);
 }
 
 /// Vide le champ où est le curseur. « Tout sélectionner » n'est pas compris par tous les champs : l'ancien prix est effacé
 /// depuis la fin. `may` est demandé avant chaque touche. Rend faux si c'est interrompu.
 pub fn clear(may: impl Fn() -> bool) -> bool {
-    let press = |code| {
-        key(code, 0, KEYBD_EVENT_FLAGS(0));
-        key(code, 0, KEYEVENTF_KEYUP);
+    let press = |code: VIRTUAL_KEY| {
+        // Certains jeux lisent la touche physique. Fin est une touche « étendue ».
+        let scan = unsafe { MapVirtualKeyW(u32::from(code.0), MAPVK_VK_TO_VSC) } as u16;
+        let more = if code == VK_END { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
+        key(code, scan, more);
+        key(code, scan, more | KEYEVENTF_KEYUP);
     };
     if !may() {
         return false;

@@ -329,7 +329,8 @@ pub enum Event {
     Listings { list: Vec<Listing>, place: u64, tax: u64 },
     /// `place` : l'HDV ouvert à ce moment, s'il est connu.
     Listed { new: Listing, place: Option<u64> },
-    Repriced { uid: u64, price: u64 },
+    /// Numéro et nouveau prix de chaque lot changé.
+    Repriced(Vec<(u64, u64)>),
     Removed(u64),
     /// Équipements possédés, avec leurs jets.
     Gear(Vec<Own>),
@@ -600,10 +601,15 @@ impl Talk {
             self.own.push(new.uid);
             return Some(Event::Listed { new, place: self.place });
         }
-        if let Some(change) = f.message(1).filter(|c| f.only(&[1]) && c.only(&[3, 4, 5, 6, 7])) {
-            let (price, uid) = (change.int(3)?, change.int(7)?);
-            if (1..=SALE_LASTS as u64).contains(&change.int(4)?) && change.int(5).is_some() {
-                return Some(Event::Repriced { uid, price });
+        if f.only(&[1]) {
+            let change = |bytes| {
+                let c = Fields::read(bytes).filter(|c| c.only(&[3, 4, 5, 6, 7]))?;
+                let left = c.int(4).filter(|l| (1..=SALE_LASTS as u64).contains(l));
+                left.and(c.int(5)).and(Some((c.int(7)?, c.int(3)?)))
+            };
+            // Le jeu peut changer plusieurs lots d'un coup.
+            if let Some(list) = f.bytes(1).map(change).collect::<Option<Vec<_>>>().filter(|l| !l.is_empty()) {
+                return Some(Event::Repriced(list));
             }
         }
         // Seulement si le joueur vient de reprendre ce lot : une vente pourrait avoir la même forme.
@@ -860,7 +866,8 @@ mod tests {
         t.read(true, "ventes", &view, &c);
         t.read(true, "x", &new, &c);
         let change = b(1, &[n(3, 39_997), n(4, 2_419_200), n(5, 1), n(6, 563), n(7, 563)].concat());
-        assert_eq!(t.read(true, "x", &change, &c), [Event::Repriced { uid: 563, price: 39_997 }]);
+        assert_eq!(t.read(true, "x", &change, &c), [Event::Repriced(vec![(563, 39_997)])]);
+        assert_eq!(t.read(true, "x", &[&change[..], &change[..]].concat(), &c), [Event::Repriced(vec![(563, 39_997); 2])], "plusieurs lots d'un coup");
         assert!(t.read(true, "x", &n(2, 10), &c).is_empty(), "un nombre quelconque");
         assert!(t.read(true, "x", &n(2, 563), &c).is_empty(), "le joueur n'a rien repris");
         t.read(false, "x", &[n(1, 563), n(2, u64::MAX)].concat(), &c);

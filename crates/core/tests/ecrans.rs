@@ -65,8 +65,9 @@ fn liste_de_l_hdv() {
 }
 #[test]
 fn onglet_vente() {
+    // Les deux lectures brutes de la même image, comme dans l'appli.
     let (_, catalog, lines) = screen("hdv-vente");
-    let tab = sell::read(&lines, &catalog).expect("onglet Vente");
+    let tab = sell::agree(sell::read(&lines, &catalog).expect("onglet Vente"), &sell::read(&screen("hdv-vente-grand").2, &catalog).unwrap());
     let rows: Vec<(&str, u64)> = tab.rows.iter().map(|r| (catalog.item(r.item).unwrap().name.as_str(), r.price)).collect();
     // Certaines lignes ne sont pas lues sur cette image : elles sont absentes, jamais fausses.
     assert!(rows.len() >= 7, "{rows:?}");
@@ -77,7 +78,8 @@ fn onglet_vente() {
     let (x, y, w, h) = sell::area(&lines).unwrap();
     assert!(x < 24.0 && y < 60.0 && x + w > 770.0 && y + h > 640.0, "{x} {y} {w} {h}");
     let p = tab.panel.expect("lot choisi");
-    assert_eq!((catalog.item(p.item).unwrap().name.as_str(), p.shown, p.whole), ("Bave de Mol Usk", Some(7970), true));
+    assert_eq!((catalog.item(p.item).unwrap().name.as_str(), p.lot, p.shown, p.whole), ("Bave de Mol Usk", Some(1), Some(7970), true));
+    assert!(!p.sure && !p.blank, "le champ n'est lu qu'une fois sur deux : assez pour regarder, pas pour valider");
     // Milieu du champ du prix et du bouton Modifier, loin de Retirer.
     assert!((24..168).contains(&p.field.0) && (197..226).contains(&p.field.1), "{:?}", p.field);
     assert!((140..248).contains(&p.modify.0) && (411..439).contains(&p.modify.1), "{:?}", p.modify);

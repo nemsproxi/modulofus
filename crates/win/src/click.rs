@@ -42,6 +42,11 @@ fn send_mouse(x: i32, y: i32, button: MOUSE_EVENT_FLAGS) {
 }
 
 /// Clic gauche simulé. La position voyage avec le clic : bouger la souris entre-temps ne le dévie pas.
+/// Amène la souris, sans cliquer. Le jeu doit voir le survol avant l'appui, sinon il peut ignorer le clic.
+pub fn hover(x: i32, y: i32) {
+    send_mouse(x, y, MOUSE_EVENT_FLAGS(0));
+    sleep(PRESS);
+}
 pub fn press_left(x: i32, y: i32) {
     send_mouse(x, y, MOUSEEVENTF_LEFTDOWN);
     sleep(PRESS);
@@ -106,9 +111,7 @@ fn foreground(id: WindowId, x: i32, y: i32) {
             return;
         }
     }
-    // Le jeu doit voir le survol avant l'appui, sinon il peut ignorer le clic.
-    send_mouse(p.x, p.y, MOUSE_EVENT_FLAGS(0));
-    sleep(PRESS);
+    hover(p.x, p.y);
     press_left(p.x, p.y);
     sleep(PRESS);
 }
