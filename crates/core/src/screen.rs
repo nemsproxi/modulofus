@@ -615,8 +615,8 @@ pub fn read_chat(text: &str, catalog: &Catalog) -> Option<ChatTrade> {
     };
     let item = |name: &str| identify(catalog, name.trim_matches(['[', ']', '(', ')', '.', ' ']), None);
     let lower = body.to_lowercase();
-    // Mettre en minuscules peut changer la longueur de certains caractères : les positions ne valent que si elle est égale.
-    if lower.len() != body.len() {
+    // Mettre en minuscules change la taille de quelques lettres d'autres langues : les positions ne vaudraient plus rien.
+    if !lower.chars().map(char::len_utf8).eq(body.chars().map(char::len_utf8)) {
         return None;
     }
     let minute = hour * 60 + minute;
@@ -852,5 +852,7 @@ mod tests {
         for other in ["[21:04] 7 x [Sable Fin] (5 kamas)", "[21:04] Kiwi : salut", "", "[25:99] 1 x [Sable Fin] (5 kamas)", "[21:04] 1 x [Truc inconnu] (5 kamas)", "é:à"] {
             assert_eq!(read_chat(other, &c), None, "{other}");
         }
+        // « İ » grandit en minuscules et « ẞ » rétrécit : même longueur au total, mais une position au milieu du « é ».
+        assert_eq!(read_chat("[21:04] + 5 kama İventeé1 ẞ", &c), None);
     }
 }
