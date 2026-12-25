@@ -6,6 +6,7 @@
   import CostHint from './CostHint.svelte'
   import Field from './Field.svelte'
   import Flags from './Flags.svelte'
+  import Icon from './Icon.svelte'
   import { ago, kamas, parseCount, signed } from './format'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
@@ -84,14 +85,13 @@
       <Field label="Objets obtenus par craft" value={String(s.makes)} commit={(t) => count(t, 1, (n) => backend.invoke('craft_change', { change: { makes: { item: id, count: n } } }))} /></div>
   {/if}
   {let lowest = $derived(s.offers.find((o) => o.lot === 1)?.price ?? 0)}
-  <div class="links">
-    {#if lowest > 1}<button class="small-link" onclick={() => copy(String(lowest - 1))}>Copier 1 kama de moins</button>{/if}
-    <button class="small-link" onclick={() => openSite(itemPage(s!.item.id))}>Fiche DofusDB</button>
-  </div>
+  {#if lowest > 1}<button class="btn minus" onclick={() => copy(String(lowest - 1))}><Icon name="copy" />Copier 1 kama de moins<b class="num" aria-hidden="true">{kamas(lowest - 1)}</b></button>{/if}
+  <button class="small-link" onclick={() => openSite(itemPage(s!.item.id))}>Fiche DofusDB</button>
 {/if}
 
 <style>
-  .links { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+  .minus { display: flex; align-items: center; gap: 9px; width: 100%; margin: 8px 0 6px; }
+  .minus b { margin-left: auto; font-weight: 600; }
   .way { width: 92px; margin: 2px 0 4px; padding: 2px 4px; font-size: 13px; height: 26px; }
   .head { display: flex; align-items: start; gap: 8px; }
   h2 { flex: 1; margin: 6px 0 0; font-size: 18px; line-height: 1.25; }
