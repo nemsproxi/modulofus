@@ -2,7 +2,7 @@
 
 use modulofus_core::catalog::{ItemId, JobId};
 use modulofus_core::prices::Reading;
-use modulofus_core::workshop::{Change, ItemView, JobView, Prefs, Sheet, Shopping, Workshop};
+use modulofus_core::workshop::{Change, CostView, ItemView, JobView, Prefs, Sheet, Shopping, Workshop};
 use modulofus_win::engine::App;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -55,6 +55,10 @@ pub async fn craft_search(shop: Shared<'_>, text: String, craftable: bool) -> Re
 #[tauri::command]
 pub async fn craft_sheet(shop: Shared<'_>, id: ItemId) -> Reply<Option<Sheet>> {
     Ok(shop.lock().sheet(id, now()))
+}
+#[tauri::command]
+pub async fn craft_costs(shop: Shared<'_>, items: Vec<(ItemId, u64)>) -> Reply<Vec<Option<CostView>>> {
+    Ok(shop.lock().costs(&items, now()))
 }
 #[tauri::command]
 pub async fn craft_history(shop: Shared<'_>, id: ItemId) -> Reply<Vec<Reading>> {

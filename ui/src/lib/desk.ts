@@ -1,6 +1,8 @@
 export interface Task { id: number; text: string; repeat: 'never' | 'daily' | 'weekly'; doneOn: string | null }
 export interface Timer { id: number; text: string; seconds: number; endsAt: number | null; rang: boolean }
-export interface Desk { notes: string; tasks: Task[]; timers: Timer[] }
+export interface Desk {
+  notes: string; tasks: Task[]; timers: Timer[]; favorites: string[]; captures: Record<string, number[]>
+}
 
 /** Jour local, « 2026-12-25 ». */
 export const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

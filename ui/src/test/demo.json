@@ -1,4 +1,117 @@
 {
+  "craft_costs": [
+    {
+      "blocked": false,
+      "craft": false,
+      "estimated": false,
+      "lots": [
+        [
+          1,
+          4
+        ]
+      ],
+      "missing": 0,
+      "old": false,
+      "oldest": 1798200000,
+      "surplus": 0,
+      "suspicious": false,
+      "total": 3280,
+      "uncompared": false
+    },
+    {
+      "blocked": false,
+      "craft": false,
+      "estimated": false,
+      "lots": [],
+      "missing": 1,
+      "old": false,
+      "oldest": null,
+      "surplus": 0,
+      "suspicious": false,
+      "total": 0,
+      "uncompared": false
+    },
+    {
+      "blocked": false,
+      "craft": true,
+      "estimated": false,
+      "lots": [],
+      "missing": 0,
+      "old": false,
+      "oldest": 1798200000,
+      "surplus": 0,
+      "suspicious": false,
+      "total": 360,
+      "uncompared": true
+    },
+    {
+      "blocked": false,
+      "craft": true,
+      "estimated": false,
+      "lots": [],
+      "missing": 0,
+      "old": true,
+      "oldest": 1797940800,
+      "surplus": 0,
+      "suspicious": false,
+      "total": 23960,
+      "uncompared": true
+    },
+    {
+      "blocked": false,
+      "craft": false,
+      "estimated": false,
+      "lots": [
+        [
+          1,
+          9
+        ]
+      ],
+      "missing": 0,
+      "old": false,
+      "oldest": 1798200000,
+      "surplus": 0,
+      "suspicious": false,
+      "total": 7380,
+      "uncompared": false
+    },
+    {
+      "blocked": false,
+      "craft": false,
+      "estimated": false,
+      "lots": [
+        [
+          1,
+          1
+        ]
+      ],
+      "missing": 0,
+      "old": false,
+      "oldest": 1798200000,
+      "surplus": 0,
+      "suspicious": false,
+      "total": 820,
+      "uncompared": false
+    },
+    {
+      "blocked": false,
+      "craft": false,
+      "estimated": false,
+      "lots": [
+        [
+          1,
+          2
+        ]
+      ],
+      "missing": 0,
+      "old": false,
+      "oldest": 1798200000,
+      "surplus": 0,
+      "suspicious": false,
+      "total": 1640,
+      "uncompared": false
+    }
+  ],
   "craft_history": [
     {
       "at": 1797768000,
@@ -1038,6 +1151,46 @@
     },
     "suspicious": false,
     "total": 43820
+  },
+  "desk_get": {
+    "captures": {
+      "Kiwi-Bleu": [
+        2354,
+        2312
+      ]
+    },
+    "favorites": [],
+    "notes": "Rendez-vous guilde 21 h",
+    "tasks": [
+      {
+        "doneOn": null,
+        "id": 1,
+        "repeat": "daily",
+        "text": "Almanax"
+      },
+      {
+        "doneOn": null,
+        "id": 2,
+        "repeat": "weekly",
+        "text": "Avis de recherche"
+      }
+    ],
+    "timers": [
+      {
+        "endsAt": 4102444800,
+        "id": 3,
+        "rang": false,
+        "seconds": 5400,
+        "text": "Enclos"
+      },
+      {
+        "endsAt": null,
+        "id": 4,
+        "rang": true,
+        "seconds": 600,
+        "text": "Four"
+      }
+    ]
   },
   "incomplete": {
     "average": null,

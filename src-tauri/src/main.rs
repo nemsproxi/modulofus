@@ -88,6 +88,7 @@ fn main() {
             workshop::craft_search,
             workshop::craft_sheet,
             workshop::craft_history,
+            workshop::craft_costs,
             workshop::craft_set_price,
             workshop::craft_ranking,
             workshop::craft_follow,

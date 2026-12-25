@@ -425,6 +425,15 @@ impl Workshop {
         one.map(|o| (o, false)).or_else(|| self.journal.average(item).map(|o| (o, true)))
     }
 
+    /// Moins cher entre l'achat et la fabrication, pour des objets donnés. `None` : objet inconnu du catalogue.
+    pub fn costs(&self, items: &[(ItemId, u64)], now: i64) -> Vec<Option<CostView>> {
+        let calc = self.calc();
+        let cost = |(id, n): &(ItemId, u64)| {
+            self.catalog.item(*id).map(|_| self.cost_view(calc.cost(*id, (*n).min(MAX_QUANTITY)), now))
+        };
+        items.iter().map(cost).collect()
+    }
+
     pub fn sheet(&self, id: ItemId, now: i64) -> Option<Sheet> {
         let item = self.view_id(id)?;
         let recipe = self.catalog.recipe(id);
@@ -660,6 +669,13 @@ mod tests {
         let (b, ring) = bench().ring();
         assert!(!b.w.sheet(ring, 1000 + 24 * 3600).unwrap().craft.old);
         assert!(b.w.sheet(ring, 1001 + 24 * 3600).unwrap().craft.old);
+    }
+    #[test]
+    fn cout_d_une_offrande() {
+        let (b, _) = bench().ring();
+        let c = b.w.costs(&[(b.id("Sable Fin"), 3), (4_000_000, 1)], 1000);
+        assert_eq!(c[0].as_ref().unwrap().total, 180);
+        assert!(c[1].is_none());
     }
     #[test]
     fn fiche_d_une_ressource_sans_recette() {

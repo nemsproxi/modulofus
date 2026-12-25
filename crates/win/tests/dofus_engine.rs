@@ -52,6 +52,12 @@ impl Bench {
     }
 }
 
+/// Met une fenêtre devant et attend que Windows l'ait fait.
+fn bring(w: &TestWindow) {
+    game::activate(w.0);
+    assert!(wait_for(|| game::foreground() == Some(w.0)), "devant : {:?}", game::foreground());
+}
+
 const X2: Trigger = Trigger::Mouse(MouseButton::X2);
 const F8: Trigger = Trigger::Key { vk: 0x77, ctrl: false, alt: false, shift: false };
 
@@ -74,7 +80,7 @@ fn passe_d_un_compte_a_l_autre_dans_l_ordre_choisi() {
     assert!(wait_for(|| b.names().len() == 3));
     b.app.set_order(vec!["Mangue".into(), "Kiwi".into(), "Prune".into()]);
     assert_eq!(b.names(), some(&["Mangue", "Kiwi", "Prune"]));
-    game::activate(mangue.0);
+    bring(&mangue);
     assert!(b.press(X2, 5, 5), "le bouton est avalé en jeu");
     assert!(wait_for(|| game::foreground() == Some(kiwi.0)));
     // Un compte fermé est sauté.
@@ -91,7 +97,7 @@ fn deux_appuis_rapides_avancent_de_deux_comptes() {
     let b = bench();
     assert!(wait_for(|| b.names().len() == 3));
     b.app.set_order(vec!["Kiwi".into(), "Prune".into(), "Mangue".into()]);
-    game::activate(kiwi.0);
+    bring(&kiwi);
     assert!(wait_for(|| b.app.view().accounts[0].active));
     b.press(X2, 5, 5);
     b.press(X2, 5, 5);
@@ -106,7 +112,7 @@ fn repete_le_clic_sur_les_comptes_coches_puis_f8() {
     let b = bench();
     assert!(wait_for(|| b.names().len() == 3));
     b.app.set_checked("Mangue".into(), false);
-    game::activate(kiwi.0);
+    bring(&kiwi);
     let mut p = POINT { x: 50, y: 70 };
     unsafe { ClientToScreen(kiwi.hwnd(), &mut p).unwrap() };
     let left = Trigger::Mouse(MouseButton::Left);
@@ -135,11 +141,9 @@ fn repart_de_la_fenetre_choisie_a_la_main() {
     b.app.set_order(vec!["Kiwi".into(), "Prune".into(), "Mangue".into()]);
     // Plusieurs fois, pour tomber entre deux relevés de la liste des fenêtres.
     for _ in 0..4 {
-        game::activate(kiwi.0);
+        bring(&kiwi);
         thread::sleep(Duration::from_millis(620));
-        game::activate(mangue.0);
-        // Bien moins que les 500 ms du relevé, mais assez pour que la fenêtre ait fini de s'activer.
-        thread::sleep(Duration::from_millis(60));
+        bring(&mangue);
         b.press(X2, 5, 5);
         assert!(wait_for(|| game::foreground() == Some(kiwi.0)), "après Mangue vient Kiwi : devant {:?}, k {} p {} m {}", game::foreground(), kiwi.0, _prune.0, mangue.0);
     }
@@ -153,7 +157,7 @@ fn clic_pendant_une_repetition_fenetre_par_fenetre() {
     assert!(wait_for(|| b.names().len() == 3));
     b.app.set_click_method(ClickMethod::Foreground);
     b.app.set_repeat(true);
-    game::activate(kiwi.0);
+    bring(&kiwi);
     let mut p = POINT { x: 50, y: 70 };
     unsafe { ClientToScreen(kiwi.hwnd(), &mut p).unwrap() };
     let left = Trigger::Mouse(MouseButton::Left);
@@ -180,7 +184,7 @@ fn f8_annonce_meme_quand_la_file_est_pleine() {
     let b = bench();
     assert!(wait_for(|| b.names().len() == 3));
     b.app.set_repeat(true);
-    game::activate(kiwi.0);
+    bring(&kiwi);
     let mut p = POINT { x: 50, y: 70 };
     unsafe { ClientToScreen(kiwi.hwnd(), &mut p).unwrap() };
     for _ in 0..12 {
@@ -237,10 +241,10 @@ fn annonce_le_compte_actif_apres_un_clic_dans_une_autre_fenetre() {
     let (kiwi, prune, _mangue) = accounts();
     let b = bench();
     assert!(wait_for(|| b.names().len() == 3));
-    game::activate(kiwi.0);
+    bring(&kiwi);
     let shown = |id| b.states.lock().unwrap().last().is_some_and(|s| s.accounts.iter().any(|a| a.active && a.id == id));
     assert!(wait_for(|| shown(kiwi.0)));
-    game::activate(prune.0);
+    bring(&prune);
     // Le clic arrive avant le relevé suivant.
     b.press(Trigger::Mouse(MouseButton::Left), 5, 5);
     assert!(wait_for(|| shown(prune.0)));

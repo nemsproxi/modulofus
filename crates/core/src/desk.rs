@@ -2,6 +2,7 @@
 
 use crate::files;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const MAX_TEXT: usize = 200;
@@ -49,6 +50,10 @@ pub struct Content {
     pub notes: String,
     pub tasks: Vec<Task>,
     pub timers: Vec<Timer>,
+    /// Lieux favoris du module Déplacements, tels que l'interface les nomme.
+    pub favorites: Vec<String>,
+    /// Archimonstres capturés, par personnage.
+    pub captures: BTreeMap<String, BTreeSet<u32>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -62,6 +67,9 @@ pub enum DeskChange {
     Start(u32),
     Stop(u32),
     RemoveTimer(u32),
+    Favorite { place: String, on: bool },
+    Capture { character: String, monster: u32, on: bool },
+    ForgetCaptures(String),
 }
 
 pub struct Desk {
@@ -122,6 +130,23 @@ impl Desk {
             DeskChange::Start(id) => timer(c, id, true),
             DeskChange::Stop(id) => timer(c, id, false),
             DeskChange::RemoveTimer(id) => c.timers.retain(|t| t.id != id),
+            DeskChange::Favorite { place, on } => {
+                c.favorites.retain(|p| *p != place);
+                if on {
+                    c.favorites.push(label(&place)?);
+                }
+            }
+            DeskChange::Capture { character, monster, on } => {
+                let list = c.captures.entry(label(&character)?).or_default();
+                if on {
+                    list.insert(monster);
+                } else {
+                    list.remove(&monster);
+                }
+            }
+            DeskChange::ForgetCaptures(character) => {
+                c.captures.remove(&character);
+            }
         }
         self.save()
     }
@@ -188,6 +213,21 @@ mod tests {
         for seconds in [0, -5, MAX_SECONDS + 1] {
             assert!(desk.apply(DeskChange::AddTimer { text: "x".into(), seconds }, 0).is_err());
         }
+    }
+    #[test]
+    fn favoris_et_captures_par_personnage() {
+        let (mut desk, dir) = desk();
+        for on in [true, true] {
+            desk.apply(DeskChange::Favorite { place: "0|Enileda|2|-16".into(), on }, 0).unwrap();
+        }
+        let capture = |character: &str, monster, on| DeskChange::Capture { character: character.into(), monster, on };
+        for c in [capture("Kiwi", 2270, true), capture("Kiwi", 2271, true), capture("Kiwi", 2270, false), capture("Prune", 9, true)] {
+            desk.apply(c, 0).unwrap();
+        }
+        desk.apply(DeskChange::ForgetCaptures("Prune".into()), 0).unwrap();
+        let again = Desk::open(dir.path()).0;
+        assert_eq!(again.content().favorites, ["0|Enileda|2|-16"]);
+        assert_eq!(again.content().captures, BTreeMap::from([("Kiwi".to_string(), BTreeSet::from([2271]))]));
     }
     #[test]
     fn un_minuteur_sonne_une_seule_fois() {

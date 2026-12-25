@@ -2,7 +2,7 @@
   let copied = $state('')
   let timer: ReturnType<typeof setTimeout> | undefined
   export const toast = { get text() { return copied } }
-  async function copy(name: string) {
+  export async function copy(name: string) {
     try {
       await navigator.clipboard.writeText(name)
       copied = `Copié : ${name}`
