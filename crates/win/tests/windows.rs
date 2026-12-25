@@ -8,11 +8,12 @@ use modulofus_core::input::{InputEvent, MouseButton, Trigger};
 use modulofus_core::catalog::Catalog;
 use modulofus_core::screen;
 use modulofus_core::settings::ClickMethod;
-use modulofus_win::{click, companion, game, hook, reader, snap};
+use modulofus_win::{click, companion, game, hook, net, reader, snap};
 use std::sync::{atomic::AtomicBool, mpsc};
 use std::{thread, time::Duration};
 use windows::Win32::Foundation::{COLORREF, LPARAM, POINT, RECT};
-use windows::core::w;
+use windows::core::{s, w};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, CreateFontW, CreateSolidBrush, FillRect, GdiFlush, GetDC, ReleaseDC, SelectObject, SetBkMode, SetTextColor, TextOutW,
     TRANSPARENT, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
@@ -236,4 +237,31 @@ fn lit_un_objet_affiche_dans_une_fenetre() {
     let catalog = Catalog::embedded();
     let seen = screen::read(&lines, &catalog);
     assert_eq!(seen.first().map(|s| (s.item, s.average)), Some((catalog.named("Anneau Ouroboulos").unwrap().id, Some(41_500))), "{text:?}");
+}
+
+#[test]
+fn retrouve_le_programme_d_une_connexion() {
+    use std::net::{TcpListener, TcpStream};
+    let _g = start();
+    // Le port de Dofus peut être pris sur cette machine : rien à vérifier dans ce cas.
+    let Ok(server) = TcpListener::bind(("127.0.0.1", modulofus_core::wire::PORT)) else { return };
+    let client = TcpStream::connect(server.local_addr().unwrap()).unwrap();
+    let port = client.local_addr().unwrap().port();
+    let owner = net::owner(port);
+    // Wine trouve la connexion, mais pas son programme.
+    let wine = unsafe { GetModuleHandleW(w!("ntdll.dll")).ok().and_then(|m| GetProcAddress(m, s!("wine_get_version"))) }.is_some();
+    if !wine {
+        assert_eq!(owner, Some(std::process::id()));
+    }
+    assert_eq!(net::owner(1), None);
+    let w = TestWindow::new("Programme", 0, 0, 100, 100);
+    assert_eq!(game::process(w.0), std::process::id());
+}
+
+#[test]
+fn sans_npcap_l_ecoute_est_indisponible_sans_planter() {
+    let _g = start();
+    if !net::installed() {
+        assert!(net::Ear::open().is_err());
+    }
 }

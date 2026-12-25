@@ -18,6 +18,7 @@ const MAX_PRICE: u64 = 100_000_000_000;
 pub enum Source {
     Manual,
     Screen,
+    Network,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +45,14 @@ pub struct Journal {
     needs_newline: bool,
     history: HashMap<ItemId, Vec<Reading>>,
     latest: HashMap<ItemId, BTreeMap<u32, Reading>>,
+    /// Prix moyens de tous les objets, envoyés d'un coup par le jeu. Gardés à part : ils rempliraient l'historique.
+    averages: Averages,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Averages {
+    at: i64,
+    prices: HashMap<ItemId, u64>,
 }
 
 impl Journal {
@@ -53,7 +62,9 @@ impl Journal {
             Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e),
         };
-        let mut journal = Self { needs_newline: !text.is_empty() && !text.ends_with('\n'), ..Self::empty(path) };
+        // Abîmé ou absent : le jeu renverra cette liste.
+        let averages = fs::read(path.with_file_name("moyens.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut journal = Self { needs_newline: !text.is_empty() && !text.ends_with('\n'), averages, ..Self::empty(path) };
         for reading in text.lines().filter_map(|line| serde_json::from_str(line).ok()) {
             journal.keep(reading);
         }
@@ -61,7 +72,7 @@ impl Journal {
     }
 
     pub fn empty(path: &Path) -> Self {
-        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new() }
+        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default() }
     }
 
     fn keep(&mut self, r: Reading) {
@@ -107,8 +118,15 @@ impl Journal {
         LOTS.iter().filter_map(|&lot| self.last(item, lot)).collect()
     }
 
+    /// Prix moyen à l'unité le plus récent.
     pub fn average(&self, item: ItemId) -> Option<Offer> {
-        self.last(item, AVERAGE)
+        let all = self.averages.prices.get(&item).map(|p| Offer { lot: AVERAGE, price: *p, at: self.averages.at });
+        self.last(item, AVERAGE).into_iter().chain(all).max_by_key(|o| o.at)
+    }
+
+    pub fn set_averages(&mut self, prices: HashMap<ItemId, u64>, at: i64) -> Result<(), String> {
+        self.averages = Averages { at, prices };
+        crate::files::save(&self.path.with_file_name("moyens.json"), &self.averages).map_err(|e| format!("Prix moyens non enregistrés : {e}"))
     }
 
     /// Toutes les lectures, de la plus ancienne à la plus récente.
@@ -154,6 +172,19 @@ mod tests {
         assert_eq!(again.average(7), Some(Offer { lot: AVERAGE, price: 105, at: 21 }));
         assert_eq!(again.history(7).len(), 4);
         assert!(again.offers(8).is_empty());
+    }
+    #[test]
+    fn prix_moyens_de_tous_les_objets() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("prix.jsonl");
+        let mut j = Journal::open(&path).unwrap();
+        j.record(read(7, AVERAGE, Some(90), 10)).unwrap();
+        j.set_averages(HashMap::from([(7, 100), (8, 5)]), 20).unwrap();
+        j.record(read(8, AVERAGE, Some(6), 30)).unwrap();
+        for j in [&j, &Journal::open(&path).unwrap()] {
+            assert_eq!([7, 8, 9].map(|i| j.average(i).map(|o| o.price)), [Some(100), Some(6), None], "le plus récent");
+            assert_eq!(j.history(7).len(), 1);
+        }
     }
     #[test]
     fn aucune_offre_efface_le_lot() {

@@ -1,0 +1,105 @@
+//! Ce que possède chaque personnage, d'après le jeu.
+
+use crate::catalog::ItemId;
+use crate::files;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+
+type Items = BTreeMap<ItemId, u64>;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Holder {
+    bag: Items,
+    /// Banque et havre-sac.
+    bank: Items,
+    at: i64,
+}
+
+#[derive(Default)]
+pub struct Stocks {
+    path: PathBuf,
+    holders: BTreeMap<String, Holder>,
+}
+
+impl Stocks {
+    /// Un fichier abîmé est oublié : le jeu renvoie tout à la prochaine ouverture de l'HDV.
+    pub fn open(dir: &Path) -> Self {
+        let path = dir.join("stock.json");
+        let holders = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Self { path, holders }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.holders.is_empty()
+    }
+
+    fn save(&self) -> Result<(), String> {
+        files::save(&self.path, &self.holders).map_err(|e| format!("Stock non enregistré : {e}"))
+    }
+
+    pub fn set(&mut self, name: &str, bag: &HashMap<ItemId, u64>, bank: &HashMap<ItemId, u64>, at: i64) -> Result<(), String> {
+        let sorted = |m: &HashMap<ItemId, u64>| m.iter().map(|(i, n)| (*i, *n)).collect::<Items>();
+        let new = Holder { bag: sorted(bag), bank: sorted(bank), at };
+        // Le personnage inconnu d'avant est sans doute celui-ci.
+        self.holders.remove("");
+        // Les personnages d'un même compte partagent leur banque : la dernière vue compte pour tous.
+        for other in self.holders.values_mut().filter(|o| same_bank(&o.bank, &new.bank)) {
+            other.bank.clear();
+        }
+        self.holders.insert(name.to_string(), new);
+        self.save()
+    }
+
+    /// Achat ou mise en vente, avant que le jeu renvoie tout.
+    pub fn add(&mut self, name: &str, item: ItemId, change: i64) -> Result<(), String> {
+        let Some(holder) = self.holders.get_mut(name) else { return Ok(()) };
+        let count = holder.bag.entry(item).or_default();
+        *count = count.saturating_add_signed(change);
+        if *count == 0 {
+            holder.bag.remove(&item);
+        }
+        self.save()
+    }
+
+    pub fn total(&self) -> HashMap<ItemId, u64> {
+        let mut all = HashMap::new();
+        for (item, count) in self.holders.values().flat_map(|h| h.bag.iter().chain(&h.bank)) {
+            *all.entry(*item).or_default() += count;
+        }
+        all
+    }
+}
+
+/// Deux banques qui ont au moins la moitié de leurs lignes identiques sont la même, vue à deux moments.
+fn same_bank(a: &Items, b: &Items) -> bool {
+    let common = a.iter().filter(|(item, count)| b.get(item) == Some(count)).count();
+    common > 0 && common * 2 >= a.len().min(b.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn m(list: &[(u32, u64)]) -> HashMap<ItemId, u64> {
+        list.iter().copied().collect()
+    }
+
+    #[test]
+    fn plusieurs_comptes_et_redemarrage() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Stocks::open(d.path());
+        s.set("", &m(&[(1, 5)]), &m(&[(2, 100), (3, 7)]), 1).unwrap();
+        s.set("Kiwi", &m(&[(1, 5)]), &m(&[(2, 100), (3, 7)]), 2).unwrap();
+        assert_eq!(s.total(), m(&[(1, 5), (2, 100), (3, 7)]), "le personnage inconnu était Kiwi");
+        s.set("Prune", &m(&[(1, 1)]), &m(&[(2, 40), (9, 9)]), 3).unwrap();
+        assert_eq!(s.total(), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
+        // Mangue partage la banque de Kiwi, où il a pris un peu.
+        s.set("Mangue", &m(&[(2, 10)]), &m(&[(2, 90), (3, 7)]), 4).unwrap();
+        assert_eq!(s.total(), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
+        s.add("Prune", 1, 10).unwrap();
+        s.add("Prune", 9, -20).unwrap();
+        s.add("Inconnu", 1, 50).unwrap();
+        assert_eq!(Stocks::open(d.path()).total(), m(&[(1, 16), (2, 140), (3, 7), (9, 9)]), "retrouvé au redémarrage");
+    }
+}

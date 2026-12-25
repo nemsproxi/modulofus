@@ -128,6 +128,14 @@ test('achats et ventes : bilan, vendu, nouveau prix', async () => {
   await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
   expect(invoke).toHaveBeenCalledWith('trades_change', { change: { reprice: { id: 3, price: 850_000, fee: 8500 } } })
 })
+test('une vente déduite peut être corrigée', async () => {
+  const book = replies.trades_get as { trades: { id: number; state: string; guessed?: boolean }[] }
+  const sold = book.trades.find((t) => t.state === 'sold')!
+  sold.guessed = true
+  show(TradesModule)
+  await user.click(await screen.findByRole('button', { name: "Je l'avais repris : Anneau Ouroboulos" }))
+  expect(invoke).toHaveBeenCalledWith('trades_change', { change: { notSold: sold.id } })
+})
 test('noter une mise en vente', async () => {
   show(TradesModule)
   await user.type(await screen.findByRole('searchbox', { name: 'Objet acheté ou vendu' }), 'anneau')

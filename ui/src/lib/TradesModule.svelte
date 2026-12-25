@@ -30,6 +30,7 @@
   let checked = $state<boolean[]>([])
   let chosen = $derived(read?.sales.found.filter((_, i) => checked[i]) ?? [])
   let oldAfter = $state(24)
+  let tax = $state(200)
 
   $effect(() => {
     void live.count
@@ -49,13 +50,16 @@
     quantity = '1'
     price = ''
   }
+  $effect(() => {
+    void live.count
+    void backend.invoke<Prefs>('craft_prefs').then((p) => { oldAfter = p?.oldAfter ?? 24; tax = p?.tax ?? 200 })
+  })
   // Relue à chaque changement : le prix vient peut-être d'être corrigé dans une autre fenêtre.
   $effect(() => {
     void live.count
     const item = picked
     if (!item) return
     void backend.invoke<Sheet>('craft_sheet', { id: item.id }).then((s) => { if (picked === item) sheet = s })
-    void backend.invoke<Prefs>('craft_prefs').then((p) => (oldAfter = p?.oldAfter ?? 24))
   })
   async function readChat() {
     const r = await backend.invoke<SalesView>('trades_read', { text })
@@ -79,7 +83,7 @@
     e.preventDefault()
     const [to, paid] = [parsePrice(newPrice), parsePrice(fee)]
     if (!to || paid === undefined) { error = 'Prix illisible. Exemples : 1200, 12k, 1,5m'; return }
-    if (await change({ reprice: { id: repricing!, price: to, fee: paid ?? 0 } })) repricing = null
+    if (await change({ reprice: { id: repricing!, price: to, fee: paid ?? Math.ceil((to * tax) / 10_000) } })) repricing = null
   }
   const closePaste = () => { pasting = false; text = ''; read = null }
   async function addSales() { if (await change({ sales: chosen })) closePaste() }
@@ -134,7 +138,7 @@
       {#if repricing === t.id}
         <form onsubmit={reprice}>
           <div class="row"><span class="grow">Nouveau prix</span><input class="wide" aria-label="Nouveau prix" inputmode="decimal" autocomplete="off" bind:value={newPrice} /></div>
-          <div class="row"><span class="grow">Frais payés<br /><span class="mut">Affichés par le jeu, vide si aucun</span></span><input class="wide" aria-label="Frais payés" inputmode="decimal" autocomplete="off" bind:value={fee} /></div>
+          <div class="row"><span class="grow">Frais payés<br /><span class="mut">Vide : {String(tax / 100).replace('.', ',')} % du nouveau prix</span></span><input class="wide" aria-label="Frais payés" inputmode="decimal" autocomplete="off" bind:value={fee} /></div>
           <div class="buttons"><button class="btn">Enregistrer</button></div>
         </form>
       {/if}
@@ -170,7 +174,8 @@
     {#if past.length}
       <h3>Dernières lignes</h3>
       {#each past.slice(0, 15) as t (t.id)}
-        <div class="row"><span class="grow">{kamas(t.quantity)} × {name(t.item)}<br /><span class="mut">{states[t.state]} {ago(t.closedAt ?? t.at)}</span></span><span class="num">{kamas(t.price)}</span>
+        <div class="row"><span class="grow">{kamas(t.quantity)} × {name(t.item)}<br /><span class="mut">{states[t.state]} {ago(t.closedAt ?? t.at)}</span>
+            {#if t.guessed}<br /><span class="mut">Il n'était plus à l'HDV. <button class="small-link" aria-label={`Je l'avais repris : ${name(t.item)}`} onclick={() => change({ notSold: t.id })}>Je l'avais repris</button></span>{/if}</span><span class="num">{kamas(t.price)}</span>
           <button class="mut link" aria-label={`Effacer : ${name(t.item)}`} title="Effacer cette ligne" onclick={() => change({ remove: t.id })}>✕</button></div>
       {/each}
     {/if}

@@ -216,7 +216,7 @@ pub async fn set_theme(app: Shared<'_>, theme: String) -> Reply {
 /// Ouvre une fiche dans le navigateur. Seuls les sites prévus sont acceptés.
 #[tauri::command]
 pub async fn open_site(url: String) -> Reply {
-    const SITES: [&str; 2] = ["https://dofusdb.fr/", "https://www.dofuspourlesnoobs.com/"];
+    const SITES: [&str; 3] = ["https://dofusdb.fr/", "https://www.dofuspourlesnoobs.com/", "https://npcap.com/"];
     if !SITES.iter().any(|s| url.starts_with(s)) {
         return Err("Ce site n'est pas prévu.".into());
     }

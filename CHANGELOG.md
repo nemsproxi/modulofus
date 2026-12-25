@@ -1,5 +1,11 @@
 # Versions de ModuloFus
 
+## 0.1.6
+- Nouveau module Écoute réseau, à activer si tu veux : prix, stock, kamas, achats et ventes exacts, sans rien lire à l'écran
+- Tes lots déjà en vente arrivent seuls dans Achats & ventes, et passent en « vendu » quand ils ont disparu de l'HDV
+- Ton stock complet (inventaire, banque, havre-sac) se met à jour dès que tu ouvres l'HDV
+- La taxe vient du jeu, et celle d'un changement de prix est comptée toute seule
+
 ## 0.1.5
 - Lecture automatique : plus aucun prix à taper. Survole un objet dans Dofus pour son prix moyen, ouvre-le en HDV pour ses offres
 - La liste de l'HDV se lit en entier : fais-la défiler, tous les prix moyens affichés sont relevés

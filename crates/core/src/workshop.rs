@@ -227,6 +227,8 @@ pub struct Shopping {
     pub stock: BTreeMap<ItemId, u64>,
     /// Stock qui n'apparaît ni dans les achats ni dans les fabrications.
     pub in_stock: Vec<BasketLine>,
+    /// Autres objets en stock, trop nombreux pour être montrés.
+    pub more_stock: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -353,6 +355,7 @@ pub struct Glance {
 const REFRESH: i64 = 600;
 
 const CRAFTS_SHOWN: usize = 100;
+const STOCK_SHOWN: usize = 15;
 
 pub struct Workshop {
     pub catalog: Catalog,
@@ -530,6 +533,46 @@ impl Workshop {
             new = true;
         }
         Ok(new)
+    }
+
+    /// Prix exacts reçus par le jeu.
+    pub fn exact(&mut self, item: ItemId, offers: &BTreeMap<u32, Option<u64>>, average: Option<u64>, now: i64) -> Result<bool, String> {
+        let gear = self.catalog.item(item).is_some_and(|i| i.equipment);
+        let mut new = false;
+        for (lot, price) in offers.iter().map(|(l, p)| (*l, *p)).chain(average.map(|p| (AVERAGE, Some(p)))) {
+            let last = self.journal.history(item).iter().rev().find(|r| r.lot == lot);
+            // Un équipement ne se vend qu'à l'unité : ses autres lots n'ont pas à être notés vides.
+            let pointless = last.is_none() && price.is_none() || gear && lot > 1;
+            if pointless || last.is_some_and(|r| r.price == price && now - r.at < REFRESH) {
+                continue;
+            }
+            self.journal.record(Reading { item, lot, price, at: now, source: Source::Network })?;
+            new = true;
+        }
+        Ok(new)
+    }
+
+    /// Prix moyens de tous les objets. Refusés s'ils n'ont rien à voir avec ceux déjà relevés : c'était une autre liste.
+    pub fn averages(&mut self, list: &[(ItemId, u64)], now: i64) -> Result<bool, String> {
+        let known = |id: ItemId| self.journal.average(id).or_else(|| self.journal.offers(id).into_iter().find(|o| o.lot == 1));
+        let pairs: Vec<(u64, u64)> = list.iter().filter_map(|(id, price)| Some((known(*id)?.price, *price))).collect();
+        let near = pairs.iter().filter(|(a, b)| *a <= b.saturating_mul(5) && *b <= a.saturating_mul(5)).count();
+        if pairs.len() < 5 || near * 2 < pairs.len() {
+            return Ok(false);
+        }
+        self.journal.set_averages(list.iter().copied().collect(), now)?;
+        Ok(true)
+    }
+
+    /// Remplace tout le stock par ce que le jeu annonce. Seuls les objets utiles aux crafts sont gardés.
+    pub fn replace_stock(&mut self, stock: &HashMap<ItemId, u64>) -> bool {
+        let useful = |(id, n): (&ItemId, &u64)| (*n > 0 && self.catalog.item(*id).is_some()).then_some((*id, (*n).min(MAX_QUANTITY)));
+        let stock: BTreeMap<ItemId, u64> = stock.iter().filter_map(useful).collect();
+        let new = stock != self.prefs.stock;
+        if new {
+            self.change(|p| p.stock = stock);
+        }
+        new
     }
 
     /// Résumé d'un objet pour la petite fenêtre.
@@ -819,7 +862,8 @@ impl Workshop {
             old: self.is_old(plan.oldest, now),
             suspicious: plan.suspicious,
             stock: self.prefs.stock.clone(),
-            in_stock: hidden.iter().filter_map(line).collect(),
+            in_stock: hidden.iter().take(STOCK_SHOWN).filter_map(line).collect(),
+            more_stock: hidden.len().saturating_sub(STOCK_SHOWN),
             buy: plan
                 .buy
                 .into_iter()
@@ -1183,6 +1227,36 @@ mod tests {
         let (mut b, _) = bench().ring();
         b.w.apply(Change::Goal(GoalChange { bonus: Some(9999), pack: Some(500_000), resale: Some(false), ..Default::default() }));
         assert_eq!((b.w.prefs().job.bonus, b.w.prefs().job.pack), (500, 500_000));
+    }
+    #[test]
+    fn une_autre_liste_ne_remplace_pas_les_prix_moyens() {
+        let (mut b, ring) = bench().ring();
+        let items: Vec<ItemId> = b.w.catalog.recipe(ring).unwrap().ingredients.iter().map(|(i, _)| *i).chain([ring]).collect();
+        let real: Vec<(ItemId, u64)> = items.iter().map(|i| (*i, b.w.unit_price(*i).map_or(100, |(o, _)| o.price * 2))).collect();
+        assert!(!b.w.averages(&items.iter().map(|i| (*i, 900_000_000)).collect::<Vec<_>>(), 5000).unwrap());
+        assert!(!b.w.averages(&real[..1], 5000).unwrap(), "pas assez pour comparer");
+        b.w.set_price(ring, 1, Some(41_500), 4000).unwrap();
+        assert!(b.w.averages(&[real.clone(), vec![(ring, 40_000)]].concat(), 5000).unwrap());
+        assert_eq!(b.w.glance(ring, 5000).unwrap().average, Some(40_000));
+    }
+    #[test]
+    fn prix_et_stock_exacts() {
+        let (mut b, ring) = bench().ring();
+        let sand = b.id("Sable Fin");
+        let offers = BTreeMap::from([(1, Some(58)), (10, Some(490)), (100, None), (1000, None)]);
+        assert!(b.w.exact(sand, &offers, None, 5000).unwrap());
+        assert!(!b.w.exact(sand, &offers, None, 5001).unwrap(), "rien de nouveau");
+        assert_eq!(b.w.history(sand).iter().filter(|r| r.source == Source::Network).count(), 2, "les lots jamais vus ne sont pas notés vides");
+        assert!(b.w.exact(ring, &BTreeMap::from([(1, Some(40_000)), (10, None)]), Some(39_000), 5000).unwrap());
+        assert_eq!(b.w.glance(ring, 5000).unwrap().average, Some(39_000));
+        b.w.set_stock(ring, 4);
+        assert!(b.w.replace_stock(&HashMap::from([(sand, 2), (1, 7)])));
+        assert_eq!(b.w.prefs().stock, BTreeMap::from([(sand, 2)]), "l'ancien stock est remplacé, l'inutile ignoré");
+        assert!(!b.w.replace_stock(&HashMap::from([(sand, 2)])));
+        let many: HashMap<ItemId, u64> = b.w.catalog.items().map(|i| (i.id, 1)).take(500).collect();
+        b.w.replace_stock(&many);
+        let s = b.w.shopping(5000);
+        assert_eq!((s.in_stock.len(), s.more_stock), (15, 485));
     }
     #[test]
     fn liste_defilee_et_prix_moyen_douteux() {

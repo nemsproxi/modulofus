@@ -149,6 +149,7 @@
         <div class="row"><span class="grow"><CopyName name={item.name} /></span>{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, n)}</div>
       {/each}
     {/if}
+    {#if shopping.moreStock > 0}<p class="mut">Et {plural(shopping.moreStock, 'autre objet')} en stock</p>{/if}
     {#if Object.keys(shopping.stock).length}<button class="btn" onclick={() => clear('clearStock')}>Vider le stock</button>{/if}
   {:else if tab === 'prefs' && prefs}
     <PrefsView {prefs} saved={live.bump} />

@@ -3,6 +3,7 @@
 use crate::catalog::{Catalog, ItemId};
 use crate::files;
 use crate::screen::{read_chat, ChatTrade};
+use crate::wire::{Listing, SALE_LASTS};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -41,6 +42,17 @@ pub struct Trade {
     /// Ligne du chat d'où vient cette vente.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub line: String,
+    /// Numéro donné par le jeu à un lot en vente, et HDV du compte où il se trouve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// Retour du lot s'il ne se vend pas. Un changement de prix relance les 28 jours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends: Option<i64>,
+    /// Vente déduite de la disparition du lot, alors que ModuloFus n'a pas tout suivi.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guessed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +117,8 @@ pub enum TradeChange {
     Sales(Vec<Sale>),
     Reprice { id: u32, price: u64, fee: u64 },
     Withdraw(u32),
+    /// Cette vente déduite n'en était pas une : le joueur avait repris son lot.
+    NotSold(u32),
     /// Efface une ligne saisie par erreur.
     Remove(u32),
 }
@@ -233,6 +247,131 @@ impl Trades {
         self.save_or(before)
     }
 
+    // --- Écoute réseau : ce que le jeu annonce, sans erreur de lecture possible ---
+
+    fn number(&self) -> u32 {
+        self.list.iter().map(|t| t.id).max().unwrap_or(0) + 1
+    }
+
+    /// Achat fait à l'instant.
+    pub fn bought(&mut self, item: ItemId, quantity: u64, price: u64, now: i64) -> Result<(), String> {
+        self.apply(TradeChange::Buy { item, quantity, price }, 0, now)
+    }
+
+    /// Lot mis en vente, ou découvert déjà en vente.
+    pub fn listed(&mut self, new: &Listing, place: &str, tax: u64, now: i64) -> Result<(), String> {
+        let before = self.list.clone();
+        self.note(new, place, tax, now);
+        self.save_or(before)
+    }
+
+    fn note(&mut self, new: &Listing, place: &str, tax: u64, now: i64) {
+        let fee = |price: u64| (price * tax.min(10_000)).div_ceil(10_000);
+        let ends = Some(now + new.left);
+        if let Some(t) = self.list.iter_mut().find(|t| t.uid == Some(new.uid) && t.item == new.item) {
+            // Prix changé pendant que ModuloFus n'écoutait pas : le jeu a repris la taxe.
+            if !place.is_empty() {
+                t.place = place.to_string();
+            }
+            t.ends = ends;
+            if t.state == State::Listed && t.price != new.price {
+                (t.price, t.fees, t.changes) = (new.price, t.fees + fee(new.price), t.changes + 1);
+            }
+            return;
+        }
+        // Déjà notée à la main : on lui donne seulement son numéro.
+        let same = |t: &&mut Trade| t.state == State::Listed && t.uid.is_none() && (t.item, t.quantity, t.price) == (new.item, new.quantity, new.price);
+        if let Some(t) = self.list.iter_mut().find(same) {
+            (t.uid, t.place, t.ends) = (Some(new.uid), place.to_string(), ends);
+            return;
+        }
+        let at = now - (SALE_LASTS - new.left).max(0);
+        let id = self.number();
+        self.list.push(Trade {
+            id,
+            item: new.item,
+            state: State::Listed,
+            quantity: new.quantity,
+            price: new.price,
+            fees: fee(new.price),
+            changes: 0,
+            at,
+            closed_at: None,
+            line: String::new(),
+            uid: Some(new.uid),
+            place: place.to_string(),
+            ends,
+            guessed: false,
+        });
+    }
+
+    /// Tous les lots du joueur dans un HDV. Ceux qui n'y sont plus ont été vendus, ou lui sont revenus après 28 jours.
+    /// `place` vide : compte inconnu, rien ne se déduit. `sure` : l'écoute n'a rien manqué depuis la liste précédente.
+    pub fn listings(&mut self, all: &[Listing], place: &str, tax: u64, now: i64, sure: bool) -> Result<(), String> {
+        let before = self.list.clone();
+        for listing in all {
+            self.note(listing, place, tax, now);
+        }
+        let shown = |t: &Trade| t.uid.is_some_and(|uid| all.iter().any(|l| l.uid == uid));
+        let gone = |t: &Trade| t.state == State::Listed && !place.is_empty() && t.place == place && t.uid.is_some() && !shown(t);
+        // Parmi des lots identiques, le chat ne dit pas lequel est parti : celui qui est noté vendu est peut-être encore là.
+        for i in 0..self.list.len() {
+            if self.list[i].state != State::Sold || !shown(&self.list[i]) {
+                continue;
+            }
+            let like = (self.list[i].item, self.list[i].quantity, self.list[i].price);
+            match self.list.iter().position(|t| gone(t) && (t.item, t.quantity, t.price) == like) {
+                Some(j) => {
+                    let (a, b) = (self.list[i].clone(), self.list[j].clone());
+                    for (k, other) in [(i, b), (j, a)] {
+                        let t = &mut self.list[k];
+                        (t.uid, t.at, t.fees, t.changes, t.ends) = (other.uid, other.at, other.fees, other.changes, other.ends);
+                    }
+                }
+                None => {
+                    let t = &mut self.list[i];
+                    (t.state, t.closed_at, t.guessed) = (State::Listed, None, false);
+                    t.line.clear();
+                }
+            }
+        }
+        for i in 0..self.list.len() {
+            if gone(&self.list[i]) {
+                let t = &mut self.list[i];
+                let back = t.ends.is_some_and(|ends| now >= ends - 60);
+                (t.state, t.closed_at, t.guessed) = (if back { State::Withdrawn } else { State::Sold }, Some(now), !back && !sure);
+            }
+        }
+        if self.list == before {
+            return Ok(());
+        }
+        self.save_or(before)
+    }
+
+    pub fn repriced(&mut self, uid: u64, price: u64, tax: u64, now: i64) -> Result<(), String> {
+        let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
+        let fee = (price * tax.min(10_000)).div_ceil(10_000);
+        if let Some(t) = self.list.iter_mut().find(|t| t.id == id) {
+            t.ends = Some(now + SALE_LASTS);
+        }
+        self.apply(TradeChange::Reprice { id, price, fee }, tax, now)
+    }
+
+    pub fn removed(&mut self, uid: u64, now: i64) -> Result<(), String> {
+        let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
+        self.apply(TradeChange::Withdraw(id), 0, now)
+    }
+
+    /// Vente annoncée. Seulement si le lot est connu : sinon, le chat s'en charge.
+    pub fn sold(&mut self, item: ItemId, quantity: u64, price: u64, now: i64) -> Result<bool, String> {
+        let Some(id) = self.find_open(|t| (t.item, t.quantity, t.price) == (item, quantity, price)) else { return Ok(false) };
+        self.apply(TradeChange::Sold(id), 0, now).map(|()| true)
+    }
+
+    fn find_open(&self, find: impl Fn(&Trade) -> bool) -> Option<u32> {
+        self.list.iter().find(|t| t.state == State::Listed && find(t)).map(|t| t.id)
+    }
+
     /// Enregistre, ou revient à l'état d'avant : un nouvel essai ne doit rien doubler.
     fn save_or(&mut self, before: Vec<Trade>) -> Result<(), String> {
         let saved = self.save();
@@ -251,7 +390,10 @@ impl Trades {
             let share = price.abs_diff(t.price * quantity / t.quantity);
             (unit(t.price, quantity) != unit(price, t.quantity), t.quantity != quantity, share)
         };
-        let open = |t: &&mut Trade| t.state == State::Listed && t.item == item && t.quantity >= quantity;
+        let open = |t: &&mut Trade| {
+            // Un lot numéroté par le jeu se vend entier.
+            t.state == State::Listed && t.item == item && (t.quantity == quantity || t.quantity > quantity && t.uid.is_none())
+        };
         let Some(t) = self.list.iter_mut().filter(open).min_by_key(|t| distance(t)) else { return false };
         if t.quantity == quantity {
             (t.state, t.closed_at, t.price, t.line) = (State::Sold, Some(now), price, sale.line.clone());
@@ -267,6 +409,7 @@ impl Trades {
             fees,
             closed_at: Some(now),
             line: sale.line.clone(),
+            uid: None,
             ..t.clone()
         };
         (t.quantity, t.price, t.fees) = (t.quantity - quantity, t.price - part, t.fees - fees);
@@ -281,7 +424,7 @@ impl Trades {
         files::save(&self.path, &self.list).map_err(|e| format!("Vente non enregistrée : {e}"))
     }
 
-    fn listed(&mut self, id: u32) -> Result<&mut Trade, String> {
+    fn in_sale(&mut self, id: u32) -> Result<&mut Trade, String> {
         let found = self.list.iter_mut().find(|t| t.id == id && t.state == State::Listed);
         found.ok_or_else(|| "Cette vente n'est plus en cours.".into())
     }
@@ -305,6 +448,10 @@ impl Trades {
             at: now,
             closed_at: None,
             line: String::new(),
+            uid: None,
+            place: String::new(),
+            ends: None,
+            guessed: false,
         };
         let before = self.list.clone();
         match change {
@@ -317,7 +464,7 @@ impl Trades {
                 self.list.push(new(item, State::Listed, quantity, price, fee(price)));
             }
             TradeChange::Sold(id) => {
-                let t = self.listed(id)?;
+                let t = self.in_sale(id)?;
                 (t.state, t.closed_at) = (State::Sold, Some(now));
             }
             TradeChange::Sales(sales) => {
@@ -337,12 +484,16 @@ impl Trades {
                 }
             }
             TradeChange::Withdraw(id) => {
-                let t = self.listed(id)?;
+                let t = self.in_sale(id)?;
                 (t.state, t.closed_at) = (State::Withdrawn, Some(now));
+            }
+            TradeChange::NotSold(id) => {
+                let t = self.list.iter_mut().find(|t| t.id == id && t.guessed).ok_or("Cette vente est certaine.")?;
+                (t.state, t.guessed) = (State::Withdrawn, false);
             }
             TradeChange::Reprice { id, price, fee } => {
                 check(1, price)?;
-                let t = self.listed(id)?;
+                let t = self.in_sale(id)?;
                 (t.price, t.fees, t.changes) = (price, t.fees.saturating_add(fee.min(MAX)), t.changes + 1);
             }
             TradeChange::Remove(id) => self.list.retain(|t| t.id != id),
@@ -401,6 +552,67 @@ mod tests {
         Sale { item: RING, quantity, price, line: String::new(), bought: false }
     }
 
+    #[test]
+    fn ventes_suivies_par_le_reseau() {
+        let (mut t, _d) = book();
+        let l = |uid, price, left| Listing { uid, item: RING, quantity: 1, price, left };
+        let now = 90_000_000;
+        // Notée à la main, puis vue dans la liste du jeu.
+        t.apply(list(10_000), 200, now - 500).unwrap();
+        t.listings(&[l(1, 10_000, SALE_LASTS - 500), l(2, 500, SALE_LASTS - 86_400)], "Kiwi|1", 200, now, true).unwrap();
+        assert_eq!((t.all().len(), t.all()[0].uid, t.all()[1].at), (2, Some(1), now - 86_400));
+        t.listed(&l(3, 49_997, SALE_LASTS), "Kiwi|1", 200, now).unwrap();
+        t.repriced(3, 39_997, 200, now + 9).unwrap();
+        assert_eq!((t.all()[2].price, t.all()[2].fees, t.all()[2].changes), (39_997, 1800, 1), "1 000 puis 800 de taxe, comme en jeu");
+        // Le lot 1 a disparu : vendu. Celui d'un autre HDV n'est pas concerné.
+        t.listed(&l(4, 70, SALE_LASTS), "Prune|1", 200, now).unwrap();
+        t.listings(&[l(2, 450, 500), l(3, 39_997, SALE_LASTS)], "Kiwi|1", 200, now + 100, true).unwrap();
+        let states: Vec<State> = t.all().iter().map(|t| t.state).collect();
+        assert_eq!(states, [State::Sold, State::Listed, State::Listed, State::Listed]);
+        assert_eq!((t.all()[1].price, t.all()[1].fees), (450, 19), "prix changé sans ModuloFus");
+        // Revenu tout seul après 28 jours.
+        t.listings(&[l(3, 39_997, 9)], "Kiwi|1", 200, now + 900, true).unwrap();
+        assert_eq!(t.all()[1].state, State::Withdrawn);
+        t.removed(3, now).unwrap();
+        assert_eq!(t.all()[2].state, State::Withdrawn);
+        assert!(t.sold(RING, 1, 70, now).unwrap() && !t.sold(RING, 1, 70, now).unwrap());
+    }
+    #[test]
+    fn lots_identiques_vendus_un_par_un() {
+        let (mut t, _d) = book();
+        let l = |uid| Listing { uid, item: RING, quantity: 1, price: 500, left: SALE_LASTS };
+        let (now, place) = (90_000_000, "Kiwi|1");
+        let count = |t: &Trades, s: State| t.all().iter().filter(|t| t.state == s).count();
+        t.listings(&[l(1), l(2), l(3)], place, 200, now, true).unwrap();
+        // Le jeu vend le 3 ; le chat solde le premier venu.
+        t.apply(TradeChange::Sales(vec![sale(1, 500)]), 200, now + 5).unwrap();
+        t.listings(&[l(1), l(2)], place, 200, now + 10, true).unwrap();
+        assert_eq!((count(&t, State::Sold), count(&t, State::Listed)), (1, 2));
+        assert!(t.sold(RING, 1, 500, now + 20).unwrap());
+        t.listings(&[], place, 200, now + 30, true).unwrap();
+        assert_eq!((t.all().len(), count(&t, State::Sold), t.summary(None).fees), (3, 3, 30), "trois ventes, trois taxes");
+        // Noté vendu, mais toujours là : il rouvre.
+        t.listings(&[l(2)], place, 200, now + 40, true).unwrap();
+        assert_eq!(count(&t, State::Listed), 1);
+    }
+    #[test]
+    fn disparu_sans_ecoute_continue() {
+        let (mut t, _d) = book();
+        let l = |uid| Listing { uid, item: RING, quantity: 10, price: 500, left: SALE_LASTS };
+        let now = 90_000_000;
+        t.listings(&[l(1), l(2)], "", 200, now, true).unwrap();
+        t.listings(&[], "", 200, now, true).unwrap();
+        assert!(t.all().iter().all(|t| t.state == State::Listed), "compte inconnu : rien n'est déduit");
+        t.listings(&[l(1), l(2)], "Kiwi|1", 200, now, false).unwrap();
+        t.apply(TradeChange::Sales(vec![sale(1, 50)]), 200, now).unwrap();
+        assert_eq!(t.all()[0].quantity, 10, "un lot du jeu ne se vend pas à moitié");
+        t.listings(&[l(2)], "Kiwi|1", 200, now + 9, false).unwrap();
+        let first = t.all()[0].clone();
+        assert_eq!((first.state, first.guessed), (State::Sold, true));
+        t.apply(TradeChange::NotSold(first.id), 200, now + 10).unwrap();
+        assert_eq!(t.all()[0].state, State::Withdrawn);
+        assert!(t.apply(TradeChange::NotSold(first.id), 200, now + 11).is_err());
+    }
     #[test]
     fn chat_suivi_tout_seul_sans_doublon() {
         let (mut t, _d) = book();

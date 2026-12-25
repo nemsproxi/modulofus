@@ -6,6 +6,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 |---|---|
 | Fenêtres & souris | passer d'un compte à l'autre, ranger les fenêtres à l'écran, aller à celle qui appelle, répéter un clic |
 | Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
+| Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ, demande [Npcap](https://npcap.com)) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Métiers | les recettes les moins chères pour monter un métier |
 | Achats & ventes | journal de l'HDV rempli depuis le chat, bilan réel |
@@ -21,6 +22,8 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 
 Les prix se relèvent tout seuls : ModuloFus lit l'image de tes fenêtres Dofus, avec la reconnaissance de texte de Windows. Rien n'est cliqué, rien n'est envoyé, aucune image n'est gardée. Ankama n'a pas validé ce type d'outil.
 
+Le module **Écoute réseau** va plus loin : il lit les messages que Dofus reçoit sur ton PC, sans rien envoyer ni modifier. Il est coupé au départ. Ankama peut le voir comme une infraction, à toi de décider. Après une mise à jour du jeu, il peut ne plus rien reconnaître : la lecture d'écran prend alors le relais.
+
 Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofusdude](https://github.com/dofusdude/dofus3-main) et [dofus-sqlite](https://github.com/ledouxm/dofus-sqlite), et appartiennent à Ankama. Un PNJ sans position dans ces fichiers n'apparaît pas : environ 2 000 noms sur 6 500 sont situés.
 
 ## Installer
@@ -30,7 +33,7 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 3. À chaque lancement, coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Celles de la dernière fois sont cochées d'avance.
 4. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
-ModuloFus n'envoie aucune donnée sur toi. Il va sur Internet seulement pour ses mises à jour (github.com), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
+ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Il va sur Internet seulement pour ses mises à jour (github.com), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
 
 ## Mises à jour
 

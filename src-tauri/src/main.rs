@@ -7,6 +7,8 @@ mod desk;
 #[cfg(windows)]
 mod trades;
 #[cfg(windows)]
+mod net;
+#[cfg(windows)]
 mod panels;
 #[cfg(windows)]
 mod screen;
@@ -95,6 +97,7 @@ fn main() {
             desk::desk_get,
             desk::desk_change,
             commands::diagnostic,
+            net::net_status,
             screen::screen_status,
             screen::screen_text,
             screen::set_glance,
@@ -153,6 +156,8 @@ fn main() {
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
+            tauri_app.manage(net::Net::new(&folder));
+            net::watch(handle.clone());
             tauri_app.manage(screen::Watch::default());
             // Sans elle, le reste de l'appli marche quand même.
             match screen::create(&handle) {

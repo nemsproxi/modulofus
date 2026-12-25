@@ -1,5 +1,6 @@
 //! Lecture automatique : regarde Dofus, enregistre les prix vus et montre la petite fenêtre au survol.
 
+use crate::net::Net;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::accounts::WindowId;
@@ -365,7 +366,12 @@ impl Scan {
         let before = self.market.replace((id, seen.clone())).filter(|(window, s)| *window == id && s.item == seen.item);
         let Some((_, before)) = before else { return true };
         if let Some(sure) = agree(std::slice::from_ref(&seen), std::slice::from_ref(&before)).first() {
-            self.watcher.keep(std::slice::from_ref(sure));
+            // Les prix reçus par le réseau sont exacts : ils ne sont pas relus à l'écran.
+            let net = self.watcher.handle.state::<Net>();
+            if !net.knows(sure.item) {
+                let owned = sure.owned.filter(|_| !net.has_stock());
+                self.watcher.keep(&[Seen { owned, ..sure.clone() }]);
+            }
             if self.last_market.replace(sure.item) != Some(sure.item) {
                 let _ = self.watcher.handle.emit("seen", sure.item);
             }
@@ -390,8 +396,11 @@ impl Scan {
         }
         self.chat = chat;
         let before = self.trades.insert(id, now_seen.clone()).unwrap_or_default();
-        let sure = confirmed(&before, &now_seen);
+        let mut sure = confirmed(&before, &now_seen);
         let pending = sure.len() < now_seen.len();
+        if self.watcher.handle.state::<Net>().follows_purchases(account) {
+            sure.retain(|t| !t.bought);
+        }
         if !sure.is_empty() {
             let tax = self.watcher.handle.state::<Shop>().lock().prefs().tax;
             let now = now();

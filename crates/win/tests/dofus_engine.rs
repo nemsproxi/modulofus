@@ -229,7 +229,7 @@ fn nouveautes_montrees_une_seule_fois() {
 #[test]
 fn deux_appuis_rapides_avancent_de_deux_comptes() {
     let _g = start();
-    let (kiwi, _prune, mangue) = accounts();
+    let (kiwi, prune, mangue) = accounts();
     let b = bench();
     assert!(wait_for(|| b.names().len() == 3));
     b.app.set_order(vec!["Kiwi".into(), "Prune".into(), "Mangue".into()]);
@@ -237,8 +237,10 @@ fn deux_appuis_rapides_avancent_de_deux_comptes() {
     assert!(wait_for(|| b.app.view().accounts[0].active));
     b.press(X2, 5, 5);
     b.press(X2, 5, 5);
-    thread::sleep(Duration::from_millis(400));
-    assert_eq!(game::foreground(), Some(mangue.0));
+    let done = wait_for(|| game::foreground() == Some(mangue.0));
+    let who = |id: isize| [(kiwi.0, "Kiwi"), (prune.0, "Prune"), (mangue.0, "Mangue")].into_iter().find(|w| w.0 == id).map(|w| w.1);
+    let active = b.app.view().accounts.iter().find(|a| a.active).map(|a| a.id);
+    assert!(done, "devant : {:?}, actif : {:?}", game::foreground().map(who), active.map(who));
 }
 
 #[test]

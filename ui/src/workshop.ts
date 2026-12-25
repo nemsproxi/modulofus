@@ -23,6 +23,8 @@ export interface Count {
 export interface Shopping {
   basket: Count[]; buy: Line[]; craft: Count[]; total: number; estimated: boolean; missing: number; old: boolean; suspicious: boolean
   stock: Record<string, number>; inStock: Count[]
+  /** Autres objets en stock, non montrés. */
+  moreStock: number
 }
 export interface JobGoal { job: number; from: number; to: number; resale: boolean; cap: number; bonus: number; pack: number }
 export interface JobView {
@@ -45,6 +47,8 @@ export interface Pasted { found: Count[]; unknown: string[] }
 export interface Trade {
   id: number; item: number; state: 'bought' | 'listed' | 'sold' | 'withdrawn'; quantity: number; price: number; fees: number
   changes: number; at: number; closedAt: number | null
+  /** Vente déduite de la disparition du lot. */
+  guessed?: boolean
 }
 export interface TradesView {
   trades: Trade[]; names: Record<string, string>
@@ -53,7 +57,7 @@ export interface TradesView {
 export interface Sale { item: number; quantity: number; price: number; /** Ligne du chat, pour reconnaître une vente déjà notée. */ line?: string }
 export interface SalesView { sales: { found: Sale[]; known: boolean[]; unknown: string[] }; names: Record<string, string> }
 export type TradeChange = { buy: Sale } | { list: Sale } | { sold: number } | { sales: Sale[] }
-  | { reprice: { id: number; price: number; fee: number } } | { withdraw: number } | { remove: number }
+  | { reprice: { id: number; price: number; fee: number } } | { withdraw: number } | { notSold: number } | { remove: number }
 /** Résumé montré au survol d'un objet dans Dofus. */
 export interface Glance {
   id: number; name: string; craftable: boolean; craft: number | null; craftEstimated: boolean; missing: number
@@ -62,4 +66,9 @@ export interface Glance {
 export interface ScreenStatus {
   error: string | null; trades: number
   recent: { id: number; name: string; average: number | null; offers: [number, number | null][]; market: boolean; at: number }[]
+}
+export interface NetStatus {
+  phase: 'off' | 'missing' | 'listening' | 'failed'; error: string | null; traffic: boolean
+  kamas: Record<string, number>; stock: number; averages: number
+  recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold'; name: string; quantity: number; price: number }[]
 }

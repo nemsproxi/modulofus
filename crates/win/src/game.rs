@@ -131,6 +131,15 @@ pub fn client(id: WindowId) -> Option<Client> {
     Some(Client { id, w: r.right, h: r.bottom })
 }
 
+/// Programme auquel appartient une fenêtre.
+pub fn process(id: WindowId) -> u32 {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd(id), Some(&mut pid));
+    }
+    pid
+}
+
 pub fn exists(id: WindowId) -> bool {
     unsafe { IsWindow(Some(hwnd(id))).as_bool() }
 }

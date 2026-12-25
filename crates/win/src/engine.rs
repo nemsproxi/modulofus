@@ -638,6 +638,12 @@ impl App {
         self.emit();
     }
 
+    /// Personnage du compte suivi qui tourne dans ce programme.
+    pub fn account_of(&self, process: u32) -> Option<String> {
+        let inner = lock(&self.inner);
+        inner.accounts.iter().find(|a| game::process(a.id) == process).map(|a| a.name.clone().unwrap_or_default())
+    }
+
     /// Compte suivi actuellement devant, avec le nom de son personnage.
     pub fn front_account(&self) -> Option<(WindowId, String)> {
         let front = game::foreground()?;

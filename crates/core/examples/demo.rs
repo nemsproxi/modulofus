@@ -54,6 +54,11 @@ fn main() {
             { "id": scale, "name": "Écailles d'Ouroboulos", "average": 815, "offers": [[1, 820], [10, 7900], [100, 76_000], [1000, null]], "market": true, "at": now - 95 },
             { "id": sub, "name": "Substrat de Fascine", "average": 3900, "offers": [], "market": false, "at": now - 130 },
         ] },
+        "net_status": { "phase": "listening", "error": null, "traffic": true, "kamas": { "Kiwi-Bleu": 1_234_567, "Prune": 812_000 }, "stock": 1207, "averages": 9679, "recent": [
+            { "at": now - 20, "what": "bought", "name": "Sable Fin", "quantity": 10, "price": 490 },
+            { "at": now - 70, "what": "listed", "name": "Anneau Ouroboulos", "quantity": 1, "price": 41_499 },
+            { "at": now - 120, "what": "offers", "name": "Fer", "quantity": 1, "price": 68 },
+        ] },
         "craft_all": w.all_crafts(&Filter::default(), now),
         "craft_review": w.review(now),
         "craft_read_list": w.read_list("2x Gelano\nPotion inconnue"),

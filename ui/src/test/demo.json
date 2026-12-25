@@ -1390,6 +1390,7 @@
     "estimated": false,
     "inStock": [],
     "missing": 0,
+    "moreStock": 0,
     "old": true,
     "stock": {
       "18368": 5
@@ -1887,6 +1888,40 @@
         "recipes": 11
       }
     ]
+  },
+  "net_status": {
+    "averages": 9679,
+    "error": null,
+    "kamas": {
+      "Kiwi-Bleu": 1234567,
+      "Prune": 812000
+    },
+    "phase": "listening",
+    "recent": [
+      {
+        "at": 1798199980,
+        "name": "Sable Fin",
+        "price": 490,
+        "quantity": 10,
+        "what": "bought"
+      },
+      {
+        "at": 1798199930,
+        "name": "Anneau Ouroboulos",
+        "price": 41499,
+        "quantity": 1,
+        "what": "listed"
+      },
+      {
+        "at": 1798199880,
+        "name": "Fer",
+        "price": 68,
+        "quantity": 1,
+        "what": "offers"
+      }
+    ],
+    "stock": 1207,
+    "traffic": true
   },
   "now": 1798200000,
   "resource": {

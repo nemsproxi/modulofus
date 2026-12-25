@@ -23,6 +23,7 @@
     trades: () => import('./lib/TradesModule.svelte'),
     search: () => import('./lib/SearchModule.svelte'),
     screen: () => import('./lib/ScreenModule.svelte'),
+    network: () => import('./lib/NetworkModule.svelte'),
     overlay: () => import('./lib/OverlayWindow.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }
