@@ -15,6 +15,14 @@ export function changes() {
   return { get count() { return count }, /** Dans l'appli, le moteur prévient déjà toutes les fenêtres. */ bump: () => { if (!inTauri) count += 1 } }
 }
 
+/** Un objet vient d'être reconnu dans Dofus. */
+export function onSeen(show: (item: number) => void) {
+  onMount(() => {
+    const stop = inTauri ? listen<number>('seen', (e) => show(e.payload)) : null
+    return () => void stop?.then((f) => f())
+  })
+}
+
 /** Une autre fenêtre demande de montrer un objet ou un monstre précis. */
 export function onTarget(show: (target: string) => void) {
   onMount(() => {

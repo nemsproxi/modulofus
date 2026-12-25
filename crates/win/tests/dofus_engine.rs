@@ -246,6 +246,7 @@ fn repete_le_clic_sur_les_comptes_coches_puis_f8() {
     let _g = start();
     let (kiwi, prune, _mangue) = accounts();
     let b = bench();
+    b.app.set_click_method(ClickMethod::Background);
     assert!(wait_for(|| b.names().len() == 3));
     b.app.set_checked("Mangue".into(), false);
     bring(&kiwi);

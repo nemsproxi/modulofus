@@ -18,7 +18,7 @@ pub struct Item {
     pub icon: u32,
     /// Vendu à la pièce, avec des jets différents.
     pub equipment: bool,
-    folded: String,
+    pub(crate) folded: String,
 }
 
 #[derive(Clone, Debug)]
@@ -110,6 +110,10 @@ impl Catalog {
 
     pub fn recipes(&self) -> impl Iterator<Item = &Recipe> {
         self.recipes.values()
+    }
+
+    pub fn items(&self) -> impl Iterator<Item = &Item> + Clone {
+        self.items.values()
     }
 
     /// Objet portant exactement ce nom, sans tenir compte des accents ni des majuscules.

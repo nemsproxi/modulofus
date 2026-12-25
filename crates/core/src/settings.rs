@@ -23,10 +23,11 @@ pub enum ModuleId {
     Session,
     Trades,
     Search,
+    Screen,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 13] = [
+    pub const ALL: [ModuleId; 14] = [
         ModuleId::Windows,
         ModuleId::Craft,
         ModuleId::Jobs,
@@ -40,6 +41,7 @@ impl ModuleId {
         ModuleId::Session,
         ModuleId::Trades,
         ModuleId::Search,
+        ModuleId::Screen,
     ];
 }
 
@@ -47,10 +49,10 @@ impl ModuleId {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ClickMethod {
-    /// Envoyé à la fenêtre sans l'afficher.
-    #[default]
+    /// Envoyé à la fenêtre sans l'afficher. Dofus 3 l'ignore souvent.
     Background,
     /// Chaque fenêtre passe devant le temps du clic.
+    #[default]
     Foreground,
 }
 
@@ -85,6 +87,8 @@ pub struct Settings {
     pub companion: Companion,
     pub auto_update: bool,
     pub theme: String,
+    /// Petite fenêtre de prix au survol d'un objet.
+    pub glance: bool,
     /// Dernière version dont l'installation a été lancée.
     pub update_attempt: Option<String>,
     /// Version au dernier lancement, pour montrer les nouveautés une seule fois.
@@ -109,7 +113,13 @@ impl Default for Companion {
 
 impl Default for Settings {
     fn default() -> Self {
-        let panel = |id| (id, PanelState { enabled: id == ModuleId::Windows, ..PanelState::default() });
+        let panel = |id| (
+            id, PanelState {
+            enabled: matches!(id, ModuleId::Windows | ModuleId::Screen),
+            // La lecture travaille seule : sa fenêtre ne s'ouvre que si on la demande.
+            visible: id != ModuleId::Screen,
+            ..PanelState::default()
+        });
         Self {
             version: VERSION,
             launcher: PanelState { enabled: true, ..PanelState::default() },
@@ -126,6 +136,7 @@ impl Default for Settings {
             companion: Companion::default(),
             auto_update: true,
             theme: String::new(),
+            glance: true,
             update_attempt: None,
             last_version: None,
         }

@@ -1946,6 +1946,58 @@
     "saving": null,
     "toVerify": []
   },
+  "screen_status": {
+    "error": null,
+    "recent": [
+      {
+        "at": 1798199960,
+        "average": 42000,
+        "id": 18424,
+        "market": true,
+        "name": "Anneau Ouroboulos",
+        "offers": [
+          [
+            1,
+            41500
+          ]
+        ]
+      },
+      {
+        "at": 1798199905,
+        "average": 815,
+        "id": 18368,
+        "market": true,
+        "name": "Écailles d'Ouroboulos",
+        "offers": [
+          [
+            1,
+            820
+          ],
+          [
+            10,
+            7900
+          ],
+          [
+            100,
+            76000
+          ],
+          [
+            1000,
+            null
+          ]
+        ]
+      },
+      {
+        "at": 1798199870,
+        "average": 3900,
+        "id": 2543,
+        "market": false,
+        "name": "Substrat de Fascine",
+        "offers": []
+      }
+    ],
+    "trades": 3
+  },
   "trades_get": {
     "names": {
       "18368": "Écailles d'Ouroboulos",
@@ -2021,6 +2073,7 @@
     "sales": {
       "found": [
         {
+          "bought": false,
           "item": 2469,
           "line": "Banque : + 900 000 Kamas (vente : 1 Gelano).",
           "price": 900000,

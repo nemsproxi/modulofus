@@ -5,12 +5,18 @@ mod common;
 
 use common::*;
 use modulofus_core::input::{InputEvent, MouseButton, Trigger};
+use modulofus_core::catalog::Catalog;
+use modulofus_core::screen;
 use modulofus_core::settings::ClickMethod;
-use modulofus_win::{click, companion, game, hook, snap};
+use modulofus_win::{click, companion, game, hook, reader, snap};
 use std::sync::{atomic::AtomicBool, mpsc};
 use std::{thread, time::Duration};
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::core::w;
+use windows::Win32::Graphics::Gdi::{
+    ClientToScreen, CreateFontW, GdiFlush, GetDC, ReleaseDC, SelectObject, TextOutW, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
+    OUT_DEFAULT_PRECIS,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -178,4 +184,50 @@ fn la_fenetre_principale_entraine_son_groupe() {
     drag(&stuck, (460, 240), &[(560, 240)]);
     assert_eq!(main.rect().0, 250);
     assert_eq!(stuck.rect().0, 550);
+}
+
+#[test]
+fn photographie_une_fenetre() {
+    let _g = start();
+    let w = TestWindow::new("Photo", 50, 50, 200, 150);
+    let full = reader::capture(w.0, None).unwrap();
+    let c = game::client(w.0).unwrap();
+    assert_eq!((full.image.w as i32, full.image.h as i32), (c.w, c.h));
+    assert_eq!(full.image.pixels.len(), full.image.w * full.image.h * 4);
+    let part = reader::capture(w.0, Some((full.x + 5, full.y + 5, 40, 30))).unwrap();
+    assert_eq!((part.x, part.y, part.image.w, part.image.h), (full.x, full.y, 45, 35), "coupé aux bords de la fenêtre");
+    assert!(reader::capture(w.0, Some((-5000, -5000, 40, 30))).is_none());
+    let now = 1_798_200_000;
+    let gap = reader::local_seconds(now) - now;
+    assert!(gap.abs() <= 43_200 && gap % 900 == 0);
+}
+
+/// Toute la chaîne : dessiner, photographier, lire, reconnaître. Sauté si ce Windows n'a pas la lecture de texte.
+#[test]
+fn lit_un_objet_affiche_dans_une_fenetre() {
+    let _g = start();
+    let reader = match reader::Reader::new() {
+        Ok(reader) => reader,
+        Err(e) => return println!("sauté : {e}"),
+    };
+    let w = TestWindow::new("Lecture", 50, 50, 460, 220);
+    assert!(game::activate(w.0));
+    thread::sleep(Duration::from_millis(200));
+    unsafe {
+        let dc = GetDC(Some(w.hwnd()));
+        let font = CreateFontW(-20, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+        SelectObject(dc, font.into());
+        for (y, text) in [(20, "Anneau Ouroboulos"), (52, "Niv. 80"), (120, "Prix moyen : 41 500")] {
+            let _ = TextOutW(dc, 30, y, &text.encode_utf16().collect::<Vec<_>>());
+        }
+        let _ = GdiFlush();
+        ReleaseDC(Some(w.hwnd()), dc);
+    }
+    let shot = reader::capture(w.0, None).unwrap();
+    let lines = reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), 2.0);
+    let text: Vec<String> = lines.iter().map(|l| screen::sentence(std::slice::from_ref(l))).collect();
+    println!("lu : {text:?}");
+    let catalog = Catalog::embedded();
+    let seen = screen::read(&lines, &catalog);
+    assert_eq!(seen.first().map(|s| (s.item, s.average)), Some((catalog.named("Anneau Ouroboulos").unwrap().id, Some(41_500))), "{text:?}");
 }

@@ -27,8 +27,8 @@
     ...names.map((account) => ({ name: account, action: { account } as Action })),
   ])
   const methods: { id: ClickMethod; name: string; help: string }[] = [
-    { id: 'background', name: 'En arrière-plan', help: "Rapide, mais Dofus peut l'ignorer" },
-    { id: 'foreground', name: 'Fenêtre par fenêtre', help: 'Chaque fenêtre passe devant un court instant' },
+    { id: 'foreground', name: 'Fenêtre par fenêtre', help: 'Conseillé : chaque fenêtre passe devant un court instant' },
+    { id: 'background', name: 'En arrière-plan', help: "Rapide, mais Dofus 3 l'ignore souvent" },
   ]
   const current = (action: Action) => app.settings.bindings.find(([, a]) => sameAction(a, action))?.[0]
 

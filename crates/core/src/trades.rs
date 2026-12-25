@@ -2,6 +2,7 @@
 
 use crate::catalog::{Catalog, ItemId};
 use crate::files;
+use crate::screen::{read_chat, ChatTrade};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,8 @@ pub struct Sale {
     /// Ligne entière, heure comprise.
     #[serde(default)]
     pub line: String,
+    #[serde(default)]
+    pub bought: bool,
 }
 
 /// Ventes reconnues dans un texte collé.
@@ -76,10 +79,15 @@ pub fn read_sales(text: &str, catalog: &Catalog, journal: &[Trade]) -> Sales {
         match (item, number(&sold[..split]), number(price)) {
             (Some(item), Some(quantity), Some(price)) => {
                 // La même ligne peut revenir plusieurs fois : seules les premières sont déjà notées.
-                let noted = journal.iter().filter(|t| t.line == whole).count();
+                let minute = read_chat(whole, catalog).map(|c| c.minute);
+                let auto = |t: &Trade| {
+                    minute.is_some_and(|m| t.line.ends_with(&format!("|{m}|vente")))
+                        && (t.item, t.quantity, t.price) == (item.id, quantity, price)
+                };
+                let noted = journal.iter().filter(|t| t.line == whole || auto(t)).count();
                 let before = sales.found.iter().filter(|s| s.line == whole).count();
                 sales.known.push(before < noted);
-                sales.found.push(Sale { item: item.id, quantity, price, line: whole.to_string() });
+                sales.found.push(Sale { item: item.id, quantity, price, line: whole.to_string(), bought: false });
             }
             _ => sales.unknown.push(line.to_string()),
         }
@@ -127,14 +135,83 @@ pub struct Trades {
     list: Vec<Trade>,
     path: PathBuf,
     writable: bool,
+    /// Nombre de fois où chaque ligne du chat a déjà été notée, même si le joueur l'a effacée depuis.
+    noted: HashMap<ChatKey, usize>,
 }
 
+/// Ligne du chat (compte, jour, minute, sens), objet, quantité et prix.
+type ChatKey = (String, ItemId, u64, u64);
+
 impl Trades {
+    /// Note les achats et ventes visibles dans le chat d'un compte. Rend le nombre de lignes nouvelles.
+    /// `local` : secondes à l'heure du joueur, celle qu'affiche le chat.
+    pub fn follow_chat(&mut self, seen: &[ChatTrade], account: &str, tax: u64, now: i64, local: i64) -> Result<usize, String> {
+        let mut visible: HashMap<ChatKey, usize> = HashMap::new();
+        let mut lines: HashMap<(String, ItemId), usize> = HashMap::new();
+        let mut new: Vec<(ChatKey, Sale)> = Vec::new();
+        let before = self.list.clone();
+        let mut matched = 0;
+        // Une ligne déjà connue passe avant une lecture différente de la même ligne.
+        let known = |c: &&ChatTrade| {
+            let same = |t: &&Trade| (t.item, t.quantity, t.price) == (c.item, c.quantity, c.price) && t.line.starts_with("chat|");
+            !before.iter().any(|t| same(&t))
+        };
+        let mut seen: Vec<&ChatTrade> = seen.iter().collect();
+        seen.sort_by_key(known);
+        for c in seen {
+            // Une heure encore à venir est celle d'hier.
+            let minute = local.rem_euclid(86_400) / 60;
+            let day = local.div_euclid(86_400) - i64::from(i64::from(c.minute) > minute + 5);
+            let line = format!("chat|{account}|{day}|{}|{}", c.minute, if c.bought { "achat" } else { "vente" });
+            let key = (line.clone(), c.item, c.quantity, c.price);
+            let count = visible.entry(key.clone()).or_default();
+            *count += 1;
+            let shown = lines.entry((line.clone(), c.item)).or_default();
+            *shown += 1;
+            let is = |t: &&Trade| (&t.line, t.item, t.quantity, t.price) == (&key.0, key.1, key.2, key.3);
+            if *count <= self.list.iter().filter(is).count().max(self.noted.get(&key).copied().unwrap_or(0)) {
+                continue;
+            }
+            // Même minute, même objet, et pas plus de lignes à l'écran que de lignes notées : c'est une ligne relue de travers.
+            let same_line = |k: &ChatKey| (&k.0, k.1) == (&line, c.item);
+            let stored = self.list.iter().filter(|t| t.line == line && t.item == c.item).count();
+            let erased: usize = self.noted.iter().filter(|(k, _)| same_line(k)).map(|(_, n)| n).sum();
+            if *shown <= stored.max(erased) + new.iter().filter(|(k, _)| same_line(k)).count() {
+                continue;
+            }
+            // Déjà notée à la main ou collée : la ligne du chat la complète au lieu de la doubler.
+            let state = if c.bought { State::Bought } else { State::Sold };
+            let manual = |t: &&mut Trade| {
+                !t.line.starts_with("chat|")
+                    && (t.state, t.item, t.quantity, t.price) == (state, c.item, c.quantity, c.price)
+                    && (now - t.closed_at.unwrap_or(t.at)).abs() < 86_400
+            };
+            if let Some(t) = self.list.iter_mut().find(manual) {
+                t.line = line;
+                matched += 1;
+                continue;
+            }
+            new.push((key, Sale { item: c.item, quantity: c.quantity, price: c.price, line, bought: c.bought }));
+        }
+        if new.is_empty() && matched > 0 {
+            self.save_or(before)?;
+        }
+        if new.is_empty() {
+            return Ok(0);
+        }
+        self.apply(TradeChange::Sales(new.iter().map(|(_, s)| s.clone()).collect()), tax, now)?;
+        for (key, _) in &new {
+            let count = visible[key];
+            self.noted.insert(key.clone(), count);
+        }
+        Ok(new.len())
+    }
+
     pub fn open(dir: &Path) -> (Self, Option<String>) {
         let path = dir.join("ventes.json");
         let parse = |t: &str| serde_json::from_str(t).map_err(|_| "Le journal des ventes est abîmé.".to_string());
         let loaded = files::load(&path, parse);
-        (Self { list: loaded.value.unwrap_or_default(), path, writable: loaded.writable }, loaded.warning)
+        (Self { list: loaded.value.unwrap_or_default(), path, writable: loaded.writable, noted: HashMap::new() }, loaded.warning)
     }
 
     pub fn all(&self) -> &[Trade] {
@@ -246,6 +323,12 @@ impl Trades {
             TradeChange::Sales(sales) => {
                 sales.iter().try_for_each(|s| check(s.quantity, s.price))?;
                 for (id, sale) in (id..).zip(sales) {
+                    if sale.bought {
+                        let mut bought = new(sale.item, State::Bought, sale.quantity, sale.price, 0);
+                        (bought.id, bought.line) = (id, sale.line);
+                        self.list.push(bought);
+                        continue;
+                    }
                     if !self.settle(&sale, id, now) {
                         let mut sold = new(sale.item, State::Sold, sale.quantity, sale.price, fee(sale.price));
                         (sold.id, sold.closed_at, sold.line) = (id, Some(now), sale.line);
@@ -315,9 +398,62 @@ mod tests {
     }
 
     fn sale(quantity: u64, price: u64) -> Sale {
-        Sale { item: RING, quantity, price, line: String::new() }
+        Sale { item: RING, quantity, price, line: String::new(), bought: false }
     }
 
+    #[test]
+    fn chat_suivi_tout_seul_sans_doublon() {
+        let (mut t, _d) = book();
+        let c = |bought, price, minute| ChatTrade { item: RING, quantity: 1, price, bought, minute };
+        let noon = 20_000 * 86_400 + 12 * 3600;
+        let follow = |t: &mut Trades, seen: &[ChatTrade], account: &str, local: i64| t.follow_chat(seen, account, 200, local, local).unwrap();
+        let first = [c(true, 500, 700), c(false, 1000, 710)];
+        assert_eq!(follow(&mut t, &first, "Kiwi", noon), 2);
+        assert_eq!((t.summary(None).bought, t.summary(None).sold, t.summary(None).fees), (500, 1000, 20));
+        assert_eq!(follow(&mut t, &first, "Kiwi", noon + 5), 0, "même chat, une seconde plus tard");
+        // Deux lots identiques achetés dans la même minute, puis le même achat sur un autre compte.
+        assert_eq!(follow(&mut t, &[c(true, 500, 700), c(true, 500, 700)], "Kiwi", noon + 9), 1);
+        assert_eq!(follow(&mut t, &[c(true, 500, 700)], "Prune", noon + 9), 1);
+        // Après minuit, la ligne de 23 h 50 reste celle d'hier.
+        let late = 20_001 * 86_400 - 300;
+        assert_eq!(follow(&mut t, &[c(true, 9, 1430)], "Kiwi", late), 1);
+        assert_eq!(follow(&mut t, &[c(true, 9, 1430)], "Kiwi", late + 900), 0);
+        // Effacée par le joueur, encore visible dans le chat : elle ne revient pas.
+        let id = t.all().last().unwrap().id;
+        t.apply(TradeChange::Remove(id), 200, late).unwrap();
+        assert_eq!(follow(&mut t, &[c(true, 9, 1430)], "Kiwi", late + 901), 0);
+    }
+    #[test]
+    fn chat_ligne_relue_de_travers() {
+        let (mut t, _d) = book();
+        let c = |price| ChatTrade { item: RING, quantity: 1, price, bought: true, minute: 700 };
+        let follow = |t: &mut Trades, seen: &[ChatTrade]| t.follow_chat(seen, "Kiwi", 200, 90_000_000, 90_000_000).unwrap();
+        assert_eq!(follow(&mut t, &[c(321_223)]), 1);
+        assert_eq!(follow(&mut t, &[c(321_228)]), 0, "une seule ligne à l'écran, déjà notée");
+        assert_eq!(follow(&mut t, &[c(999), c(321_223)]), 1, "deux lignes : la seconde est nouvelle");
+        assert_eq!(t.all().iter().map(|t| t.price).collect::<Vec<_>>(), [321_223, 999]);
+    }
+    #[test]
+    fn chat_reconnait_ce_qui_est_note_a_la_main() {
+        let (mut t, _d) = book();
+        let now = 90_000_000;
+        t.apply(TradeChange::Buy { item: RING, quantity: 1, price: 500 }, 200, now - 60).unwrap();
+        t.apply(list(1000), 200, now - 50).unwrap();
+        t.apply(TradeChange::Sold(2), 200, now - 40).unwrap();
+        let c = |bought, price| ChatTrade { item: RING, quantity: 1, price, bought, minute: 700 };
+        assert_eq!(t.follow_chat(&[c(true, 500), c(false, 1000)], "Kiwi", 200, now, now).unwrap(), 0);
+        assert_eq!((t.all().len(), t.summary(None).fees), (2, 20));
+        assert!(t.all().iter().all(|t| t.line.starts_with("chat|")));
+    }
+    #[test]
+    fn chat_colle_apres_le_suivi_automatique() {
+        let (mut t, _d) = book();
+        let catalog = Catalog::embedded();
+        let line = "[21:04] Banque : + 500 Kamas (vente : 10 Sable Fin).";
+        let seen = read_chat(line, &catalog).unwrap();
+        t.follow_chat(&[seen], "Kiwi", 200, 90_000_000, 90_000_000).unwrap();
+        assert_eq!(read_sales(line, &catalog, t.all()).known, [true]);
+    }
     #[test]
     fn chat_recolle_une_vente_deja_notee_est_signalee() {
         let (mut t, _d) = book();

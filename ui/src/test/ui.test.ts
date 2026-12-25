@@ -35,7 +35,7 @@ test("le nom d'un module rouvre sa fenêtre", async () => {
 })
 test('chaque module a son interrupteur', () => {
   show(Launcher)
-  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Prix & craft', 'Métiers', 'Achats & ventes', 'Ganymède', 'Recherche globale', 'Déplacements', 'Butin', 'Almanax', 'Archimonstres', 'Pense-bête', 'Minuteurs', 'Session'])
+  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Lecture automatique', 'Prix & craft', 'Métiers', 'Achats & ventes', 'Ganymède', 'Recherche globale', 'Déplacements', 'Butin', 'Almanax', 'Archimonstres', 'Pense-bête', 'Minuteurs', 'Session'])
 })
 const candidates = [
   { id: 1, title: 'Kiwi-Bleu - Iop - 3.8.4.9 - Release', name: 'Kiwi-Bleu', process: 'Dofus.exe', suggested: true },

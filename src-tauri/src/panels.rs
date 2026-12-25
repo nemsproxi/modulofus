@@ -24,6 +24,7 @@ pub fn label(id: ModuleId) -> &'static str {
         ModuleId::Session => "session",
         ModuleId::Trades => "trades",
         ModuleId::Search => "search",
+        ModuleId::Screen => "screen",
     }
 }
 
@@ -191,6 +192,9 @@ pub fn set_pinned(handle: &AppHandle, app: &Arc<App>, label: &str, on: bool) {
 
 /// Ajuste la hauteur au contenu, et remonte la fenêtre si elle dépasse en bas de l'écran.
 pub fn fit(window: &WebviewWindow, height: f64) {
+    if window.label() == crate::screen::OVERLAY {
+        return;
+    }
     let height = height.clamp(40.0, MAX_HEIGHT);
     let _ = window.set_size(LogicalSize::new(width(window.label()), height));
     let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { return };
@@ -232,7 +236,7 @@ pub fn apply_all(handle: &AppHandle, app: &Arc<App>) {
 /// Un écran a été débranché ou changé : aucune fenêtre ne doit rester hors de vue.
 pub fn rescue(handle: &AppHandle) {
     let screens = game::screens();
-    for window in handle.webview_windows().into_values() {
+    for window in handle.webview_windows().into_values().filter(|w| w.label() != crate::screen::OVERLAY) {
         let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { continue };
         let back = bring_back(rect, &screens);
         if back != rect && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true) {

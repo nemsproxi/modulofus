@@ -9,7 +9,7 @@
   import Frame from './Frame.svelte'
   import { ago, plural } from './format'
   import AllCraftsView from './AllCraftsView.svelte'
-  import { changes, onTarget } from './live.svelte'
+  import { changes, onSeen, onTarget } from './live.svelte'
   import PasteList from './PasteList.svelte'
   import PrefsView from './PrefsView.svelte'
   import PriceEditor from './PriceEditor.svelte'
@@ -45,6 +45,8 @@
 
   function open(id: number) { selected = id; query = ''; tab = 'sheet' }
   onTarget((id) => open(Number(id)))
+  // La fiche suit l'objet survolé en jeu, sauf si le joueur est en train d'écrire ici.
+  onSeen((id) => { if (tab === 'sheet' && !query && !document.activeElement?.matches('input, select')) selected = id })
   function set(command: string, id: number, text: string) {
     const quantity = parseCount(text)
     if (quantity === null) return false
@@ -79,7 +81,7 @@
       {:else}<p class="mut">Aucun objet trouvé</p>{/each}
     {:else if selected !== null}
       {#key selected}<SheetView id={selected} oldAfter={prefs?.oldAfter ?? 24} />{/key}
-    {:else}<p class="mut">Cherche un objet pour comparer son craft et son prix HDV.</p>{/if}
+    {:else}<p class="mut">Survole un objet dans Dofus, ou cherche-le ici, pour comparer son craft et son prix HDV.</p>{/if}
   {:else if tab === 'ranking'}
     <div class="row" role="radiogroup" aria-label="Objets classés">
       <label><input type="radio" name="scope" checked={!everything} onchange={() => (everything = false)} /> Mes objets suivis</label>

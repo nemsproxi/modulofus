@@ -1,5 +1,12 @@
 # Versions de ModuloFus
 
+## 0.1.5
+- Lecture automatique : plus aucun prix à taper. Survole un objet dans Dofus pour son prix moyen, ouvre-le en HDV pour ses offres
+- Petite fenêtre au survol d'un objet : coût du craft et premier prix HDV
+- Tes achats et tes ventes sont notés tout seuls depuis le chat
+- La fiche de Prix & craft suit l'objet que tu survoles
+- Même clic partout : le mode « Fenêtre par fenêtre », qui marche avec Dofus 3, est choisi d'office sur une nouvelle installation
+
 ## 0.1.4
 - Nouveau module Achats & ventes : ce que tu achètes et vends, avec ton vrai bilan, et les ventes collées depuis le chat
 - Nouvelle Recherche globale : lieux, PNJ, objets et archimonstres dans une seule barre, avec son raccourci

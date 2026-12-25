@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 
-export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi' | 'loot' | 'session' | 'trades' | 'search'
+export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi' | 'loot' | 'session' | 'trades' | 'search' | 'screen'
 export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2'
 export type Trigger = { mouse: MouseButton } | { key: { vk: number; ctrl: boolean; alt: boolean; shift: boolean } }
 export type Action = 'next' | 'previous' | 'stopRepeat' | 'first' | 'back' | 'nextAlert' | 'search' | { account: string }
@@ -16,6 +16,8 @@ export interface Settings {
   companion: { pinned: boolean }
   auto_update: boolean
   theme: string
+  /** Petite fenêtre de prix au survol d'un objet. */
+  glance: boolean
 }
 export interface Account {
   id: number; name: string | null; minimized: boolean; active: boolean; checked: boolean; sameShape: boolean
@@ -78,13 +80,13 @@ export function sample(): AppState {
       launcher: panel(true),
       panels: { windows: panel(true), craft: panel(false), jobs: panel(false), ganymede: panel(false), notes: panel(false), timers: panel(false),
         travel: panel(false), almanax: panel(false), archi: panel(false),
-        loot: panel(false), session: panel(false), trades: panel(false), search: panel(false) },
+        loot: panel(false), session: panel(false), trades: panel(false), search: panel(false), screen: panel(true) },
       bindings: [
         [{ mouse: 'x2' }, 'next'],
         [{ mouse: 'x1' }, 'previous'],
         [{ key: { vk: 119, ctrl: false, alt: false, shift: false } }, 'stopRepeat'],
       ],
-      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true }, auto_update: true, theme: '',
+      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true }, auto_update: true, theme: '', glance: true,
     },
     accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
     repeat: false, needsAdmin: false, warning: null, companionOpen: false, choosing: false, candidates: [], newWindows: 0, alarms: [], version: '0.1.3', update: { status: 'upToDate' }, whatsNew: null, newerGame: null, canUndoArrange: false,

@@ -638,6 +638,14 @@ impl App {
         self.emit();
     }
 
+    /// Compte suivi actuellement devant, avec le nom de son personnage.
+    pub fn front_account(&self) -> Option<(WindowId, String)> {
+        let front = game::foreground()?;
+        let inner = lock(&self.inner);
+        let account = inner.accounts.iter().find(|a| a.id == front)?;
+        Some((front, account.name.clone().unwrap_or_default()))
+    }
+
     /// Rend la main au jeu après une recherche.
     pub fn back_to_game(&self) {
         let last = lock(&self.inner).last;

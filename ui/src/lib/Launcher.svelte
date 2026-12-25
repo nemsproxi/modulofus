@@ -10,6 +10,7 @@
   let settings = $state(false)
   const modules: { id: ModuleId; name: string }[] = [
     { id: 'windows', name: 'Fenêtres & souris' },
+    { id: 'screen', name: 'Lecture automatique' },
     { id: 'craft', name: 'Prix & craft' },
     { id: 'jobs', name: 'Métiers' },
     { id: 'trades', name: 'Achats & ventes' },

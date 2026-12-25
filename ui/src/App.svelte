@@ -22,6 +22,8 @@
     notes: () => import('./lib/NotesModule.svelte'),
     trades: () => import('./lib/TradesModule.svelte'),
     search: () => import('./lib/SearchModule.svelte'),
+    screen: () => import('./lib/ScreenModule.svelte'),
+    overlay: () => import('./lib/OverlayWindow.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }
   let View = $state.raw<Component<{ state: AppState }> | null>(null)

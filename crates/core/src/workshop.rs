@@ -4,7 +4,8 @@ use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
 use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
-use crate::prices::{Journal, Offer, Reading, Source, AVERAGE, LOTS};
+use crate::prices::{AVERAGE, Journal, LOTS, Offer, Reading, Source};
+use crate::screen::Seen;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -327,6 +328,28 @@ pub struct Pasted {
     pub unknown: Vec<String>,
 }
 
+/// Ce que montre la petite fenêtre au survol d'un objet.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Glance {
+    pub id: ItemId,
+    pub name: String,
+    pub craftable: bool,
+    /// Coût d'un exemplaire, si tous les prix sont connus.
+    pub craft: Option<u64>,
+    pub craft_estimated: bool,
+    /// Ingrédients sans prix.
+    pub missing: usize,
+    /// Offre la moins chère de l'HDV, à l'unité.
+    pub market: Option<u64>,
+    pub market_at: Option<i64>,
+    pub average: Option<u64>,
+    pub old: bool,
+}
+
+/// Un prix relu identique est réenregistré après ce délai, pour rester daté sans gonfler le journal.
+const REFRESH: i64 = 600;
+
 const CRAFTS_SHOWN: usize = 100;
 
 pub struct Workshop {
@@ -336,6 +359,8 @@ pub struct Workshop {
     path: PathBuf,
     dirty: bool,
     writable: bool,
+    /// Prix moyens surprenants, et l'heure de leur dernière lecture.
+    doubt: HashMap<ItemId, (u64, i64)>,
 }
 
 impl Workshop {
@@ -353,7 +378,7 @@ impl Workshop {
             Journal::empty(&prices)
         });
         let prefs = loaded.value.unwrap_or_default();
-        (Self { catalog: Catalog::embedded(), journal, prefs, path, dirty: false, writable: loaded.writable }, warning)
+        (Self { catalog: Catalog::embedded(), journal, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
     }
 
     pub fn prefs(&self) -> &Prefs {
@@ -462,6 +487,63 @@ impl Workshop {
 
     pub fn set_price(&mut self, item: ItemId, lot: u32, price: Option<u64>, now: i64) -> Result<(), String> {
         self.journal.record(Reading { item, lot, price, at: now, source: Source::Manual })
+    }
+
+    /// Enregistre les prix lus à l'écran. Rend vrai s'il y a du nouveau.
+    pub fn observe(&mut self, seen: &Seen, now: i64) -> Result<bool, String> {
+        let average = seen.average.or(self.journal.average(seen.item).map(|o| o.price));
+        // Un chiffre perdu ou en trop donne un prix sans rapport avec le prix moyen du jeu.
+        let likely = |lot: u32, price: u64| {
+            average.is_none_or(|a| price <= a.saturating_mul(u64::from(lot)).saturating_mul(50) && price.saturating_mul(50) >= a * u64::from(lot))
+        };
+        let read = seen.offers.iter().map(|(lot, price)| (*lot, *price)).chain(seen.average.map(|p| (AVERAGE, Some(p))));
+        let mut new = false;
+        for (lot, price) in read {
+            if price.is_some_and(|p| lot != AVERAGE && !likely(lot, p)) {
+                continue;
+            }
+            let last = self.journal.history(seen.item).iter().rev().find(|r| r.lot == lot).copied();
+            let known = last.and_then(|r| r.price);
+            // Un prix moyen ne bouge pas autant d'un coup : il doit être relu une autre fois pour être cru.
+            let jump = |(old, new): &(u64, u64)| lot == AVERAGE && (*new > old.saturating_mul(4) || new.saturating_mul(4) < *old);
+            if let Some((_, new)) = known.zip(price).filter(jump) {
+                if self.doubt.insert(seen.item, (new, now)).is_none_or(|(p, at)| p != new || now - at < 5) {
+                    continue;
+                }
+            }
+            // Liste d'équipements défilée : la première offre n'est plus à l'écran.
+            let gear = self.catalog.item(seen.item).is_some_and(|i| i.equipment);
+            if gear && lot == 1 && last.is_some_and(|r| now - r.at < 300) && known.zip(price).is_some_and(|(old, new)| new > old) {
+                continue;
+            }
+            if last.is_some_and(|r| r.price == price && now - r.at < REFRESH) || (last.is_none() && price.is_none()) {
+                continue;
+            }
+            self.journal.record(Reading { item: seen.item, lot, price, at: now, source: Source::Screen })?;
+            new = true;
+        }
+        Ok(new)
+    }
+
+    /// Résumé d'un objet pour la petite fenêtre.
+    pub fn glance(&self, id: ItemId, now: i64) -> Option<Glance> {
+        let item = self.catalog.item(id)?;
+        let makes = self.makes(id);
+        let craft = self.calc().craft(id, makes);
+        let cheapest = self.journal.offers(id).into_iter().min_by_key(|o| o.price.div_ceil(u64::from(o.lot)));
+        let complete = craft.as_ref().filter(|c| c.complete());
+        Some(Glance {
+            id,
+            name: item.name.clone(),
+            craftable: craft.is_some(),
+            craft: complete.map(|c| c.total.div_ceil(makes)),
+            craft_estimated: complete.is_some_and(|c| c.estimated),
+            missing: craft.as_ref().map_or(0, |c| c.missing.len()),
+            market: cheapest.map(|o| o.price.div_ceil(u64::from(o.lot))),
+            market_at: cheapest.map(|o| o.at),
+            average: self.journal.average(id).map(|o| o.price),
+            old: self.is_old(cheapest.map(|o| o.at), now) || self.is_old(complete.and_then(|c| c.oldest), now),
+        })
     }
 
     pub fn history(&self, item: ItemId) -> &[Reading] {
@@ -1094,6 +1176,51 @@ mod tests {
         let (mut b, _) = bench().ring();
         b.w.apply(Change::Goal(GoalChange { bonus: Some(9999), pack: Some(500_000), resale: Some(false), ..Default::default() }));
         assert_eq!((b.w.prefs().job.bonus, b.w.prefs().job.pack), (500, 500_000));
+    }
+    #[test]
+    fn liste_defilee_et_prix_moyen_douteux() {
+        let (mut b, ring) = bench().ring();
+        let seen = |average, price: Option<u64>| Seen {
+            item: ring,
+            average,
+            offers: price.map(|p| (1, Some(p))).into_iter().collect(),
+            market: true,
+            x: 0.0,
+            y: 0.0,
+            h: 12.0,
+        };
+        b.w.observe(&seen(Some(42_000), Some(41_500)), 5000).unwrap();
+        assert!(!b.w.observe(&seen(None, Some(55_000)), 5010).unwrap(), "plus bas dans la liste");
+        assert!(b.w.observe(&seen(None, Some(40_000)), 5020).unwrap());
+        assert!(b.w.observe(&seen(None, Some(55_000)), 5400).unwrap(), "plus tard, le prix a pu monter");
+        assert!(!b.w.observe(&seen(Some(4200), None), 5500).unwrap(), "dix fois moins : à relire");
+        assert!(!b.w.observe(&seen(Some(4200), None), 5501).unwrap(), "même survol");
+        assert!(b.w.observe(&seen(Some(4200), None), 5600).unwrap());
+    }
+    #[test]
+    fn prix_lus_a_l_ecran() {
+        let (mut b, ring) = bench().ring();
+        let seen = |average, offers: &[(u32, Option<u64>)]| Seen {
+            item: ring,
+            average,
+            offers: offers.iter().copied().collect(),
+            market: true,
+            x: 0.0,
+            y: 0.0,
+            h: 12.0,
+        };
+        assert!(b.w.observe(&seen(Some(42_000), &[(1, Some(41_500)), (10, None)]), 2000).unwrap());
+        let g = b.w.glance(ring, 2000).unwrap();
+        assert_eq!((g.market, g.average, g.craft, g.missing, g.name.as_str()), (Some(41_500), Some(42_000), Some(29_900), 0, "Anneau Ouroboulos"));
+        let count = b.w.history(ring).len();
+        assert!(!b.w.observe(&seen(Some(42_000), &[(1, Some(41_500))]), 2100).unwrap(), "déjà relevé");
+        assert_eq!(b.w.history(ring).len(), count);
+        assert!(b.w.observe(&seen(Some(42_000), &[(1, Some(41_500))]), 2601).unwrap(), "redaté");
+        // « 41 500 » amputé de ses premiers chiffres.
+        assert!(!b.w.observe(&seen(None, &[(1, Some(500))]), 2602).unwrap());
+        assert_eq!(b.w.glance(ring, 2602).unwrap().market, Some(41_500));
+        assert!(b.w.observe(&seen(None, &[(1, None)]), 2603).unwrap());
+        assert_eq!(b.w.glance(ring, 2603).unwrap().market, None);
     }
     #[test]
     fn sauvegarde_et_restauration() {

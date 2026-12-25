@@ -49,6 +49,11 @@ fn main() {
     }
     let names = json!({ scale.to_string(): "Écailles d'Ouroboulos", ring.to_string(): "Anneau Ouroboulos", gelano.to_string(): "Gelano" });
     let out = json!({
+        "screen_status": { "error": null, "trades": 3, "recent": [
+            { "id": ring, "name": "Anneau Ouroboulos", "average": 42_000, "offers": [[1, 41_500]], "market": true, "at": now - 40 },
+            { "id": scale, "name": "Écailles d'Ouroboulos", "average": 815, "offers": [[1, 820], [10, 7900], [100, 76_000], [1000, null]], "market": true, "at": now - 95 },
+            { "id": sub, "name": "Substrat de Fascine", "average": 3900, "offers": [], "market": false, "at": now - 130 },
+        ] },
         "craft_all": w.all_crafts(&Filter::default(), now),
         "craft_review": w.review(now),
         "craft_read_list": w.read_list("2x Gelano\nPotion inconnue"),

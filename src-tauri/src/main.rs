@@ -9,6 +9,8 @@ mod trades;
 #[cfg(windows)]
 mod panels;
 #[cfg(windows)]
+mod screen;
+#[cfg(windows)]
 mod tray;
 #[cfg(windows)]
 mod update;
@@ -93,6 +95,9 @@ fn main() {
             desk::desk_get,
             desk::desk_change,
             commands::diagnostic,
+            screen::screen_status,
+            screen::screen_text,
+            screen::set_glance,
             commands::arrange,
             commands::undo_arrange,
             commands::set_theme,
@@ -148,6 +153,12 @@ fn main() {
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
+            tauri_app.manage(screen::Watch::default());
+            // Sans elle, le reste de l'appli marche quand même.
+            match screen::create(&handle) {
+                Ok(()) => screen::watch(handle.clone()),
+                Err(e) => app.warn(format!("La lecture automatique n'a pas pu démarrer : {e}")),
+            }
             if app.settings().panels[&modulofus_core::settings::ModuleId::Ganymede].enabled {
                 // Absente ou déplacée : son module le dira quand on voudra l'ouvrir.
                 let _ = app.companion_open();

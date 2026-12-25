@@ -5,9 +5,10 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Module | À quoi il sert |
 |---|---|
 | Fenêtres & souris | passer d'un compte à l'autre, ranger les fenêtres à l'écran, aller à celle qui appelle, répéter un clic |
+| Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Métiers | les recettes les moins chères pour monter un métier |
-| Achats & ventes | journal de l'HDV, bilan réel, ventes collées depuis le chat |
+| Achats & ventes | journal de l'HDV rempli depuis le chat, bilan réel |
 | Recherche globale | une seule barre pour les lieux, objets et archimonstres |
 | Ganymède | lancer l'appli officielle et placer sa fenêtre |
 | Déplacements | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
@@ -18,7 +19,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Minuteurs | un son et un bandeau quand c'est fini |
 | Session | kamas gagnés par heure |
 
-Les prix se saisissent à la main ; leur lecture à l'écran viendra plus tard.
+Les prix se relèvent tout seuls : ModuloFus lit l'image de tes fenêtres Dofus, avec la reconnaissance de texte de Windows. Rien n'est cliqué, rien n'est envoyé, aucune image n'est gardée. Ankama n'a pas validé ce type d'outil.
 
 Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofusdude](https://github.com/dofusdude/dofus3-main) et [dofus-sqlite](https://github.com/ledouxm/dofus-sqlite), et appartiennent à Ankama. Un PNJ sans position dans ces fichiers n'apparaît pas : environ 2 000 noms sur 6 500 sont situés.
 

@@ -54,3 +54,12 @@ export interface Sale { item: number; quantity: number; price: number; /** Ligne
 export interface SalesView { sales: { found: Sale[]; known: boolean[]; unknown: string[] }; names: Record<string, string> }
 export type TradeChange = { buy: Sale } | { list: Sale } | { sold: number } | { sales: Sale[] }
   | { reprice: { id: number; price: number; fee: number } } | { withdraw: number } | { remove: number }
+/** Résumé montré au survol d'un objet dans Dofus. */
+export interface Glance {
+  id: number; name: string; craftable: boolean; craft: number | null; craftEstimated: boolean; missing: number
+  market: number | null; marketAt: number | null; average: number | null; old: boolean
+}
+export interface ScreenStatus {
+  error: string | null; trades: number
+  recent: { id: number; name: string; average: number | null; offers: [number, number | null][]; market: boolean; at: number }[]
+}
