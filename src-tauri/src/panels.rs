@@ -4,9 +4,13 @@ use modulofus_core::geometry::{bring_back, free_place, Rect};
 use modulofus_core::settings::{ModuleId, PanelState, Settings};
 use modulofus_win::{engine::App, game, snap};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const LAUNCHER: &str = "launcher";
+/// Outil de chasse au trésor de DofusDB. Le site n'a accès à aucune commande de ModuloFus.
+const HUNT: &str = "hunt";
+const HUNT_PAGE: &str = "https://dofusdb.fr/fr/tools/treasure-hunt";
+const HUNT_HEIGHT: f64 = 700.0;
 const MAX_HEIGHT: f64 = 760.0;
 
 pub fn label(id: ModuleId) -> &'static str {
@@ -33,6 +37,7 @@ pub fn label(id: ModuleId) -> &'static str {
         ModuleId::Harvest => "harvest",
         ModuleId::Deals => "deals",
         ModuleId::Turn => "turn",
+        ModuleId::Hunt => HUNT,
     }
 }
 
@@ -50,6 +55,7 @@ fn panel<'a>(s: &'a mut Settings, label: &str) -> Option<&'a mut PanelState> {
 fn width(label: &str) -> f64 {
     match label {
         LAUNCHER => 256.0,
+        HUNT => 440.0,
         "windows" | "ganymede" | "timers" | "session" => 280.0,
         _ => 340.0,
     }
@@ -76,12 +82,23 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
     }
     let mut settings = app.settings();
     let Some(state) = panel(&mut settings, label).cloned() else { return Ok(()) };
-    let window = WebviewWindowBuilder::new(handle, label, WebviewUrl::default())
-        .title("ModuloFus")
-        .inner_size(width(label), 200.0)
-        .decorations(false)
-        .shadow(false)
-        .resizable(false)
+    let builder = if label == HUNT {
+        // Une vraie fenêtre, que le joueur agrandit à son goût. Elle ne peut pas aller ailleurs que sur ce site.
+        let page = HUNT_PAGE.parse().expect("adresse valide");
+        WebviewWindowBuilder::new(handle, label, WebviewUrl::External(page))
+            .title("Chasse au trésor, DofusDB")
+            .inner_size(width(label), HUNT_HEIGHT)
+            .min_inner_size(300.0, 240.0)
+            .on_navigation(|url| url.scheme() == "https" && matches!(url.host_str(), Some("dofusdb.fr" | "www.dofusdb.fr")))
+    } else {
+        WebviewWindowBuilder::new(handle, label, WebviewUrl::default())
+            .title("ModuloFus")
+            .inner_size(width(label), 200.0)
+            .decorations(false)
+            .shadow(false)
+            .resizable(false)
+    };
+    let window = builder
         .maximizable(false)
         .disable_drag_drop_handler() // sinon le glisser-déposer des comptes ne marche pas
         .skip_taskbar(label != LAUNCHER)
@@ -96,6 +113,12 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
         None => first_place(handle, label, window.scale_factor()?),
     };
     window.set_position(PhysicalPosition::new(x, y))?;
+    if let Some(r) = state.rect.filter(|r| label == HUNT && r.w > 200 && r.h > 200) {
+        // Dimensions extérieures retenues : la barre de titre et les bords en sont retirés.
+        let (outer, inner) = (window.outer_size()?, window.inner_size()?);
+        let less = |full: i32, out: u32, inn: u32| (full as u32).saturating_sub(out.saturating_sub(inn));
+        window.set_size(PhysicalSize::new(less(r.w, outer.width, inner.width), less(r.h, outer.height, inner.height)))?;
+    }
     let id = window.hwnd()?.0 as isize;
     let leader = label == LAUNCHER;
     window.run_on_main_thread(move || snap::attach(id, leader))?;
@@ -257,25 +280,4 @@ pub fn rescue(handle: &AppHandle) {
             let _ = window.set_position(PhysicalPosition::new(back.x, back.y));
         }
     }
-}
-
-const HUNT: &str = "hunt";
-const HUNT_PAGE: &str = "https://dofusdb.fr/fr/tools/treasure-hunt";
-
-/// Outil de chasse au trésor de DofusDB, dans une petite fenêtre devant le jeu. Le site n'a accès à aucune commande de
-/// ModuloFus, et la fenêtre ne peut pas aller ailleurs que sur ce site.
-pub fn hunt(handle: &AppHandle) -> tauri::Result<()> {
-    if let Some(window) = handle.get_webview_window(HUNT) {
-        window.unminimize()?;
-        window.show()?;
-        return window.set_focus();
-    }
-    let page = HUNT_PAGE.parse().expect("adresse valide");
-    WebviewWindowBuilder::new(handle, HUNT, WebviewUrl::External(page))
-        .title("Chasse au trésor, DofusDB")
-        .inner_size(440.0, 700.0)
-        .always_on_top(true)
-        .on_navigation(|url| url.scheme() == "https" && matches!(url.host_str(), Some("dofusdb.fr" | "www.dofusdb.fr")))
-        .build()?;
-    Ok(())
 }

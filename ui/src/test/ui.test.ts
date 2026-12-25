@@ -35,7 +35,7 @@ test("le nom d'un module rouvre sa fenêtre", async () => {
 })
 test('chaque module a son interrupteur', () => {
   show(Launcher)
-  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Lecture automatique', 'Écoute réseau', 'Recherche globale', 'Prix & craft', 'Idées de craft', 'Bonnes affaires', 'Métiers', 'Achats & ventes', 'Brisage', 'Session', 'Déplacements', 'Récolte', 'Quêtes', 'Donjons', 'Tour de jeu', 'Butin', 'Almanax', 'Archimonstres', 'Ganymède', 'Pense-bête', 'Minuteurs'])
+  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Lecture automatique', 'Écoute réseau', 'Recherche globale', 'Prix & craft', 'Idées de craft', 'Bonnes affaires', 'Métiers', 'Achats & ventes', 'Brisage', 'Session', 'Déplacements', 'Chasse au trésor', 'Récolte', 'Quêtes', 'Donjons', 'Tour de jeu', 'Butin', 'Almanax', 'Archimonstres', 'Ganymède', 'Pense-bête', 'Minuteurs'])
 })
 const candidates = [
   { id: 1, title: 'Kiwi-Bleu - Iop - 3.8.4.9 - Release', name: 'Kiwi-Bleu', process: 'Dofus.exe', suggested: true },
@@ -136,7 +136,7 @@ test('Ganymède : ouvrir, coller, garder devant', async () => {
   expect(invoke).toHaveBeenCalledWith('companion_pin', { on: false })
 })
 test('Ganymède : trajets de l’étape, et copie au changement d’étape seulement', async () => {
-  const step = (n: number, x: number) => ({ profile: 'Kiwi', guide: 'Le Dofus', step: n, steps: 9, spots: [{ x, y: -18, zaap: null }] })
+  const step = (n: number, x: number) => ({ profile: 'Kiwi', guide: 'Le Dofus', step: n, steps: 9, spots: [{ x, y: -18 }] })
   let now = step(3, 5)
   invoke.mockImplementation((async (c: string) => (c === 'ganymede_step' ? now : undefined)) as never)
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })

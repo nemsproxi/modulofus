@@ -1,5 +1,9 @@
 # Versions de ModuloFus
 
+## 0.1.19
+- Chasse au trésor est un vrai module : l'outil de DofusDB dans sa fenêtre, devant le jeu, qui garde sa place et sa taille
+- Déplacements : les options de zaap avant le /travel sont retirées, Dofus prend les zaaps tout seul
+
 ## 0.1.18
 - Les modules ouverts pour la première fois se placent côte à côte, au lieu de s'empiler au même endroit
 

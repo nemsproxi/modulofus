@@ -125,7 +125,6 @@ fn main() {
             trades::trades_read,
             ganymede::ganymede_step,
             ganymede::copy_text,
-            commands::hunt_open,
             commands::companion_open,
             commands::companion_choose,
             commands::companion_pin,

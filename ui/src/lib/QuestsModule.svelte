@@ -5,7 +5,7 @@
   import Frame from './Frame.svelte'
   import { guide, openSite, questPage, searchGuide } from './links'
   import { onTarget } from './live.svelte'
-  import { copyChoice, elsewhere, fold, hopsOf, route, spot } from './world'
+  import { command, elsewhere, fold, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
   type Goal = [string, number?, number?, string?]
@@ -26,8 +26,7 @@
   onTarget((id) => { const q = quests.find((q) => String(q.id) === id); if (q) open(q) })
   function go(x: number, y: number, world = '') {
     const p = spot(x, y, world)
-    const { space, mode } = copyChoice()
-    void copy(route(p, space, hopsOf(mode)), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
+    void copy(command(p), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
   }
 </script>
 

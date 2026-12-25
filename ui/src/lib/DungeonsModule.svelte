@@ -10,7 +10,7 @@
   import { guide, openSite, searchGuide } from './links'
   import { changes, onTarget } from './live.svelte'
   import { clock, forget, hourly, note, pace } from './pace'
-  import { copyChoice, elsewhere, fold, hopsOf, route, spot } from './world'
+  import { command, elsewhere, fold, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -57,8 +57,7 @@
   onTarget((name) => { const d = dungeons.find((d) => d.name === name); if (d) open(d) })
   function go(d: Dungeon) {
     const p = spot(...d.at!)
-    const { space, mode } = copyChoice()
-    void copy(route(p, space, hopsOf(mode)), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
+    void copy(command(p), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
   }
   /** Éléments où la résistance est la plus basse. */
   const weak = (m: Monster) => Math.min(...m.percent)

@@ -10,7 +10,7 @@
   import type { Desk } from './desk'
   import Frame from './Frame.svelte'
   import { changes, onTarget } from './live.svelte'
-  import { copyChoice, elsewhere, fold, hopsOf, key, MINE, route, search, type Place } from './world'
+  import { command, elsewhere, fold, key, MINE, search, type Place } from './world'
 
   let { state: app }: { state: AppState } = $props()
   interface Result { id: string; name: string; detail: string; run: () => Promise<unknown> }
@@ -41,8 +41,7 @@
     if (game) await backend.invoke('back_to_game')
   }
   const go = (p: Place) => async () => {
-    const { space, mode } = copyChoice()
-    await copy(route(p, space, hopsOf(mode)), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
+    await copy(command(p), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
     await leave()
   }
   let results = $derived.by<Result[]>(() => {

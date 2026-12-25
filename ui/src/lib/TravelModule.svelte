@@ -5,7 +5,7 @@
   import { kamas } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
-  import { byKey, copyChoice, elsewhere, fold, hopsOf, key, kinds, MINE, modes, nearestZaap, parsePosition, route, search, type Place } from './world'
+  import { byKey, elsewhere, fold, key, kinds, MINE, nearestZaap, parsePosition, search, spaced, travel, type Place } from './world'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -17,14 +17,12 @@
   let name = $state('')
   let position = $state('')
   let error = $state('')
-  let space = $state(copyChoice().space)
-  let mode = $state(copyChoice().mode)
+  let space = $state(spaced())
 
   function keep(name: string, value: string) {
     try { localStorage.setItem(name, value) } catch { /* préférence perdue à la fermeture, sans gravité */ }
   }
   function setSpace(on: boolean) { space = on; keep('travel-space', on ? '1' : '0') }
-  function setMode(id: string) { mode = id; keep('travel-mode', id) }
   $effect(() => {
     void live.count
     void backend.invoke<Desk>('desk_get').then((d) => {
@@ -37,7 +35,7 @@
   let all = $derived(kind === MINE ? own : [...(kind ? [] : own), ...search(query, kind, Infinity)])
   let found = $derived(all.slice(0, LIMIT))
   let shown = $derived(query.trim() || kind ? found : [...mine, ...favorites.flatMap((k) => byKey.get(k) ?? [])])
-  const go = (p: Place) => copy(route(p, space, hopsOf(mode)), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
+  const go = (p: Place) => copy(travel(p, space), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
   async function add(e: SubmitEvent) {
     e.preventDefault()
     const at = parsePosition(position)
@@ -50,10 +48,6 @@
       adding = false
     } catch (e) { error = String(e) }
     live.bump()
-  }
-  async function hunt() {
-    error = ''
-    try { await backend.invoke('hunt_open') } catch (e) { error = String(e) }
   }
   async function remove(p: Place) {
     try { await backend.invoke('desk_change', { change: { removePlace: p.id } }) } catch (e) { error = String(e) }
@@ -101,11 +95,8 @@
       <input class="at" aria-label="Position" placeholder="-12,5" autocomplete="off" bind:value={position} />
       <button class="btn">Ajouter</button><button type="button" class="btn" onclick={() => { adding = false; error = '' }}>Annuler</button>
     </form>
-  {:else}<div class="buttons"><button class="btn" onclick={() => (adding = true)}>Ajouter un lieu</button><button class="btn" title="Ouvre l'outil de DofusDB dans une petite fenêtre" onclick={hunt}>Chasse au trésor</button></div>{/if}
+  {:else}<div class="buttons"><button class="btn" onclick={() => (adding = true)}>Ajouter un lieu</button></div>{/if}
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
-  <label class="row"><span class="grow mut">Commande copiée</span>
-    <select aria-label="Commande copiée" value={mode} onchange={(e) => setMode(e.currentTarget.value)}>
-      {#each modes as m (m.id)}<option value={m.id}>{m.name}</option>{/each}</select></label>
   <label class="row"><span class="grow mut">Espace au lieu de la virgule</span>
     <input type="checkbox" aria-label="Espace au lieu de la virgule" checked={space} onchange={(e) => setSpace(e.currentTarget.checked)} /></label>
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}

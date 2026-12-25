@@ -5,12 +5,12 @@
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
   import Switch from './Switch.svelte'
-  import { copyChoice, hopsOf, route, spot } from './world'
+  import { command, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
   let error = $state('')
 
-  interface Step { profile: string; guide: string; step: number; steps: number; spots: { x: number; y: number; zaap: [number, number] | null }[] }
+  interface Step { profile: string; guide: string; step: number; steps: number; spots: { x: number; y: number }[] }
   const live = changes()
   let step = $state.raw<Step | null>(null)
   let auto = $state(read())
@@ -26,13 +26,10 @@
       if (moved && auto && next?.spots.length) void put(next.spots[0])
     }, () => (step = null))
   })
-  const command = (s: Step['spots'][number]) => {
-    const { space, mode } = copyChoice()
-    return route(spot(s.x, s.y), space, hopsOf(mode), s.zaap ? { x: s.zaap[0], y: s.zaap[1] } : undefined)
-  }
+  const travelTo = (s: Step['spots'][number]) => command(spot(s.x, s.y))
   async function put(s: Step['spots'][number]) {
     error = ''
-    try { await backend.invoke('copy_text', { text: command(s) }); say(command(s)) } catch (e) { error = String(e) }
+    try { await backend.invoke('copy_text', { text: travelTo(s) }); say(travelTo(s)) } catch (e) { error = String(e) }
   }
 
   async function run(command: string, args?: Record<string, unknown>) {

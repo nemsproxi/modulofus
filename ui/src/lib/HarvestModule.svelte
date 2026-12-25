@@ -8,7 +8,7 @@
   import { circuit, type Field, fields, fieldWorth, jobs, length, resources } from './harvest'
   import { changes, onTarget } from './live.svelte'
   import { clock, hourly, note, pace } from './pace'
-  import { copyChoice, elsewhere, hopsOf, route, spot } from './world'
+  import { command, elsewhere, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -62,9 +62,7 @@
     if (i !== (step + 1) % loop.length) started = 0
     step = i
     const p = spot(loop[i].x, loop[i].y, loop[i].world)
-    const { space, mode } = copyChoice()
-    // Le zaap ne sert qu'à rejoindre la zone.
-    void copy(route(p, space, i === 0 ? hopsOf(mode) : 0), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
+    void copy(command(p), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
   }
 </script>
 

@@ -206,10 +206,3 @@ test('recherche globale : ressource à récolter', async () => {
   await user.click(await screen.findByRole('option', { name: /Récolte, Alchimiste niv. 80/ }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'harvest', target: 'Orchidée Freyesque' })
 })
-test('déplacements : zaap doublé pour laisser charger la carte', async () => {
-  show(TravelModule)
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Commande copiée' }), 'Zaap doublé, puis /travel')
-  await user.type(screen.getByRole('searchbox'), 'casper kolateur')
-  await user.click(screen.getByRole('button', { name: /^Casper Kolateur/ }))
-  expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^(\/zaap -?\d+,-?\d+);\1;\/travel -76,-46$/))
-})
