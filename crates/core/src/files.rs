@@ -1,7 +1,7 @@
 //! Fichiers de réglages : lecture prudente et écriture sans risque de fichier à moitié écrit.
 
 use serde::Serialize;
-use std::{fs, io, path::Path, thread::sleep, time::Duration};
+use std::{fs, io, path::{Path, PathBuf}, thread::sleep, time::Duration};
 
 pub struct Loaded<T> {
     /// `None` : fichier absent, abîmé ou inaccessible.
@@ -22,6 +22,12 @@ pub fn read(path: &Path) -> io::Result<Vec<u8>> {
     fs::read(path)
 }
 
+/// Où mettre de côté un fichier abîmé. Celui d'une fois précédente contient peut-être tout l'historique : il reste.
+fn aside(path: &Path) -> PathBuf {
+    let name = |n: u32| path.with_extension(if n == 1 { "abime.json".into() } else { format!("abime-{n}.json") });
+    (1..20).map(name).find(|p| !p.exists()).unwrap_or_else(|| name(20))
+}
+
 /// Lit un fichier. S'il est abîmé, il est mis de côté sous le nom « ….abime.json ».
 pub fn load<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> Loaded<T> {
     let bytes = match read(path) {
@@ -37,7 +43,7 @@ pub fn load<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> Loaded
     match parsed {
         Ok(value) => Loaded { value: Some(value), warning: None, writable: true },
         Err(reason) => {
-            let backup = path.with_extension("abime.json");
+            let backup = aside(path);
             let kept = fs::rename(path, &backup).is_ok();
             let end = if kept {
                 format!(" L'ancien fichier est gardé : {}", backup.display())

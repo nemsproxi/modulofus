@@ -193,11 +193,14 @@ fn main() {
             tauri_app.manage(trades::Book(std::sync::Mutex::new(book)));
             tauri_app.manage(panels::Targets::default());
             tauri_app.manage(crush::Stands::default());
-            tauri_app.manage(crush::Mill(std::sync::Mutex::new(modulofus_core::crush::Crusher::open(&folder))));
+            let mut crusher = modulofus_core::crush::Crusher::open(&folder);
+            let crush_warning = crusher.warning.take();
+            tauri_app.manage(crush::Mill(std::sync::Mutex::new(crusher)));
             tauri_app.manage(net::Net::new(&folder));
             tauri_app.manage(purse::Purses::new(&folder));
             tauri_app.manage(screen::Watch::default());
-            tauri_app.manage(share::Sharing::new(&folder));
+            let (sharing, share_warning) = share::Sharing::new(&folder);
+            tauri_app.manage(sharing);
             tauri_app.manage(sell::Selling::default());
             tauri_app.manage(copy::Copying::default());
             tauri_app.manage(ganymede::Guide::new());
@@ -207,7 +210,7 @@ fn main() {
             if let Some(path) = exported {
                 app.warn(format!("Le module Archimonstres est retiré. Tes captures sont dans {}", path.display()));
             }
-            for text in warning.into_iter().chain(desk_warning).chain(trades_warning) {
+            for text in warning.into_iter().chain(desk_warning).chain(trades_warning).chain(crush_warning).chain(share_warning) {
                 app.warn(text);
             }
             ganymede::watch(handle.clone());

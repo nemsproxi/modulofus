@@ -3,7 +3,7 @@
 
 use crate::catalog::ItemId;
 use crate::files;
-use crate::prices::{Offer, Reading, Source, World, LOTS};
+use crate::prices::{Offer, Reading, Source, World, LOTS, MAX_PRICE};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -46,6 +46,9 @@ struct Saved {
 pub struct Shared {
     saved: Saved,
     path: PathBuf,
+    writable: bool,
+    /// À afficher au lancement.
+    pub warning: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -66,16 +69,22 @@ pub struct Summary {
 impl Shared {
     pub fn open(dir: &Path) -> Self {
         let path = dir.join("partage.json");
-        let mut saved: Saved = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // Le serveur de chaque personnage a été choisi par le joueur : il ne se perd pas sans le dire.
+        let parse = |t: &str| serde_json::from_str(t).map_err(|_| "Choisis de nouveau le serveur de tes personnages : le fichier des prix partagés est abîmé.".to_string());
+        let loaded = files::load(&path, parse);
+        let mut saved: Saved = loaded.value.unwrap_or_default();
         for room in saved.rooms.values_mut() {
             for (item, lot, who, price, at) in std::mem::take(&mut room.rows) {
                 room.seen.entry((item, lot)).or_default().insert(who, (price, at));
             }
         }
-        Self { saved, path }
+        Self { saved, path, writable: loaded.writable, warning: loaded.warning }
     }
 
     fn save(&self) -> Result<(), String> {
+        if !self.writable {
+            return Err("Prix partagés non enregistrés : leur fichier était inaccessible au lancement.".into());
+        }
         let mut saved = self.saved.clone();
         for room in saved.rooms.values_mut() {
             let seen = std::mem::take(&mut room.seen);
@@ -154,7 +163,7 @@ impl Shared {
     pub fn receive(&mut self, world: World, next: i64, list: Vec<(ItemId, u32, u64, i64, String)>, now: i64) -> Result<(), String> {
         let Some(room) = self.saved.rooms.get_mut(&world) else { return Ok(()) };
         for (item, lot, price, at, who) in list {
-            if LOTS.contains(&lot) && price > 0 && at <= now + 300 && !room.mine.contains(&who) {
+            if LOTS.contains(&lot) && (1..=MAX_PRICE).contains(&price) && (now - FRESH + 1..=now + 300).contains(&at) && !room.mine.contains(&who) {
                 room.seen.entry((item, lot)).or_default().insert(who, (price, at));
             }
         }
@@ -262,6 +271,9 @@ mod tests {
         let old = NOW - 20 * 3600;
         s.receive(SALAR, NOW, vec![by("a", 60, old), by("b", 65, old), by("c", 100, NOW)], NOW).unwrap();
         assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)], Offer { lot: 100, price: 100, at: NOW, shared: true });
+        // Un prix ou une heure impossible, quoi qu'en dise le serveur.
+        s.receive(SALAR, NOW, vec![by("d", MAX_PRICE + 1, NOW), by("d", 5, i64::MIN), by("d", 5, NOW + 301)], NOW).unwrap();
+        assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)].price, 100);
         // Son propre envoi, reçu avant ou après avoir appris son empreinte.
         s.sent(SALAR, NOW, "c").unwrap();
         s.receive(SALAR, NOW, vec![by("c", 100, NOW)], NOW).unwrap();

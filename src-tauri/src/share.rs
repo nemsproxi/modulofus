@@ -34,8 +34,11 @@ impl Sharing {
     pub fn homes(&self) -> std::collections::BTreeMap<String, u16> {
         lock(&self.shared).homes().clone()
     }
-    pub fn new(folder: &std::path::Path) -> Self {
-        Self { shared: Mutex::new(Shared::open(folder)), error: Mutex::new(None), ask: Mutex::new(None) }
+    /// Le second résultat est un avertissement à afficher.
+    pub fn new(folder: &std::path::Path) -> (Self, Option<String>) {
+        let mut shared = Shared::open(folder);
+        let warning = shared.warning.take();
+        (Self { shared: Mutex::new(shared), error: Mutex::new(None), ask: Mutex::new(None) }, warning)
     }
 }
 

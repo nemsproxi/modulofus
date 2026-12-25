@@ -108,6 +108,9 @@ pub struct Crusher {
     items: HashMap<ItemId, Vec<(u32, u32, u32)>>,
     saved: Saved,
     path: PathBuf,
+    writable: bool,
+    /// À afficher au lancement.
+    pub warning: Option<String>,
 }
 
 fn weight(unit: f64, value: f64, level: u16) -> f64 {
@@ -130,12 +133,15 @@ impl Crusher {
         let kinds = raw.runes.into_iter().map(|(effect, name, unit, list)| (effect, Kind { name, unit, sizes: sizes(&list) })).collect();
         let items = raw.items.into_iter().map(|(id, l)| (id, l.as_chunks::<3>().0.iter().map(|&[e, a, b]| (e, a, b)).collect())).collect();
         let path = dir.join("brisage.json");
-        // Abîmé ou absent : tout se remplit de nouveau en jouant.
-        let saved = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Self { kinds, items, saved, path }
+        // Des mois de coefficients : un fichier bloqué un instant par un antivirus ne doit pas les effacer.
+        let loaded = files::load(&path, |t| serde_json::from_str(t).map_err(|_| "Le fichier du brisage est abîmé.".to_string()));
+        Self { kinds, items, saved: loaded.value.unwrap_or_default(), path, writable: loaded.writable, warning: loaded.warning }
     }
 
     fn save(&self) -> Result<(), String> {
+        if !self.writable {
+            return Err("Brisage non enregistré : son fichier était inaccessible au lancement.".into());
+        }
         files::save(&self.path, &self.saved).map_err(|e| format!("Brisage non enregistré : {e}"))
     }
 
