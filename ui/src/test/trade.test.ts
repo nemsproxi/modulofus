@@ -1,0 +1,169 @@
+import { render, screen } from '@testing-library/svelte'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { backend, sample, type AppState } from '../api'
+import CraftModule from '../lib/CraftModule.svelte'
+import JobsModule from '../lib/JobsModule.svelte'
+import Launcher from '../lib/Launcher.svelte'
+import SearchModule from '../lib/SearchModule.svelte'
+import Settings from '../lib/Settings.svelte'
+import TradesModule from '../lib/TradesModule.svelte'
+import TravelModule from '../lib/TravelModule.svelte'
+import WindowsModule from '../lib/WindowsModule.svelte'
+import { bestSale } from '../lib/sale'
+import demo from './demo.json'
+
+const user = userEvent.setup()
+let replies: Record<string, unknown>
+const invoke = vi.spyOn(backend, 'invoke')
+const writeText = vi.fn(async () => {})
+beforeEach(() => {
+  replies = structuredClone(demo) as Record<string, unknown>
+  invoke.mockReset()
+  invoke.mockImplementation((async (command: string) => replies[command]) as never)
+  writeText.mockClear()
+  localStorage.clear()
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  vi.spyOn(Date, 'now').mockReturnValue(demo.now * 1000)
+})
+const show = (component: any, change: (s: AppState) => void = () => {}) => {
+  const state = sample()
+  change(state)
+  return render(component, { state })
+}
+const plain = (e: HTMLElement) => e.textContent!.replace(/\s+/g, ' ')
+const ring = demo.craft_sheet.item.id
+
+test('meilleure découpe pour vendre', () => {
+  const offers = [{ lot: 1, price: 60 }, { lot: 10, price: 500 }, { lot: 100, price: 7000 }]
+  // Dix lots de 10 valent moins que cent unités ou un lot de 100.
+  expect(bestSale(235, offers)).toEqual({ lots: [[100, 2], [1, 35]], total: 16_100, left: 0 })
+  expect(bestSale(35, [{ lot: 10, price: 500 }])).toEqual({ lots: [[10, 3]], total: 1500, left: 5 })
+  expect(bestSale(5, [])).toEqual({ lots: [], total: 0, left: 5 })
+  expect(bestSale(1000, [{ lot: 100, price: 7000 }, { lot: 1000, price: 60_000 }]).lots).toEqual([[100, 10]])
+})
+
+test('fenêtres : alertes, rangement et retour', async () => {
+  show(WindowsModule, (s) => { s.accounts[1].alert = 1; s.canUndoArrange = true })
+  expect(screen.getByTitle("Appelle, n° 1 dans la file")).toHaveTextContent('1')
+  await user.click(screen.getByRole('button', { name: 'Mosaïque' }))
+  expect(invoke).toHaveBeenCalledWith('arrange', { layout: 'grid' })
+  await user.click(screen.getByRole('button', { name: 'Remettre comme avant' }))
+  expect(invoke).toHaveBeenCalledWith('undo_arrange')
+})
+test('le jeu est plus récent que les données', () => {
+  show(Launcher, (s) => { s.newerGame = '3.9.1.2' })
+  expect(screen.getByText(/Dofus est passé en 3.9.1.2/)).toBeInTheDocument()
+})
+test('nouveaux raccourcis et thème', async () => {
+  show(Settings)
+  for (const name of ['Premier personnage', 'Revenir au précédent affiché', "Fenêtre qui m'appelle", 'Recherche globale']) {
+    expect(screen.getByRole('button', { name: `${name} : aucun` })).toBeInTheDocument()
+  }
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Thème' }), 'Brakmar')
+  expect(invoke).toHaveBeenCalledWith('set_theme', { theme: 'brakmar' })
+})
+
+test('tous les crafts, filtrés par métier et niveau', async () => {
+  show(CraftModule)
+  await user.click(screen.getByRole('tab', { name: 'Classement' }))
+  await user.click(await screen.findByRole('radio', { name: 'Tous les crafts' }))
+  expect(await screen.findByRole('button', { name: 'Anneau Ouroboulos' })).toBeInTheDocument()
+  expect(plain(document.body)).toMatch(/recettes écartées, il manque des prix/)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Métier' }), 'Bijoutier')
+  expect(invoke).toHaveBeenLastCalledWith('craft_all', { filter: { job: 16, min: 1, max: 200 } })
+})
+test('prix à revoir', async () => {
+  show(CraftModule)
+  await user.click(screen.getByRole('tab', { name: 'À revoir' }))
+  const first = demo.craft_review[0].item.name
+  expect(await screen.findByRole('button', { name: `Copier ${first}` })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: `Prix de ${first}` }))
+  expect(invoke).toHaveBeenCalledWith('craft_history', { id: demo.craft_review[0].item.id })
+})
+test('coller une liste dans les courses', async () => {
+  show(CraftModule)
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await user.click(await screen.findByRole('button', { name: 'Coller une liste' }))
+  await user.type(screen.getByRole('textbox', { name: 'Liste à ajouter' }), '2x Gelano')
+  await user.click(screen.getByRole('button', { name: 'Lire' }))
+  expect(await screen.findByText('Pas reconnu : Potion inconnue')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Ajouter 1 objet' }))
+  expect(invoke).toHaveBeenCalledWith('craft_add_basket', { items: [[demo.craft_read_list.found[0].item.id, 2]] })
+})
+test('forcer un ingrédient et copier le prix moins 1', async () => {
+  show(CraftModule)
+  await user.type(screen.getByRole('searchbox'), 'anneau')
+  await user.click(await screen.findByRole('button', { name: /^Anneau Ouroboulos/ }))
+  const choice = await screen.findByRole('combobox', { name: 'Substrat de Fascine' })
+  await user.selectOptions(choice, 'Acheter')
+  const sub = demo.craft_sheet.ingredients.find((l) => l.item.name === 'Substrat de Fascine')!.item.id
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { force: { item: sub, way: 'buy' } } })
+  await user.click(screen.getByRole('button', { name: 'Copier 1 kama de moins' }))
+  expect(writeText).toHaveBeenCalledWith('41499')
+  await user.click(screen.getByRole('button', { name: 'Fiche DofusDB' }))
+  expect(invoke).toHaveBeenCalledWith('open_site', { url: `https://dofusdb.fr/fr/database/object/${ring}` })
+})
+test('métiers : bonus et pack', async () => {
+  const plan = replies.job_plan as typeof demo.job_plan
+  plan.goal.pack = plan.cost + 1000
+  show(JobsModule)
+  const bonus = await screen.findByLabelText("Bonus d'XP (%)")
+  await user.clear(bonus)
+  await user.type(bonus, '50{Enter}')
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { goal: { bonus: 50 } } })
+  if (plan.reached >= plan.goal.to) expect(plain(document.body)).toMatch(/Faire soi-même : 1 000 kamas d'économie/)
+  else expect(screen.getByText(/ne peut pas être comparé/)).toBeInTheDocument()
+})
+
+test('achats et ventes : bilan, vendu, nouveau prix', async () => {
+  show(TradesModule)
+  expect(plain(await screen.findByTestId('balance'))).toMatch(/Bilan ?\+14 470 kamas/)
+  expect(plain(document.body)).toContain('En vente : 900 000 kamas')
+  await user.click(screen.getByRole('button', { name: 'Vendu : Gelano' }))
+  expect(invoke).toHaveBeenCalledWith('trades_change', { change: { sold: 3 } })
+  await user.click(screen.getByRole('button', { name: 'Changer le prix : Gelano' }))
+  await user.type(screen.getByLabelText('Nouveau prix'), '850k')
+  await user.type(screen.getByLabelText('Frais payés'), '8500')
+  await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+  expect(invoke).toHaveBeenCalledWith('trades_change', { change: { reprice: { id: 3, price: 850_000, fee: 8500 } } })
+})
+test('noter une mise en vente', async () => {
+  show(TradesModule)
+  await user.type(await screen.findByRole('searchbox', { name: 'Objet acheté ou vendu' }), 'anneau')
+  await user.click(await screen.findByRole('button', { name: /^Anneau Ouroboulos/ }))
+  await user.click(screen.getByRole('radio', { name: 'Je le mets en vente' }))
+  await user.type(screen.getByLabelText('Prix total'), '41,4k')
+  await user.click(screen.getByRole('button', { name: 'Noter' }))
+  expect(invoke).toHaveBeenCalledWith('trades_change', { change: { list: { item: ring, quantity: 1, price: 41_400 } } })
+})
+test('ventes collées depuis le chat', async () => {
+  show(TradesModule)
+  await user.click(await screen.findByRole('button', { name: 'Coller le chat' }))
+  await user.type(screen.getByRole('textbox', { name: 'Texte du chat' }), 'Banque')
+  await user.click(screen.getByRole('button', { name: 'Lire' }))
+  await user.click(await screen.findByRole('button', { name: 'Ajouter 1 vente' }))
+  expect(invoke).toHaveBeenCalledWith('trades_change', { change: { sales: demo.trades_read.sales.found } })
+})
+
+test('recherche globale : un lieu se copie et rend la main au jeu', async () => {
+  show(SearchModule)
+  await user.type(screen.getByRole('searchbox'), 'casper kolateur')
+  await user.keyboard('{Enter}')
+  expect(writeText).toHaveBeenCalledWith('/travel -76,-46')
+  expect(invoke).toHaveBeenCalledWith('back_to_game')
+})
+test('recherche globale : objet au clavier', async () => {
+  show(SearchModule)
+  await user.type(screen.getByRole('searchbox'), 'ouroboulos')
+  const option = await screen.findByRole('option', { name: /^Anneau Ouroboulos.*Prix & craft/ })
+  await user.click(option)
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: String(ring) })
+})
+test('déplacements : zaap doublé pour laisser charger la carte', async () => {
+  show(TravelModule)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Commande copiée' }), 'Zaap doublé, puis /travel')
+  await user.type(screen.getByRole('searchbox'), 'casper kolateur')
+  await user.click(screen.getByRole('button', { name: /^Casper Kolateur/ }))
+  expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^(\/zaap -?\d+,-?\d+);\1;\/travel -76,-46$/))
+})

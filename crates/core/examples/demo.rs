@@ -1,7 +1,8 @@
 //! Écrit les vues réelles de l'atelier dans `ui/src/test/demo.json`, pour les tests et l'aperçu de l'interface.
 //! `cargo run -p modulofus-core --example demo`
 
-use modulofus_core::{catalog::ItemId, workshop::{Change, GoalChange, Workshop}};
+use modulofus_core::trades::{read_sales, TradeChange, Trades};
+use modulofus_core::{catalog::ItemId, workshop::{Change, Filter, GoalChange, Workshop}};
 use serde_json::json;
 use std::path::Path;
 
@@ -36,7 +37,23 @@ fn main() {
     w.set_basket(ring, 2);
     w.set_stock(scale, 5);
     w.apply(Change::Goal(GoalChange { from: Some(80), to: Some(84), ..Default::default() }));
+    let mut book = Trades::open(&dir).0;
+    let hour = 3600;
+    for (change, at) in [
+        (TradeChange::Buy { item: scale, quantity: 10, price: 8200 }, now - 5 * hour),
+        (TradeChange::List { item: ring, quantity: 1, price: 41_500 }, now - 3 * hour),
+        (TradeChange::Sold(2), now - 2 * hour),
+        (TradeChange::List { item: gelano, quantity: 1, price: 900_000 }, now - hour),
+    ] {
+        book.apply(change, 200, at).unwrap();
+    }
+    let names = json!({ scale.to_string(): "Écailles d'Ouroboulos", ring.to_string(): "Anneau Ouroboulos", gelano.to_string(): "Gelano" });
     let out = json!({
+        "craft_all": w.all_crafts(&Filter::default(), now),
+        "craft_review": w.review(now),
+        "craft_read_list": w.read_list("2x Gelano\nPotion inconnue"),
+        "trades_get": { "trades": book.all(), "summary": book.summary(None), "names": names },
+        "trades_read": { "sales": read_sales("Banque : + 900 000 Kamas (vente : 1 Gelano).", &w.catalog), "names": names },
         "now": now,
         "craft_prefs": w.prefs(),
         "craft_search": w.search("ouroboulos", true),

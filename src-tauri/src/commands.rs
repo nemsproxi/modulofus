@@ -3,12 +3,15 @@
 
 use crate::panels;
 use crate::desk::Shared as Desk;
+use crate::trades::Book;
 use crate::workshop::Shop;
 use modulofus_core::desk::Content;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::input::{Action, Trigger};
 use modulofus_core::files;
 use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
+use modulofus_core::geometry::Layout;
+use modulofus_core::trades::Trade;
 use modulofus_core::workshop::Backup;
 use modulofus_win::engine::{App, AppState};
 use std::{path::PathBuf, sync::Arc};
@@ -20,6 +23,7 @@ struct Everything {
     settings: Settings,
     workshop: Option<Backup>,
     desk: Option<Content>,
+    trades: Vec<Trade>,
 }
 
 type Shared<'a> = State<'a, Arc<App>>;
@@ -106,9 +110,9 @@ pub async fn set_binding(app: Shared<'_>, action: Action, trigger: Option<Trigge
     app.set_binding(action, trigger)
 }
 #[tauri::command]
-pub async fn export_settings(app: Shared<'_>, shop: State<'_, Shop>, desk: State<'_, Desk>, path: PathBuf) -> Reply {
+pub async fn export_settings(app: Shared<'_>, shop: State<'_, Shop>, desk: State<'_, Desk>, book: State<'_, Book>, path: PathBuf) -> Reply {
     let content = desk.lock().content().clone();
-    let all = Everything { settings: app.settings(), workshop: Some(shop.lock().backup()), desk: Some(content) };
+    let all = Everything { settings: app.settings(), workshop: Some(shop.lock().backup()), desk: Some(content), trades: book.lock().all().to_vec() };
     files::save(&path, &all).map_err(|e| format!("Export impossible : {e}"))
 }
 #[tauri::command]
@@ -117,6 +121,7 @@ pub async fn import_settings(
     app: Shared<'_>,
     shop: State<'_, Shop>,
     desk: State<'_, Desk>,
+    book: State<'_, Book>,
     path: PathBuf,
 ) -> Reply {
     let text = std::fs::read_to_string(path).map_err(|e| format!("Lecture impossible : {e}"))?;
@@ -127,6 +132,9 @@ pub async fn import_settings(
         serde_json::from_value(all["workshop"].clone()).map_err(|_| "La partie « prix » de ce fichier est abîmée.")?;
     let content: Option<Content> =
         serde_json::from_value(all["desk"].clone()).map_err(|_| "La partie « pense-bête » de ce fichier est abîmée.")?;
+    // Absente des exports d'avant la version 0.1.4.
+    let trades: Option<Vec<Trade>> =
+        serde_json::from_value(all["trades"].clone()).map_err(|_| "La partie « ventes » de ce fichier est abîmée.")?;
     app.import(settings);
     let mut result = Ok(());
     if let Some(backup) = workshop {
@@ -134,6 +142,10 @@ pub async fn import_settings(
     }
     if let Some(content) = content {
         result = result.and(desk.lock().restore(content));
+        let _ = handle.emit("workshop", ());
+    }
+    if let Some(trades) = trades {
+        result = result.and(book.lock().restore(trades));
         let _ = handle.emit("workshop", ());
     }
     panels::apply_all(&handle, &app);
@@ -173,4 +185,42 @@ pub async fn dismiss_warning(app: Shared<'_>) -> Reply {
 #[tauri::command]
 pub async fn diagnostic(app: Shared<'_>) -> Reply<String> {
     Ok(app.diagnostic())
+}
+#[tauri::command]
+pub async fn arrange(app: Shared<'_>, layout: Layout) -> Reply {
+    app.arrange(layout);
+    Ok(())
+}
+#[tauri::command]
+pub async fn undo_arrange(app: Shared<'_>) -> Reply {
+    app.undo_arrange();
+    Ok(())
+}
+#[tauri::command]
+pub async fn set_theme(app: Shared<'_>, theme: String) -> Reply {
+    app.change(|s| s.theme = theme);
+    Ok(())
+}
+/// Ouvre une fiche dans le navigateur. Seuls les sites prévus sont acceptés.
+#[tauri::command]
+pub async fn open_site(url: String) -> Reply {
+    const SITES: [&str; 2] = ["https://dofusdb.fr/", "https://www.dofuspourlesnoobs.com/"];
+    if !SITES.iter().any(|s| url.starts_with(s)) {
+        return Err("Ce site n'est pas prévu.".into());
+    }
+    modulofus_win::companion::browse(&url)
+}
+#[tauri::command]
+pub async fn open_on(handle: AppHandle, app: Shared<'_>, id: ModuleId, target: String) -> Reply {
+    panels::open_on(&handle, &app, id, target);
+    Ok(())
+}
+#[tauri::command]
+pub async fn take_target(window: WebviewWindow, targets: State<'_, panels::Targets>) -> Reply<Option<String>> {
+    Ok(targets.0.lock().unwrap_or_else(|e| e.into_inner()).remove(window.label()))
+}
+#[tauri::command]
+pub async fn back_to_game(app: Shared<'_>) -> Reply {
+    app.back_to_game();
+    Ok(())
 }

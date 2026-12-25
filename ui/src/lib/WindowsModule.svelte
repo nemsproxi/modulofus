@@ -4,6 +4,7 @@
   import Switch from './Switch.svelte'
 
   let { state: app }: { state: AppState } = $props()
+  const layouts = [{ id: 'row', name: 'Côte à côte' }, { id: 'grid', name: 'Mosaïque' }, { id: 'main', name: 'Une grande' }]
   let dragged = $state<string | null>(null)
   let names = $derived(app.accounts.flatMap((a) => a.name ?? []))
 
@@ -39,6 +40,7 @@
             </button>
           {/if}
           <button class="grow link" onclick={() => backend.invoke('activate', { id: a.id })}>{a.name ?? 'Non connecté'}</button>
+          {#if a.alert}<span class="tag" title={`Appelle, n° ${a.alert} dans la file`}>{a.alert}</span>{/if}
           {#if a.minimized}<span class="mut">réduite</span>{/if}
           {#if a.name}
             <input type="checkbox" aria-label={`Répéter sur ${a.name}`} title={`Répéter sur ${a.name}`} checked={a.checked}
@@ -55,6 +57,12 @@
     <span class={['grow', app.newWindows ? 'warn' : 'mut']}>{app.newWindows ? `${app.newWindows} nouvelle${app.newWindows > 1 ? 's' : ''} fenêtre${app.newWindows > 1 ? 's' : ''} Dofus` : ''}</span>
     <button class="btn" onclick={() => backend.invoke('start_choice')}>Choisir mes fenêtres</button>
   </div>
+  {#if app.accounts.length > 1}
+    <div class="buttons" role="group" aria-label="Ranger les fenêtres">
+      {#each layouts as { id, name } (id)}<button class="btn" onclick={() => backend.invoke('arrange', { layout: id })}>{name}</button>{/each}
+      {#if app.canUndoArrange}<button class="btn" onclick={() => backend.invoke('undo_arrange')}>Remettre comme avant</button>{/if}
+    </div>
+  {/if}
   <div class="row">
     <span class="grow">Même clic partout</span>
     <Switch label="Même clic partout" on={app.repeat} change={(on) => backend.invoke('set_repeat', { on })} />

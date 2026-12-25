@@ -1,20 +1,23 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
-  import type { Change, Item, Prefs, Sheet, Shopping } from '../workshop'
+  import type { Change, Item, Prefs, Review, Sheet, Shopping } from '../workshop'
   import CopyName, { toast } from './CopyName.svelte'
   import CostHint from './CostHint.svelte'
   import Field from './Field.svelte'
   import Flags from './Flags.svelte'
   import { kamas, parseCount, signed } from './format'
   import Frame from './Frame.svelte'
-  import { changes } from './live.svelte'
+  import { ago, plural } from './format'
+  import AllCraftsView from './AllCraftsView.svelte'
+  import { changes, onTarget } from './live.svelte'
+  import PasteList from './PasteList.svelte'
   import PrefsView from './PrefsView.svelte'
   import PriceEditor from './PriceEditor.svelte'
   import SheetView from './SheetView.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
-  const tabs = { sheet: 'Fiche', ranking: 'Classement', shopping: 'Courses', prefs: 'Calcul' }
+  const tabs = { sheet: 'Fiche', ranking: 'Classement', shopping: 'Courses', review: 'À revoir', prefs: 'Calcul' }
   let tab = $state<keyof typeof tabs>('sheet')
   let query = $state('')
   let resources = $state(false)
@@ -23,11 +26,15 @@
   let prefs = $state.raw<Prefs | null>(null)
   let ranking = $state.raw<Sheet[]>([])
   let shopping = $state.raw<Shopping | null>(null)
+  let review = $state.raw<Review[] | null>(null)
+  let everything = $state(false)
+  const reasons = { missing: 'prix inconnu', suspicious: 'à vérifier', old: 'ancien' }
 
   $effect(() => {
     void live.count
     void backend.invoke<Prefs>('craft_prefs').then((p) => (prefs = p))
     if (tab === 'ranking') void backend.invoke<Sheet[]>('craft_ranking').then((r) => (ranking = r))
+    if (tab === 'review') void backend.invoke<Review[]>('craft_review').then((r) => (review = r))
     if (tab === 'shopping') void backend.invoke<Shopping>('craft_shopping').then((s) => (shopping = s))
   })
   $effect(() => {
@@ -37,6 +44,7 @@
   })
 
   function open(id: number) { selected = id; query = ''; tab = 'sheet' }
+  onTarget((id) => open(Number(id)))
   function set(command: string, id: number, text: string) {
     const quantity = parseCount(text)
     if (quantity === null) return false
@@ -46,6 +54,8 @@
   let percent = $state(false)
   let sorted = $derived(percent ? [...ranking].sort((a, b) => (b.margin ?? -Infinity) - (a.margin ?? -Infinity)) : ranking)
   let editing = $state<number | null>(null)
+  /** Reste affiché même quand son prix, une fois saisi, le fait sortir de la liste. */
+  let edited = $state.raw<Item | null>(null)
 </script>
 
 {#snippet quantity(command: string, label: string, id: number, value: number)}
@@ -71,6 +81,11 @@
       {#key selected}<SheetView id={selected} oldAfter={prefs?.oldAfter ?? 24} />{/key}
     {:else}<p class="mut">Cherche un objet pour comparer son craft et son prix HDV.</p>{/if}
   {:else if tab === 'ranking'}
+    <div class="row" role="radiogroup" aria-label="Objets classés">
+      <label><input type="radio" name="scope" checked={!everything} onchange={() => (everything = false)} /> Mes objets suivis</label>
+      <label><input type="radio" name="scope" checked={everything} onchange={() => (everything = true)} /> Tous les crafts</label>
+    </div>
+    {#if everything}<AllCraftsView {open} />{:else}
     {#if ranking.length}
       <div class="row" role="radiogroup" aria-label="Trier">
         <label><input type="radio" name="sort" checked={!percent} onchange={() => (percent = false)} /> En kamas</label>
@@ -88,7 +103,19 @@
       {:else}<li class="mut">Suis des objets avec l'étoile de leur fiche : ils seront classés ici.</li>{/each}
     </ul>
     {#if ranking.length}<p class="mut">Bénéfice par objet, après taxe</p>{/if}
+    {/if}
+  {:else if tab === 'review' && review}
+    {#if review.length}<p class="mut">Tes objets suivis et tes courses dépendent de ces prix, les plus utiles d'abord.</p>{/if}
+    {#if edited}
+      <div class="row"><b class="grow"><CopyName name={edited.name} /></b><button class="btn" onclick={() => (edited = null)}>Terminé</button></div>
+      {#key edited.id}<PriceEditor id={edited.id} saved={live.bump} />{/key}
+    {/if}
+    {#each review.filter((r) => r.item.id !== edited?.id) as { item, reason, uses, at } (item.id)}
+      <div class="row"><span class="grow"><CopyName name={item.name} /><br /><span class="mut">{plural(uses, 'objet')} en {uses > 1 ? 'dépendent' : 'dépend'}</span></span>
+        <button class="price old" aria-label={`Prix de ${item.name}`} title={at ? ago(at) : ''} onclick={() => (edited = item)}>{reasons[reason]}</button></div>
+    {:else}{#if !edited}<p class="mut">Rien à revoir : les prix de tes objets suivis et de tes courses sont à jour.</p>{/if}{/each}
   {:else if tab === 'shopping' && shopping}
+    <PasteList saved={live.bump} />
     {#if shopping.basket.length}
       <h3>Objectif</h3>
       {#each shopping.basket as { item, quantity: n } (item.id)}

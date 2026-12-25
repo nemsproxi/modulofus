@@ -1,0 +1,59 @@
+//! Commandes du journal des achats et des ventes.
+
+use crate::workshop::{now, Shop};
+use modulofus_core::catalog::ItemId;
+use modulofus_core::trades::{read_sales, Sales, Summary, Trade, TradeChange, Trades};
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
+use tauri::{AppHandle, Emitter, State};
+
+pub struct Book(pub Mutex<Trades>);
+type Reply<T = ()> = Result<T, String>;
+
+impl Book {
+    pub fn lock(&self) -> MutexGuard<'_, Trades> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct TradesView {
+    trades: Vec<Trade>,
+    summary: Summary,
+    names: HashMap<ItemId, String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct SalesView {
+    sales: Sales,
+    names: HashMap<ItemId, String>,
+}
+
+fn names(shop: &Shop, ids: impl Iterator<Item = ItemId>) -> HashMap<ItemId, String> {
+    let shop = shop.lock();
+    ids.filter_map(|id| Some((id, shop.catalog.item(id)?.name.clone()))).collect()
+}
+
+/// `days` : durée du bilan. Vide : depuis le début.
+#[tauri::command]
+pub async fn trades_get(book: State<'_, Book>, shop: State<'_, Shop>, days: Option<i64>) -> Reply<TradesView> {
+    let (trades, summary) = {
+        let book = book.lock();
+        (book.all().to_vec(), book.summary(days.map(|d| now() - d * 86_400)))
+    };
+    let names = names(&shop, trades.iter().map(|t| t.item));
+    Ok(TradesView { trades, summary, names })
+}
+#[tauri::command]
+pub async fn trades_change(handle: AppHandle, book: State<'_, Book>, shop: State<'_, Shop>, change: TradeChange) -> Reply {
+    let tax = shop.lock().prefs().tax;
+    let result = book.lock().apply(change, tax, now());
+    let _ = handle.emit("workshop", ());
+    result
+}
+#[tauri::command]
+pub async fn trades_read(shop: State<'_, Shop>, text: String) -> Reply<SalesView> {
+    let sales = read_sales(&text, &shop.lock().catalog);
+    let names = names(&shop, sales.found.iter().map(|s| s.item));
+    Ok(SalesView { sales, names })
+}

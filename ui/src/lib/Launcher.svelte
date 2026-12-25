@@ -12,7 +12,9 @@
     { id: 'windows', name: 'Fenêtres & souris' },
     { id: 'craft', name: 'Prix & craft' },
     { id: 'jobs', name: 'Métiers' },
+    { id: 'trades', name: 'Achats & ventes' },
     { id: 'ganymede', name: 'Ganymède' },
+    { id: 'search', name: 'Recherche globale' },
     { id: 'travel', name: 'Déplacements' },
     { id: 'loot', name: 'Butin' },
     { id: 'almanax', name: 'Almanax' },
@@ -36,6 +38,7 @@
   {#if app.needsAdmin}
     <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
   {/if}
+  {#if app.newerGame}<p class="warn">Dofus est passé en {app.newerGame}. Des objets, recettes ou lieux récents peuvent manquer ici jusqu'à la prochaine version de ModuloFus.</p>{/if}
   {#if !settings || app.choosing}<UpdateNotice state={app} />{/if}
   {#if app.whatsNew}
     <div class="news"><b>Nouveautés de la version {app.version}</b>

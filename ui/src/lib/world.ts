@@ -54,6 +54,29 @@ export function parsePosition(text: string): [number, number] | null {
   return m && [Number(m[1]), Number(m[2])]
 }
 
+/** Ce qu'un clic copie. */
+export const modes = [
+  { id: 'travel', name: '/travel', hops: 0 },
+  { id: 'zaap', name: 'Zaap, puis /travel', hops: 1 },
+  { id: 'zaap2', name: 'Zaap doublé, puis /travel', hops: 2 },
+  { id: 'zaap3', name: 'Zaap triplé, puis /travel', hops: 3 },
+]
+
+/** Le zaap est répété pour laisser à la carte le temps de se charger. */
+export function route(p: Place, space: boolean, hops: number): string {
+  const zaap = hops && !elsewhere(p) ? (p.kind === 'Zaap' ? p : nearestZaap(p)?.zaap) : undefined
+  if (!zaap) return travel(p, space)
+  const hop = `/zaap ${zaap.x}${space ? ' ' : ','}${zaap.y}`
+  if (zaap.x === p.x && zaap.y === p.y) return hop
+  return [...Array<string>(hops).fill(hop), travel(p, space)].join(';')
+}
+
+export function copyChoice(): { space: boolean; mode: string } {
+  const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+  return { space: read('travel-space') === '1', mode: read('travel-mode') ?? 'travel' }
+}
+export const hopsOf = (mode: string) => modes.find((m) => m.id === mode)?.hops ?? 0
+
 export const travel = (p: Place, space: boolean) => `/travel ${p.x}${space ? ' ' : ','}${p.y}`
 
 /** À vol d'oiseau : le chemin réel peut être plus long. L'intérieur d'un bâtiment partage la carte principale. */

@@ -5,6 +5,8 @@ use crate::snap;
 use modulofus_core::accounts::WindowId;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use windows::core::{w, HSTRING};
+use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const PROCESS: &str = "ganymede.exe";
@@ -35,6 +37,13 @@ pub fn move_to(id: WindowId, x: i32, y: i32) {
     unsafe {
         let _ = SetWindowPos(hwnd(id), None, x, y, 0, 0, flags);
     }
+}
+
+/// Ouvre une adresse dans le navigateur du joueur.
+pub fn browse(url: &str) -> Result<(), String> {
+    let result = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL) };
+    // Au-delà de 32, Windows a trouvé un programme.
+    (result.0 as usize > 32).then_some(()).ok_or_else(|| "Le navigateur n'a pas pu s'ouvrir.".into())
 }
 
 pub fn resize_to(id: WindowId, r: modulofus_core::geometry::Rect) {

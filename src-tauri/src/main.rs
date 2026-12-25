@@ -5,6 +5,8 @@ mod commands;
 #[cfg(windows)]
 mod desk;
 #[cfg(windows)]
+mod trades;
+#[cfg(windows)]
 mod panels;
 #[cfg(windows)]
 mod tray;
@@ -49,6 +51,11 @@ fn main() {
         fn repeat(&self, on: bool) {
             tray::show_repeat(&self.0, on);
         }
+        fn search(&self) {
+            if let Some(app) = self.0.try_state::<Arc<App>>() {
+                panels::toggle_search(&self.0, &app);
+            }
+        }
     }
 
     tauri::Builder::default()
@@ -86,6 +93,16 @@ fn main() {
             desk::desk_get,
             desk::desk_change,
             commands::diagnostic,
+            commands::arrange,
+            commands::undo_arrange,
+            commands::set_theme,
+            commands::open_site,
+            commands::open_on,
+            commands::take_target,
+            commands::back_to_game,
+            trades::trades_get,
+            trades::trades_change,
+            trades::trades_read,
             commands::companion_open,
             commands::companion_choose,
             commands::companion_pin,
@@ -105,6 +122,10 @@ fn main() {
             workshop::craft_set_basket,
             workshop::craft_set_stock,
             workshop::job_plan,
+            workshop::craft_all,
+            workshop::craft_review,
+            workshop::craft_read_list,
+            workshop::craft_add_basket,
         ])
         .setup(|tauri_app| {
             let handle = tauri_app.handle().clone();
@@ -114,11 +135,16 @@ fn main() {
             tauri_app.manage(workshop::Shop(std::sync::Mutex::new(shop)));
             let (notes, desk_warning) = modulofus_core::desk::Desk::open(&folder);
             tauri_app.manage(desk::Shared(std::sync::Mutex::new(notes)));
-            for text in warning.into_iter().chain(desk_warning) {
+            let (book, trades_warning) = modulofus_core::trades::Trades::open(&folder);
+            tauri_app.manage(trades::Book(std::sync::Mutex::new(book)));
+            tauri_app.manage(panels::Targets::default());
+            for text in warning.into_iter().chain(desk_warning).chain(trades_warning) {
                 app.warn(text);
             }
             desk::watch(handle.clone());
             update::start(&handle, &app);
+            let flashed = app.clone();
+            modulofus_win::alerts::listen(move |id| flashed.on_flash(id));
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);

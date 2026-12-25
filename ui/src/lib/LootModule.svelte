@@ -3,6 +3,8 @@
   import data from '../data/butin.json'
   import CopyName, { toast } from './CopyName.svelte'
   import Frame from './Frame.svelte'
+  import { itemPage, monsterPage, openSite } from './links'
+  import { onTarget } from './live.svelte'
   import { fold } from './world'
 
   let { state: app }: { state: AppState } = $props()
@@ -22,6 +24,7 @@
   const percent = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
   const rate = (low: number, high: number) => (low === high ? percent.format(high) : `${percent.format(low)} à ${percent.format(high)}`)
   const zones = (list: number[]) => list.map((z) => data.zones[z]).join(', ')
+  onTarget((id) => { const row = items.find((i) => String(i.row[0]) === id)?.row; if (row) open(row) })
   function open(row: Row) { picked = row; query = '' }
 </script>
 
@@ -33,12 +36,13 @@
     {:else}<p class="mut">Aucun monstre ni zone de récolte connu pour cet objet. Il se fabrique peut-être, ou vient d'une quête.</p>{/each}
   {:else if picked}
     <h2><CopyName name={picked[1]} /></h2>
+    <button class="small-link" onclick={() => openSite(itemPage(picked![0]))}>Fiche DofusDB</button>
     {#if picked[3].length}<h3>À récolter</h3><p>{zones(picked[3])}</p>{/if}
     {#if picked[2].length}
       <h3>Sur les monstres, à 100 de prospection</h3>
       {#each picked[2].slice(0, 40) as [id, low, high, condition] (id)}
         {let m = $derived(monsters[id])}
-        <div class="row"><span class="grow text">{m[0]}<span class="mut">, niv. {m[1] === m[2] ? m[1] : `${m[1]} à ${m[2]}`}</span><br />
+        <div class="row"><span class="grow text"><button class="link" title="Fiche DofusDB" onclick={() => openSite(monsterPage(id))}>{m[0]}</button><span class="mut">, niv. {m[1] === m[2] ? m[1] : `${m[1]} à ${m[2]}`}</span><br />
             <span class="mut">{zones(m[3]) || 'zone inconnue'}{condition ? '. Sous condition (quête, événement…)' : ''}</span></span>
           <span class="num">{rate(low, high)} %</span></div>
       {/each}

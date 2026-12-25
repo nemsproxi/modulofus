@@ -4,7 +4,7 @@ use modulofus_core::geometry::{bring_back, Rect};
 use modulofus_core::settings::{ModuleId, PanelState, Settings};
 use modulofus_win::{engine::App, game, snap};
 use std::sync::Arc;
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const LAUNCHER: &str = "launcher";
 const MAX_HEIGHT: f64 = 700.0;
@@ -22,6 +22,8 @@ pub fn label(id: ModuleId) -> &'static str {
         ModuleId::Archi => "archi",
         ModuleId::Loot => "loot",
         ModuleId::Session => "session",
+        ModuleId::Trades => "trades",
+        ModuleId::Search => "search",
     }
 }
 
@@ -129,6 +131,33 @@ pub fn show_module(handle: &AppHandle, app: &Arc<App>, id: ModuleId) {
     if let Some(window) = handle.get_webview_window(label(id)) {
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+/// Ce qu'une fenêtre doit montrer à son ouverture, demandé par une autre.
+#[derive(Default)]
+pub struct Targets(pub std::sync::Mutex<std::collections::HashMap<String, String>>);
+
+/// Ouvre un module sur un objet, un lieu ou un monstre précis.
+pub fn open_on(handle: &AppHandle, app: &Arc<App>, id: ModuleId, target: String) {
+    handle.state::<Targets>().0.lock().unwrap_or_else(|e| e.into_inner()).insert(label(id).into(), target);
+    if !app.settings().panels[&id].enabled {
+        set_enabled(handle, app, id, true);
+    }
+    show_module(handle, app, id);
+    // La fenêtre vient chercher sa cible elle-même : elle vient peut-être d'être créée.
+    let _ = handle.emit_to(label(id), "target", ());
+}
+
+/// Barre de recherche demandée au clavier. Un deuxième appui la referme.
+pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
+    let window = handle.get_webview_window(label(ModuleId::Search));
+    match window.filter(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)) {
+        Some(window) => {
+            hide(&window, app);
+            app.back_to_game();
+        }
+        None => open_on(handle, app, ModuleId::Search, String::new()),
     }
 }
 

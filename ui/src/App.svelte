@@ -20,10 +20,13 @@
     loot: () => import('./lib/LootModule.svelte'),
     session: () => import('./lib/SessionModule.svelte'),
     notes: () => import('./lib/NotesModule.svelte'),
+    trades: () => import('./lib/TradesModule.svelte'),
+    search: () => import('./lib/SearchModule.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }
   let View = $state.raw<Component<{ state: AppState }> | null>(null)
 
+  $effect(() => { document.documentElement.dataset.theme = app?.settings.theme ?? '' })
   onMount(() => {
     void (modules[label] ?? modules.launcher)().then((m) => (View = m.default))
     // Aperçu dans un navigateur : de vraies vues enregistrées remplacent le moteur.

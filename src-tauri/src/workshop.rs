@@ -2,7 +2,7 @@
 
 use modulofus_core::catalog::{ItemId, JobId};
 use modulofus_core::prices::Reading;
-use modulofus_core::workshop::{Change, CostView, ItemView, JobView, Prefs, Sheet, Shopping, Workshop};
+use modulofus_core::workshop::{AllCrafts, Change, CostView, Filter, ItemView, JobView, Pasted, Prefs, Review, Sheet, Shopping, Workshop};
 use modulofus_win::engine::App;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -97,4 +97,20 @@ pub async fn job_plan(shop: Shared<'_>) -> Reply<JobView> {
 #[tauri::command]
 pub async fn job_to_basket(handle: AppHandle, shop: Shared<'_>) -> Reply {
     shop.change(&handle, |w| w.job_to_basket(now()))
+}
+#[tauri::command]
+pub async fn craft_all(shop: Shared<'_>, filter: Filter) -> Reply<AllCrafts> {
+    Ok(shop.lock().all_crafts(&filter, now()))
+}
+#[tauri::command]
+pub async fn craft_review(shop: Shared<'_>) -> Reply<Vec<Review>> {
+    Ok(shop.lock().review(now()))
+}
+#[tauri::command]
+pub async fn craft_read_list(shop: Shared<'_>, text: String) -> Reply<Pasted> {
+    Ok(shop.lock().read_list(&text))
+}
+#[tauri::command]
+pub async fn craft_add_basket(handle: AppHandle, shop: Shared<'_>, items: Vec<(ItemId, u64)>) -> Reply {
+    shop.change(&handle, |w| w.add_basket(&items))
 }

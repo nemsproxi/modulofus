@@ -1,4 +1,48 @@
 {
+  "craft_all": {
+    "complete": 2,
+    "incomplete": 4766,
+    "rows": [
+      {
+        "cost": 23960,
+        "estimated": false,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "job": "Bijoutier",
+        "margin": 6974,
+        "old": true,
+        "price": 41500,
+        "profit": 16710,
+        "suspicious": false
+      },
+      {
+        "cost": 180,
+        "estimated": false,
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 26018,
+          "id": 2543,
+          "kind": "Substrat",
+          "level": 80,
+          "name": "Substrat de Fascine"
+        },
+        "job": "Bûcheron",
+        "margin": 202333,
+        "old": false,
+        "price": 3900,
+        "profit": 3642,
+        "suspicious": false
+      }
+    ]
+  },
   "craft_costs": [
     {
       "blocked": false,
@@ -229,10 +273,13 @@
       18424,
       2469
     ],
+    "forced": {},
     "job": {
+      "bonus": 0,
       "cap": 30,
       "from": 80,
       "job": 16,
+      "pack": 0,
       "resale": true,
       "to": 84
     },
@@ -287,6 +334,7 @@
             "total": 9020,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -317,6 +365,7 @@
             "total": 2900,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -347,6 +396,7 @@
             "total": 180,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -377,6 +427,7 @@
             "total": 11500,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -402,6 +453,7 @@
             "total": 360,
             "uncompared": true
           },
+          "forced": null,
           "item": {
             "craftable": true,
             "equipment": false,
@@ -480,6 +532,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -505,6 +558,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -530,6 +584,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -555,6 +610,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -580,6 +636,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -605,6 +662,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -630,6 +688,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -655,6 +714,7 @@
             "total": 0,
             "uncompared": false
           },
+          "forced": null,
           "item": {
             "craftable": false,
             "equipment": false,
@@ -687,6 +747,168 @@
       "profit": null,
       "saving": null,
       "toVerify": []
+    }
+  ],
+  "craft_read_list": {
+    "found": [
+      {
+        "feasible": true,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9047,
+          "id": 2469,
+          "kind": "Anneau",
+          "level": 60,
+          "name": "Gelano"
+        },
+        "quantity": 2
+      }
+    ],
+    "unknown": [
+      "Potion inconnue"
+    ]
+  },
+  "craft_review": [
+    {
+      "at": null,
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9047,
+        "id": 2469,
+        "kind": "Anneau",
+        "level": 60,
+        "name": "Gelano"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110042,
+        "id": 757,
+        "kind": "Gelée",
+        "level": 54,
+        "name": "Gelée Bleuet"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110407,
+        "id": 370,
+        "kind": "Gelée",
+        "level": 60,
+        "name": "Gelée Bleuet Royale"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110490,
+        "id": 2436,
+        "kind": "Gelée",
+        "level": 60,
+        "name": "Gelée Citron"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110491,
+        "id": 2437,
+        "kind": "Gelée",
+        "level": 60,
+        "name": "Gelée Citron Royale"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110409,
+        "id": 2242,
+        "kind": "Gelée",
+        "level": 60,
+        "name": "Gelée Fraise Royale"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110408,
+        "id": 2241,
+        "kind": "Gelée",
+        "level": 60,
+        "name": "Gelée Menthe Royale"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110040,
+        "id": 368,
+        "kind": "Gelée",
+        "level": 58,
+        "name": "Gelée à la Fraise"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": null,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 110041,
+        "id": 369,
+        "kind": "Gelée",
+        "level": 56,
+        "name": "Gelée à la Menthe"
+      },
+      "reason": "missing",
+      "uses": 1
+    },
+    {
+      "at": 1797940800,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 48691,
+        "id": 18366,
+        "kind": "Poudre",
+        "level": 80,
+        "name": "Sable Fin"
+      },
+      "reason": "old",
+      "uses": 1
     }
   ],
   "craft_search": [
@@ -758,6 +980,7 @@
           "total": 9020,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -788,6 +1011,7 @@
           "total": 2900,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -818,6 +1042,7 @@
           "total": 180,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -848,6 +1073,7 @@
           "total": 11500,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -873,6 +1099,7 @@
           "total": 360,
           "uncompared": true
         },
+        "forced": null,
         "item": {
           "craftable": true,
           "equipment": false,
@@ -952,6 +1179,7 @@
           "total": 360,
           "uncompared": true
         },
+        "forced": null,
         "item": {
           "craftable": true,
           "equipment": false,
@@ -982,6 +1210,7 @@
           "total": 360,
           "uncompared": true
         },
+        "forced": null,
         "item": {
           "craftable": true,
           "equipment": false,
@@ -1012,6 +1241,7 @@
           "total": 23000,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1042,6 +1272,7 @@
           "total": 360,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1072,6 +1303,7 @@
           "total": 5800,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1102,6 +1334,7 @@
           "total": 13940,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1246,6 +1479,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1271,6 +1505,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1296,6 +1531,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1321,6 +1557,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1346,6 +1583,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1371,6 +1609,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1396,6 +1635,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1421,6 +1661,7 @@
           "total": 0,
           "uncompared": false
         },
+        "forced": null,
         "item": {
           "craftable": false,
           "equipment": false,
@@ -1458,9 +1699,11 @@
     "cost": 119700,
     "estimated": false,
     "goal": {
+      "bonus": 0,
       "cap": 30,
       "from": 80,
       "job": 16,
+      "pack": 0,
       "resale": true,
       "to": 84
     },
@@ -1690,5 +1933,88 @@
     "profit": null,
     "saving": null,
     "toVerify": []
+  },
+  "trades_get": {
+    "names": {
+      "18368": "Écailles d'Ouroboulos",
+      "18424": "Anneau Ouroboulos",
+      "2469": "Gelano"
+    },
+    "summary": {
+      "balance": 14470,
+      "bought": 8200,
+      "fees": 18830,
+      "items": [
+        {
+          "balance": 40670,
+          "item": 18424,
+          "soldQuantity": 1
+        },
+        {
+          "balance": -8200,
+          "item": 18368,
+          "soldQuantity": 0
+        },
+        {
+          "balance": -18000,
+          "item": 2469,
+          "soldQuantity": 0
+        }
+      ],
+      "pending": 900000,
+      "sold": 41500
+    },
+    "trades": [
+      {
+        "at": 1798182000,
+        "changes": 0,
+        "closedAt": null,
+        "fees": 0,
+        "id": 1,
+        "item": 18368,
+        "price": 8200,
+        "quantity": 10,
+        "state": "bought"
+      },
+      {
+        "at": 1798189200,
+        "changes": 0,
+        "closedAt": 1798192800,
+        "fees": 830,
+        "id": 2,
+        "item": 18424,
+        "price": 41500,
+        "quantity": 1,
+        "state": "sold"
+      },
+      {
+        "at": 1798196400,
+        "changes": 0,
+        "closedAt": null,
+        "fees": 18000,
+        "id": 3,
+        "item": 2469,
+        "price": 900000,
+        "quantity": 1,
+        "state": "listed"
+      }
+    ]
+  },
+  "trades_read": {
+    "names": {
+      "18368": "Écailles d'Ouroboulos",
+      "18424": "Anneau Ouroboulos",
+      "2469": "Gelano"
+    },
+    "sales": {
+      "found": [
+        {
+          "item": 2469,
+          "price": 900000,
+          "quantity": 1
+        }
+      ],
+      "unknown": []
+    }
   }
 }

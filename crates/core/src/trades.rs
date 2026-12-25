@@ -1,6 +1,6 @@
 //! Journal des achats et des ventes en HDV.
 
-use crate::catalog::ItemId;
+use crate::catalog::{Catalog, ItemId};
 use crate::files;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -39,12 +39,47 @@ pub struct Trade {
     pub closed_at: Option<i64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sale {
+    pub item: ItemId,
+    pub quantity: u64,
+    pub price: u64,
+}
+
+/// Ventes reconnues dans un texte collé.
+#[derive(Clone, Debug, Serialize)]
+pub struct Sales {
+    pub found: Vec<Sale>,
+    /// Lignes de vente dont l'objet n'est pas reconnu.
+    pub unknown: Vec<String>,
+}
+
+/// Le jeu écrit : « Banque : + 12 000 Kamas (vente : 100 Sable Fin). »
+pub fn read_sales(text: &str, catalog: &Catalog) -> Sales {
+    let mut sales = Sales { found: Vec::new(), unknown: Vec::new() };
+    let number = |t: &str| t.chars().filter(char::is_ascii_digit).collect::<String>().parse::<u64>().ok();
+    for line in text.lines() {
+        let Some(line) = line.find("Banque : +").map(|i| line[i..].trim()) else { continue };
+        let Some((price, sold)) = line.split_once("(vente : ") else { continue };
+        let sold = sold.trim_end_matches('.').trim_end_matches(')');
+        let split = sold.find(|c: char| !c.is_ascii_digit() && !c.is_whitespace()).unwrap_or(sold.len());
+        let item = catalog.named(sold[split..].trim_matches(['[', ']', ' ']));
+        match (item, number(&sold[..split]), number(price)) {
+            (Some(item), Some(quantity), Some(price)) => sales.found.push(Sale { item: item.id, quantity, price }),
+            _ => sales.unknown.push(line.to_string()),
+        }
+    }
+    sales
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TradeChange {
     Buy { item: ItemId, quantity: u64, price: u64 },
     List { item: ItemId, quantity: u64, price: u64 },
     Sold(u32),
+    /// Ventes lues dans le chat.
+    Sales(Vec<Sale>),
     Reprice { id: u32, price: u64, fee: u64 },
     Withdraw(u32),
     /// Efface une ligne saisie par erreur.
@@ -114,6 +149,7 @@ impl Trades {
             let ok = (1..=1_000_000).contains(&quantity) && (1..=MAX).contains(&price);
             ok.then_some(()).ok_or_else(|| "Quantité ou prix impossible.".to_string())
         };
+        let fee = |price: u64| (price * tax.min(10_000)).div_ceil(10_000);
         let id = self.list.iter().map(|t| t.id).max().unwrap_or(0) + 1;
         let new = |item, state, quantity, price, fees| Trade {
             id,
@@ -133,11 +169,26 @@ impl Trades {
             }
             TradeChange::List { item, quantity, price } => {
                 check(quantity, price)?;
-                self.list.push(new(item, State::Listed, quantity, price, (price * tax.min(10_000)).div_ceil(10_000)));
+                self.list.push(new(item, State::Listed, quantity, price, fee(price)));
             }
             TradeChange::Sold(id) => {
                 let t = self.listed(id)?;
                 (t.state, t.closed_at) = (State::Sold, Some(now));
+            }
+            TradeChange::Sales(sales) => {
+                sales.iter().try_for_each(|s| check(s.quantity, s.price))?;
+                for (id, Sale { item, quantity, price }) in (id..).zip(sales) {
+                    let same = |t: &&mut Trade| {
+                        t.state == State::Listed && (t.item, t.quantity, t.price) == (item, quantity, price)
+                    };
+                    if let Some(t) = self.list.iter_mut().find(same) {
+                        (t.state, t.closed_at) = (State::Sold, Some(now));
+                        continue;
+                    }
+                    let mut sold = new(item, State::Sold, quantity, price, fee(price));
+                    (sold.id, sold.closed_at) = (id, Some(now));
+                    self.list.push(sold);
+                }
             }
             TradeChange::Withdraw(id) => {
                 let t = self.listed(id)?;
@@ -223,6 +274,30 @@ mod tests {
         t.apply(TradeChange::Withdraw(id), 200, 20).unwrap();
         assert_eq!(t.summary(None).balance, -290, "retiré : les frais restent perdus");
         assert!(t.apply(TradeChange::Sold(id), 200, 30).is_err(), "déjà retiré");
+    }
+    #[test]
+    fn ventes_collees_depuis_le_chat() {
+        let catalog = Catalog::embedded();
+        let text = "[21:04] Banque : + 12 000 Kamas (vente : 100 Sable Fin).\nKiwi : salut\nBanque : + 41\u{202f}500 Kamas (vente : 1 [Anneau Ouroboulos]).\nBanque : + 5 Kamas (vente : 1 Truc inconnu).";
+        let read = read_sales(text, &catalog);
+        let id = |n: &str| catalog.named(n).unwrap().id;
+        let sale = |item, quantity, price| Sale { item, quantity, price };
+        assert_eq!(read.found, [sale(id("Sable Fin"), 100, 12_000), sale(id("Anneau Ouroboulos"), 1, 41_500)]);
+        assert_eq!(read.unknown, ["Banque : + 5 Kamas (vente : 1 Truc inconnu)."]);
+    }
+    #[test]
+    fn une_vente_lue_cloture_sa_mise_en_vente() {
+        let (mut t, _d) = book();
+        t.apply(list(10_000), 200, 10).unwrap();
+        let sold = |price| TradeChange::Sales(vec![Sale { item: RING, quantity: 1, price }]);
+        t.apply(sold(10_000), 200, 20).unwrap();
+        assert_eq!((t.all().len(), t.all()[0].state, t.all()[0].fees), (1, State::Sold, 200));
+        // Jamais notée comme mise en vente : ajoutée, avec sa taxe.
+        t.apply(sold(5000), 200, 30).unwrap();
+        assert_eq!((t.all().len(), t.all()[1].state, t.all()[1].fees), (2, State::Sold, 100));
+        let absurd = TradeChange::Sales(vec![Sale { item: RING, quantity: 1, price: 7 }, Sale { item: RING, quantity: 0, price: 7 }]);
+        assert!(t.apply(absurd, 200, 40).is_err());
+        assert_eq!(t.all().len(), 2, "tout ou rien");
     }
     #[test]
     fn periode() {

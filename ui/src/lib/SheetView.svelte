@@ -1,7 +1,8 @@
 <script lang="ts">
   import { backend } from '../api'
-  import type { Sheet } from '../workshop'
-  import CopyName from './CopyName.svelte'
+  import type { Force, Sheet } from '../workshop'
+  import CopyName, { copy } from './CopyName.svelte'
+  import { itemPage, openSite } from './links'
   import CostHint from './CostHint.svelte'
   import Field from './Field.svelte'
   import Flags from './Flags.svelte'
@@ -26,6 +27,7 @@
     if (n === null) return false
     void apply(n).then(live.bump)
   }
+  const force = (item: number, way: Force | null) => void backend.invoke('craft_change', { change: { force: { item, way } } }).then(live.bump)
   async function follow() {
     await backend.invoke('craft_follow', { id, on: !s!.followed })
     live.bump()
@@ -43,9 +45,11 @@
   <p class="mut sub">{s.item.kind}, niveau {s.item.level}{s.craftable ? `, ${s.job}` : ''}</p>
   {#if !s.feasible}<p class="warn">Tes métiers ne permettent pas de fabriquer cet objet.</p>{/if}
 
-  {#each s.ingredients as { item, quantity, cost } (item.id)}
+  {#each s.ingredients as { item, quantity, cost, forced } (item.id)}
     <div class="row">
-      <span class="grow">{kamas(quantity)} × <CopyName name={item.name} /><CostHint {cost} /></span>
+      <span class="grow">{kamas(quantity)} × <CopyName name={item.name} /><CostHint {cost} />
+        {#if item.craftable}<br /><select class="way" aria-label={item.name} title="Acheter ou fabriquer" value={forced ?? ''} onchange={(e) => force(item.id, (e.currentTarget.value || null) as Force | null)}>
+          <option value="">Auto</option><option value="buy">Acheter</option><option value="craft">Fabriquer</option></select>{/if}</span>
       {#if cost.craft}<span class="tag">à crafter</span>{/if}
       <button class={['price', { none: cost.missing > 0, old: cost.old || cost.suspicious }]} aria-label={`Prix de ${item.name}`} aria-expanded={editing === item.id}
         title={cost.missing ? 'Ajouter un prix' : [cost.suspicious && 'à vérifier', cost.oldest && ago(cost.oldest)].filter(Boolean).join(', ')}
@@ -61,6 +65,11 @@
   <div class="row"><span class="grow">Prix HDV</span>
     <button class={['price', { none: !s.price, old: s.priceOld || s.priceSuspicious }]} aria-label={`Prix de ${s.item.name}`} aria-expanded={editing === s.item.id}
       onclick={() => edit(s!.item.id)}>{s.price ? `${s.priceEstimated ? '≈ ' : ''}${kamas(s.price.price)}` : 'prix ?'}</button></div>
+  {let lowest = $derived(s.offers.find((o) => o.lot === 1)?.price ?? 0)}
+  <div class="links">
+    {#if lowest > 1}<button class="small-link" onclick={() => copy(String(lowest - 1))}>Copier 1 kama de moins</button>{/if}
+    <button class="small-link" onclick={() => openSite(itemPage(s!.item.id))}>Fiche DofusDB</button>
+  </div>
   {#if editing === s.item.id}<PriceEditor id={s.item.id} saved={live.bump} />{/if}
 
   {#if s.craftable}
@@ -82,6 +91,8 @@
 {/if}
 
 <style>
+  .links { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+  .way { width: 92px; margin: 2px 0 4px; padding: 2px 4px; font-size: 13px; height: 26px; }
   .head { display: flex; align-items: start; gap: 8px; }
   h2 { flex: 1; margin: 6px 0 0; font-size: 18px; line-height: 1.25; }
   .sub { margin: 2px 0 6px; }

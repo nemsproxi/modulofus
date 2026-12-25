@@ -5,7 +5,7 @@
   import CopyName, { toast } from './CopyName.svelte'
   import Field from './Field.svelte'
   import Flags from './Flags.svelte'
-  import { kamas, parseCount, plural, signed } from './format'
+  import { kamas, parseCount, parsePrice, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
@@ -28,10 +28,15 @@
     void backend.invoke<Prefs>('craft_prefs').then((p) => (oldAfter = p?.oldAfter ?? 24))
   })
   const change = (goal: Partial<JobGoal>) => void backend.invoke('craft_change', { change: { goal } }).then(live.bump)
-  function number(text: string, max: number, apply: (n: number) => Partial<JobGoal>) {
-    const n = parseCount(text, 1, max)
+  function number(text: string, max: number, apply: (n: number) => Partial<JobGoal>, min = 1) {
+    const n = parseCount(text, min, max)
     if (n === null) return false
     change(apply(n))
+  }
+  function pack(text: string) {
+    const price = parsePrice(text)
+    if (price === undefined) return false
+    change({ pack: price ?? 0 })
   }
   async function shop() {
     await backend.invoke('job_to_basket')
@@ -53,6 +58,10 @@
     <div class="row"><span class="grow">Compter la revente</span><Switch label="Compter la revente" on={goal.resale} change={(resale) => change({ resale })} /></div>
     <div class="row"><span class="grow">Exemplaires par objet, au plus</span>
       <Field label="Exemplaires par objet" value={String(goal.cap)} commit={(t) => number(t, 999, (cap) => ({ cap }))} /></div>
+    <div class="row"><span class="grow">Bonus d'XP (%)<br /><span class="mut">Almanax, événement</span></span>
+      <Field label="Bonus d'XP (%)" value={String(goal.bonus)} commit={(t) => number(t, 500, (bonus) => ({ bonus }), 0)} /></div>
+    <div class="row"><span class="grow">Prix d'un pack métier</span>
+      <span class="wide"><Field label="Prix d'un pack métier" small={false} mode="decimal" placeholder="aucun" value={goal.pack ? kamas(goal.pack) : ''} commit={pack} /></span></div>
 
     {#if goal.to <= goal.from}<p class="mut">Choisis un niveau visé plus haut que ton niveau actuel.</p>
     {:else}
@@ -67,6 +76,11 @@
           <p class="sum"><b>Bilan</b><b class="num">{view.estimated || view.resaleEstimated ? '≈ ' : ''}{signed(view.resale - view.cost)} kamas</b></p>
         {/if}
         <Flags suspicious={view.suspicious} estimated={view.estimated || view.resaleEstimated} old={view.old} {oldAfter} />
+        {#if goal.pack}
+          {#if view.reached < goal.to}<p class="mut">Ton pack ne peut pas être comparé : le plan ne va pas jusqu'au bout.</p>
+          {:else}<p class="pack"><b>{view.cost <= goal.pack ? 'Faire soi-même' : 'Acheter le pack'} : {kamas(Math.abs(goal.pack - view.cost))} kamas d'économie</b><br />
+            <span class="mut">Pack comparé au coût des crafts, sans la revente</span></p>{/if}
+        {/if}
         <button class="btn" onclick={shop} disabled={added === plan}>{added === plan ? 'Ajouté aux courses' : 'Ajouter aux courses'}</button>
       {/if}
       {#if view.reached < goal.to}<p class="warn">Le plan s’arrête au niveau {view.reached} : plus assez de recettes avec un prix connu.</p>{/if}
@@ -87,3 +101,9 @@
   {/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
+
+<style>
+  .wide { width: 104px; flex: none; }
+  .wide :global(input) { width: 100%; }
+  .pack { margin: 6px 0; }
+</style>

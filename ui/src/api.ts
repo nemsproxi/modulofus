@@ -1,9 +1,9 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 
-export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi' | 'loot' | 'session'
+export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi' | 'loot' | 'session' | 'trades' | 'search'
 export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2'
 export type Trigger = { mouse: MouseButton } | { key: { vk: number; ctrl: boolean; alt: boolean; shift: boolean } }
-export type Action = 'next' | 'previous' | 'stopRepeat' | { account: string }
+export type Action = 'next' | 'previous' | 'stopRepeat' | 'first' | 'back' | 'nextAlert' | 'search' | { account: string }
 export type ClickMethod = 'background' | 'foreground'
 export interface PanelState { enabled: boolean; visible: boolean; pinned: boolean }
 export interface Settings {
@@ -15,9 +15,12 @@ export interface Settings {
   click_method: ClickMethod
   companion: { pinned: boolean }
   auto_update: boolean
+  theme: string
 }
 export interface Account {
   id: number; name: string | null; minimized: boolean; active: boolean; checked: boolean; sameShape: boolean
+  /** Rang dans la file d'alertes. */
+  alert: number | null
 }
 export interface Candidate { id: number; title: string; name: string | null; process: string; suggested: boolean }
 export type Update =
@@ -31,6 +34,8 @@ export interface AppState {
   choosing: boolean; candidates: Candidate[]; newWindows: number
   alarms: string[]
   version: string; update: Update; whatsNew: string | null
+  /** Version du jeu, si elle est plus récente que nos données. */
+  newerGame: string | null; canUndoArrange: boolean
 }
 
 /** Hors de Tauri (tests, aperçu dans un navigateur), les commandes ne font rien. */
@@ -66,22 +71,22 @@ export const sameAction = (a: Action, b: Action) => JSON.stringify(a) === JSON.s
 export function sample(): AppState {
   const panel = (enabled: boolean): PanelState => ({ enabled, visible: true, pinned: true })
   const account = (id: number, name: string | null, more: Partial<Account> = {}): Account => ({
-    id, name, minimized: false, active: false, checked: true, sameShape: true, ...more,
+    id, name, minimized: false, active: false, checked: true, sameShape: true, alert: null, ...more,
   })
   return {
     settings: {
       launcher: panel(true),
       panels: { windows: panel(true), craft: panel(false), jobs: panel(false), ganymede: panel(false), notes: panel(false), timers: panel(false),
         travel: panel(false), almanax: panel(false), archi: panel(false),
-        loot: panel(false), session: panel(false) },
+        loot: panel(false), session: panel(false), trades: panel(false), search: panel(false) },
       bindings: [
         [{ mouse: 'x2' }, 'next'],
         [{ mouse: 'x1' }, 'previous'],
         [{ key: { vk: 119, ctrl: false, alt: false, shift: false } }, 'stopRepeat'],
       ],
-      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true }, auto_update: true,
+      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true }, auto_update: true, theme: '',
     },
     accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
-    repeat: false, needsAdmin: false, warning: null, companionOpen: false, choosing: false, candidates: [], newWindows: 0, alarms: [], version: '0.1.3', update: { status: 'upToDate' }, whatsNew: null,
+    repeat: false, needsAdmin: false, warning: null, companionOpen: false, choosing: false, candidates: [], newWindows: 0, alarms: [], version: '0.1.3', update: { status: 'upToDate' }, whatsNew: null, newerGame: null, canUndoArrange: false,
   }
 }

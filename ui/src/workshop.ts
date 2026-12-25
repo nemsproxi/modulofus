@@ -5,7 +5,8 @@ export interface Cost {
   total: number; craft: boolean; estimated: boolean; missing: number; old: boolean; oldest: number | null; lots: [number, number][]
   surplus: number; suspicious: boolean; uncompared: boolean; blocked: boolean
 }
-export interface Line { item: Item; quantity: number; cost: Cost }
+export type Force = 'buy' | 'craft'
+export interface Line { item: Item; quantity: number; cost: Cost; /** Choix imposé par le joueur. */ forced: Force | null }
 export interface Sheet {
   item: Item; craftable: boolean; job: string; feasible: boolean; ingredients: Line[]; craft: Cost
   price: Offer | null; priceEstimated: boolean; priceOld: boolean; priceSuspicious: boolean
@@ -19,15 +20,33 @@ export interface Shopping {
   basket: Count[]; buy: Line[]; craft: Count[]; total: number; estimated: boolean; missing: number; old: boolean; suspicious: boolean
   stock: Record<string, number>; inStock: Count[]
 }
-export interface JobGoal { job: number; from: number; to: number; resale: boolean; cap: number }
+export interface JobGoal { job: number; from: number; to: number; resale: boolean; cap: number; bonus: number; pack: number }
 export interface JobView {
   goal: JobGoal; steps: { item: Item; count: number; from: number; to: number }[]
   reached: number; cost: number; resale: number; resaleEstimated: boolean; suspicious: boolean; old: boolean; estimated: boolean; incomplete: number
   toCheck: { item: Item; recipes: number }[]
 }
 export type Change = { tax: number } | { oldAfter: number } | { onlyMyJobs: boolean } | { jobLevel: { job: number; level: number } }
-  | { makes: { item: number; count: number } } | { goal: Partial<JobGoal> } | 'clearBasket' | 'clearStock'
+  | { makes: { item: number; count: number } } | { goal: Partial<JobGoal> } | { force: { item: number; way: Force | null } } | 'clearBasket' | 'clearStock'
 export interface Prefs {
   followed: number[]; basket: Record<string, number>; stock: Record<string, number>; yields: Record<string, number>
   tax: number; oldAfter: number; onlyMyJobs: boolean; jobLevels: Record<string, number>; server: string; job: JobGoal
 }
+export interface CraftRow {
+  item: Item; job: string; cost: number; price: number; profit: number; margin: number; estimated: boolean; old: boolean; suspicious: boolean
+}
+export interface AllCrafts { rows: CraftRow[]; complete: number; incomplete: number }
+export interface Review { item: Item; reason: 'missing' | 'suspicious' | 'old'; uses: number; at: number | null }
+export interface Pasted { found: Count[]; unknown: string[] }
+export interface Trade {
+  id: number; item: number; state: 'bought' | 'listed' | 'sold' | 'withdrawn'; quantity: number; price: number; fees: number
+  changes: number; at: number; closedAt: number | null
+}
+export interface TradesView {
+  trades: Trade[]; names: Record<string, string>
+  summary: { bought: number; sold: number; fees: number; balance: number; pending: number; items: { item: number; soldQuantity: number; balance: number }[] }
+}
+export interface Sale { item: number; quantity: number; price: number }
+export interface SalesView { sales: { found: Sale[]; unknown: string[] }; names: Record<string, string> }
+export type TradeChange = { buy: Sale } | { list: Sale } | { sold: number } | { sales: Sale[] }
+  | { reprice: { id: number; price: number; fee: number } } | { withdraw: number } | { remove: number }

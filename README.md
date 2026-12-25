@@ -4,9 +4,11 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 
 | Module | À quoi il sert |
 |---|---|
-| Fenêtres & souris | passer d'un compte à l'autre avec un bouton de souris, répéter un clic |
+| Fenêtres & souris | passer d'un compte à l'autre, ranger les fenêtres à l'écran, aller à celle qui appelle, répéter un clic |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Métiers | les recettes les moins chères pour monter un métier |
+| Achats & ventes | journal de l'HDV, bilan réel, ventes collées depuis le chat |
+| Recherche globale | une seule barre pour les lieux, objets et archimonstres |
 | Ganymède | lancer l'appli officielle et placer sa fenêtre |
 | Déplacements | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
 | Butin | quels monstres donnent une ressource, ou où la récolter |

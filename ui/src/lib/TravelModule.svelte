@@ -5,7 +5,7 @@
   import { kamas } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
-  import { byKey, elsewhere, fold, key, kinds, MINE, nearestZaap, parsePosition, search, travel, type Place } from './world'
+  import { byKey, copyChoice, elsewhere, fold, hopsOf, key, kinds, MINE, modes, nearestZaap, parsePosition, route, search, type Place } from './world'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -17,13 +17,14 @@
   let name = $state('')
   let position = $state('')
   let error = $state('')
-  let space = $state(read())
+  let space = $state(copyChoice().space)
+  let mode = $state(copyChoice().mode)
 
-  function read() { try { return localStorage.getItem('travel-space') === '1' } catch { return false } }
-  function setSpace(on: boolean) {
-    space = on
-    try { localStorage.setItem('travel-space', on ? '1' : '0') } catch { /* préférence perdue à la fermeture, sans gravité */ }
+  function keep(name: string, value: string) {
+    try { localStorage.setItem(name, value) } catch { /* préférence perdue à la fermeture, sans gravité */ }
   }
+  function setSpace(on: boolean) { space = on; keep('travel-space', on ? '1' : '0') }
+  function setMode(id: string) { mode = id; keep('travel-mode', id) }
   $effect(() => {
     void live.count
     void backend.invoke<Desk>('desk_get').then((d) => {
@@ -36,7 +37,7 @@
   let all = $derived(kind === MINE ? own : [...(kind ? [] : own), ...search(query, kind, Infinity)])
   let found = $derived(all.slice(0, LIMIT))
   let shown = $derived(query.trim() || kind ? found : [...mine, ...favorites.flatMap((k) => byKey.get(k) ?? [])])
-  const go = (p: Place) => copy(travel(p, space), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
+  const go = (p: Place) => copy(route(p, space, hopsOf(mode)), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
   async function add(e: SubmitEvent) {
     e.preventDefault()
     const at = parsePosition(position)
@@ -98,6 +99,9 @@
     </form>
   {:else}<button class="btn add" onclick={() => (adding = true)}>Ajouter un lieu</button>{/if}
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
+  <label class="row"><span class="grow mut">Commande copiée</span>
+    <select aria-label="Commande copiée" value={mode} onchange={(e) => setMode(e.currentTarget.value)}>
+      {#each modes as m (m.id)}<option value={m.id}>{m.name}</option>{/each}</select></label>
   <label class="row"><span class="grow mut">Espace au lieu de la virgule</span>
     <input type="checkbox" aria-label="Espace au lieu de la virgule" checked={space} onchange={(e) => setSpace(e.currentTarget.checked)} /></label>
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}

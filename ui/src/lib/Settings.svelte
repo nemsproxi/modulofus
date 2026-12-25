@@ -1,6 +1,7 @@
 <script lang="ts">
   import { open, save } from '@tauri-apps/plugin-dialog'
   import Switch from './Switch.svelte'
+  import { themes } from './themes'
   import UpdateNotice from './UpdateNotice.svelte'
   import { backend, inTauri, sameAction, triggerName, type Action, type AppState, type ClickMethod, type Trigger } from '../api'
 
@@ -18,6 +19,10 @@
   let rows = $derived<{ name: string; action: Action }[]>([
     { name: 'Fenêtre suivante', action: 'next' },
     { name: 'Fenêtre précédente', action: 'previous' },
+    { name: 'Premier personnage', action: 'first' },
+    { name: 'Revenir au précédent affiché', action: 'back' },
+    { name: "Fenêtre qui m'appelle", action: 'nextAlert' },
+    { name: 'Recherche globale', action: 'search' },
     { name: 'Couper le même clic', action: 'stopRepeat' },
     ...names.map((account) => ({ name: account, action: { account } as Action })),
   ])
@@ -90,6 +95,12 @@
     <span class="grow">{m.name}<br /><span class="mut">{m.help}</span></span>
   </label>
 {/each}
+
+<h2>Apparence</h2>
+<label class="row"><span class="grow">Thème</span>
+  <select aria-label="Thème" value={app.settings.theme} onchange={(e) => backend.invoke('set_theme', { theme: e.currentTarget.value })}>
+    {#each themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+  </select></label>
 
 <h2>Mises à jour</h2>
 <div class="row"><span class="grow">Automatiques<br /><span class="mut">Au lancement ou à la fermeture, jamais pendant que tu joues</span></span>

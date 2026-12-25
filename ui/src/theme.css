@@ -1,7 +1,7 @@
 @import '@fontsource-variable/figtree';
 :root {
   color-scheme: dark;
-  --bg: #20251f; --bar: #161a15; --ink: #eef0e2; --mut: #a3ab94; --line: #ffffff17; --edge: #ffffff2b;
+  --bg: #20251f; --bar: #161a15; --ink: #eef0e2; --mut: #a3ab94; --field: #12160f; --line: #ffffff17; --edge: #ffffff2b;
   --ac: #c3dc3c; --ac-ink: #1a2008; --off: #4d5648; --warn: #ffb27a;
   font: 14px/1.4 'Figtree Variable', 'Segoe UI', sans-serif;
 }
@@ -38,7 +38,15 @@ h3 { font-size: 13px; font-weight: 650; color: var(--mut); margin: 12px 0 2px; }
 .tabs { display: flex; gap: 14px; margin-bottom: 8px; border-bottom: 1px solid var(--edge); }
 .tabs button { padding: 6px 0; color: var(--mut); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs button[aria-selected='true'] { color: var(--ink); border-color: var(--ac); }
-input:not([type='checkbox'], [type='radio']), select { background: #12160f; border: 1px solid var(--edge); border-radius: 4px; padding: 4px 8px; user-select: text; height: 30px; }
+input:not([type='checkbox'], [type='radio']), select { background: var(--field); border: 1px solid var(--edge); border-radius: 4px; padding: 4px 8px; user-select: text; height: 30px; }
 input::placeholder { color: var(--mut); opacity: 1; }
 input[type='search'] { width: 100%; height: 34px; }
 input.small { width: 64px; text-align: right; }
+textarea { width: 100%; min-height: 96px; font: inherit; color: inherit; background: var(--field); border: 1px solid var(--edge); border-radius: 4px; padding: 6px 8px; user-select: text; resize: vertical; }
+textarea::placeholder { color: var(--mut); opacity: 1; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
+.small-link { color: var(--mut); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.small-link:hover { color: var(--ac); }
+:root[data-theme='bonta'] { --bg: #1c2433; --bar: #141a26; --field: #10151f; --ink: #ecf1fa; --mut: #a2b0c6; --ac: #7cb8ff; --ac-ink: #0b1a2e; --off: #46536b; }
+:root[data-theme='brakmar'] { --bg: #2a1c1c; --bar: #1e1313; --field: #180f0f; --ink: #f8eceb; --mut: #c3a5a2; --ac: #ff8577; --ac-ink: #2b0803; --off: #634543; --warn: #ffcf7a; }
+:root[data-theme='sufokia'] { --bg: #17282a; --bar: #101d1f; --field: #0c1718; --ink: #e8f5f3; --mut: #9bb5b4; --ac: #4fd6c4; --ac-ink: #04211d; --off: #3f5a5b; }

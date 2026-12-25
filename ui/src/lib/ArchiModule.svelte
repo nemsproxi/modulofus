@@ -4,7 +4,7 @@
   import CopyName, { toast } from './CopyName.svelte'
   import type { Desk } from './desk'
   import Frame from './Frame.svelte'
-  import { changes } from './live.svelte'
+  import { changes, onTarget } from './live.svelte'
   import { fold } from './world'
 
   let { state: app }: { state: AppState } = $props()
@@ -16,6 +16,7 @@
   let picked = $state('')
   let query = $state('')
   let missing = $state(false)
+  onTarget((name) => (query = name))
 
   $effect(() => {
     void live.count
