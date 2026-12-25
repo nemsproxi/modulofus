@@ -18,6 +18,7 @@
   const tabs = place?.pane.tabs
   const key = `onglet-${place?.pane.id}`
   let tab = $state<ModuleId>(start())
+  let wanted: ModuleId | null = null
   let width = $derived(label === 'overlay' ? null : (shell.width ?? widthOf(label)))
 
   /** Dernier onglet ouvert de cette fenêtre. */
@@ -27,9 +28,12 @@
     try { return tabs?.find((t) => t.id === localStorage.getItem(key))?.id ?? (label as ModuleId) } catch { return label as ModuleId }
   }
   async function select(id: ModuleId) {
-    if (id === tab) return
+    if (id === tab) { wanted = id; return }
     // Chargé d'abord : la fenêtre ne se vide pas entre deux onglets.
+    wanted = id
     await load(id)
+    // Un autre onglet a été demandé pendant le chargement.
+    if (wanted !== id) return
     const typed = document.activeElement?.getAttribute('role') === 'tab'
     tab = id
     try { localStorage.setItem(key, id) } catch { /* sans gravité */ }
@@ -65,8 +69,8 @@
     const asked = inTauri && place ? getCurrentWindow().listen('target', turn) : null
     void asked?.then(turn)
     const unlisten = inTauri ? listen<AppState>('state', (e) => (app = e.payload)) : null
-    // Après l'abonnement, pour ne manquer aucun changement.
-    void unlisten?.then(() => backend.invoke<AppState>('get_state')).then((s) => (app = s))
+    // Après l'abonnement, pour ne manquer aucun changement. Un état annoncé entre-temps est plus récent que cette réponse.
+    void unlisten?.then(() => backend.invoke<AppState>('get_state')).then((s) => (app ??= s))
     const size = new ResizeObserver(fit)
     size.observe(page)
     return () => { size.disconnect(); void asked?.then((stop) => stop()); void unlisten?.then((stop) => stop()) }

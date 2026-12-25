@@ -17,6 +17,7 @@
   $effect(() => {
     void live.count
     void backend.invoke<Desk>('desk_get').then((d) => {
+      if (!d) return
       // Une saisie en cours n'est pas remplacée par la version enregistrée.
       if (!timer) notes = d.notes
       desk = d

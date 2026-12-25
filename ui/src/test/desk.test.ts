@@ -88,3 +88,9 @@ test('un minuteur terminé s’affiche dans toutes les fenêtres', async () => {
   await user.click(screen.getByRole('button', { name: 'Vu' }))
   expect(invoke).toHaveBeenCalledWith('dismiss_alarms')
 })
+test('sans réponse du moteur, les notes restent vides sans planter', async () => {
+  invoke.mockImplementation((async () => null) as never)
+  render(NotesModule, { state: sample() })
+  await new Promise((r) => setTimeout(r)) // un refus non rattrapé ferait échouer la suite
+  expect(invoke).toHaveBeenCalledWith('desk_get')
+})
