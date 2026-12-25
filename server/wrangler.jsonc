@@ -1,0 +1,11 @@
+{
+  // Essai sur ce PC : npx wrangler dev. Les vraies ressources sont créées sur le compte Cloudflare.
+  "name": "partage",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-25",
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  "triggers": { "crons": ["17 4 * * *"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "prix", "database_id": "local" }],
+  "kv_namespaces": [{ "binding": "FILES", "id": "local" }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 20, "period": 60 } }]
+}

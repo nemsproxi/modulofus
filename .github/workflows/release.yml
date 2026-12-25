@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  # Signature qui prouve au serveur de téléchargement que l'installeur vient d'ici.
+  id-token: write
 concurrency: release
 jobs:
   version:
@@ -56,7 +58,7 @@ jobs:
           cargo run -q -p modulofus-core --example tout_ouvert > "$folder/settings.json"
           target/release/modulofus.exe &
           sleep 40
-          cargo run -q -p modulofus-win --example fenetres -- 24
+          cargo run -q -p modulofus-win --example fenetres -- 25
           if test -s "$folder/erreurs.txt"; then cat "$folder/erreurs.txt"; exit 1; fi
           tasklist //FI "IMAGENAME eq modulofus.exe" | grep -i modulofus.exe
           taskkill //F //IM modulofus.exe
@@ -67,4 +69,11 @@ jobs:
         run: |
           awk -v title="## $VERSION" '{sub(/\r$/, "")} $0 == title {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
-          gh release create "v$VERSION" "target/release/bundle/nsis/ModuloFus_${VERSION}_x64-setup.exe" --title "ModuloFus $VERSION" --notes-file notes.md --target "$GITHUB_SHA"
+          file="target/release/bundle/nsis/ModuloFus_${VERSION}_x64-setup.exe"
+          sha=$(sha256sum "$file" | cut -d' ' -f1)
+          notes=$(node -p "encodeURIComponent(require('fs').readFileSync('notes.md', 'utf8').trim())")
+          token=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=modulofus" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).value")
+          echo "::add-mask::$token"
+          curl -sS --fail-with-body -X PUT "https://partage.modulofus.workers.dev/v1/version?version=$VERSION&sha256=$sha" -H "Authorization: Bearer $token" -H "X-Notes: $notes" -H "Content-Type: application/octet-stream" --data-binary "@$file"
+          cargo run -q -p modulofus-update --example verifier -- "$VERSION"
+          gh release create "v$VERSION" "$file" --title "ModuloFus $VERSION" --notes-file notes.md --target "$GITHUB_SHA"

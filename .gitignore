@@ -3,3 +3,4 @@ target/
 dist/
 .superpowers/
 *.log
+server/node_modules

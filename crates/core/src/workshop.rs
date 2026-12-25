@@ -639,6 +639,15 @@ impl Workshop {
         list
     }
 
+    /// Relevés du joueur, pour les partager.
+    pub fn readings(&self) -> Vec<Reading> {
+        self.journal.all()
+    }
+
+    pub fn set_shared(&mut self, offers: HashMap<(ItemId, u32), Offer>) {
+        self.journal.set_shared(offers);
+    }
+
     /// Prix exacts reçus par le jeu.
     pub fn exact(&mut self, item: ItemId, offers: &BTreeMap<u32, Option<u64>>, average: Option<u64>, now: i64) -> Result<bool, String> {
         let gear = self.catalog.item(item).is_some_and(|i| i.equipment);

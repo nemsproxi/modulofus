@@ -1,5 +1,9 @@
 # Versions de ModuloFus
 
+## 0.1.20
+- Nouveau module Prix partagés : les prix d'HDV vus par les joueurs de ton serveur complètent les tiens. Coupé d'office, et sans jamais envoyer ton pseudo, tes kamas ni tes ventes
+- Les mises à jour viennent maintenant du serveur de ModuloFus
+
 ## 0.1.19
 - Chasse au trésor est un vrai module : l'outil de DofusDB dans sa fenêtre, devant le jeu, qui garde sa place et sa taille
 - Déplacements : les options de zaap avant le /travel sont retirées, Dofus prend les zaaps tout seul

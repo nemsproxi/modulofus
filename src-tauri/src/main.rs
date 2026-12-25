@@ -17,6 +17,8 @@ mod panels;
 #[cfg(windows)]
 mod screen;
 #[cfg(windows)]
+mod share;
+#[cfg(windows)]
 mod tray;
 #[cfg(windows)]
 mod update;
@@ -125,6 +127,8 @@ fn main() {
             trades::trades_read,
             ganymede::ganymede_step,
             ganymede::copy_text,
+            share::share_status,
+            share::share_set,
             commands::companion_open,
             commands::companion_choose,
             commands::companion_pin,
@@ -165,6 +169,7 @@ fn main() {
             tauri_app.manage(crush::Mill(std::sync::Mutex::new(modulofus_core::crush::Crusher::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
             tauri_app.manage(screen::Watch::default());
+            tauri_app.manage(share::Sharing::new(&folder));
             tauri_app.manage(ganymede::Guide::new());
             tauri_app.manage(app.clone());
             // Tout ce qui précède doit être prêt avant le premier fil et la première fenêtre : un état demandé trop tôt
@@ -180,6 +185,7 @@ fn main() {
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
             net::watch(handle.clone());
+            share::watch(handle.clone());
             // Sans elle, le reste de l'appli marche quand même.
             match screen::create(&handle) {
                 Ok(()) => screen::watch(handle.clone()),

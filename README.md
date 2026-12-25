@@ -9,6 +9,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ, demande [Npcap](https://npcap.com)) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
+| Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
 | Bonnes affaires | équipements sous-cotés d'après leurs jets, et lots à redécouper |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
 | Métiers | les recettes les moins chères pour monter un métier |
@@ -41,11 +42,11 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 3. À chaque lancement, coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Celles de la dernière fois sont cochées d'avance.
 4. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
-ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Il va sur Internet seulement pour ses mises à jour (github.com), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
+ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu actives **Prix partagés**, il envoie les prix que tu vois en HDV (objet, lot, prix, heure, serveur de jeu) avec un numéro anonyme : jamais ton pseudo, tes kamas, ton stock ni tes ventes. Il va sur Internet seulement pour ses mises à jour et les prix partagés (partage.modulofus.workers.dev), la chasse au trésor (dofusdb.fr, si tu l'ouvres), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
 
 ## Mises à jour
 
-ModuloFus compare sa version à la [dernière publiée](https://github.com/Nemsproxi/modulofus/releases/latest). S'il y en a une plus récente, il la télécharge, vérifie son empreinte et l'installe au lancement ou à la fermeture, jamais pendant que tu joues. Tout se coupe dans **Réglages > Mises à jour**.
+ModuloFus compare sa version à la dernière publiée sur son serveur. S'il y en a une plus récente, il la télécharge, vérifie son empreinte et l'installe au lancement ou à la fermeture, jamais pendant que tu joues. Tout se coupe dans **Réglages > Mises à jour**.
 
 ## Même clic partout
 
@@ -61,7 +62,7 @@ ModuloFus lance l'appli [Ganymède](https://ganymede-app.com) officielle, à ins
 
 `npm ci`, puis `npm test`, `npm run check` et `cargo test -p modulofus-core` partout. Sous Windows : `cargo test --workspace -- --test-threads=1` et `npm run tauri dev`.
 
-Publier une version : remplir `CHANGELOG.md`, `node tools/version.mjs 0.1.4`, puis fusionner dans `main`. GitHub fabrique, teste et publie l'installeur.
+Publier une version : remplir `CHANGELOG.md`, `node tools/version.mjs 0.1.4`, puis fusionner dans `main`. GitHub fabrique et teste l'installeur, puis l'envoie sur le serveur de téléchargement. Le serveur est dans `server/` : il ne reçoit un installeur que de cette publication, signée par GitHub. Ses tests : `npm i && npm test` dans ce dossier.
 
 - `crates/core` : les décisions, sans Windows
 - `crates/win` : souris, clavier, fenêtres et moteur

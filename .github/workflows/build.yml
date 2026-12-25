@@ -17,7 +17,9 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: cargo test -p modulofus-core -p modulofus-update
+  # Une version envoyée sur `main` est déjà fabriquée et testée par release.yml.
   windows:
+    if: github.event_name == 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

@@ -31,6 +31,7 @@
     harvest: () => import('./lib/HarvestModule.svelte'),
     deals: () => import('./lib/DealsModule.svelte'),
     turn: () => import('./lib/TurnModule.svelte'),
+    share: () => import('./lib/ShareModule.svelte'),
     overlay: () => import('./lib/OverlayWindow.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }

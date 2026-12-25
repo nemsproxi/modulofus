@@ -1,12 +1,13 @@
-//! Mises à jour de ModuloFus : dernière version publiée sur GitHub, téléchargement vérifié, et moment de l'installer.
+//! Serveur de ModuloFus : mises à jour, téléchargement vérifié et moment de l'installer, et prix partagés.
+
+pub mod share;
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 
-pub const LATEST: &str = "https://api.github.com/repos/Nemsproxi/modulofus/releases/latest";
 /// Seule origine acceptée pour un installeur.
-const DOWNLOADS: &str = "https://github.com/nemsproxi/modulofus/releases/download/";
+pub const SERVER: &str = "https://partage.modulofus.workers.dev";
 const MAX_SIZE: u64 = 100 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -19,17 +20,10 @@ pub struct Release {
 
 #[derive(Deserialize)]
 struct RawRelease {
-    tag_name: String,
-    body: Option<String>,
-    assets: Vec<RawAsset>,
-}
-
-#[derive(Deserialize)]
-struct RawAsset {
-    name: String,
-    browser_download_url: String,
-    /// « sha256:… », calculée par GitHub à l'envoi du fichier.
-    digest: Option<String>,
+    version: String,
+    #[serde(default)]
+    notes: String,
+    sha256: String,
 }
 
 fn numbers(version: &str) -> Option<[u32; 3]> {
@@ -37,23 +31,15 @@ fn numbers(version: &str) -> Option<[u32; 3]> {
     parts.try_into().ok()
 }
 
-/// Lit la réponse de GitHub. Tout ce qui ne vient pas clairement du dépôt est refusé.
+/// Lit l'annonce du serveur. L'adresse de l'installeur n'en vient pas : elle est toujours celle du serveur.
 pub fn parse(json: &str) -> Result<Release, String> {
-    let raw: RawRelease = serde_json::from_str(json).map_err(|_| "Réponse de GitHub illisible.")?;
-    let version = raw.tag_name.trim_start_matches('v').to_string();
-    numbers(&version).ok_or("Numéro de version illisible.")?;
-    let asset = raw.assets.into_iter().find(|a| a.name.ends_with("-setup.exe"));
-    let asset = asset.ok_or("Cette version n'a pas encore d'installeur.")?;
-    let path = asset.browser_download_url.to_lowercase();
-    if !path.starts_with(DOWNLOADS) || path.contains("..") {
-        return Err("L'installeur ne vient pas du dépôt de ModuloFus.".into());
-    }
-    let sha256 = asset.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).unwrap_or_default().to_string();
-    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+    let raw: RawRelease = serde_json::from_str(json).map_err(|_| "Réponse du serveur illisible.")?;
+    // Réécrit d'après les nombres lus : rien d'autre ne peut se glisser dans l'adresse.
+    let version = numbers(&raw.version).ok_or("Numéro de version illisible.")?.map(|n| n.to_string()).join(".");
+    if raw.sha256.len() != 64 || !raw.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("L'installeur ne peut pas être vérifié.".into());
     }
-    let notes = raw.body.unwrap_or_default().replace('\r', "");
-    Ok(Release { version, notes, url: asset.browser_download_url, sha256 })
+    Ok(Release { url: format!("{SERVER}/dl/{version}"), version, notes: raw.notes.replace('\r', ""), sha256: raw.sha256 })
 }
 
 pub fn is_newer(candidate: &str, current: &str) -> bool {
@@ -107,12 +93,11 @@ fn agent() -> ureq::Agent {
 
 /// Dernière version publiée. `None` si aucune ne l'est encore.
 pub fn latest() -> Result<Option<Release>, String> {
-    let response = agent().get(LATEST).header("Accept", "application/vnd.github+json").call();
-    match response {
+    match agent().get(format!("{SERVER}/v1/version")).call() {
         Ok(mut r) => parse(&r.body_mut().read_to_string().map_err(|e| e.to_string())?).map(Some),
         Err(ureq::Error::StatusCode(404)) => Ok(None),
-        Err(ureq::Error::StatusCode(403 | 429)) => Err("GitHub limite les demandes, réessaie dans une heure.".into()),
-        Err(e) => Err(format!("GitHub est injoignable ({e}).")),
+        Err(ureq::Error::StatusCode(429)) => Err("Le serveur est très demandé, réessaie dans une heure.".into()),
+        Err(e) => Err(format!("Le serveur de mises à jour est injoignable ({e}).")),
     }
 }
 
@@ -131,37 +116,21 @@ pub fn download(release: &Release) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    fn json(tag: &str, url: &str, digest: &str) -> String {
-        format!(
-            r###"{{"tag_name":"{tag}","body":"## Nouveautés\r\n- Un truc","assets":[
-                {{"name":"notes.txt","browser_download_url":"x","digest":null,"size":1}},
-                {{"name":"ModuloFus_0.2.0_x64-setup.exe","browser_download_url":"{url}","digest":{digest},"size":2000}}]}}"###
-        )
-    }
-    const URL: &str = "https://github.com/Nemsproxi/modulofus/releases/download/v0.2.0/ModuloFus_0.2.0_x64-setup.exe";
     const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     #[test]
     fn lit_une_version_publiee() {
-        let r = parse(&json("v0.2.0", URL, &format!("\"sha256:{HASH}\""))).unwrap();
-        assert_eq!((r.version.as_str(), r.url.as_str(), r.sha256.as_str()), ("0.2.0", URL, HASH));
-        assert!(r.notes.contains("Un truc"));
+        let r = parse(&format!(r#"{{"version":"0.2.0","sha256":"{HASH}","size":12,"notes":"- Un truc\r\n- Deux","at":1}}"#)).unwrap();
+        assert_eq!((r.version.as_str(), r.sha256.as_str(), r.notes.as_str()), ("0.2.0", HASH, "- Un truc\n- Deux"));
+        assert_eq!(r.url, format!("{SERVER}/dl/0.2.0"));
     }
     #[test]
-    fn refuse_une_origine_ou_une_empreinte_douteuse() {
-        let ok = format!("\"sha256:{HASH}\"");
-        for (tag, url, digest) in [
-            ("v0.2.0", "https://exemple.com/ModuloFus_0.2.0_x64-setup.exe", ok.as_str()),
-            ("v0.2.0", "http://github.com/Nemsproxi/modulofus/releases/download/v0.2.0/a-setup.exe", &ok),
-            ("v0.2.0", "https://github.com/Nemsproxi/modulofus/releases/download/../../../autre/x-setup.exe", &ok),
-            ("v0.2.0", URL, "null"),
-            ("v0.2.0", URL, "\"sha256:abc\""),
-            ("derniere", URL, &ok),
-        ] {
-            assert!(parse(&json(tag, url, digest)).is_err(), "{tag} {url} {digest}");
+    fn refuse_une_annonce_douteuse() {
+        for (version, sha256) in [("derniere", HASH), ("0.2", HASH), ("0.2.0/../../x", HASH), ("0.2.0", "abc"), ("0.2.0", &"z".repeat(64))] {
+            assert!(parse(&format!(r#"{{"version":"{version}","sha256":"{sha256}"}}"#)).is_err(), "{version} {sha256}");
         }
         assert!(parse("{}").is_err() && parse("oups").is_err());
-        assert!(parse(r#"{"tag_name":"v0.2.0","body":"","assets":[]}"#).is_err(), "sans installeur");
+        assert_eq!(parse(&format!(r#"{{"version":"+0.02.0","sha256":"{HASH}"}}"#)).unwrap().version, "0.2.0", "jamais recopié tel quel");
     }
     #[test]
     fn compare_les_versions() {

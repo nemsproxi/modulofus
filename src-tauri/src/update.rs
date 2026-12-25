@@ -1,6 +1,6 @@
 //! Vérifie, télécharge et installe les nouvelles versions, sans jamais interrompre une partie.
 
-use modulofus_update::{self as github, Release, When};
+use modulofus_update::{self as server, Release, When};
 use modulofus_win::engine::{App, Update};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,7 +28,7 @@ impl Updater {
 }
 
 pub fn start(handle: &AppHandle, app: &Arc<App>) {
-    app.greet(github::changes(LOG, app.version()));
+    app.greet(server::changes(LOG, app.version()));
     let (ask, asked) = mpsc::channel();
     handle.manage(Updater { ask, found: Mutex::new(None), ready: Mutex::new(None) });
     let (handle, app) = (handle.clone(), app.clone());
@@ -43,7 +43,7 @@ pub fn start(handle: &AppHandle, app: &Arc<App>) {
 fn check(handle: &AppHandle, app: &Arc<App>) -> Result<(), String> {
     let updater = handle.state::<Updater>();
     app.set_update(Update::Checking);
-    let Some(release) = github::latest()?.filter(|r| github::is_newer(&r.version, app.version())) else {
+    let Some(release) = server::latest()?.filter(|r| server::is_newer(&r.version, app.version())) else {
         app.set_update(Update::UpToDate);
         return Ok(());
     };
@@ -61,7 +61,7 @@ fn check(handle: &AppHandle, app: &Arc<App>) -> Result<(), String> {
 
 fn timing(app: &App, release: &Release) -> When {
     let s = app.settings();
-    github::when(&release.version, s.auto_update, app.starting(), s.update_attempt.as_deref())
+    server::when(&release.version, s.auto_update, app.starting(), s.update_attempt.as_deref())
 }
 
 /// Télécharge et vérifie l'installeur, si ce n'est pas déjà fait.
@@ -69,7 +69,7 @@ fn prepare(handle: &AppHandle, app: &App, release: &Release) -> Result<(), Strin
     let updater = handle.state::<Updater>();
     if updater.ready().is_none_or(|(r, _)| r != *release) {
         app.set_update(Update::Downloading { version: release.version.clone() });
-        let content = github::download(release)?;
+        let content = server::download(release)?;
         let folder = handle.path().app_local_data_dir().map_err(|e| e.to_string())?.join("maj");
         // Le dossier ne garde que le dernier installeur.
         let _ = fs::remove_dir_all(&folder);
@@ -87,7 +87,7 @@ fn prepare(handle: &AppHandle, app: &App, release: &Release) -> Result<(), Strin
 /// Lance l'installeur. Le fichier est relu et vérifié juste avant : il a pu changer depuis le téléchargement.
 fn run(app: &App, release: &Release, file: &Path, arguments: &[&str]) -> Result<(), String> {
     let content = fs::read(file).map_err(|e| format!("L'installeur est introuvable ({e})."))?;
-    if !github::matches(&content, &release.sha256) {
+    if !server::matches(&content, &release.sha256) {
         return Err("L'installeur a été modifié, il n'a pas été lancé.".into());
     }
     app.change(|s| s.update_attempt = Some(release.version.clone()));

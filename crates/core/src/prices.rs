@@ -12,6 +12,8 @@ pub const LOTS: [u32; 4] = [1, 10, 100, 1000];
 /// Lot fictif : prix moyen à l'unité affiché par le jeu.
 pub const AVERAGE: u32 = 0;
 const MAX_PRICE: u64 = 100_000_000_000;
+/// En dessous de cet écart, son propre relevé vaut mieux que celui d'un autre.
+const NEWER: i64 = 1800;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -47,6 +49,8 @@ pub struct Journal {
     latest: HashMap<ItemId, BTreeMap<u32, Reading>>,
     /// Prix moyens de tous les objets, envoyés d'un coup par le jeu. Gardés à part : ils rempliraient l'historique.
     averages: Averages,
+    /// Prix d'autres joueurs. Jamais écrits dans le journal.
+    shared: HashMap<(ItemId, u32), Offer>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -72,7 +76,7 @@ impl Journal {
     }
 
     pub fn empty(path: &Path) -> Self {
-        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default() }
+        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default(), shared: HashMap::new() }
     }
 
     fn keep(&mut self, r: Reading) {
@@ -113,9 +117,25 @@ impl Journal {
         Some(Offer { lot, price: r.price?, at: r.at })
     }
 
-    /// Dernières offres connues, du plus petit lot au plus grand.
+    /// Dernières offres connues, du plus petit lot au plus grand. Celle d'un autre joueur sert quand elle est nettement
+    /// plus récente que la sienne, et pas absurde.
     pub fn offers(&self, item: ItemId) -> Vec<Offer> {
-        LOTS.iter().filter_map(|&lot| self.last(item, lot)).collect()
+        LOTS.iter().filter_map(|&lot| self.borrowed(item, lot).or_else(|| self.last(item, lot))).collect()
+    }
+
+    fn borrowed(&self, item: ItemId, lot: u32) -> Option<Offer> {
+        let theirs = self.shared.get(&(item, lot))?;
+        let own = self.latest.get(&item).and_then(|l| l.get(&lot));
+        if own.is_some_and(|r| theirs.at < r.at + NEWER) {
+            return None;
+        }
+        let known = own.and_then(|r| r.price).or_else(|| Some(self.average(item)?.price.saturating_mul(u64::from(lot))));
+        let absurd = known.is_some_and(|k| theirs.price > k.saturating_mul(5) || theirs.price.saturating_mul(5) < k);
+        (!absurd).then_some(*theirs)
+    }
+
+    pub fn set_shared(&mut self, offers: HashMap<(ItemId, u32), Offer>) {
+        self.shared = offers;
     }
 
     /// Objets dont un prix a été vu.
@@ -164,6 +184,24 @@ mod tests {
         Reading { item, lot, price, at, source: Source::Manual }
     }
 
+    #[test]
+    fn prix_d_un_autre_joueur() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut j = Journal::open(&dir.path().join("prix.jsonl")).unwrap();
+        let theirs = |lot, price, at| ((7, lot), Offer { lot, price, at });
+        j.record(Reading { item: 7, lot: 1, price: Some(100), at: 10_000, source: Source::Network }).unwrap();
+        j.set_shared([theirs(1, 90, 10_600), theirs(10, 950, 9000)].into());
+        assert_eq!(j.offers(7).iter().map(|o| o.price).collect::<Vec<_>>(), [100, 950], "le sien est aussi récent, le lot de 10 manquait");
+        j.set_shared([theirs(1, 90, 20_000), theirs(10, 950, 9000)].into());
+        assert_eq!(j.offers(7)[0].price, 90);
+        // Cinq fois trop cher ou trop bon marché.
+        j.set_shared([theirs(1, 501, 20_000)].into());
+        assert_eq!(j.offers(7)[0].price, 100);
+        j.set_averages([(8, 50)].into(), 5).unwrap();
+        j.set_shared([((8, 100), Offer { lot: 100, price: 3, at: 20_000 })].into());
+        assert!(j.offers(8).is_empty(), "comparé au prix moyen");
+        assert_eq!(j.all().len(), 1, "rien n'entre dans le journal");
+    }
     #[test]
     fn garde_le_dernier_prix_et_tout_l_historique() {
         let d = tempfile::tempdir().unwrap();
