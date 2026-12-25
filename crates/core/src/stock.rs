@@ -51,13 +51,19 @@ impl Stocks {
         self.save()
     }
 
-    /// Achat ou mise en vente, avant que le jeu renvoie tout.
+    /// Achat, mise en vente ou lot repris, avant que le jeu renvoie tout.
     pub fn add(&mut self, name: &str, item: ItemId, change: i64) -> Result<(), String> {
         let Some(holder) = self.holders.get_mut(name) else { return Ok(()) };
-        let count = holder.bag.entry(item).or_default();
-        *count = count.saturating_add_signed(change);
-        if *count == 0 {
-            holder.bag.remove(&item);
+        let had = holder.bag.get(&item).copied().unwrap_or(0);
+        // L'HDV vend aussi ce qui est en banque : ce que le sac ne couvre pas vient de là.
+        let missing = change.min(0).unsigned_abs().saturating_sub(had);
+        for (side, count) in [(&mut holder.bag, change.saturating_add_unsigned(missing)), (&mut holder.bank, -(missing as i64))] {
+            let left = side.get(&item).copied().unwrap_or(0).saturating_add_signed(count);
+            if left == 0 {
+                side.remove(&item);
+            } else {
+                side.insert(item, left);
+            }
         }
         self.save()
     }
@@ -100,6 +106,18 @@ mod tests {
         s.add("Prune", 1, 10).unwrap();
         s.add("Prune", 9, -20).unwrap();
         s.add("Inconnu", 1, 50).unwrap();
-        assert_eq!(Stocks::open(d.path()).total(), m(&[(1, 16), (2, 140), (3, 7), (9, 9)]), "retrouvé au redémarrage");
+        assert_eq!(Stocks::open(d.path()).total(), m(&[(1, 16), (2, 140), (3, 7)]), "retrouvé au redémarrage");
+    }
+    #[test]
+    fn une_vente_depuis_la_banque_baisse_le_stock() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Stocks::open(d.path());
+        s.set("Kiwi", &m(&[(1, 30)]), &m(&[(1, 1000), (2, 5)]), 1).unwrap();
+        s.add("Kiwi", 1, -100).unwrap();
+        assert_eq!(s.total(), m(&[(1, 930), (2, 5)]));
+        s.add("Kiwi", 1, 100).unwrap();
+        s.add("Kiwi", 1, -10).unwrap();
+        s.add("Kiwi", 2, -100).unwrap();
+        assert_eq!(s.total(), m(&[(1, 1020)]));
     }
 }
