@@ -1,0 +1,128 @@
+import { render, screen, within } from '@testing-library/svelte'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { backend, sample, triggerName, type AppState } from '../api'
+import Launcher from '../lib/Launcher.svelte'
+import Settings from '../lib/Settings.svelte'
+import WindowsModule from '../lib/WindowsModule.svelte'
+
+const user = userEvent.setup()
+const invoke = vi.spyOn(backend, 'invoke')
+beforeEach(() => { invoke.mockReset(); invoke.mockResolvedValue(undefined) })
+
+function show(component: any, change: (s: AppState) => void = () => {}) {
+  const state = sample()
+  change(state)
+  return render(component, { state })
+}
+
+test('les noms de raccourcis sont lisibles', () => {
+  const key = (vk: number, more = {}) => triggerName({ key: { vk, ctrl: false, alt: false, shift: false, ...more } })
+  expect([key(119), key(65, { ctrl: true, shift: true }), key(97), key(255)]).toEqual(['F8', 'Ctrl + Maj + A', 'Pavé 1', 'Touche 255'])
+  expect(triggerName({ mouse: 'x2' })).toBe('Souris 5')
+})
+
+test("l'interrupteur active ou coupe un module", async () => {
+  show(Launcher)
+  await user.click(screen.getByRole('switch', { name: 'Fenêtres & souris' }))
+  expect(invoke).toHaveBeenCalledWith('set_enabled', { id: 'windows', on: false })
+})
+test("le nom d'un module rouvre sa fenêtre", async () => {
+  show(Launcher)
+  await user.click(screen.getByRole('button', { name: 'Fenêtres & souris' }))
+  expect(invoke).toHaveBeenCalledWith('show_panel', { id: 'windows' })
+})
+test('les modules à venir sont grisés', () => {
+  show(Launcher)
+  expect(screen.getAllByText('Bientôt')).toHaveLength(3)
+  expect(screen.queryByRole('switch', { name: 'Prix & craft' })).toBeNull()
+})
+test('la croix masque sans couper le module', async () => {
+  show(WindowsModule)
+  await user.click(screen.getByRole('button', { name: 'Masquer' }))
+  expect(invoke).toHaveBeenCalledWith('hide_window')
+  expect(invoke).not.toHaveBeenCalledWith('set_enabled', expect.anything())
+})
+test("l'épingle", async () => {
+  show(WindowsModule)
+  const pin = screen.getByRole('button', { name: 'Garder par-dessus Dofus' })
+  expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await user.click(pin)
+  expect(invoke).toHaveBeenCalledWith('set_pinned', { on: false })
+})
+
+test('les comptes : afficher, sans nom, taille différente', async () => {
+  show(WindowsModule, (s) => { s.accounts[1].sameShape = false; s.repeat = true })
+  await user.click(screen.getByRole('button', { name: 'Prune' }))
+  expect(invoke).toHaveBeenCalledWith('activate', { id: 2 })
+  expect(screen.getByText('Non connecté')).toBeInTheDocument()
+  expect(screen.getByText('Taille différente, le clic peut tomber à côté')).toBeInTheDocument()
+})
+test('aucun compte ouvert', () => {
+  show(WindowsModule, (s) => { s.accounts = [] })
+  expect(screen.getByText('Aucune fenêtre Dofus ouverte')).toBeInTheDocument()
+})
+test("l'ordre se change au clavier et ignore les fenêtres sans nom", async () => {
+  show(WindowsModule)
+  screen.getByRole('button', { name: 'Déplacer Kiwi-Bleu' }).focus()
+  await user.keyboard('{ArrowDown}')
+  expect(invoke).toHaveBeenCalledWith('set_order', { names: ['Prune', 'Kiwi-Bleu'] })
+})
+test('le même clic : interrupteur, comptes cochés et bandeau', async () => {
+  const { rerender } = show(WindowsModule)
+  await user.click(screen.getByRole('switch', { name: 'Même clic partout' }))
+  expect(invoke).toHaveBeenCalledWith('set_repeat', { on: true })
+  const on = { ...sample(), repeat: true }
+  await rerender({ state: on })
+  await user.click(screen.getByRole('checkbox', { name: 'Répéter sur Prune' }))
+  expect(invoke).toHaveBeenCalledWith('set_checked', { name: 'Prune', on: false })
+  expect(screen.getByRole('status')).toHaveTextContent('Même clic partout actif, F8 pour couper')
+})
+test('le bandeau est aussi dans la fenêtre principale, avec le vrai raccourci', () => {
+  show(Launcher, (s) => { s.repeat = true; s.settings.bindings[2][0] = { mouse: 'middle' } })
+  expect(screen.getByRole('status')).toHaveTextContent('Même clic partout actif, Molette pour couper')
+})
+test('sans raccourci pour couper, le bandeau ne ment pas', () => {
+  show(Launcher, (s) => { s.repeat = true; s.settings.bindings.pop() })
+  expect(screen.getByRole('status')).toHaveTextContent(/^Même clic partout actif$/)
+})
+test('administrateur et avertissement', async () => {
+  show(Launcher, (s) => { s.needsAdmin = true; s.warning = 'Fichier abîmé.' })
+  expect(screen.getByText('Dofus est lancé en administrateur. Relance ModuloFus en administrateur.')).toBeInTheDocument()
+  await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Fermer' }))
+  expect(invoke).toHaveBeenCalledWith('dismiss_warning')
+})
+
+test('changer un raccourci', async () => {
+  invoke.mockImplementation(async (c) => (c === 'capture_trigger' ? { mouse: 'middle' } : undefined) as never)
+  show(Settings)
+  await user.click(screen.getByRole('button', { name: 'Fenêtre suivante : Souris 5' }))
+  expect(invoke).toHaveBeenCalledWith('set_binding', { action: 'next', trigger: { mouse: 'middle' } })
+})
+test('Échap laisse le raccourci en place', async () => {
+  invoke.mockResolvedValue(null as never)
+  show(Settings)
+  await user.click(screen.getByRole('button', { name: 'Fenêtre suivante : Souris 5' }))
+  expect(invoke).not.toHaveBeenCalledWith('set_binding', expect.anything())
+})
+test('un raccourci refusé affiche la raison et garde l’ancien', async () => {
+  invoke.mockImplementation(async (c) => {
+    if (c === 'set_binding') throw 'Ce raccourci sert déjà à une autre action.'
+    return { mouse: 'x1' } as never
+  })
+  show(Settings)
+  await user.click(screen.getByRole('button', { name: 'Fenêtre suivante : Souris 5' }))
+  expect(await screen.findByText('Ce raccourci sert déjà à une autre action.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Fenêtre suivante : Souris 5' })).toBeInTheDocument()
+})
+test('un raccourci par personnage', async () => {
+  invoke.mockImplementation(async (c) => (c === 'capture_trigger' ? { mouse: 'middle' } : undefined) as never)
+  show(Settings)
+  await user.click(screen.getByRole('button', { name: 'Prune : aucun' }))
+  expect(invoke).toHaveBeenCalledWith('set_binding', { action: { account: 'Prune' }, trigger: { mouse: 'middle' } })
+})
+test('la méthode du clic se choisit', async () => {
+  show(Settings)
+  await user.click(screen.getByRole('radio', { name: /Fenêtre par fenêtre/ }))
+  expect(invoke).toHaveBeenCalledWith('set_click_method', { method: 'foreground' })
+})

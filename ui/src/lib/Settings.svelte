@@ -1,0 +1,97 @@
+<script lang="ts">
+  import { open, save } from '@tauri-apps/plugin-dialog'
+  import { backend, inTauri, sameAction, triggerName, type Action, type AppState, type ClickMethod, type Trigger } from '../api'
+
+  let { state: app }: { state: AppState } = $props()
+  let waiting = $state('')
+  let error = $state<{ name: string; text: string } | null>(null)
+  let note = $state('')
+
+  let rows = $derived<{ name: string; action: Action }[]>([
+    { name: 'Fenêtre suivante', action: 'next' },
+    { name: 'Fenêtre précédente', action: 'previous' },
+    { name: 'Couper le même clic', action: 'stopRepeat' },
+    ...app.accounts.flatMap((a) => (a.name ? [{ name: a.name, action: { account: a.name } as Action }] : [])),
+  ])
+  const methods: { id: ClickMethod; name: string; help: string }[] = [
+    { id: 'background', name: 'En arrière-plan', help: "Rapide, mais Dofus peut l'ignorer" },
+    { id: 'foreground', name: 'Fenêtre par fenêtre', help: 'Chaque fenêtre passe devant un court instant' },
+  ]
+  const current = (action: Action) => app.settings.bindings.find(([, a]) => sameAction(a, action))?.[0]
+
+  async function change(name: string, action: Action) {
+    if (waiting) return
+    waiting = name
+    error = null
+    try {
+      const trigger = await backend.invoke<Trigger | null>('capture_trigger')
+      if (trigger) await backend.invoke('set_binding', { action, trigger })
+    } catch (e) {
+      error = { name, text: String(e) }
+    } finally {
+      waiting = ''
+    }
+  }
+  const remove = (action: Action) => backend.invoke('set_binding', { action, trigger: null })
+
+  const filters = [{ name: 'Réglages ModuloFus', extensions: ['json'] }]
+  async function files(run: () => Promise<string>) {
+    try { note = await run() } catch (e) { note = String(e) }
+  }
+  const exporter = () => files(async () => {
+    const path = inTauri ? await save({ filters, defaultPath: 'modulofus-reglages.json' }) : null
+    if (!path) return ''
+    await backend.invoke('export_settings', { path })
+    return 'Réglages exportés.'
+  })
+  const importer = () => files(async () => {
+    const path = inTauri ? await open({ filters }) : null
+    if (!path) return ''
+    await backend.invoke('import_settings', { path })
+    return 'Réglages importés.'
+  })
+  const diagnostic = () => files(async () => {
+    await navigator.clipboard.writeText(await backend.invoke<string>('diagnostic'))
+    return 'Copié. Colle-le dans la conversation avec Claude.'
+  })
+</script>
+
+<h2>Raccourcis</h2>
+{#each rows as { name, action } (name)}
+  {let trigger = $derived(current(action))}
+  <div class="row">
+    <span class="grow">{name}</span>
+    {#if waiting === name}
+      <span class="mut">Appuie sur un bouton ou une touche</span>
+    {:else}
+      <button class="key" aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
+        {trigger ? triggerName(trigger) : 'aucun'}
+      </button>
+      {#if trigger}<button class="mut link" aria-label={`Retirer : ${name}`} title="Retirer" onclick={() => remove(action)}>✕</button>{/if}
+    {/if}
+  </div>
+  {#if error?.name === name}<p class="warn">{error.text}</p>{/if}
+{/each}
+
+<h2>Même clic partout</h2>
+{#each methods as m (m.id)}
+  <label class="row">
+    <input type="radio" name="method" checked={app.settings.click_method === m.id}
+      onchange={() => backend.invoke('set_click_method', { method: m.id })} />
+    <span class="grow">{m.name}<br /><span class="mut">{m.help}</span></span>
+  </label>
+{/each}
+
+<h2>Fichiers</h2>
+<div class="files">
+  <button class="btn" onclick={exporter}>Exporter</button>
+  <button class="btn" onclick={importer}>Importer</button>
+  <button class="btn" onclick={diagnostic}>Copier le diagnostic</button>
+</div>
+{#if note}<p class="mut" role="status">{note}</p>{/if}
+
+<style>
+  h2 { font-size: 13px; font-weight: 650; color: var(--mut); margin: 12px 0 2px; }
+  h2:first-child { margin-top: 4px; }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+</style>
