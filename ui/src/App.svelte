@@ -77,6 +77,6 @@
   {#if app}
     {#if Special}<Special state={app} />
     {:else if place}{#key tab}<ModuleView id={tab} state={app} {select} />{/key}{/if}
-    {#if place?.pane.id === 'quests'}<GanymedeWatch />{/if}
+    {#if place?.pane.id === 'ganymede'}<GanymedeWatch />{/if}
   {/if}
 </div>

@@ -46,19 +46,6 @@ pub struct Own {
     pub worn: bool,
 }
 
-/// Ce que porte un personnage.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Outfit {
-    pub account: String,
-    /// Quand elle a été reçue.
-    pub at: i64,
-    /// Niveau du meilleur objet : le personnage a au moins celui-là.
-    pub level: u16,
-    pub items: Vec<ItemId>,
-    /// Total de chaque caractéristique.
-    pub effects: BTreeMap<u32, u64>,
-}
-
 #[derive(Clone, Debug, Serialize)]
 pub struct CrushLine {
     /// Caractéristique, « Force ».
@@ -180,18 +167,6 @@ impl Crusher {
         }
         self.saved.gear.insert(account.into(), gear);
         self.save()
-    }
-
-    pub fn outfits(&self, shop: &Workshop) -> Vec<Outfit> {
-        let outfit = |(account, (at, worn)): (&String, &(i64, Vec<Own>))| {
-            let mut effects = BTreeMap::new();
-            for (effect, value) in worn.iter().flat_map(|o| &o.effects) {
-                *effects.entry(*effect).or_default() += u64::from(*value);
-            }
-            let level = worn.iter().filter_map(|o| shop.catalog.item(o.item)).map(|i| i.level).max().unwrap_or(1);
-            Outfit { account: account.clone(), at: *at, level, items: worn.iter().map(|o| o.item).collect(), effects }
-        };
-        self.saved.worn.iter().map(outfit).collect()
     }
 
     /// Qualité d'un jet, d'après le poids de ses lignes : 1 pour un jet parfait, plus avec un exotique ou un over.
@@ -457,16 +432,12 @@ mod tests {
     fn tenue_portee() {
         let mut b = bench();
         let ring = b.id("Anneau Ouroboulos");
-        let own = |uid, item, effects: &[(u32, u32)], worn| Own { uid, item, effects: effects.to_vec(), worn };
-        // Un trophée ne se brise pas, mais il compte.
-        let gear = vec![own(1, ring, &[(FORCE, 20)], true), own(2, 13_829, &[(FORCE, 60), (115, 6)], true), own(3, ring, &[(FORCE, 25)], false)];
-        b.crusher.set_worn("Kiwi", &gear, 50).unwrap();
-        let o = &b.crusher.outfits(&b.shop)[0];
-        assert_eq!((o.account.as_str(), o.items.len(), o.effects[&FORCE], o.effects[&115]), ("Kiwi", 2, 80, 6));
-        assert!(o.level >= 80);
+        let own = |uid, worn| Own { uid, item: ring, effects: vec![(FORCE, 20)], worn };
+        b.crusher.set_worn("Kiwi", &[own(1, true), own(3, false)], 50).unwrap();
+        assert_eq!(b.crusher.saved.worn["Kiwi"].1.len(), 1);
         // Un inventaire sans tenue, celui d'une banque par exemple, n'efface rien.
         b.crusher.set_worn("Kiwi", &[], 60).unwrap();
-        assert_eq!(b.crusher.outfits(&b.shop).len(), 1);
+        assert_eq!(b.crusher.saved.worn["Kiwi"].0, 50);
     }
     #[test]
     fn focus_seuil_et_gain() {

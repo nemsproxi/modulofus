@@ -201,6 +201,25 @@ test('recherche globale : donjon et quête', async () => {
   await user.click(await screen.findByRole('option', { name: /^Antre du Dragon Cochon.*Donjon, niv. 100/ }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'dungeons', target: 'Antre du Dragon Cochon' })
 })
+test('recherche : une quête s’ouvre dans la même fenêtre, qui reste là', async () => {
+  show(SearchModule)
+  await user.type(screen.getByRole('searchbox'), 'eternelle moisson')
+  await user.click((await screen.findAllByRole('option', { name: /Quête, niv/ }))[0])
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'quests', target: expect.any(String) })
+  expect(invoke).not.toHaveBeenCalledWith('hide_window')
+})
+test('recherche sans rien taper : ses lieux et favoris, et Entrée ne copie rien par erreur', async () => {
+  const before = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a: never) => (c === 'desk_get' ? { places: [{ id: 1, name: 'Mon enclos', x: -16, y: 4 }], favorites: ['PNJ|Casper Kolateur|-76|-46|Monde des Douze', 'inconnu'] } : before(c, a))) as never)
+  show(SearchModule)
+  const [mine] = await screen.findAllByRole('option')
+  expect(mine).toHaveTextContent('Mon enclos')
+  writeText.mockClear()
+  await user.type(screen.getByRole('searchbox'), '{Enter}')
+  expect(writeText).not.toHaveBeenCalled()
+  await user.type(screen.getByRole('searchbox'), '{ArrowDown}{Enter}')
+  expect(writeText).toHaveBeenCalledWith('/travel -16,4')
+})
 test('recherche globale : ressource à récolter', async () => {
   show(SearchModule)
   await user.type(screen.getByRole('searchbox'), 'orchidée frey')

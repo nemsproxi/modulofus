@@ -2363,22 +2363,6 @@
     "traffic": true
   },
   "now": 1798200000,
-  "outfits": [
-    {
-      "account": "Kiwi-Bleu",
-      "at": 1798196400,
-      "effects": {
-        "117": 2,
-        "118": 50,
-        "125": 58
-      },
-      "items": [
-        18424,
-        2469
-      ],
-      "level": 80
-    }
-  ],
   "resource": {
     "average": null,
     "craft": {

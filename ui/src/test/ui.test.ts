@@ -51,7 +51,7 @@ test('la barre ne montre que les modules actifs : un clic affiche ou masque', as
 test('chaque module est rangé une seule fois, dans une fenêtre, un onglet ou les réglages', async () => {
   show(Launcher)
   await open('Mes modules')
-  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Prix & craft', 'Métiers', 'Bons plans', 'Ventes', 'Brisage', 'Déplacements', 'Récolte', 'Chasse au trésor', 'Archimonstres', 'Butin', 'Quêtes', 'Combat', 'Almanax', 'Fenêtres & souris', 'Recherche', 'Pense-bête'])
+  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Prix & craft', 'Bons plans', 'Ventes', 'Brisage', 'Recherche', 'Où trouver', 'Chasse au trésor', 'Donjons', 'Almanax', 'Ganymède', 'Fenêtres & souris', 'Pense-bête'])
   const all = [...groups.flatMap((g) => g.panes.flatMap((p) => p.tabs?.map((t) => t.id) ?? [p.id])), ...background.map((b) => b.id)]
   expect(all.sort()).toEqual(Object.keys(sample().settings.panels).sort())
   // Le premier onglet porte le nom de la fenêtre dans le moteur.

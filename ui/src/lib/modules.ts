@@ -7,26 +7,22 @@ export interface Group { id: 'kamas' | 'monde' | 'aventure' | 'outils'; title: s
 export const groups: Group[] = [
   { id: 'kamas', title: 'Kamas', panes: [
     { id: 'craft', name: 'Prix & craft' },
-    { id: 'jobs', name: 'Métiers' },
-    { id: 'ideas', name: 'Bons plans', tabs: [{ id: 'ideas', name: 'À crafter' }, { id: 'deals', name: 'À acheter' }] },
+    { id: 'ideas', name: 'Bons plans', tabs: [{ id: 'ideas', name: 'À crafter' }, { id: 'deals', name: 'À acheter' }, { id: 'jobs', name: 'Métiers' }] },
     { id: 'trades', name: 'Ventes', tabs: [{ id: 'trades', name: 'Achats & ventes' }, { id: 'sell', name: 'Prix à mettre' }, { id: 'session', name: 'Session' }] },
     { id: 'crush', name: 'Brisage' },
   ] },
   { id: 'monde', title: 'Monde', panes: [
-    { id: 'travel', name: 'Déplacements' },
-    { id: 'harvest', name: 'Récolte' },
+    { id: 'search', name: 'Recherche', tabs: [{ id: 'search', name: 'Partout' }, { id: 'travel', name: 'Lieux' }, { id: 'quests', name: 'Quêtes' }] },
+    { id: 'harvest', name: 'Où trouver', tabs: [{ id: 'harvest', name: 'Récolte' }, { id: 'loot', name: 'Butin' }] },
     { id: 'hunt', name: 'Chasse au trésor' },
-    { id: 'archi', name: 'Archimonstres' },
-    { id: 'loot', name: 'Butin' },
   ] },
   { id: 'aventure', title: 'Aventure', panes: [
-    { id: 'quests', name: 'Quêtes', tabs: [{ id: 'quests', name: 'Quêtes' }, { id: 'ganymede', name: 'Ganymède' }] },
-    { id: 'dungeons', name: 'Combat', tabs: [{ id: 'dungeons', name: 'Donjons' }, { id: 'turn', name: 'Tour de jeu' }] },
+    { id: 'dungeons', name: 'Donjons' },
     { id: 'almanax', name: 'Almanax' },
+    { id: 'ganymede', name: 'Ganymède' },
   ] },
   { id: 'outils', title: 'Outils', panes: [
     { id: 'windows', name: 'Fenêtres & souris' },
-    { id: 'search', name: 'Recherche' },
     { id: 'notes', name: 'Pense-bête', tabs: [{ id: 'notes', name: 'Notes' }, { id: 'timers', name: 'Minuteurs' }] },
   ] },
 ]

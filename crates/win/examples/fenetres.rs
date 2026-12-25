@@ -1,7 +1,7 @@
 //! Liste les fenêtres de ModuloFus et leur place, pour le lancement de contrôle avant chaque publication.
 //! Une fenêtre s'ouvre avec 200 points de haut, puis prend la hauteur de son contenu, toujours plus grande : c'est la
 //! preuve que sa page s'est affichée.
-//! `cargo run -p modulofus-win --example fenetres -- 17` échoue s'il y en a moins de 17.
+//! `cargo run -p modulofus-win --example fenetres -- 13` échoue s'il y en a moins de 13.
 
 #[cfg(windows)]
 fn main() {

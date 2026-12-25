@@ -1,7 +1,5 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
-  import BattleGrid from './BattleGrid.svelte'
-  import { removed } from './combat'
   import CopyName, { copy, toast } from './CopyName.svelte'
   import { bossLoot, type Dungeon, dungeons, elements, entry, items, others, rate, type Monster, type Worth } from './dungeons'
   import Field from './Field.svelte'
@@ -14,12 +12,12 @@
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
-  const tabs = { sheet: 'Donjons', worth: 'Rentabilité', removal: 'Retrait PA/PM', grid: 'Grille' }
+  const tabs = { sheet: 'Donjons', worth: 'Rentabilité' }
   let tab = $state<keyof typeof tabs>('sheet')
   let query = $state('')
   let picked = $state.raw<Dungeon | null>(null)
   let worth = $state.raw<Worth>(new Map())
-  let mine = $state({ prospecting: 100, removal: 100, tries: 2, ...read() })
+  let mine = $state({ prospecting: 100, ...read() })
   let team = $derived(Math.max(1, app.accounts.length))
 
   function read(): object { try { return JSON.parse(localStorage.getItem('dungeons') ?? '{}') } catch { return {} } }
@@ -116,7 +114,7 @@
       {#if picked.quests.length}<h3>Quêtes liées</h3>{#each picked.quests as [id, name] (id)}<button class="row result link" onclick={() => backend.invoke('open_on', { id: 'quests', target: String(id) })}><span class="grow">{name}</span></button>{/each}{/if}
       {#if picked.wins.length}<h3>Succès</h3>{#each picked.wins as [name, goal], i (i)}<div class="row"><span class="grow text">{name}<br /><span class="mut">{goal}</span></span></div>{/each}{/if}
     {/if}
-  {:else if tab === 'worth'}
+  {:else}
     <div class="row"><span class="grow">Ta prospection</span><Field label="Ta prospection" value={String(mine.prospecting)} commit={(t) => set('prospecting', t, 2000)} /></div>
     {#each ranking as r (r.d.name)}
       <div class="row"><span class="grow text"><button class="link" onclick={() => open(r.d)}>{r.d.name}</button><br />
@@ -125,21 +123,6 @@
         <span class={['num right', { gain: r.gain > 0 }]}>{signed(r.gain)}{#if took}<br /><span class="mut">{signed(hourly(r.gain, took.ms))} par heure</span>{/if}</span></div>
     {:else}<p class="mut">Il manque les prix des butins de boss et des clés. Ils se relèvent quand tu ouvres l'HDV.</p>{/each}
     {#if ranking.length}<p class="mut">Butin moyen des boss, moins les clés, pour {plural(team, 'personnage')}. Les autres monstres s'ajoutent en plus. Chronomètre un run dans une fiche pour voir le gain par heure.</p>{/if}
-  {:else if tab === 'grid'}<BattleGrid />
-  {:else}
-    <div class="row"><span class="grow">Ton retrait</span><Field label="Ton retrait" value={String(mine.removal)} commit={(t) => set('removal', t, 2000)} /></div>
-    <div class="row"><span class="grow">Points visés par le sort</span><Field label="Points visés par le sort" value={String(mine.tries)} commit={(t) => set('tries', t, 12)} /></div>
-    {#if picked}
-      <h3>{picked.name}</h3>
-      {#each [...picked.bosses, ...picked.others] as m (m.id)}
-        {let ap = $derived(removed(mine.removal, m.dodgeAp, m.ap, mine.tries))}
-        {let mp = $derived(removed(mine.removal, m.dodgeMp, m.mp, mine.tries))}
-        <div class="row"><span class="grow text">{m.name}<br /><span class="mut">Esquive {m.dodgeAp} PA, {m.dodgeMp} PM</span></span>
-          <span class="num right">−{ap.mean.toFixed(1).replace('.', ',')} PA<br /><span class="mut">{percent(ap.any * 100)} d'en retirer</span></span>
-          <span class="num right">−{mp.mean.toFixed(1).replace('.', ',')} PM<br /><span class="mut">{percent(mp.any * 100)}</span></span></div>
-      {/each}
-      <p class="mut">Moyenne quand la cible a tous ses points. Formule des joueurs, entre 10 et 90 % par point.</p>
-    {:else}<p class="mut">Choisis d'abord un donjon dans le premier onglet.</p>{/if}
   {/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>

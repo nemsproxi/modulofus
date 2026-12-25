@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::{collections::BTreeMap, io};
 
 pub const VERSION: u32 = 1;
+const LAYOUT: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -18,7 +19,6 @@ pub enum ModuleId {
     Timers,
     Travel,
     Almanax,
-    Archi,
     Loot,
     Session,
     Trades,
@@ -31,14 +31,13 @@ pub enum ModuleId {
     Quests,
     Harvest,
     Deals,
-    Turn,
     Hunt,
     Share,
     Sell,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 25] = [
+    pub const ALL: [ModuleId; 23] = [
         ModuleId::Windows,
         ModuleId::Craft,
         ModuleId::Jobs,
@@ -47,7 +46,6 @@ impl ModuleId {
         ModuleId::Timers,
         ModuleId::Travel,
         ModuleId::Almanax,
-        ModuleId::Archi,
         ModuleId::Loot,
         ModuleId::Session,
         ModuleId::Trades,
@@ -60,7 +58,6 @@ impl ModuleId {
         ModuleId::Quests,
         ModuleId::Harvest,
         ModuleId::Deals,
-        ModuleId::Turn,
         ModuleId::Hunt,
         ModuleId::Share,
         ModuleId::Sell,
@@ -71,10 +68,10 @@ impl ModuleId {
     pub fn home(self) -> Option<ModuleId> {
         match self {
             ModuleId::Screen | ModuleId::Network | ModuleId::Share => None,
-            ModuleId::Deals => Some(ModuleId::Ideas),
+            ModuleId::Deals | ModuleId::Jobs => Some(ModuleId::Ideas),
             ModuleId::Sell | ModuleId::Session => Some(ModuleId::Trades),
-            ModuleId::Ganymede => Some(ModuleId::Quests),
-            ModuleId::Turn => Some(ModuleId::Dungeons),
+            ModuleId::Loot => Some(ModuleId::Harvest),
+            ModuleId::Travel | ModuleId::Quests => Some(ModuleId::Search),
             ModuleId::Timers => Some(ModuleId::Notes),
             own => Some(own),
         }
@@ -120,6 +117,8 @@ impl Default for PanelState {
 #[serde(default)]
 pub struct Settings {
     pub version: u32,
+    /// Rangement des modules dans les fenêtres. Absent avant la 0.1.24.
+    pub layout: u32,
     pub launcher: PanelState,
     pub panels: BTreeMap<ModuleId, PanelState>,
     pub bindings: Vec<(Trigger, Action)>,
@@ -171,6 +170,7 @@ impl Default for Settings {
         });
         Self {
             version: VERSION,
+            layout: LAYOUT,
             launcher: PanelState { enabled: true, ..PanelState::default() },
             panels: ModuleId::ALL.into_iter().map(panel).collect(),
             bindings: vec![
@@ -243,13 +243,18 @@ fn gather(panels: &mut BTreeMap<ModuleId, PanelState>) {
 
 /// Vérifie et complète des réglages.
 pub fn parse(text: &str) -> Result<Settings, String> {
-    let value: serde_json::Value =
+    let mut value: serde_json::Value =
         serde_json::from_str(text).map_err(|_| "Ce fichier de réglages est illisible.".to_string())?;
     match value.get("version").and_then(|v| v.as_u64()) {
         Some(v) if v == u64::from(VERSION) => {}
         Some(_) => return Err("Ces réglages viennent d'une autre version de ModuloFus.".into()),
         None => return Err("Ce fichier ne contient pas de réglages ModuloFus.".into()),
     }
+    // Un module retiré depuis, ou venu d'une version plus récente, ne rend pas le fichier illisible.
+    if let Some(panels) = value.get_mut("panels").and_then(|p| p.as_object_mut()) {
+        panels.retain(|id, _| serde_json::from_value::<ModuleId>(id.as_str().into()).is_ok());
+    }
+    let old = value.get("layout").is_none();
     let mut settings: Settings =
         serde_json::from_value(value).map_err(|_| "Ce fichier de réglages est abîmé.".to_string())?;
     if Router::new(settings.bindings.clone()).is_err() {
@@ -261,6 +266,11 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     if settings.companion.auto.is_none() {
         settings.companion.auto = Some(settings.panels[&ModuleId::Ganymede].enabled);
         repack(&mut settings);
+    }
+    if old {
+        // La 0.1.23 l'activait avec Quêtes : seul le choix du joueur compte.
+        let wanted = settings.companion.auto == Some(true);
+        settings.panels.entry(ModuleId::Ganymede).or_default().enabled = wanted;
     }
     gather(&mut settings.panels);
     Ok(settings)
@@ -359,20 +369,20 @@ mod tests {
     fn modules_reunis_dans_une_meme_fenetre() {
         let mut s = Settings::default();
         let place = Some(Rect { x: 7, y: 8, w: 340, h: 200 });
-        // Avant : Prix de vente ouvert, Achats & ventes coupé, Tour de jeu actif mais masqué, écoute réseau affichée.
-        for (id, visible, rect) in [(ModuleId::Sell, true, place), (ModuleId::Turn, false, None), (ModuleId::Network, true, None)] {
+        // Avant : Prix de vente ouvert, Achats & ventes coupé, Butin actif mais masqué, écoute réseau affichée.
+        for (id, visible, rect) in [(ModuleId::Sell, true, place), (ModuleId::Loot, false, None), (ModuleId::Network, true, None)] {
             s.panels.insert(id, PanelState { enabled: true, visible, rect, ..PanelState::default() });
         }
         let s = parse(&serde_json::to_string(&s).unwrap()).unwrap();
         for id in [ModuleId::Trades, ModuleId::Sell, ModuleId::Session] {
             assert_eq!((s.panels[&id].enabled, s.panels[&id].visible, s.panels[&id].rect), (true, true, place), "{id:?}");
         }
-        assert_eq!((s.panels[&ModuleId::Dungeons].enabled, s.panels[&ModuleId::Dungeons].visible), (true, false));
+        assert_eq!((s.panels[&ModuleId::Harvest].enabled, s.panels[&ModuleId::Harvest].visible), (true, false));
         assert_eq!((s.panels[&ModuleId::Network].enabled, s.panels[&ModuleId::Network].visible), (true, false), "en arrière-plan");
         assert!(!s.panels[&ModuleId::Ideas].enabled && !s.panels[&ModuleId::Deals].enabled);
         assert_eq!(parse(&serde_json::to_string(&s).unwrap()).unwrap(), s, "une seule fois");
         let windows: Vec<ModuleId> = ModuleId::ALL.into_iter().filter(|id| id.home() == Some(*id)).collect();
-        assert_eq!(windows.len(), 16);
+        assert_eq!(windows.len(), 12);
         assert!(ModuleId::ALL.iter().filter_map(|id| id.home()).all(|h| windows.contains(&h)));
     }
     #[test]
@@ -388,11 +398,26 @@ mod tests {
         let x = |id| s.panels[&id].rect.unwrap().x;
         assert_eq!((s.launcher.rect.unwrap().x, x(ModuleId::Craft), x(ModuleId::Windows), x(ModuleId::Quests)), (100, 148, 512, 1400));
         assert_eq!(s.companion.auto, Some(false), "Ganymède coupé : il ne se lance pas parce que Quêtes est actif");
-        assert!(s.panels[&ModuleId::Ganymede].enabled, "mais son onglet est là");
+        assert!(!s.panels[&ModuleId::Ganymede].enabled && s.panels[&ModuleId::Search].enabled, "Quêtes est dans Recherche");
         assert_eq!(parse(&serde_json::to_string(&s).unwrap()).unwrap(), s, "une seule fois");
         let mut s = Settings { companion: Companion::default(), ..Settings::default() };
         s.panels.get_mut(&ModuleId::Ganymede).unwrap().enabled = true;
-        assert_eq!(parse(&serde_json::to_string(&s).unwrap()).unwrap().companion.auto, Some(true), "comme avant");
+        let s = parse(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!((s.companion.auto, s.panels[&ModuleId::Ganymede].enabled), (Some(true), true), "comme avant");
+    }
+    #[test]
+    fn passage_a_la_0_1_24() {
+        // Fichier de la 0.1.23 : deux modules retirés depuis, et Ganymède activé seulement parce que Quêtes l'était.
+        let on = r#"{"enabled":true,"visible":true,"pinned":true}"#;
+        let text = |auto: bool| format!(r#"{{"version":1,"companion":{{"auto":{auto}}},"panels":{{"turn":{on},"archi":{on},"quests":{on},"ganymede":{on},"jobs":{on}}}}}"#);
+        let s = parse(&text(false)).unwrap();
+        for id in [ModuleId::Search, ModuleId::Travel, ModuleId::Quests, ModuleId::Ideas, ModuleId::Deals, ModuleId::Jobs] {
+            assert!(s.panels[&id].enabled, "{id:?}");
+        }
+        assert!(!s.panels[&ModuleId::Ganymede].enabled && parse(&text(true)).unwrap().panels[&ModuleId::Ganymede].enabled);
+        let mut kept = s.clone();
+        kept.panels.get_mut(&ModuleId::Ganymede).unwrap().enabled = true;
+        assert_eq!(parse(&serde_json::to_string(&kept).unwrap()).unwrap(), kept, "ensuite, le choix du joueur tient");
     }
     #[test]
     fn import_refuse() {

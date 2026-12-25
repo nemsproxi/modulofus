@@ -15,17 +15,15 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
 | Métiers | les recettes les moins chères pour monter un métier |
 | Achats & ventes | journal de l'HDV rempli depuis le chat, bilan réel |
-| Recherche globale | une seule barre pour les lieux, objets et archimonstres |
+| Recherche | une seule barre pour les lieux, objets, donjons et quêtes, avec tes favoris à portée de clic |
 | Ganymède | lancer l'appli officielle et placer sa fenêtre |
 | Déplacements | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
 | Chasse au trésor | l'outil de DofusDB dans une fenêtre devant le jeu |
 | Récolte | où pousse chaque ressource, zones les plus fournies, circuit à suivre carte par carte |
 | Quêtes | étapes et positions de chaque quête, trajet en un clic, lien vers son guide |
-| Donjons | boss, résistances, clé, butin, succès, rentabilité, retrait PA/PM |
-| Tour de jeu | la suite de sorts qui frappe le plus, d'après ta tenue et le boss visé |
+| Donjons | boss, résistances, clé, butin, succès, rentabilité |
 | Butin | quels monstres donnent une ressource, ou où la récolter |
 | Almanax | offrande du jour et des six suivants, avec son coût |
-| Archimonstres | les 286 de l'éternelle moisson, cochés par personnage |
 | Pense-bête | notes et tâches quotidiennes ou hebdomadaires |
 | Minuteurs | un son et un bandeau quand c'est fini |
 | Session | kamas gagnés par heure |

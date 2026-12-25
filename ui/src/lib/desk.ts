@@ -1,7 +1,7 @@
 export interface Task { id: number; text: string; repeat: 'never' | 'daily' | 'weekly'; doneOn: string | null }
 export interface Timer { id: number; text: string; seconds: number; endsAt: number | null; rang: boolean }
 export interface Desk {
-  notes: string; tasks: Task[]; timers: Timer[]; favorites: string[]; places: CustomPlace[]; captures: Record<string, number[]>
+  notes: string; tasks: Task[]; timers: Timer[]; favorites: string[]; places: CustomPlace[]
   sessions: Session[]
 }
 export interface CustomPlace { id: number; name: string; x: number; y: number }

@@ -75,8 +75,10 @@ pub struct Content {
     /// Lieux favoris du module Déplacements, tels que l'interface les nomme.
     pub favorites: Vec<String>,
     pub places: Vec<Place>,
-    /// Archimonstres capturés, par personnage.
+    /// Archimonstres capturés, par personnage. Le module a été retiré en 0.1.24 : la liste est gardée, et copiée une fois
+    /// dans un fichier lisible.
     pub captures: BTreeMap<String, BTreeSet<u32>>,
+    pub captures_saved: bool,
     /// La plus récente à la fin.
     pub sessions: Vec<Session>,
 }
@@ -95,8 +97,6 @@ pub enum DeskChange {
     Favorite { place: String, on: bool },
     AddPlace { name: String, x: i32, y: i32 },
     RemovePlace(u32),
-    Capture { character: String, monster: u32, on: bool },
-    ForgetCaptures(String),
     StartSession { kamas: u64, text: String },
     EndSession { kamas: u64 },
     /// Désignée par son heure de début.
@@ -126,6 +126,25 @@ impl Desk {
     pub fn restore(&mut self, content: Content) -> Result<(), String> {
         self.content = content;
         self.save()
+    }
+
+    /// Écrit une seule fois les captures dans ce dossier. Rend le fichier s'il vient d'être créé.
+    pub fn export_captures(&mut self, folder: &Path) -> Result<Option<PathBuf>, String> {
+        let c = &self.content;
+        if c.captures_saved || c.captures.values().all(BTreeSet::is_empty) {
+            return Ok(None);
+        }
+        let all: Vec<(u32, String)> = serde_json::from_str(include_str!("../data/archimonstres.json")).expect("liste fournie");
+        let mut text = String::from("Archimonstres cochés dans ModuloFus\r\n");
+        for (character, owned) in &c.captures {
+            let names = |have: bool| all.iter().filter(|(id, _)| owned.contains(id) == have).map(|(_, name)| format!("- {name}\r\n")).collect::<String>();
+            text += &format!("\r\n{character}, {} sur {}\r\n\r\nCapturés :\r\n{}\r\nManquants :\r\n{}", owned.len(), all.len(), names(true), names(false));
+        }
+        let path = folder.join("ModuloFus - Archimonstres.txt");
+        std::fs::write(&path, text).map_err(|e| format!("Liste d'archimonstres non écrite : {e}"))?;
+        self.content.captures_saved = true;
+        self.save()?;
+        Ok(Some(path))
     }
 
     fn save(&self) -> Result<(), String> {
@@ -185,14 +204,6 @@ impl Desk {
                 c.places.push(Place { id, name, x, y });
             }
             DeskChange::RemovePlace(id) => c.places.retain(|p| p.id != id),
-            DeskChange::Capture { character, monster, on } => {
-                let list = c.captures.entry(label(&character)?).or_default();
-                if on {
-                    list.insert(monster);
-                } else {
-                    list.remove(&monster);
-                }
-            }
             DeskChange::StartSession { kamas, text } => {
                 if c.sessions.last().is_some_and(|s| s.ended_at.is_none()) {
                     return Err("Une session est déjà en cours.".into());
@@ -208,9 +219,6 @@ impl Desk {
                 open.after = Some(kamas);
             }
             DeskChange::RemoveSession(start) => c.sessions.retain(|s| s.started_at != start),
-            DeskChange::ForgetCaptures(character) => {
-                c.captures.remove(&character);
-            }
         }
         self.save()
     }
@@ -279,19 +287,27 @@ mod tests {
         }
     }
     #[test]
-    fn favoris_et_captures_par_personnage() {
+    fn favoris() {
         let (mut desk, dir) = desk();
         for on in [true, true] {
             desk.apply(DeskChange::Favorite { place: "0|Enileda|2|-16".into(), on }, 0).unwrap();
         }
-        let capture = |character: &str, monster, on| DeskChange::Capture { character: character.into(), monster, on };
-        for c in [capture("Kiwi", 2270, true), capture("Kiwi", 2271, true), capture("Kiwi", 2270, false), capture("Prune", 9, true)] {
-            desk.apply(c, 0).unwrap();
-        }
-        desk.apply(DeskChange::ForgetCaptures("Prune".into()), 0).unwrap();
-        let again = Desk::open(dir.path()).0;
-        assert_eq!(again.content().favorites, ["0|Enileda|2|-16"]);
-        assert_eq!(again.content().captures, BTreeMap::from([("Kiwi".to_string(), BTreeSet::from([2271]))]));
+        assert_eq!(Desk::open(dir.path()).0.content().favorites, ["0|Enileda|2|-16"]);
+    }
+    #[test]
+    fn captures_exportees_une_seule_fois() {
+        let (mut desk, dir) = desk();
+        assert_eq!(desk.export_captures(dir.path()), Ok(None), "rien à garder");
+        desk.restore(Content { captures: BTreeMap::from([("Kiwi".to_string(), BTreeSet::from([2354]))]), ..Content::default() }).unwrap();
+        assert!(desk.export_captures(&dir.path().join("absent")).is_err());
+        let path = desk.export_captures(dir.path()).unwrap().expect("fichier créé après un échec");
+        let text = std::fs::read_to_string(path).unwrap();
+        let (owned, missing) = text.split_once("Manquants").unwrap();
+        assert!(owned.contains("Kiwi, 1 sur 286") && owned.contains("- Sousourizoto le Collant"));
+        assert_eq!(missing.matches("- ").count(), 285);
+        let mut again = Desk::open(dir.path()).0;
+        assert_eq!(again.export_captures(dir.path()), Ok(None));
+        assert_eq!(again.content().captures["Kiwi"].len(), 1, "la liste reste aussi dans ModuloFus");
     }
     #[test]
     fn lieux_personnels() {
@@ -312,7 +328,7 @@ mod tests {
     #[test]
     fn restaure_une_sauvegarde() {
         let ((mut a, _d), (mut b, dir)) = (desk(), desk());
-        a.apply(DeskChange::Capture { character: "Kiwi".into(), monster: 9, on: true }, 0).unwrap();
+        a.apply(DeskChange::Notes("Rendez-vous".into()), 0).unwrap();
         b.restore(a.content().clone()).unwrap();
         assert_eq!(Desk::open(dir.path()).0.content(), a.content());
     }

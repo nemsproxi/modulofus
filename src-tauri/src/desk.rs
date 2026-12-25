@@ -30,7 +30,7 @@ pub async fn desk_change(handle: AppHandle, desk: State<'_, Shared>, change: Des
         }
         _ => None,
     };
-    let saves = matches!(change, DeskChange::Capture { .. } | DeskChange::Favorite { .. });
+    let saves = matches!(change, DeskChange::Favorite { .. });
     let result = desk.lock().apply(change, now());
     if let Some(name) = seen {
         app.forget_alarm(&name);

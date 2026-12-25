@@ -67,7 +67,6 @@ fn main() {
     let worn = |uid, item| modulofus_core::crush::Own { uid, item, effects: vec![(125, 29), (118, 25), (117, 1)], worn: true };
     mill.set_worn("Kiwi-Bleu", &[worn(11, ring), worn(12, gelano)], now - hour).unwrap();
     let out = json!({
-        "outfits": mill.outfits(&w),
         "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },
         "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), now),
         "crush_owned": mill.owned(&w),

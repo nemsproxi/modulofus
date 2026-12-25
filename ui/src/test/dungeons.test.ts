@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
-import { chance, removed } from '../lib/combat'
 import { bossLoot, dungeons, entry, items, others, type Worth } from '../lib/dungeons'
 import { guide } from '../lib/links'
 import quests from '../data/quetes.json'
@@ -32,17 +31,9 @@ test('données : boss, clé, résistances et noms', () => {
     for (const [id] of d.bosses.flatMap((b) => b.loot)) expect(items[id], `${d.name} ${id}`).toBeTruthy()
   }
 })
-test('retrait : bornes, et chaque point retiré rend le suivant plus dur', () => {
-  expect(chance(100, 100, 6, 6)).toBe(0.5)
-  expect([chance(1000, 1, 6, 6), chance(1, 1000, 6, 6), chance(100, 0, 0, 6)]).toEqual([0.9, 0.1, 0])
-  const two = removed(100, 100, 6, 2)
-  expect(two.any).toBeCloseTo(0.75)
-  expect(two.mean).toBeCloseTo(0.5 + 0.5 * 0.5 + 0.5 * chance(100, 100, 5, 6))
-  expect(removed(1000, 1, 1, 5).mean).toBeLessThanOrEqual(1)
-})
 test('butin et clé', () => {
   const worth: Worth = new Map([[886, { sale: 1000, cost: null }], [1568, { sale: null, cost: 700 }]])
-  expect(bossLoot(royal, worth, 100)).toEqual({ value: 530, unknown: 2 })
+  expect(bossLoot(royal, worth, 100)).toEqual({ value: 530, unknown: 3 })
   expect(bossLoot(royal, worth, 400).value).toBe(1000)
   expect([entry(royal, worth), entry(royal, new Map())]).toEqual([700, null])
   // Le prix de cette clé n'est pas suivi : le donjon reste chiffrable.
@@ -58,8 +49,8 @@ test('fiche : trajet, clé, faiblesse et guide', async () => {
   expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.dofuspourlesnoobs.com/cour-du-bouftou-royal.html' })
   await user.click(screen.getByRole('button', { name: 'Chercher' }))
   expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.google.com/search?q=site%3Adofuspourlesnoobs.com%20Cour%20du%20Bouftou%20Royal' })
-  await user.click(screen.getByRole('tab', { name: 'Retrait PA/PM' }))
-  expect(plain()).toMatch(/Bouftou RoyalEsquive 19 PA, 27 PM ?−\d,\d PA/)
+  expect(plain()).toContain('Esquive : 19 PA, 27 PM')
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Donjons', 'Rentabilité'])
 })
 test('fiche : mécanique du boss et quêtes liées, qui existent toutes', async () => {
   const known = new Set((quests.quests as unknown as [number][]).map((q) => q[0]))

@@ -3,9 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import almanax from '../data/almanax.json'
-import archis from '../data/archimonstres.json'
 import AlmanaxModule from '../lib/AlmanaxModule.svelte'
-import ArchiModule from '../lib/ArchiModule.svelte'
 import TravelModule from '../lib/TravelModule.svelte'
 import { key, nearestZaap, parsePosition, places, search, travel } from '../lib/world'
 
@@ -15,7 +13,7 @@ const writeText = vi.fn(async (_: string) => {})
 let desk: Record<string, unknown>
 beforeEach(() => {
   localStorage.clear()
-  desk = { notes: '', tasks: [], timers: [], favorites: [], captures: { 'Kiwi-Bleu': [2354] } }
+  desk = { notes: '', tasks: [], timers: [], favorites: [] }
   invoke.mockReset()
   invoke.mockImplementation((async (c: string, a?: any) => {
     if (c === 'desk_get') return structuredClone(desk)
@@ -174,40 +172,3 @@ test('chaque jour de l’Almanax est présent une fois', () => {
   for (let i = 1; i < days.length; i++) expect((Date.parse(days[i]) - Date.parse(days[i - 1])) / 86_400_000, days[i]).toBe(1)
 })
 
-test('archimonstres : cocher par personnage, chercher par zone', async () => {
-  render(ArchiModule, { state: sample() })
-  expect(await screen.findByText('1 / 286')).toBeInTheDocument()
-  await user.type(screen.getByRole('searchbox'), 'cimetiere')
-  const row = screen.getAllByRole('listitem').find((r) => plain(r).includes('Sousourizoto'))!
-  expect(within(row).getByRole('checkbox')).toBeChecked()
-  await user.click(within(row).getByRole('checkbox'))
-  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { capture: { character: 'Kiwi-Bleu', monster: 2354, on: false } } })
-  await user.selectOptions(screen.getByLabelText('Personnage'), 'Prune')
-  expect(await screen.findByText('0 / 286')).toBeInTheDocument()
-})
-test('archimonstres : le personnage choisi ne change pas tout seul', async () => {
-  const { rerender } = render(ArchiModule, { state: sample() })
-  await screen.findByText('1 / 286')
-  await rerender({ state: { ...sample(), accounts: sample().accounts.filter((a) => a.name !== 'Kiwi-Bleu').reverse() } })
-  expect(screen.getByLabelText('Personnage')).toHaveValue('Kiwi-Bleu')
-})
-test('archimonstres : effacer un ancien personnage', async () => {
-  desk.captures = { Ancien: [2354] }
-  render(ArchiModule, { state: sample() })
-  await user.selectOptions(await screen.findByLabelText('Personnage'), 'Ancien')
-  await user.click(screen.getByRole('button', { name: 'Effacer les captures de Ancien' }))
-  await user.click(screen.getByRole('button', { name: 'Oui, effacer' }))
-  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { forgetCaptures: 'Ancien' } })
-})
-test('archimonstres : cacher ceux qu’on a', async () => {
-  render(ArchiModule, { state: sample() })
-  await screen.findByText('1 / 286')
-  await user.click(screen.getByRole('checkbox', { name: 'Seulement ceux qui manquent' }))
-  expect(plain(document.body)).not.toContain('Sousourizoto')
-  expect(archis.monsters).toHaveLength(286)
-})
-test('archimonstres sans compte ouvert ni capture', async () => {
-  desk.captures = {}
-  render(ArchiModule, { state: { ...sample(), accounts: [] } })
-  expect(await screen.findByText(/Connecte un personnage/)).toBeInTheDocument()
-})

@@ -108,7 +108,6 @@ fn main() {
             commands::diagnostic,
             crush::craft_ideas,
             crush::market_deals,
-            crush::outfits,
             crush::crush_owned,
             crush::crush_ranking,
             crush::crush_sheet,
@@ -175,7 +174,13 @@ fn main() {
             let app = App::start(Windows(handle.clone()), folder.join("settings.json"), &handle.package_info().version.to_string());
             let (shop, warning) = modulofus_core::workshop::Workshop::open(&folder);
             tauri_app.manage(workshop::Shop(std::sync::Mutex::new(shop)));
-            let (notes, desk_warning) = modulofus_core::desk::Desk::open(&folder);
+            let (mut notes, desk_warning) = modulofus_core::desk::Desk::open(&folder);
+            // Le module Archimonstres a été retiré : ce que le joueur a coché reste lisible.
+            let documents = handle.path().document_dir().unwrap_or_else(|_| folder.clone());
+            let exported = notes.export_captures(&documents).unwrap_or_else(|e| {
+                app.warn(e);
+                None
+            });
             tauri_app.manage(desk::Shared(std::sync::Mutex::new(notes)));
             let (book, trades_warning) = modulofus_core::trades::Trades::open(&folder);
             tauri_app.manage(trades::Book(std::sync::Mutex::new(book)));
@@ -191,6 +196,9 @@ fn main() {
             tauri_app.manage(app.clone());
             // Tout ce qui précède doit être prêt avant le premier fil et la première fenêtre : un état demandé trop tôt
             // arrête l'appli.
+            if let Some(path) = exported {
+                app.warn(format!("Le module Archimonstres est retiré. Tes captures sont dans {}", path.display()));
+            }
             for text in warning.into_iter().chain(desk_warning).chain(trades_warning) {
                 app.warn(text);
             }

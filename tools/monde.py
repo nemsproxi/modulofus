@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fabrique ui/src/data/{lieux,almanax,archimonstres,butin,donjons,quetes,recolte}.json à partir des fichiers du jeu.
+"""Fabrique ui/src/data/{lieux,almanax,butin,donjons,quetes,recolte}.json à partir des fichiers du jeu.
 
 Usage : python3 -I tools/monde.py VERSION DOSSIER [DOSSIER...]
 Fichiers de dofusdude/dofus3-main : fr, npcs, quests, quest_objectives, quest_steps, maps_information, subareas, areas,
@@ -95,20 +95,8 @@ days = [
 write("almanax", {"version": version, "days": sorted(days)})
 print(f"  {len(days)} jours, du {min(days)[0]} au {max(days)[0]}")
 
-# L'éternelle moisson (quête 439) donne la liste officielle.
-steps = set(next(q for q in rows("quests", "stepIds") if q["id"] == 439)["stepIds"]["Array"])
-wanted = {g["parameters"]["parameter1"] for g in rows("quest_objectives", "typeId") if g["stepId"] in steps}
 monsters = {m["id"]: m for m in rows("monsters", "grades")}
-normal = {b["id"]: b["monsterReplacingId"] for b in rows("monsterminibossesdata", "monsterReplacingId")}
-found = []
-for i in sorted(wanted & normal.keys()):
-    m, base = monsters[i], monsters.get(normal[i])
-    zones = m["subareas"]["Array"] or (base or {"subareas": {"Array": []}})["subareas"]["Array"]
-    grades = [g["level"] for g in m["grades"]["Array"]] if isinstance(m["grades"], dict) else [g["level"] for g in m["grades"]]
-    found.append([i, text(m["nameId"]), text(base["nameId"]) if base else "", min(grades), max(grades),
-                  sorted({text(areas[z]["nameId"]) for z in zones if z in areas} - {""})])
-write("archimonstres", {"version": version, "monsters": sorted(found, key=lambda f: (f[3], f[1]))})
-print(f"  {len(found)} archimonstres, {sum(not f[5] for f in found)} sans zone")
+
 
 # Butin et récolte, pour les objets du catalogue des prix.
 catalogue = json.loads((target.parent.parent.parent / "crates/core/data/catalogue.json").read_text(encoding="utf-8"))
