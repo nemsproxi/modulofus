@@ -130,7 +130,7 @@ test('ses lieux : à l’accueil, dans la recherche, avec leur zaap, et supprima
   desk.places = [{ id: 4, name: 'Mon enclos', x: 3, y: -21 }]
   render(TravelModule, { state: sample() })
   const row = (await screen.findAllByRole('listitem'))[0]
-  expect(plain(row)).toMatch(/Mon enclos.*Mes lieux.*Zaap/)
+  expect(plain(row)).toMatch(/Mon enclos.*Mes lieux.*zaap/)
   await user.click(within(row).getByRole('button', { name: /^Mon enclos/ }))
   expect(writeText).toHaveBeenCalledWith('/travel 3,-21')
   await user.type(screen.getByRole('searchbox'), 'enclos')
