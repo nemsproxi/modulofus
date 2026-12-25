@@ -152,7 +152,7 @@ pub fn watch(handle: AppHandle) {
                 Err(e) => phase(Phase::Failed, Some(e)),
                 Ok((ear, segments)) => {
                     phase(Phase::Listening, None);
-                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), talks: HashMap::new(), names: HashMap::new(), followed: HashSet::new() };
+                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), talks: HashMap::new(), owners: HashMap::new(), followed: HashSet::new() };
                     let start = Instant::now();
                     loop {
                         match segments.recv_timeout(Duration::from_millis(500)) {
@@ -190,7 +190,8 @@ struct Desk {
     app: Arc<App>,
     /// Une conversation par connexion.
     talks: HashMap<u16, Talk>,
-    names: HashMap<u16, String>,
+    /// Programme de chaque connexion. Le personnage, lui, peut changer en cours de route.
+    owners: HashMap<u16, u32>,
     /// HDV dont une liste a été vue depuis le début de l'écoute, sans rien manquer ensuite.
     followed: HashSet<String>,
 }
@@ -199,7 +200,7 @@ impl Desk {
     fn hear(&mut self, segment: &Segment) {
         if segment.start {
             // Nouvelle connexion : peut-être un autre personnage.
-            if let Some(name) = self.names.remove(&segment.local) {
+            if let Some(name) = self.owners.remove(&segment.local).and_then(|process| self.app.account_of(process)) {
                 lock(&self.handle.state::<Net>().heard).buyers.remove(&name);
             }
         }
@@ -251,12 +252,10 @@ impl Desk {
 
     /// Personnage qui tient cette connexion. Vide tant qu'il n'est pas suivi dans Fenêtres & souris.
     fn account(&mut self, local: u16) -> String {
-        if let Some(name) = self.names.get(&local).filter(|n| !n.is_empty()) {
-            return name.clone();
-        }
-        let name = net::owner(local).and_then(|process| self.app.account_of(process)).unwrap_or_default();
-        self.names.insert(local, name.clone());
-        name
+        let process = self.owners.get(&local).copied().or_else(|| net::owner(local));
+        let Some(process) = process else { return String::new() };
+        self.owners.insert(local, process);
+        self.app.account_of(process).unwrap_or_default()
     }
 
     /// Reporte le stock de tous les comptes dans l'atelier.
