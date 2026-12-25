@@ -4,17 +4,19 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import CopiedView from '../lib/CopiedView.svelte'
 import SellModule from '../lib/SellModule.svelte'
-import type { Copied } from '../workshop'
+import type { Copied, SalesReview, ToReview } from '../workshop'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
 const now = Date.now() / 1000
 const line = (more: Partial<Copied>): Copied => ({ name: 'Bave de Mol Usk', item: 1, lot: 1, lowest: 7875, advice: { put: 7874 }, at: now, ...more })
 let recent: Copied[]
+let review: SalesReview | undefined
 beforeEach(() => {
   recent = []
+  review = undefined
   invoke.mockReset()
-  invoke.mockImplementation((async (c: string) => (c === 'copy_status' ? recent : undefined)) as never)
+  invoke.mockImplementation((async (c: string) => (c === 'copy_status' ? recent : c === 'sales_review' ? review : undefined)) as never)
 })
 const plain = () => document.body.textContent!.replace(/\s/g, ' ')
 function show(network = true) {
@@ -50,4 +52,32 @@ test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien'
   expect(plain()).toMatch(/29 636 copié ?lot de 1 000/)
   await rerender({ copied: line({ advice: 'noOffer', lowest: null }) })
   expect(plain()).toMatch(/Rien de copié ?Personne n'en vend dans cette quantité/)
+})
+
+test('ventes à revoir : la raison, et le prix à mettre quand il est sûr', async () => {
+  const item = (name: string, equipment = false) => ({ id: name.length, name, level: 1, kind: '', icon: 1, equipment, craftable: false })
+  const sale = (more: Partial<ToReview>): ToReview => ({ item: item('Fer'), lot: 100, price: 5000, count: 1, sellers: ['Prune'], rival: null, slow: null, endsIn: null, above: null, put: null, tooLow: false, ...more })
+  const rival = { lot: 100, price: 4700, at: now - 3700, shared: false }
+  review = { more: 0, unseen: 2, lines: [
+    sale({ count: 2, rival, put: 4699 }),
+    sale({ item: item('Orge'), rival: { ...rival, shared: true } }),
+    sale({ item: item('Gelano', true), lot: 1, rival: { ...rival, lot: 1 }, endsIn: 0 }),
+    sale({ item: item('Bois de Frêne'), slow: 9, above: 60, put: 3000, endsIn: -1 }),
+  ] }
+  // Les ventes sont déjà connues : rien n'exige l'écoute réseau à ce moment-là.
+  show(false)
+  await user.click(await screen.findByRole('button', { name: /4.699, Fer, 2 lots de 100/ }))
+  expect(await navigator.clipboard.readText()).toBe('4699')
+  expect(plain()).toContain('2 lots de 100, à 5 000, par PruneMoins cher : 4 700, vu il y a 1 h')
+  expect(plain()).toContain('Moins cher : 4 700, vu par un autre joueur il y a 1 h')
+  expect(screen.queryByRole('button', { name: /Copier .*, Orge/ })).toBeNull()
+  expect(plain()).toContain("compare les jetsRevient aujourd'hui")
+  expect(plain()).toContain('Pas vendu depuis 9 jours, 60 % au-dessus du prix moyenLes 28 jours sont passés')
+  expect(plain()).toContain('2 objets en vente sans prix récent : ouvre-les en HDV')
+})
+test('aucune vente à revoir : rien ne s’affiche', async () => {
+  review = { more: 0, unseen: 0, lines: [] }
+  show()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('sales_review'))
+  expect(plain()).not.toContain('Ventes à revoir')
 })

@@ -2456,6 +2456,96 @@
     "saving": null,
     "toVerify": []
   },
+  "sales_review": {
+    "lines": [
+      {
+        "above": null,
+        "count": 1,
+        "endsIn": null,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "lot": 1,
+        "price": 45000,
+        "put": null,
+        "rival": {
+          "at": 1798200000,
+          "lot": 1,
+          "price": 41500,
+          "shared": false
+        },
+        "sellers": [
+          "Kiwi-Bleu"
+        ],
+        "slow": 9,
+        "tooLow": false
+      },
+      {
+        "above": null,
+        "count": 1,
+        "endsIn": null,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 39024,
+          "id": 312,
+          "kind": "Minerai",
+          "level": 1,
+          "name": "Fer"
+        },
+        "lot": 100,
+        "price": 3700,
+        "put": null,
+        "rival": {
+          "at": 1798200000,
+          "lot": 100,
+          "price": 3454,
+          "shared": false
+        },
+        "sellers": [
+          "Kiwi-Bleu"
+        ],
+        "slow": null,
+        "tooLow": false
+      },
+      {
+        "above": null,
+        "count": 1,
+        "endsIn": 2,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 59653,
+          "id": 18368,
+          "kind": "Peau",
+          "level": 80,
+          "name": "Écailles d'Ouroboulos"
+        },
+        "lot": 1,
+        "price": 900,
+        "put": null,
+        "rival": {
+          "at": 1798200000,
+          "lot": 1,
+          "price": 820,
+          "shared": false
+        },
+        "sellers": [
+          "Kiwi-Bleu"
+        ],
+        "slow": 26,
+        "tooLow": false
+      }
+    ],
+    "more": 0,
+    "unseen": 0
+  },
   "screen_status": {
     "error": null,
     "recent": [

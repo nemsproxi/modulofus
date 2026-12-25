@@ -66,6 +66,12 @@ fn main() {
     w.set_price(iron, 10, Some(480), now).unwrap();
     let worn = |uid, item| modulofus_core::crush::Own { uid, item, effects: vec![(125, 29), (118, 25), (117, 1)], worn: true };
     mill.set_worn("Kiwi-Bleu", &[worn(11, ring), worn(12, gelano)], now - hour).unwrap();
+    let sale = |uid, item, quantity, price, age: i64| {
+        let mut one = Trades::open(&dir.join(format!("vente-{uid}"))).0;
+        one.listed(&modulofus_core::wire::Listing { uid, item, quantity, price, left: modulofus_core::wire::SALE_LASTS }, "Kiwi-Bleu|1", 200, now - age).unwrap();
+        one.all()[0].clone()
+    };
+    let waiting = [sale(1, iron, 100, 3700, 5 * hour), sale(2, ring, 1, 45_000, 9 * day), sale(3, scale, 1, 900, 26 * day)];
     let mut purse = modulofus_core::purse::Purse::open(&dir, now, 3600);
     for (name, kamas, at) in [("Kiwi-Bleu", 610_000, now - 2 * day), ("Prune", 900_000, now - 2 * day), ("Kiwi-Bleu", 1_020_000, now - day), ("Prune", 812_000, now - 3 * hour), ("Kiwi-Bleu", 1_234_567, now - hour)] {
         purse.record(name, kamas, at).unwrap();
@@ -73,8 +79,7 @@ fn main() {
     let mut purse_get = json!(purse.view(now, 3600));
     purse_get["run"] = json!(null);
     purse_get["sold"] = json!({});
-    let out = json!({
-        "purse_get": purse_get,
+    let mut out = json!({
         "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },
         "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), now),
         "crush_owned": mill.owned(&w),
@@ -124,6 +129,8 @@ fn main() {
             "captures": { "Kiwi-Bleu": [2354, 2312] },
         },
     });
+    out["purse_get"] = purse_get;
+    out["sales_review"] = json!(modulofus_core::relist::review(&w, &waiting, 70, now));
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
 }

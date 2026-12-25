@@ -7,6 +7,7 @@
   import { ago, kamas, parseCount } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
+  import SalesReview from './SalesReview.svelte'
   import Switch from './Switch.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -33,6 +34,8 @@
   {/if}
   <div class="row"><span class="grow">Jamais sous ce % du prix moyen</span><Field label="Jamais sous ce % du prix moyen" value={String(app.settings.price_floor)} commit={floor} /></div>
 
+  <SalesReview />
+  {#if recent.length}<h3>Derniers prix copiés</h3>{/if}
   {#each recent as c (`${c.item}-${c.lot}`)}
     {let price = $derived(priceOf(c))}
     <div class="row"><span class="grow text">{c.name}<br /><span class="mut">{lotOf(c)}, {ago(c.at)}</span>{#if price === null}<br /><span class="warn">{whyNot(c)} : rien n'a été copié</span>{/if}</span>

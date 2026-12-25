@@ -1,0 +1,194 @@
+//! Ventes en cours à revoir : passées derrière un autre vendeur, invendues depuis longtemps, ou bientôt rendues.
+
+use crate::catalog::ItemId;
+use crate::prices::Offer;
+use crate::trades::{State, Trade};
+use crate::wire::SALE_LASTS;
+use crate::workshop::{ItemView, Workshop};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+const DAY: i64 = 86_400;
+/// Au même prix depuis tout ce temps, un lot ne part pas.
+const SLOW: i64 = 7 * DAY;
+const SOON: i64 = 3 * DAY;
+const SHOWN: usize = 30;
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Line {
+    pub item: ItemView,
+    pub lot: u64,
+    pub price: u64,
+    /// Lots identiques.
+    pub count: usize,
+    /// Personnages qui les vendent.
+    pub sellers: BTreeSet<String>,
+    /// Autre vendeur moins cher, vu depuis que ce prix est en place.
+    pub rival: Option<Offer>,
+    /// En vente à ce prix depuis tant de jours, si c'est trop long.
+    pub slow: Option<i64>,
+    /// Jours avant le retour du lot. Négatif : il est sans doute déjà revenu.
+    pub ends_in: Option<i64>,
+    /// De combien il dépasse le prix moyen, en pour cent.
+    pub above: Option<u64>,
+    /// Prix à mettre, quand il est sûr.
+    pub put: Option<u64>,
+    /// Le moins cher est anormalement bas : mieux vaut attendre.
+    pub too_low: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Review {
+    /// Les plus grosses sommes d'abord.
+    pub lines: Vec<Line>,
+    pub more: usize,
+    /// Objets en vente dont le prix n'a pas été revu depuis longtemps.
+    pub unseen: usize,
+}
+
+/// Depuis quand ce lot est à ce prix : un changement relance les 28 jours.
+fn priced_at(t: &Trade) -> i64 {
+    t.ends.map_or(t.at, |ends| t.at.max(ends - SALE_LASTS))
+}
+
+/// Cette offre était celle du joueur.
+fn mine(trades: &[Trade], item: ItemId, o: &Offer) -> bool {
+    let same = |own: &&Trade| own.state != State::Bought && (own.item, own.quantity, own.price) == (item, u64::from(o.lot), o.price);
+    trades.iter().filter(same).any(|own| own.at <= o.at && own.closed_at.is_none_or(|closed| closed >= o.at))
+}
+
+/// `trades` : journal du marché suivi. `floor` : jamais sous cette part du prix moyen, en pour cent.
+pub fn review(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review {
+    let old = shop.prefs().old_after * 3600;
+    let mut groups: BTreeMap<(ItemId, u64, u64), Vec<&Trade>> = BTreeMap::new();
+    for t in trades.iter().filter(|t| t.state == State::Listed) {
+        groups.entry((t.item, t.quantity, t.price)).or_default().push(t);
+    }
+    let mut unseen = BTreeSet::new();
+    let mut lines = Vec::new();
+    for ((id, lot, price), group) in groups {
+        let Some(item) = shop.view_id(id) else { continue };
+        // Le plus ancien parle pour tous.
+        let since = group.iter().map(|t| priced_at(t)).min().unwrap_or(now);
+        let ends = group.iter().filter_map(|t| t.ends).min();
+        let offer = shop.offers(id).into_iter().find(|o| u64::from(o.lot) == lot);
+        if now - since > old && offer.is_none_or(|o| now - o.at > old) {
+            unseen.insert(id);
+        }
+        let rival = offer.filter(|o| o.at > since && o.price < price && !mine(trades, id, o));
+        let slow = Some(now - since).filter(|age| *age >= SLOW).map(|age| age / DAY);
+        let ends_in = ends.map(|ends| ends - now).filter(|left| *left < SOON).map(|left| left.div_euclid(DAY));
+        if rival.is_none() && slow.is_none() && ends_in.is_none() {
+            continue;
+        }
+        let sellers = group.iter().filter_map(|t| t.place.split('|').next()).filter(|name| !name.is_empty()).map(String::from).collect();
+        let average = shop.average(id).map(|a| a.price.saturating_mul(lot)).filter(|a| *a > 0);
+        let above = average.filter(|a| price > *a).map(|a| (price - a).saturating_mul(100) / a).filter(|p| *p >= 10);
+        // Un prix vu par un autre joueur, ou trop vieux, dit d'aller voir. Pas quoi mettre.
+        let target = match rival {
+            Some(o) => (!o.shared && now - o.at <= old).then(|| (o.price - 1).max(1)),
+            None => average.filter(|_| slow.is_some() && above.is_some()),
+        };
+        let too_low = target.zip(average).is_some_and(|(put, a)| put < a.saturating_mul(floor).div_ceil(100));
+        // Un équipement vaut ce que valent ses jets.
+        let put = target.filter(|_| average.is_some() && !too_low && !item.equipment);
+        lines.push(Line { item, lot, price, count: group.len(), sellers, rival, slow, ends_in, above, put, too_low });
+    }
+    let worth = |l: &Line| l.price * l.count as u64;
+    lines.sort_by(|a, b| worth(b).cmp(&worth(a)).then_with(|| a.item.name.cmp(&b.item.name)));
+    let more = lines.len().saturating_sub(SHOWN);
+    lines.truncate(SHOWN);
+    Review { lines, more, unseen: unseen.len() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::trades::Trades;
+    use crate::wire::Listing;
+    use std::collections::HashMap;
+
+    const NOW: i64 = 100 * DAY;
+
+    struct Bench {
+        shop: Workshop,
+        book: Trades,
+        iron: ItemId,
+        _dir: tempfile::TempDir,
+    }
+    impl Bench {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let shop = Workshop::open(dir.path()).0;
+            let iron = shop.catalog.named("Fer").unwrap().id;
+            Self { iron, shop, book: Trades::open(dir.path()).0, _dir: dir }
+        }
+        /// Lot mis à ce prix il y a `age` secondes.
+        fn sell(&mut self, uid: u64, item: ItemId, quantity: u64, price: u64, age: i64) {
+            let at = NOW - age;
+            self.book.listed(&Listing { uid, item, quantity, price, left: SALE_LASTS }, "Kiwi-Bleu|1", 200, at).unwrap();
+        }
+        fn see(&mut self, item: ItemId, lot: u32, price: u64, average: Option<u64>, age: i64) {
+            self.shop.exact(item, &BTreeMap::from([(lot, Some(price))]), average, NOW - age).unwrap();
+        }
+        fn review(&self) -> Review {
+            review(&self.shop, self.book.all(), 70, NOW)
+        }
+    }
+
+    #[test]
+    fn un_autre_vendeur_est_passe_devant() {
+        let mut b = Bench::new();
+        let iron = b.iron;
+        b.sell(1, iron, 100, 5000, 2 * 3600);
+        b.sell(2, iron, 100, 5000, 2 * 3600);
+        b.see(iron, 100, 4800, Some(50), 3 * 3600);
+        assert!(b.review().lines.is_empty(), "prix lu avant la mise en vente : il est déjà pris en compte");
+        b.see(iron, 100, 4700, Some(50), 3600);
+        let r = b.review();
+        assert_eq!((r.lines.len(), r.lines[0].count, r.lines[0].put, r.lines[0].slow), (1, 2, Some(4699), None));
+        assert_eq!(r.lines[0].sellers, BTreeSet::from(["Kiwi-Bleu".to_string()]));
+        // Le moins cher est un autre de ses lots, ou l'était quand il a été vu.
+        b.sell(3, iron, 100, 4700, 5400);
+        assert!(b.review().lines.is_empty());
+        b.book.sold(iron, 100, 4700, NOW - 60).unwrap();
+        assert!(b.review().lines.is_empty());
+        b.see(iron, 100, 2000, Some(50), 30);
+        let r = b.review();
+        assert_eq!((r.lines[0].put, r.lines[0].too_low), (None, true), "sous 70 % du prix moyen");
+    }
+    #[test]
+    fn un_prix_partage_ou_trop_vieux_ne_dit_pas_quoi_mettre() {
+        let mut b = Bench::new();
+        let iron = b.iron;
+        b.sell(1, iron, 100, 5000, 5 * DAY);
+        b.see(iron, 100, 4700, Some(50), 2 * DAY);
+        let r = b.review();
+        assert_eq!((r.lines[0].rival.map(|o| o.price), r.lines[0].put, r.unseen), (Some(4700), None, 1));
+        b.shop.apply(crate::workshop::Change::OldAfter(100));
+        assert_eq!((b.review().lines[0].put, b.review().unseen), (Some(4699), 0));
+        let theirs = Offer { lot: 100, price: 4600, at: NOW - 60, shared: true };
+        b.shop.set_shared(HashMap::from([(0, HashMap::from([((iron, 100), theirs)]))]));
+        let r = b.review();
+        assert_eq!((r.lines[0].rival, r.lines[0].put), (Some(theirs), None));
+    }
+    #[test]
+    fn invendus_et_lots_bientot_rendus() {
+        let mut b = Bench::new();
+        let (iron, ring) = (b.iron, b.shop.catalog.named("Anneau Ouroboulos").unwrap().id);
+        b.sell(1, iron, 10, 800, 9 * DAY);
+        b.see(iron, 10, 800, Some(50), 3600);
+        b.sell(2, ring, 1, 40_000, 26 * DAY);
+        b.see(ring, 1, 30_000, Some(35_000), 3600);
+        let r = b.review();
+        let (gear, metal) = (&r.lines[0], &r.lines[1]);
+        assert_eq!((metal.slow, metal.above, metal.put, metal.rival), (Some(9), Some(60), Some(500), None), "ramené au prix moyen");
+        assert_eq!((gear.ends_in, gear.rival.is_some(), gear.put), (Some(2), true, None), "les jets décident");
+        // Un changement de prix remet tout à zéro.
+        b.book.repriced(1, 500, 200, NOW - 10).unwrap();
+        assert_eq!(b.review().lines.len(), 1);
+        b.sell(3, iron, 1, 60, 29 * DAY);
+        assert_eq!(b.review().lines[1].ends_in, Some(-1));
+    }
+}

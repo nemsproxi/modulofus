@@ -134,6 +134,7 @@ fn main() {
             trades::trades_get,
             trades::trades_change,
             trades::trades_read,
+            trades::sales_review,
             ganymede::ganymede_step,
             ganymede::copy_text,
             copy::copy_status,

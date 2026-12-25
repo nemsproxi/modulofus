@@ -1,10 +1,13 @@
 //! Commandes du journal des achats et des ventes.
 
+use crate::share::Sharing;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
+use modulofus_core::relist::{self, Review};
 use modulofus_core::trades::{read_sales, Sales, Summary, Trade, TradeChange, Trades};
+use modulofus_win::engine::App;
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, State};
 
 pub struct Book(pub Mutex<Trades>);
@@ -57,4 +60,16 @@ pub async fn trades_read(book: State<'_, Book>, shop: State<'_, Shop>, text: Str
     let sales = read_sales(&text, &shop.lock().catalog, &journal);
     let names = names(&shop, sales.found.iter().map(|s| s.item));
     Ok(SalesView { sales, names })
+}
+/// Ventes en cours à revoir, d'après les derniers prix vus.
+#[tauri::command]
+pub async fn sales_review(app: State<'_, Arc<App>>, book: State<'_, Book>, shop: State<'_, Shop>, sharing: State<'_, Sharing>) -> Reply<Review> {
+    let market = shop.lock().market();
+    // Une vente faite sur un autre serveur de jeu ne se compare pas à ces prix.
+    let here = |t: &Trade| {
+        let world = sharing.home(t.place.split('|').next().unwrap_or_default());
+        world == 0 || market == 0 || world == market
+    };
+    let trades: Vec<Trade> = book.lock().all().iter().filter(|t| here(t)).cloned().collect();
+    Ok(relist::review(&shop.lock(), &trades, app.settings().price_floor, now()))
 }

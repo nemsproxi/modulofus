@@ -615,6 +615,16 @@ impl Workshop {
         offers.iter().map(unit).min_by(f64::total_cmp).or_else(|| self.journal.average(item).map(|o| o.price as f64))
     }
 
+    /// Dernières offres connues, une par taille de lot.
+    pub fn offers(&self, item: ItemId) -> Vec<Offer> {
+        self.journal.offers(item)
+    }
+
+    /// Prix moyen à l'unité.
+    pub fn average(&self, item: ItemId) -> Option<Offer> {
+        self.journal.average(item)
+    }
+
     /// Le moins cher entre fabriquer et acheter un exemplaire, si on sait le chiffrer.
     pub fn acquire(&self, item: ItemId) -> Option<u64> {
         let calc = self.calc();
