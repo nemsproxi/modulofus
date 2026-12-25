@@ -288,6 +288,8 @@ impl Desk {
         match event {
             Event::Offers { item, offers } => {
                 if !known(item) {
+                    // Le prix de l'objet d'avant est quand même retiré du presse-papiers.
+                    self.handle.state::<Copying>().offers(account, item);
                     return Ok(false);
                 }
                 let before = {

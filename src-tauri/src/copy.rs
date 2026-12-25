@@ -7,10 +7,13 @@ use crate::net::Net;
 use crate::screen::OVERLAY;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::catalog::{Catalog, ItemId};
+use modulofus_core::paste::{Choice, Choices, Sight, Step};
+use modulofus_core::screen::Image;
 use modulofus_core::sell::{self, Advice, Chosen};
 use modulofus_core::settings::ModuleId;
 use modulofus_win::{clipboard, engine::App, reader};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -20,7 +23,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 /// Le prix moyen suit les offres de près, et l'écran se redessine.
 const SETTLE: Duration = Duration::from_millis(140);
 const LOOK: Duration = Duration::from_millis(220);
-const TRIES: usize = 7;
 /// Ensuite, la quantité est surveillée : elle change le prix sans que le jeu n'envoie rien.
 const WATCH: Duration = Duration::from_millis(450);
 const LONGEST: Duration = Duration::from_secs(120);
@@ -50,6 +52,8 @@ pub struct Copied {
 pub struct Copying {
     clicks: Mutex<Option<Sender<Click>>>,
     recent: Mutex<VecDeque<Copied>>,
+    /// Numéro du dernier prix annoncé près de la souris.
+    told: AtomicUsize,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -59,6 +63,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Copying {
     /// Les offres de cet objet viennent d'arriver pour ce personnage.
     pub fn offers(&self, account: &str, item: ItemId) {
+        if account.is_empty() {
+            return;
+        }
         if let Some(clicks) = lock(&self.clicks).as_ref() {
             let _ = clicks.send(Click { account: account.into(), item, at: Instant::now() });
         }
@@ -90,25 +97,61 @@ pub fn watch(handle: AppHandle) {
         // Sans lecture d'écran sur ce PC, son module le dit déjà.
         let Ok(reader) = reader::Reader::new() else { return };
         let app = handle.state::<Arc<App>>().inner().clone();
-        let mut desk = Desk { handle, app, reader, catalog: Catalog::embedded(), area: None, last: None };
-        let mut next = clicks.recv().ok();
-        while let Some(click) = next {
-            next = desk.serve(click, &clicks);
-        }
+        Desk { handle, app, reader, catalog: Catalog::embedded(), choices: Choices::default(), view: None, blind: 0, held: None }.run(&clicks);
     });
 }
+
+/// Dernière lecture : la fenêtre, la partie lue, son image et ce qu'elle montrait.
+type View = (WindowId, (f32, f32, f32, f32), Image, Option<Chosen>);
 
 struct Desk {
     handle: AppHandle,
     app: Arc<App>,
     reader: reader::Reader,
     catalog: Catalog,
-    area: Option<(WindowId, (f32, f32, f32, f32))>,
-    /// Dernier texte mis dans le presse-papiers.
-    last: Option<String>,
+    choices: Choices,
+    view: Option<View>,
+    /// Lectures ratées de suite.
+    blind: usize,
+    /// Prix mis dans le presse-papiers, et pour quel personnage.
+    held: Option<(String, String)>,
 }
 
 impl Desk {
+    fn run(mut self, clicks: &Receiver<Click>) {
+        let mut wait = None;
+        loop {
+            let next = match wait {
+                None => clicks.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(wait) => clicks.recv_timeout(wait),
+            };
+            match next {
+                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => {}
+                Ok(click) => {
+                    self.take(&click);
+                    thread::sleep(SETTLE);
+                    while let Ok(newer) = clicks.try_recv() {
+                        self.take(&newer);
+                    }
+                }
+            }
+            wait = self.turn();
+            if wait.is_none() {
+                self.view = None;
+            }
+        }
+    }
+
+    /// Le prix de l'objet précédent ne doit pas être collé sur celui-ci, même par un joueur plus rapide que la lecture.
+    fn take(&mut self, click: &Click) {
+        let held = self.held.as_ref().is_some_and(|(_, account)| *account == click.account);
+        if held || self.front(&click.account).is_some() {
+            self.clear();
+        }
+        self.choices.pick(&click.account, click.item, click.at);
+    }
+
     fn active(&self) -> bool {
         let s = self.app.settings();
         s.copy_price && s.panels[&ModuleId::Sell].enabled
@@ -118,91 +161,113 @@ impl Desk {
         self.app.front_account().filter(|(_, name)| !name.is_empty() && name == account).map(|(id, _)| id)
     }
 
-    /// S'occupe d'un objet jusqu'au suivant, qui est rendu. `None` : l'appli se ferme.
-    fn serve(&mut self, mut click: Click, clicks: &Receiver<Click>) -> Option<Click> {
-        thread::sleep(SETTLE);
-        // Seul le dernier choix compte.
-        while let Ok(newer) = clicks.try_recv() {
-            click = newer;
+    /// Un regard sur l'écran. Rend l'attente avant le suivant, `None` s'il n'y a plus rien à surveiller.
+    fn turn(&mut self) -> Option<Duration> {
+        self.choices.expire(Instant::now(), LONGEST);
+        if !self.active() {
+            self.choices.clear();
         }
-        let gear = self.catalog.item(click.item).is_some_and(|i| i.equipment);
-        let start = Instant::now();
-        let (mut done, mut tries) = (None, 0);
-        loop {
-            let window = if self.active() { self.front(&click.account) } else { None };
-            let seen = window.and_then(|id| self.look(id)).filter(|c| c.item == click.item);
+        if self.held.as_ref().is_some_and(|(_, account)| !self.choices.has(account)) {
+            self.clear();
+        }
+        if self.choices.is_empty() {
+            return None;
+        }
+        // Le joueur est ailleurs que dans le jeu : le prix l'attend.
+        let Some((id, account)) = self.app.front_account() else { return Some(WATCH) };
+        if self.held.as_ref().is_some_and(|(_, other)| *other != account) {
+            self.clear();
+        }
+        let Some(item) = self.choices.front(&account).map(|c| c.item) else { return Some(WATCH) };
+        let sight = self.look(id, item);
+        let step = self.choices.front(&account)?.see(sight);
+        match step {
+            Step::Wait => {}
+            Step::Drop => self.clear(),
+            Step::End => {
+                self.clear();
+                self.choices.end(&account);
+                return (!self.choices.is_empty()).then_some(WATCH);
+            }
+            Step::Copy(lot) => {
+                let choice = self.choices.front(&account)?.clone();
+                if self.advise(&account, &choice, lot) {
+                    self.choices.front(&account)?.told(lot);
+                } else {
+                    self.clear();
+                }
+            }
+        }
+        Some(if self.choices.front(&account)?.steady() { WATCH } else { LOOK })
+    }
+
+    fn look(&mut self, id: WindowId, item: ItemId) -> Sight {
+        match self.read(id) {
+            None => Sight::Nothing,
+            Some(seen) if seen.item != item => Sight::Other,
             // Un équipement ne se vend qu'à la pièce.
-            let lot = if gear { Some(1) } else { seen.and_then(|c| c.lot) };
-            // Une taille de lot nouvelle, ou enfin lue.
-            let fresh = seen.is_some() && done != Some(lot) && (lot.is_some() || done.is_none() && tries >= TRIES);
-            if fresh && self.advise(&click, lot) {
-                done = Some(lot);
-            }
-            tries += 1;
-            // Pas l'onglet Vente, ou une autre fenêtre : il n'y a rien à copier.
-            let patience = if self.area.is_some() { TRIES } else { 2 };
-            let over = window.is_none() || seen.is_none() && tries > patience || start.elapsed() > LONGEST;
-            let wait = if over { None } else { Some(if done.is_some() { WATCH } else { LOOK }) };
-            let next = match wait {
-                None => return clicks.recv().ok(),
-                Some(wait) => clicks.recv_timeout(wait),
-            };
-            match next {
-                Ok(next) => return Some(next),
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return None,
-            }
+            Some(_) if self.catalog.item(item).is_some_and(|i| i.equipment) => Sight::Lot(Some(1)),
+            Some(seen) => Sight::Lot(seen.lot),
         }
     }
 
     /// Objet et quantité affichés, lus pareil à deux échelles.
-    fn look(&mut self, id: WindowId) -> Option<Chosen> {
-        let shot = reader::capture(id, None)?;
-        let area = match self.area.filter(|(known, _)| *known == id) {
-            Some((_, area)) => area,
+    fn read(&mut self, id: WindowId) -> Option<Chosen> {
+        let shot = reader::capture(id, None)?.image;
+        let known = self.view.take().filter(|(window, ..)| *window == id);
+        if let Some((_, area, _, seen)) = known.as_ref().filter(|(_, area, image, seen)| seen.is_some() && shot.same(image, *area)) {
+            let seen = *seen;
+            self.view = Some((id, *area, shot, seen));
+            return seen;
+        }
+        // Après deux échecs, l'HDV a pu bouger : il est cherché dans toute la fenêtre.
+        let area = match known.filter(|_| self.blind < 2) {
+            Some((_, area, ..)) => area,
             None => {
-                let scale = if shot.image.h < 1200 { 1.5 } else { 1.0 };
-                sell::chosen_area(&self.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), scale))?
+                let scale = if shot.h < 1200 { 1.5 } else { 1.0 };
+                sell::chosen_area(&self.reader.read(&shot, (0.0, 0.0, shot.w as f32, shot.h as f32), scale))?
             }
         };
-        let [a, b] = [2.0, 2.7].map(|scale| sell::chosen(&self.reader.read(&shot.image, area, scale), &self.catalog));
+        let [a, b] = [2.0, 2.7].map(|scale| sell::chosen(&self.reader.read(&shot, area, scale), &self.catalog));
         let seen = a.zip(b).filter(|(a, b)| a.item == b.item).map(|(a, b)| Chosen { lot: a.lot.filter(|_| a.lot == b.lot), ..a });
-        // L'HDV a pu bouger ou se fermer : il sera cherché de nouveau.
-        self.area = seen.map(|_| (id, area));
+        self.blind = if seen.is_some() { 0 } else { self.blind + 1 };
+        self.view = Some((id, area, shot, seen));
         seen
     }
 
+    /// Retire le prix du presse-papiers, sauf si le joueur a copié autre chose depuis.
+    fn clear(&mut self) {
+        if let Some((text, _)) = self.held.take() {
+            if clipboard::read() == Some(text) {
+                let _ = clipboard::copy("");
+            }
+        }
+    }
+
     /// Copie le prix, ou dit pourquoi il ne l'est pas. Faux si la fiche du jeu n'est pas encore complète.
-    fn advise(&mut self, click: &Click, lot: Option<u32>) -> bool {
+    fn advise(&mut self, account: &str, choice: &Choice, lot: Option<u32>) -> bool {
         let net = self.handle.state::<Net>();
-        let since = click.at.checked_sub(Duration::from_secs(1)).unwrap_or(click.at);
-        let Some(sheet) = net.sheet_since(&click.account, click.item, since) else { return false };
+        let since = choice.at.checked_sub(Duration::from_secs(1)).unwrap_or(choice.at);
+        let Some(sheet) = net.sheet_since(account, choice.item, since) else { return false };
         let floor = self.app.settings().price_floor;
-        let advice = lot.map(|lot| sell::advise(click.item, lot, &sheet, &net.sales(&click.account), floor));
+        let advice = lot.map(|lot| sell::advise(choice.item, lot, &sheet, &net.sales(account), floor));
         // La fenêtre a pu changer pendant la lecture.
-        if self.front(&click.account).is_none() {
+        if self.front(account).is_none() {
             return false;
         }
-        match advice {
-            Some(Advice::Put(price)) => {
-                let text = price.to_string();
-                if let Err(e) = clipboard::copy(&text) {
-                    self.app.warn(e);
-                    return true;
-                }
-                self.last = Some(text);
+        // Un refus du presse-papiers ne doit pas laisser l'ancien prix.
+        self.clear();
+        if let Some(Advice::Put(price)) = advice {
+            let text = price.to_string();
+            if let Err(e) = clipboard::copy(&text) {
+                self.app.warn(e);
+                return true;
             }
-            // Le prix de l'objet précédent ne doit pas être collé sur celui-ci. Rien d'autre n'est effacé.
-            _ => {
-                if self.last.is_some() && clipboard::read() == self.last {
-                    let _ = clipboard::copy("");
-                }
-                self.last = None;
-            }
+            self.held = Some((text, account.into()));
         }
-        let name = self.catalog.item(click.item).map_or_else(|| "Objet".into(), |i| i.name.clone());
+        let name = self.catalog.item(choice.item).map_or_else(|| "Objet".into(), |i| i.name.clone());
         let lowest = lot.and_then(|l| sheet.offers.get(&l).copied().flatten());
-        let copied = Copied { name, item: click.item, lot, lowest, advice, at: crate::workshop::now() };
+        let copied = Copied { name, item: choice.item, lot, lowest, advice, at: crate::workshop::now() };
         self.tell(&copied);
         let copying = self.handle.state::<Copying>();
         {
@@ -221,6 +286,7 @@ impl Desk {
         let Some((x, y)) = reader::cursor() else { return };
         let handle = self.handle.clone();
         let copied = copied.clone();
+        let turn = self.handle.state::<Copying>().told.fetch_add(1, Ordering::Relaxed) + 1;
         thread::spawn(move || {
             let _ = handle.emit_to(OVERLAY, "copied", Some(&copied));
             reader::float(overlay, x + 22, y + 22);
@@ -228,8 +294,7 @@ impl Desk {
             thread::sleep(Duration::from_millis(30));
             reader::set_seen(overlay, true);
             thread::sleep(SHOWN);
-            let shown = lock(&handle.state::<Copying>().recent).front().is_some_and(|r| r == &copied);
-            if shown {
+            if handle.state::<Copying>().told.load(Ordering::Relaxed) == turn {
                 reader::set_seen(overlay, false);
                 let _ = handle.emit_to(OVERLAY, "copied", None::<Copied>);
             }

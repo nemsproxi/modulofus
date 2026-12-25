@@ -6,15 +6,18 @@ use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM
 
 const UNICODE_TEXT: u32 = 13;
 
-pub fn copy(text: &str) -> Result<(), String> {
-    // Une autre application peut tenir le presse-papiers un court instant.
-    let opened = (0..10).any(|i| {
+/// Une autre application peut tenir le presse-papiers un court instant.
+fn open() -> bool {
+    (0..10).any(|i| {
         if i > 0 {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         unsafe { OpenClipboard(None) }.is_ok()
-    });
-    if !opened {
+    })
+}
+
+pub fn copy(text: &str) -> Result<(), String> {
+    if !open() {
         return Err("Le presse-papiers est occupé.".into());
     }
     let done = unsafe { fill(text) };
@@ -26,8 +29,10 @@ pub fn copy(text: &str) -> Result<(), String> {
 
 /// Texte du presse-papiers.
 pub fn read() -> Option<String> {
+    if !open() {
+        return None;
+    }
     unsafe {
-        OpenClipboard(None).ok()?;
         let text = GetClipboardData(UNICODE_TEXT).ok().and_then(|h| {
             let memory = HGLOBAL(h.0);
             let start = GlobalLock(memory).cast::<u16>();
