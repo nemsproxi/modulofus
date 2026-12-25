@@ -25,6 +25,18 @@ Les prix se saisissent à la main pour l'instant : clique sur un prix, tape-le (
 - [ ] « Coller à ModuloFus », puis déplacer la fenêtre principale : Ganymède suit
 - [ ] Fermer puis relancer Ganymède : il revient à sa place
 
+## Déplacements
+- [ ] Chercher un PNJ que tu connais : la position est la bonne
+- [ ] Un clic, puis Ctrl + V et Entrée dans le chat : Dofus accepte `/travel x,y` ? Sinon, coche « Espace au lieu de la virgule »
+- [ ] Essayer aussi un lieu à l'intérieur d'un bâtiment, et un lieu d'un autre monde (Incarnam, Srambad…)
+
+## Autres modules
+- [ ] Almanax : l'offrande du jour est la bonne
+- [ ] Archimonstres : cocher, changer de personnage, retrouver ses coches au redémarrage
+- [ ] Butin : comparer deux ou trois taux avec l'encyclopédie du jeu
+- [ ] Minuteurs : le son et le bandeau arrivent pendant que tu joues, sans prendre la main sur Dofus
+- [ ] Session et Pense-bête : tout est conservé au redémarrage
+
 ## Pour la lecture des prix à l'écran
 Des captures en plein écran (Impr. écran), sans les recadrer, dans la conversation avec Claude :
 1. l'HDV avec une **ressource** ouverte, ses lots et son prix moyen visibles

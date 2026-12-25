@@ -44,6 +44,18 @@ pub struct Timer {
     pub rang: bool,
 }
 
+/// Une séance de jeu, pour les kamas par heure.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub before: u64,
+    pub after: Option<u64>,
+    #[serde(default)]
+    pub text: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Content {
@@ -54,6 +66,8 @@ pub struct Content {
     pub favorites: Vec<String>,
     /// Archimonstres capturés, par personnage.
     pub captures: BTreeMap<String, BTreeSet<u32>>,
+    /// La plus récente à la fin.
+    pub sessions: Vec<Session>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -70,6 +84,10 @@ pub enum DeskChange {
     Favorite { place: String, on: bool },
     Capture { character: String, monster: u32, on: bool },
     ForgetCaptures(String),
+    StartSession { kamas: u64, text: String },
+    EndSession { kamas: u64 },
+    /// Désignée par son heure de début.
+    RemoveSession(i64),
 }
 
 pub struct Desk {
@@ -144,6 +162,21 @@ impl Desk {
                     list.remove(&monster);
                 }
             }
+            DeskChange::StartSession { kamas, text } => {
+                if c.sessions.last().is_some_and(|s| s.ended_at.is_none()) {
+                    return Err("Une session est déjà en cours.".into());
+                }
+                // Le début sert d'identifiant : deux sessions ne partagent pas la même seconde.
+                let started_at = c.sessions.last().map_or(now, |s| now.max(s.started_at + 1));
+                let text = text.trim().chars().take(MAX_TEXT).collect();
+                c.sessions.push(Session { started_at, ended_at: None, before: kamas, after: None, text });
+            }
+            DeskChange::EndSession { kamas } => {
+                let open = c.sessions.last_mut().filter(|s| s.ended_at.is_none()).ok_or("Aucune session en cours.")?;
+                open.ended_at = Some(now.max(open.started_at));
+                open.after = Some(kamas);
+            }
+            DeskChange::RemoveSession(start) => c.sessions.retain(|s| s.started_at != start),
             DeskChange::ForgetCaptures(character) => {
                 c.captures.remove(&character);
             }
@@ -228,6 +261,20 @@ mod tests {
         let again = Desk::open(dir.path()).0;
         assert_eq!(again.content().favorites, ["0|Enileda|2|-16"]);
         assert_eq!(again.content().captures, BTreeMap::from([("Kiwi".to_string(), BTreeSet::from([2271]))]));
+    }
+    #[test]
+    fn sessions_de_jeu() {
+        let (mut desk, dir) = desk();
+        assert!(desk.apply(DeskChange::EndSession { kamas: 5 }, 10).is_err());
+        desk.apply(DeskChange::StartSession { kamas: 1000, text: " Farm ".into() }, 100).unwrap();
+        assert!(desk.apply(DeskChange::StartSession { kamas: 1, text: String::new() }, 101).is_err());
+        desk.apply(DeskChange::EndSession { kamas: 500 }, 3700).unwrap();
+        desk.apply(DeskChange::StartSession { kamas: 500, text: String::new() }, 100).unwrap();
+        let sessions = Desk::open(dir.path()).0.content().sessions.clone();
+        assert_eq!((sessions[0].text.as_str(), sessions[0].after, sessions[0].ended_at), ("Farm", Some(500), Some(3700)));
+        assert_eq!(sessions[1].started_at, 101);
+        desk.apply(DeskChange::RemoveSession(100), 0).unwrap();
+        assert_eq!(desk.content().sessions.len(), 1);
     }
     #[test]
     fn un_minuteur_sonne_une_seule_fois() {

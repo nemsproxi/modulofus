@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 
-export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi'
+export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi' | 'loot' | 'session'
 export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2'
 export type Trigger = { mouse: MouseButton } | { key: { vk: number; ctrl: boolean; alt: boolean; shift: boolean } }
 export type Action = 'next' | 'previous' | 'stopRepeat' | { account: string }
@@ -63,7 +63,8 @@ export function sample(): AppState {
     settings: {
       launcher: panel(true),
       panels: { windows: panel(true), craft: panel(false), jobs: panel(false), ganymede: panel(false), notes: panel(false), timers: panel(false),
-        travel: panel(false), almanax: panel(false), archi: panel(false) },
+        travel: panel(false), almanax: panel(false), archi: panel(false),
+        loot: panel(false), session: panel(false) },
       bindings: [
         [{ mouse: 'x2' }, 'next'],
         [{ mouse: 'x1' }, 'previous'],

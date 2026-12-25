@@ -17,6 +17,8 @@
     travel: () => import('./lib/TravelModule.svelte'),
     almanax: () => import('./lib/AlmanaxModule.svelte'),
     archi: () => import('./lib/ArchiModule.svelte'),
+    loot: () => import('./lib/LootModule.svelte'),
+    session: () => import('./lib/SessionModule.svelte'),
     notes: () => import('./lib/NotesModule.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }
