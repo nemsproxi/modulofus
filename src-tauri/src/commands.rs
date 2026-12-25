@@ -1,10 +1,11 @@
 //! Ce que l'interface peut demander. Les commandes sont `async` : sous Windows, ouvrir une fenêtre
 //! depuis une commande synchrone bloque l'appli.
 
-use crate::{panels, state::{App, AppState}};
+use crate::panels;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::input::{Action, Trigger};
 use modulofus_core::settings::{ClickMethod, ModuleId};
+use modulofus_win::engine::{App, AppState};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{AppHandle, State, WebviewWindow};
 
@@ -79,8 +80,10 @@ pub async fn export_settings(app: Shared<'_>, path: PathBuf) -> Reply {
     app.export(path)
 }
 #[tauri::command]
-pub async fn import_settings(app: Shared<'_>, path: PathBuf) -> Reply {
-    app.import(path)
+pub async fn import_settings(handle: AppHandle, app: Shared<'_>, path: PathBuf) -> Reply {
+    app.import(path)?;
+    panels::apply_all(&handle, &app);
+    Ok(())
 }
 #[tauri::command]
 pub async fn dismiss_warning(app: Shared<'_>) -> Reply {

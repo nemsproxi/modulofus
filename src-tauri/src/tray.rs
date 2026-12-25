@@ -1,6 +1,7 @@
 //! Icône près de l'horloge.
 
-use crate::{panels, state::App};
+use crate::panels;
+use modulofus_win::engine::App;
 use std::sync::Arc;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};

@@ -1,6 +1,7 @@
 //! Fenêtres ouvertes : les trouver, les mesurer, les afficher. Rien n'est lu dans le programme lui-même.
 
 use modulofus_core::{accounts::WindowId, geometry::Rect, repeat::Client};
+use std::{thread::sleep, time::Duration};
 use windows::core::{BOOL, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
@@ -166,7 +167,13 @@ pub fn activate(id: WindowId) -> bool {
         if attached {
             let _ = AttachThreadInput(current, front, false);
         }
-        ok
+        // Le changement peut prendre un court instant.
+        ok && (0..20).any(|_| {
+            foreground() == Some(id) || {
+                sleep(Duration::from_millis(5));
+                false
+            }
+        })
     }
 }
 

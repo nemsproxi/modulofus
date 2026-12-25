@@ -5,8 +5,6 @@ mod commands;
 #[cfg(windows)]
 mod panels;
 #[cfg(windows)]
-mod state;
-#[cfg(windows)]
 mod tray;
 
 #[cfg(not(windows))]
@@ -16,12 +14,23 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
+    use modulofus_win::engine::{App, AppState, Ui};
     use std::sync::Arc;
-    use tauri::Manager;
+    use tauri::{AppHandle, Emitter, Manager};
+
+    struct Windows(AppHandle);
+    impl Ui for Windows {
+        fn state(&self, state: AppState) {
+            let _ = self.0.emit("state", state);
+        }
+        fn repeat(&self, on: bool) {
+            tray::show_repeat(&self.0, on);
+        }
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|handle, _, _| {
-            if let Some(app) = handle.try_state::<Arc<state::App>>() {
+            if let Some(app) = handle.try_state::<Arc<App>>() {
                 tray::open_launcher(handle, &app);
             }
         }))
@@ -48,7 +57,7 @@ fn main() {
         .setup(|tauri_app| {
             let handle = tauri_app.handle().clone();
             let path = handle.path().app_config_dir()?.join("settings.json");
-            let app = state::App::start(handle.clone(), path);
+            let app = App::start(Windows(handle.clone()), path);
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
@@ -64,7 +73,7 @@ fn main() {
             // Toutes les fenêtres masquées : l'appli reste près de l'horloge.
             tauri::RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
             tauri::RunEvent::Exit => {
-                if let Some(app) = handle.try_state::<Arc<state::App>>() {
+                if let Some(app) = handle.try_state::<Arc<App>>() {
                     app.save();
                 }
             }
