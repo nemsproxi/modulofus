@@ -114,7 +114,7 @@
 <UpdateNotice state={app} full />
 
 <h2>Fichiers</h2>
-<div class="files">
+<div class="even">
   <button class="btn" onclick={exporter}>Exporter</button>
   <button class="btn" onclick={importer}>Importer</button>
   <button class="btn" onclick={diagnostic}>Copier le diagnostic</button>
@@ -122,7 +122,8 @@
 {#if note}<p class="mut" role="status">{note}</p>{/if}
 
 <style>
-  h2 { font-size: 14px; font-weight: 600; color: var(--mut); margin: 18px 0 2px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 20px 0 2px; }
   h2:first-child { margin-top: 4px; }
-  .files { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+  .even { grid-auto-columns: auto; }
+  label.row { line-height: 1.3; padding-block: 5px; cursor: pointer; }
 </style>
