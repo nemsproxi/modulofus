@@ -130,6 +130,16 @@ test('achats et ventes : bilan, vendu, nouveau prix', async () => {
   await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
   expect(invoke).toHaveBeenCalledWith('trades_change', { change: { reprice: { id: 3, price: 850_000, fee: 8500 } } })
 })
+test('beaucoup d’objets en vente : les derniers d’abord, le bilan reste à portée', async () => {
+  const book = replies.trades_get as { trades: { id: number; at: number; state: string; quantity: number }[] }
+  const one = book.trades.find((t) => t.state === 'listed')!
+  book.trades = Array.from({ length: 8 }, (_, i) => ({ ...one, id: 100 + i, quantity: 1 + i, at: demo.now - 1000 + i }))
+  show(TradesModule)
+  expect(await screen.findAllByRole('button', { name: /^Vendu :/ })).toHaveLength(5)
+  expect(plain(document.body)).toMatch(/En vente.*8 × Gelano.*7 × Gelano/)
+  await user.click(screen.getByRole('button', { name: 'Voir les 8 objets en vente' }))
+  expect(screen.getAllByRole('button', { name: /^Vendu :/ })).toHaveLength(8)
+})
 test('une vente déduite peut être corrigée', async () => {
   const book = replies.trades_get as { trades: { id: number; state: string; guessed?: boolean }[] }
   const sold = book.trades.find((t) => t.state === 'sold')!

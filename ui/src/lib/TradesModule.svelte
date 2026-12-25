@@ -4,6 +4,7 @@
   import CopyName, { copy, toast } from './CopyName.svelte'
   import { ago, kamas, lots, parseCount, parsePrice, plural, signed } from './format'
   import Frame from './Frame.svelte'
+  import Icon from './Icon.svelte'
   import { changes } from './live.svelte'
   import { bestSale } from './sale'
 
@@ -89,8 +90,11 @@
   async function addSales() { if (await change({ sales: chosen })) closePaste() }
 
   const name = (id: number) => view?.names[id] ?? `Objet ${id}`
-  let listed = $derived(view?.trades.filter((t) => t.state === 'listed') ?? [])
+  let listed = $derived(view?.trades.filter((t) => t.state === 'listed').sort((a, b) => b.at - a.at) ?? [])
   let past = $derived((view?.trades.filter((t) => t.state !== 'listed') ?? []).sort((a, b) => (b.closedAt ?? b.at) - (a.closedAt ?? a.at)))
+  /** Listes montrées en entier. */
+  let whole = $state({ listed: false, items: false, past: false })
+  const cut = <T,>(list: T[], name: keyof typeof whole, most: number) => (whole[name] ? list : list.slice(0, 5)).slice(0, most)
   const states = { bought: 'acheté', sold: 'vendu', withdrawn: 'retiré', listed: 'en vente' }
   let best = $derived(sheet && !sheet.item.equipment ? bestSale(parseCount(quantity, 1, 1_000_000) ?? 0, sheet.offers) : null)
   let offer = $derived(sheet?.offers.find((o) => o.lot === (parseCount(quantity) ?? 0)) ?? null)
@@ -101,96 +105,113 @@
 <Frame title="Achats & ventes" state={app} pinned={app.settings.panels.trades.pinned}>
   {#if picked}
     <form onsubmit={add}>
-      <div class="row"><b class="grow"><CopyName name={picked.name} /></b><button type="button" class="small-link" onclick={() => (picked = null)}>Changer</button></div>
-      <div class="row choice">
-        <label><input type="radio" name="kind" checked={!selling} onchange={() => (selling = false)} /> Je l'achète</label>
-        <label><input type="radio" name="kind" checked={selling} onchange={() => (selling = true)} /> Je le mets en vente</label>
+      <div class="head"><h2><CopyName name={picked.name} /></h2><button type="button" class="small-link" onclick={() => (picked = null)}>Changer</button></div>
+      <div class="pick" role="radiogroup" aria-label="Achat ou vente">
+        <label><input type="radio" name="kind" checked={!selling} onchange={() => (selling = false)} />Je l'achète</label>
+        <label><input type="radio" name="kind" checked={selling} onchange={() => (selling = true)} />Je le mets en vente</label>
       </div>
-      <div class="row"><span class="grow">Quantité</span><input class="small" aria-label="Quantité" inputmode="numeric" autocomplete="off" bind:value={quantity} /></div>
-      <div class="row"><span class="grow">Prix total</span><input class="wide" aria-label="Prix total" inputmode="decimal" autocomplete="off" bind:value={price} /></div>
-      {#if selling && offer && offer.price > 1}<button type="button" class="small-link" onclick={() => { price = String(offer.price - 1); void copy(price) }}>Copier 1 kama de moins que l'HDV : {kamas(offer.price - 1)}</button>
+      <div class="fields">
+        <label>Quantité<input aria-label="Quantité" inputmode="numeric" autocomplete="off" bind:value={quantity} /></label>
+        <label>Prix total<input aria-label="Prix total" inputmode="decimal" autocomplete="off" bind:value={price} /></label>
+      </div>
+      {#if selling && offer && offer.price > 1}<button type="button" class="btn wide" onclick={() => { price = String(offer.price - 1); void copy(price) }}><Icon name="copy" /><span class="grow">Copier 1 kama de moins que l'HDV</span><b class="num">{kamas(offer.price - 1)}</b></button>
         <p class={doubtful ? 'warn' : 'mut'}>Prix relevé {ago(offer.at)}{doubtful ? ', à revérifier avant de vendre' : ''}</p>{/if}
       {#if selling && best?.lots.length}
         <p class="mut">Meilleure découpe : {lots(best.lots)}, soit {kamas(best.total)} kamas avant taxe{best.left ? `, ${kamas(best.left)} sans lot` : ''}. Prix relevés {ago(oldest)}</p>
       {/if}
-      <div class="buttons"><button class="btn">Noter</button></div>
+      <button class="btn main">Noter</button>
     </form>
   {:else}
-    <input type="search" aria-label="Objet acheté ou vendu" placeholder="Objet acheté ou vendu" autocomplete="off" bind:value={query}
+    <input type="search" aria-label="Objet acheté ou vendu" placeholder="Noter un achat ou une vente" autocomplete="off" bind:value={query}
       onkeydown={(e) => e.key === 'Enter' && found[0] && pick(found[0])} />
     {#if query.trim()}
-      {#each found as item (item.id)}<button class="row result link" onclick={() => pick(item)}><span class="grow">{item.name}</span><span class="mut">niv. {item.level}</span></button>
-      {:else}<p class="mut">Aucun objet trouvé</p>{/each}
+      <div class="list">{#each found as item (item.id)}<button class="row go" onclick={() => pick(item)}><span class="grow">{item.name}</span><span class="mut">niv. {item.level}</span></button>
+        {:else}<p class="mut">Aucun objet trouvé</p>{/each}</div>
     {/if}
   {/if}
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
 
-  {#if view}
-    <h3>En vente</h3>
-    {#each listed as t (t.id)}
-      <div class="item"><span>{kamas(t.quantity)} × <CopyName name={name(t.item)} /></span><b class="num">{kamas(t.price)}</b>
-        <span class="mut">{ago(t.at)}{t.changes ? `, ${plural(t.changes, 'changement')} de prix` : ''}</span></div>
-      <div class="buttons">
-        <button class="btn" aria-label={`Vendu : ${name(t.item)}`} onclick={() => change({ sold: t.id })}>Vendu</button>
-        <button class="btn" aria-label={`Changer le prix : ${name(t.item)}`} aria-expanded={repricing === t.id} onclick={() => startReprice(t)}>Changer le prix</button>
-        <button class="btn" aria-label={`Retiré : ${name(t.item)}`} onclick={() => change({ withdraw: t.id })}>Retiré</button>
-      </div>
-      {#if repricing === t.id}
-        <form onsubmit={reprice}>
-          <div class="row"><span class="grow">Nouveau prix</span><input class="wide" aria-label="Nouveau prix" inputmode="decimal" autocomplete="off" bind:value={newPrice} /></div>
-          <div class="row"><span class="grow">Frais payés<br /><span class="mut">Vide : {String(tax / 100).replace('.', ',')} % du nouveau prix</span></span><input class="wide" aria-label="Frais payés" inputmode="decimal" autocomplete="off" bind:value={fee} /></div>
-          <div class="buttons"><button class="btn">Enregistrer</button></div>
-        </form>
-      {/if}
-    {:else}<p class="mut">Rien en vente.</p>{/each}
-
+  {#if view && !picked}
+    <div class="head"><h3>En vente</h3>{#if !pasting}<button class="small-link" onclick={() => (pasting = true)}>Coller le chat</button>{/if}</div>
     {#if pasting}
-      <textarea aria-label="Texte du chat" placeholder={'Colle ici les lignes du chat :\nBanque : + 12 000 Kamas (vente : 100 Sable Fin).'} bind:value={text} oninput={() => (read = null)}></textarea>
-      {#if read}
-        {#each read.sales.found as s, i (i)}<label class="row"><input type="checkbox" bind:checked={checked[i]} /><span class="grow">{kamas(s.quantity)} × {read.names[s.item]}{#if read.sales.known[i]}<br /><span class="mut">déjà notée</span>{/if}</span><span class="num">{kamas(s.price)}</span></label>
-        {:else}<p class="mut">Aucune vente reconnue dans ce texte.</p>{/each}
-        {#each read.sales.unknown as line, i (i)}<p class="warn">Objet pas reconnu : {line}</p>{/each}
-      {/if}
-      <div class="buttons">
-        {#if read?.sales.found.length}<button class="btn" disabled={!chosen.length} onclick={addSales}>Ajouter {plural(chosen.length, 'vente')}</button>
-        {:else}<button class="btn" disabled={!text.trim()} onclick={readChat}>Lire</button>{/if}
-        <button class="btn" onclick={closePaste}>Annuler</button>
+      <div class="paste">
+        <textarea aria-label="Texte du chat" placeholder={'Colle ici les lignes du chat :\nBanque : + 12 000 Kamas (vente : 100 Sable Fin).'} bind:value={text} oninput={() => (read = null)}></textarea>
+        {#if read}
+          {#each read.sales.found as s, i (i)}<label class="row"><input type="checkbox" bind:checked={checked[i]} /><span class="grow">{kamas(s.quantity)} × {read.names[s.item]}{#if read.sales.known[i]}<br /><span class="mut">déjà notée</span>{/if}</span><span class="num">{kamas(s.price)}</span></label>
+          {:else}<p class="mut">Aucune vente reconnue dans ce texte.</p>{/each}
+          {#each read.sales.unknown as line, i (i)}<p class="warn">Objet pas reconnu : {line}</p>{/each}
+        {/if}
+        <div class="buttons">
+          {#if read?.sales.found.length}<button class="btn" disabled={!chosen.length} onclick={addSales}>Ajouter {plural(chosen.length, 'vente')}</button>
+          {:else}<button class="btn" disabled={!text.trim()} onclick={readChat}>Lire</button>{/if}
+          <button class="btn" onclick={closePaste}>Annuler</button>
+        </div>
       </div>
-    {:else}<div class="buttons"><button class="btn" onclick={() => (pasting = true)}>Coller le chat</button></div>{/if}
-
-    <h3>Bilan</h3>
-    <div class="row choice" role="radiogroup" aria-label="Durée">
-      {#each periods as p (p.days)}<label><input type="radio" name="period" checked={days === p.days} onchange={() => (days = p.days)} /> {p.name}</label>{/each}
+    {/if}
+    <div class="list">
+      {#each cut(listed, 'listed', Infinity) as t (t.id)}
+        <div class="sale">
+          <span class="what">{kamas(t.quantity)} × <CopyName name={name(t.item)} /></span>{#key t.price}<b class="num bump">{kamas(t.price)}</b>{/key}
+          <span class="mut">{ago(t.at)}{t.changes ? `, ${plural(t.changes, 'changement')} de prix` : ''}</span>
+          <span class="acts">
+            <button aria-label={`Vendu : ${name(t.item)}`} title="Vendu" onclick={() => change({ sold: t.id })}><Icon name="check" /></button>
+            <button aria-label={`Changer le prix : ${name(t.item)}`} title="Changer le prix" aria-expanded={repricing === t.id} onclick={() => startReprice(t)}><Icon name="edit" /></button>
+            <button aria-label={`Retiré : ${name(t.item)}`} title="Retiré de l'HDV" onclick={() => change({ withdraw: t.id })}><Icon name="out" /></button>
+          </span>
+          {#if repricing === t.id}
+            <form class="reprice" onsubmit={reprice}>
+              <div class="fields">
+                <label>Nouveau prix<input aria-label="Nouveau prix" inputmode="decimal" autocomplete="off" bind:value={newPrice} /></label>
+                <label>Frais payés<input aria-label="Frais payés" inputmode="decimal" autocomplete="off" placeholder={`${String(tax / 100).replace('.', ',')} % du prix`} bind:value={fee} /></label>
+              </div>
+              <button class="btn">Enregistrer</button>
+            </form>
+          {/if}
+        </div>
+      {:else}<p class="empty"><b>Rien en vente</b>{app.settings.panels.network.enabled ? "Mets un objet en vente à l'HDV : il s'ajoute ici tout seul." : "Active l'écoute réseau dans les réglages pour que tes ventes s'ajoutent toutes seules, ou note-les ici."}</p>{/each}
     </div>
-    <div class="row"><span class="grow">Ventes</span><span class="num">{kamas(view.summary.sold)}</span></div>
-    <div class="row"><span class="grow">Achats</span><span class="num">{signed(-view.summary.bought)}</span></div>
-    <div class="row"><span class="grow">Taxes et frais</span><span class="num">{signed(-view.summary.fees)}</span></div>
-    <p class="sum" data-testid="balance"><b>Bilan</b><b class="num">{signed(view.summary.balance)} kamas</b></p>
+    {#if listed.length > 5}<button class="more" onclick={() => (whole.listed = !whole.listed)}>{whole.listed ? 'Seulement les dernières' : `Voir les ${listed.length} objets en vente`}</button>{/if}
+
+    <div class="pick period" role="radiogroup" aria-label="Durée">
+      {#each periods as p (p.days)}<label><input type="radio" name="period" checked={days === p.days} onchange={() => (days = p.days)} />{p.name}</label>{/each}
+    </div>
+    <div class="line"><span class="grow">Ventes</span><span class="num">{kamas(view.summary.sold)}</span></div>
+    <div class="line"><span class="grow">Achats</span><span class="num">{signed(-view.summary.bought)}</span></div>
+    <div class="line"><span class="grow">Taxes et frais</span><span class="num">{signed(-view.summary.fees)}</span></div>
+    <p class="grand" data-testid="balance">Bilan{#key view.summary.balance}<b class="num bump">{signed(view.summary.balance)} kamas</b>{/key}</p>
     {#if view.summary.pending}<p class="mut">En vente : {kamas(view.summary.pending)} kamas, pas encore comptés</p>{/if}
     {#if view.summary.items.length}
       <h3>Par objet</h3>
-      {#each view.summary.items.slice(0, 20) as i (i.item)}<div class="row"><span class="grow">{name(i.item)}</span><span class={['num', { gain: i.balance > 0 }]}>{signed(i.balance)}</span></div>{/each}
+      {#each cut(view.summary.items, 'items', 20) as i (i.item)}<div class="line"><span class="grow">{name(i.item)}</span><span class={['num', { gain: i.balance > 0 }]}>{signed(i.balance)}</span></div>{/each}
+      {#if view.summary.items.length > 5 && !whole.items}<button class="more" onclick={() => (whole.items = true)}>Voir plus d'objets</button>{/if}
     {/if}
     {#if past.length}
       <h3>Dernières lignes</h3>
-      {#each past.slice(0, 15) as t (t.id)}
-        <div class="row"><span class="grow">{kamas(t.quantity)} × {name(t.item)}<br /><span class="mut">{states[t.state]} {ago(t.closedAt ?? t.at)}</span>
-            {#if t.guessed}<br /><span class="mut">Il n'était plus à l'HDV. <button class="small-link" aria-label={`Je l'avais repris : ${name(t.item)}`} onclick={() => change({ notSold: t.id })}>Je l'avais repris</button></span>{/if}</span><span class="num">{kamas(t.price)}</span>
-          <button class="mut link" aria-label={`Effacer : ${name(t.item)}`} title="Effacer cette ligne" onclick={() => change({ remove: t.id })}>✕</button></div>
-      {/each}
+      <div class="list">
+        {#each cut(past, 'past', 15) as t (t.id)}
+          <div class="past"><span class="grow">{kamas(t.quantity)} × {name(t.item)}<br /><span class="mut">{states[t.state]} {ago(t.closedAt ?? t.at)}</span>
+              {#if t.guessed}<br /><span class="mut">Il n'était plus à l'HDV. <button class="small-link" aria-label={`Je l'avais repris : ${name(t.item)}`} onclick={() => change({ notSold: t.id })}>Je l'avais repris</button></span>{/if}</span><span class="num">{kamas(t.price)}</span>
+            <button class="x" aria-label={`Effacer : ${name(t.item)}`} title="Effacer cette ligne" onclick={() => change({ remove: t.id })}><Icon name="close" /></button></div>
+        {/each}
+      </div>
+      {#if past.length > 5 && !whole.past}<button class="more" onclick={() => (whole.past = true)}>Voir plus de lignes</button>{/if}
     {/if}
   {/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
 <style>
-  .result { width: 100%; }
-  .choice { flex-wrap: wrap; gap: 4px 14px; }
-  .choice label { display: flex; align-items: center; gap: 6px; }
-  .wide { width: 104px; text-align: right; }
-  .item { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding-top: 6px; }
-  .item .mut { grid-column: 1 / -1; }
-  .gain { color: var(--ac); }
-  form { padding-bottom: 6px; }
   p { margin: 4px 0; }
+  form { padding-bottom: 8px; }
+  .wide { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .btn.main { margin-top: 8px; }
+  .paste { padding-bottom: 4px; }
+  .sale { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .sale > b { font-size: 16px; font-weight: 600; justify-self: end; }
+  .what { overflow-wrap: anywhere; }
+  .reprice { grid-column: 1 / -1; padding: 0; animation: arrive .16s ease-out; }
+  .period { margin: 14px 0 4px; }
+  .line, .past { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+  .past { min-height: 44px; line-height: 1.3; }
+  .gain { color: var(--ac); }
 </style>
