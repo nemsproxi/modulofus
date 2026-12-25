@@ -2,6 +2,8 @@
   import { listen } from '@tauri-apps/api/event'
   import { onMount } from 'svelte'
   import { backend, inTauri, sample, type AppState } from './api'
+  import CraftModule from './lib/CraftModule.svelte'
+  import JobsModule from './lib/JobsModule.svelte'
   import Launcher from './lib/Launcher.svelte'
   import WindowsModule from './lib/WindowsModule.svelte'
 
@@ -10,7 +12,15 @@
   let page: HTMLElement
 
   onMount(() => {
-    if (!inTauri) app = sample()
+    // Aperçu dans un navigateur : de vraies vues enregistrées remplacent le moteur.
+    if (!inTauri) {
+      if (import.meta.env.DEV) {
+        void import('./test/demo.json').then(({ default: demo }) => {
+          backend.invoke = async (command) => (demo as Record<string, unknown>)[command] as never
+          app = sample()
+        })
+      }
+    }
     const unlisten = inTauri ? listen<AppState>('state', (e) => (app = e.payload)) : null
     // Après l'abonnement, pour ne manquer aucun changement.
     void unlisten?.then(() => backend.invoke<AppState>('get_state')).then((s) => (app = s))
@@ -23,6 +33,9 @@
 <svelte:window oncontextmenu={(e) => e.preventDefault()} />
 <div bind:this={page}>
   {#if app}
-    {#if label === 'windows'}<WindowsModule state={app} />{:else}<Launcher state={app} />{/if}
+    {#if label === 'windows'}<WindowsModule state={app} />
+    {:else if label === 'craft'}<CraftModule state={app} />
+    {:else if label === 'jobs'}<JobsModule state={app} />
+    {:else}<Launcher state={app} />{/if}
   {/if}
 </div>

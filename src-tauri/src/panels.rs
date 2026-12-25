@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const LAUNCHER: &str = "launcher";
-const MAX_HEIGHT: f64 = 680.0;
+const MAX_HEIGHT: f64 = 700.0;
 
 pub fn label(id: ModuleId) -> &'static str {
     match id {
@@ -118,6 +118,11 @@ pub fn show_module(handle: &AppHandle, app: &Arc<App>, id: ModuleId) {
         }
     });
     let _ = show(handle, app, label(id));
+    // Déjà ouverte mais cachée derrière le jeu : on la ramène devant.
+    if let Some(window) = handle.get_webview_window(label(id)) {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }
 
 pub fn set_enabled(handle: &AppHandle, app: &Arc<App>, id: ModuleId, on: bool) {
@@ -146,14 +151,27 @@ pub fn set_pinned(handle: &AppHandle, app: &Arc<App>, label: &str, on: bool) {
     }
 }
 
-/// Ajuste la hauteur au contenu.
+/// Ajuste la hauteur au contenu, et remonte la fenêtre si elle dépasse en bas de l'écran.
 pub fn fit(window: &WebviewWindow, height: f64) {
-    let _ = window.set_size(LogicalSize::new(width(window.label()), height.clamp(40.0, MAX_HEIGHT)));
+    let height = height.clamp(40.0, MAX_HEIGHT);
+    let _ = window.set_size(LogicalSize::new(width(window.label()), height));
+    let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { return };
+    let height = (height * window.scale_factor().unwrap_or(1.0)).round() as i32;
+    let screens = game::screens();
+    let Some(s) = screens.iter().find(|s| (s.x..s.x + s.w).contains(&rect.x) && (s.y..s.y + s.h).contains(&rect.y)) else {
+        return;
+    };
+    let y = rect.y.min(s.y + s.h - height).max(s.y);
+    if y != rect.y {
+        let _ = window.set_position(PhysicalPosition::new(rect.x, y));
+    }
 }
 
 /// Met toutes les fenêtres en accord avec les réglages, au lancement et après un import.
 pub fn apply_all(handle: &AppHandle, app: &Arc<App>) {
-    let _ = show(handle, app, LAUNCHER);
+    if let Err(e) = show(handle, app, LAUNCHER) {
+        crate::report(&format!("La fenêtre de ModuloFus n'a pas pu s'ouvrir : {e}"));
+    }
     for (id, state) in app.settings().panels {
         let existing = handle.get_webview_window(label(id));
         if state.enabled && state.visible {

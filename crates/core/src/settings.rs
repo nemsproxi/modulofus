@@ -1,3 +1,4 @@
+use crate::files::{self, Loaded};
 use crate::geometry::Rect;
 use crate::input::{Action, MouseButton, Router, Trigger};
 use serde::{Deserialize, Serialize};
@@ -95,32 +96,13 @@ fn parse(text: &str) -> Result<Settings, String> {
     Ok(settings)
 }
 
-/// Lit les réglages. Un fichier illisible est mis de côté, et un avertissement est renvoyé.
-pub fn load(path: &Path) -> (Settings, Option<String>) {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return (Settings::default(), None),
-        Err(e) => return (Settings::default(), Some(format!("Réglages inaccessibles : {e}"))),
-    };
-    match parse(&text) {
-        Ok(settings) => (settings, None),
-        Err(reason) => {
-            let backup = path.with_extension("abime.json");
-            let kept = fs::rename(path, &backup).is_ok();
-            let end = if kept { format!(" L'ancien fichier est gardé : {}", backup.display()) } else { String::new() };
-            (Settings::default(), Some(format!("{reason} Les réglages de départ sont utilisés.{end}")))
-        }
-    }
+/// Lit les réglages. `writable` est faux si le fichier en place ne doit pas être remplacé.
+pub fn open(path: &Path) -> Loaded<Settings> {
+    files::load(path, parse)
 }
 
-/// Écrit à côté puis renomme : le fichier en place n'est jamais à moitié écrit.
 pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let draft = path.with_extension("tmp");
-    fs::write(&draft, serde_json::to_string_pretty(settings)?)?;
-    fs::rename(draft, path)
+    files::save(path, settings)
 }
 
 pub fn import(path: &Path) -> Result<Settings, String> {
@@ -131,6 +113,10 @@ pub fn import(path: &Path) -> Result<Settings, String> {
 mod tests {
     use super::*;
 
+    fn load(path: &Path) -> (Settings, Option<String>) {
+        let loaded = open(path);
+        (loaded.value.unwrap_or_default(), loaded.warning)
+    }
     fn dir() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
     }
@@ -169,6 +155,25 @@ mod tests {
         assert_eq!(s, Settings::default());
         assert!(warning.is_some());
         assert_eq!(fs::read_to_string(d.path().join("settings.abime.json")).unwrap(), "{oups");
+    }
+    #[test]
+    fn octets_illisibles_mis_de_cote() {
+        let d = dir();
+        let path = d.path().join("settings.json");
+        fs::write(&path, [0x7b, 0xff, 0xfe, 0x00, 0x9c]).unwrap();
+        assert!(load(&path).1.is_some());
+        assert_eq!(fs::read(d.path().join("settings.abime.json")).unwrap(), [0x7b, 0xff, 0xfe, 0x00, 0x9c]);
+    }
+    #[test]
+    fn fichier_inaccessible_jamais_ecrase() {
+        // Un dossier à la place du fichier : la lecture échoue sans que le fichier soit abîmé.
+        let d = dir();
+        let path = d.path().join("settings.json");
+        fs::create_dir(&path).unwrap();
+        let loaded = files::load(&path, parse);
+        assert!(loaded.value.is_none() && loaded.warning.is_some() && !loaded.writable);
+        fs::remove_dir(&path).unwrap();
+        assert!(files::load(&path, parse).writable, "fichier absent");
     }
     #[test]
     fn champ_manquant() {

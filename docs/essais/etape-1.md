@@ -7,7 +7,7 @@ Ouvre trois comptes Dofus en mode fenêtré, puis ModuloFus.
 - [ ] Les fenêtres s'aimantent entre elles et aux bords de l'écran
 - [ ] Déplacer la fenêtre principale entraîne celles qui lui sont collées
 - [ ] Épingle active : la fenêtre reste par-dessus Dofus. Inactive : elle passe derrière
-- [ ] La croix masque un module, et un clic sur son nom le rouvre
+- [ ] La croix masque un module, un clic sur son nom le rouvre, sans bouton en trop dans la barre des tâches
 - [ ] Tout est retrouvé au redémarrage
 
 ## Fenêtres et souris

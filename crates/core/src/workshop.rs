@@ -2,12 +2,12 @@
 
 use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
 use crate::cost::{Calculator, Cost, Way};
+use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
 use crate::prices::{Journal, Offer, Reading, Source, AVERAGE, LOTS};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::{fs, io};
 
 /// Le coût d'un craft est comparé sur une série, pour tenir compte des lots.
 const BATCH: u64 = 10;
@@ -204,32 +204,24 @@ pub struct Workshop {
     prefs: Prefs,
     path: PathBuf,
     dirty: bool,
+    writable: bool,
 }
 
 impl Workshop {
     /// Ouvre l'atelier. Le second résultat est un avertissement à afficher.
     pub fn open(dir: &Path) -> (Self, Option<String>) {
         let path = dir.join("atelier.json");
-        let mut warning = None;
-        let prefs = match fs::read_to_string(&path) {
-            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
-                let _ = fs::rename(&path, path.with_extension("abime.json"));
-                warning = Some("Le fichier de l'atelier était abîmé : suivis et liste de courses sont vides. L'ancien fichier est gardé.".into());
-                Prefs::default()
-            }),
-            Err(e) => {
-                if e.kind() != io::ErrorKind::NotFound {
-                    warning = Some(format!("Atelier inaccessible : {e}"));
-                }
-                Prefs::default()
-            }
-        };
+        let loaded = files::load(&path, |text| {
+            serde_json::from_str::<Prefs>(text).map_err(|_| "Le fichier de l'atelier est abîmé.".to_string())
+        });
+        let mut warning = loaded.warning;
         let prices = dir.join("prix.jsonl");
         let journal = Journal::open(&prices).unwrap_or_else(|e| {
             warning = Some(format!("Historique des prix inaccessible : {e}"));
             Journal::empty(&prices)
         });
-        (Self { catalog: Catalog::embedded(), journal, prefs, path, dirty: false }, warning)
+        let prefs = loaded.value.unwrap_or_default();
+        (Self { catalog: Catalog::embedded(), journal, prefs, path, dirty: false, writable: loaded.writable }, warning)
     }
 
     pub fn prefs(&self) -> &Prefs {
@@ -246,15 +238,10 @@ impl Workshop {
         if !self.dirty {
             return Ok(());
         }
-        let draft = self.path.with_extension("tmp");
-        let write = || -> io::Result<()> {
-            if let Some(parent) = self.path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::write(&draft, serde_json::to_string(&self.prefs)?)?;
-            fs::rename(&draft, &self.path)
-        };
-        write().map_err(|e| format!("L'atelier n'a pas pu être enregistré : {e}"))?;
+        if !self.writable {
+            return Err("Atelier non enregistré : son fichier était inaccessible au lancement.".into());
+        }
+        files::save(&self.path, &self.prefs).map_err(|e| format!("L'atelier n'a pas pu être enregistré : {e}"))?;
         self.dirty = false;
         Ok(())
     }

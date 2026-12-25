@@ -34,8 +34,8 @@ test("le nom d'un module rouvre sa fenêtre", async () => {
 })
 test('les modules à venir sont grisés', () => {
   show(Launcher)
-  expect(screen.getAllByText('Bientôt')).toHaveLength(3)
-  expect(screen.queryByRole('switch', { name: 'Prix & craft' })).toBeNull()
+  expect(screen.getAllByText('Bientôt')).toHaveLength(1)
+  expect(screen.queryByRole('switch', { name: 'Ganymède' })).toBeNull()
 })
 test('la croix masque sans couper le module', async () => {
   show(WindowsModule)
@@ -88,7 +88,7 @@ test('sans raccourci pour couper, le bandeau ne ment pas', () => {
 })
 test('administrateur et avertissement', async () => {
   show(Launcher, (s) => { s.needsAdmin = true; s.warning = 'Fichier abîmé.' })
-  expect(screen.getByText('Dofus est lancé en administrateur. Relance ModuloFus en administrateur.')).toBeInTheDocument()
+  expect(screen.getByText('Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l\'horloge), puis relance-le en administrateur.')).toBeInTheDocument()
   await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Fermer' }))
   expect(invoke).toHaveBeenCalledWith('dismiss_warning')
 })
@@ -120,6 +120,20 @@ test('un raccourci par personnage', async () => {
   show(Settings)
   await user.click(screen.getByRole('button', { name: 'Prune : aucun' }))
   expect(invoke).toHaveBeenCalledWith('set_binding', { action: { account: 'Prune' }, trigger: { mouse: 'middle' } })
+})
+test('les raccourcis des absents restent visibles, et deux comptes du même nom ne cassent rien', async () => {
+  show(Settings, (s) => {
+    s.accounts[0].name = 'Prune'
+    s.settings.bindings.push([{ mouse: 'middle' }, { account: 'Mangue' }])
+  })
+  expect(screen.getAllByRole('button', { name: 'Prune : aucun' })).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: 'Retirer : Mangue' }))
+  expect(invoke).toHaveBeenCalledWith('set_binding', { action: { account: 'Mangue' }, trigger: null })
+})
+test('module coupé : les raccourcis ne se changent pas', () => {
+  show(Settings, (s) => { s.settings.panels.windows.enabled = false })
+  expect(screen.getByRole('button', { name: 'Fenêtre suivante : Souris 5' })).toBeDisabled()
+  expect(screen.getByText('Active « Fenêtres & souris » pour changer les raccourcis.')).toBeInTheDocument()
 })
 test('la méthode du clic se choisit', async () => {
   show(Settings)

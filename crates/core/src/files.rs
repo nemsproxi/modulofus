@@ -1,0 +1,61 @@
+//! Fichiers de réglages : lecture prudente et écriture sans risque de fichier à moitié écrit.
+
+use serde::Serialize;
+use std::{fs, io, path::Path, thread::sleep, time::Duration};
+
+pub struct Loaded<T> {
+    /// `None` : fichier absent, abîmé ou inaccessible.
+    pub value: Option<T>,
+    pub warning: Option<String>,
+    /// Faux si le fichier existe mais n'a pas pu être lu : il ne faut pas l'écraser.
+    pub writable: bool,
+}
+
+/// Lit un fichier. S'il est abîmé, il est mis de côté sous le nom « ….abime.json ».
+pub fn load<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> Loaded<T> {
+    // Un antivirus ou une sauvegarde peut bloquer le fichier un court instant.
+    let mut read = fs::read(path);
+    for _ in 0..5 {
+        match &read {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                sleep(Duration::from_millis(60));
+                read = fs::read(path);
+            }
+            _ => break,
+        }
+    }
+    let bytes = match read {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Loaded { value: None, warning: None, writable: true },
+        Err(e) => {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let warning = format!("{name} est inaccessible ({e}). Rien ne sera enregistré : relance ModuloFus.");
+            return Loaded { value: None, warning: Some(warning), writable: false };
+        }
+    };
+    let parsed = String::from_utf8(bytes).map_err(|_| "Ce fichier est illisible.".to_string()).and_then(|t| parse(&t));
+    match parsed {
+        Ok(value) => Loaded { value: Some(value), warning: None, writable: true },
+        Err(reason) => {
+            let backup = path.with_extension("abime.json");
+            let kept = fs::rename(path, &backup).is_ok();
+            let end = if kept {
+                format!(" L'ancien fichier est gardé : {}", backup.display())
+            } else {
+                " Rien ne sera enregistré pour ne pas l'effacer.".into()
+            };
+            let warning = format!("{reason} Les valeurs de départ sont utilisées.{end}");
+            Loaded { value: None, warning: Some(warning), writable: kept }
+        }
+    }
+}
+
+/// Écrit à côté puis renomme.
+pub fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let draft = path.with_extension("tmp");
+    fs::write(&draft, serde_json::to_string_pretty(value)?)?;
+    fs::rename(draft, path)
+}

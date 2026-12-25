@@ -8,8 +8,8 @@
   let settings = $state(false)
   const modules: { id: ModuleId; name: string; ready: boolean }[] = [
     { id: 'windows', name: 'Fenêtres & souris', ready: true },
-    { id: 'craft', name: 'Prix & craft', ready: false },
-    { id: 'jobs', name: 'Métiers', ready: false },
+    { id: 'craft', name: 'Prix & craft', ready: true },
+    { id: 'jobs', name: 'Métiers', ready: true },
     { id: 'ganymede', name: 'Ganymède', ready: false },
   ]
 </script>
@@ -25,7 +25,7 @@
       <button class="btn" onclick={() => backend.invoke('dismiss_warning')}>Fermer</button></div>
   {/if}
   {#if app.needsAdmin}
-    <p class="warn">Dofus est lancé en administrateur. Relance ModuloFus en administrateur.</p>
+    <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
   {/if}
   {#if settings}
     <Settings state={app} />

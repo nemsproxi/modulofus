@@ -25,12 +25,12 @@ pub fn same_shape(a: &Client, b: &Client) -> bool {
     (p - q).abs() * 100 <= p.max(q)
 }
 
-/// Fenêtres où refaire le clic : ni la source, ni les réduites, ni les décochées.
+/// Fenêtres où refaire le clic : ni la source, ni les réduites, ni les décochées, ni les écrans de connexion.
 pub fn targets(source: WindowId, accounts: &[Account], unchecked: &[String]) -> Vec<WindowId> {
     accounts
         .iter()
         .filter(|a| a.id != source && !a.minimized)
-        .filter(|a| a.name.as_ref().is_none_or(|n| !unchecked.contains(n)))
+        .filter(|a| a.name.as_ref().is_some_and(|n| !unchecked.contains(n)))
         .map(|a| a.id)
         .collect()
 }
@@ -63,7 +63,8 @@ mod tests {
     #[test]
     fn cibles() {
         let a = |id, name: &str, minimized| Account { id, name: Some(name.into()), minimized };
-        let all = [a(1, "A", false), a(2, "B", true), a(3, "C", false), a(4, "D", false)];
+        let login = Account { id: 5, name: None, minimized: false };
+        let all = [a(1, "A", false), a(2, "B", true), a(3, "C", false), a(4, "D", false), login];
         assert_eq!(targets(1, &all, &["C".into()]), vec![4]);
     }
 }

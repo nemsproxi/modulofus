@@ -56,12 +56,17 @@ pub fn repeat(method: ClickMethod, source: WindowId, x: i32, y: i32, targets: &[
         }
     }
     let mut cursor = POINT::default();
-    let moved = method == ClickMethod::Foreground && unsafe { GetCursorPos(&mut cursor) }.is_ok();
+    let moved = method == ClickMethod::Foreground && !targets.is_empty() && unsafe { GetCursorPos(&mut cursor) }.is_ok();
+    if moved {
+        // Le jeu doit d'abord avoir vu le clic du joueur.
+        sleep(PRESS);
+    }
     for &id in targets {
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let Some(to) = game::client(id) else { continue };
+        // Fermée ou réduite entre-temps : sautée.
+        let Some(to) = game::client(id).filter(|c| c.w > 0 && c.h > 0) else { continue };
         let (px, py) = map_point(start.x, start.y, &from, &to);
         match method {
             ClickMethod::Background => background(id, px, py),

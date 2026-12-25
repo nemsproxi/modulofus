@@ -7,7 +7,7 @@ mod common;
 
 use common::*;
 use modulofus_core::input::{Action, InputEvent, MouseButton, Trigger};
-use modulofus_core::settings::ModuleId;
+use modulofus_core::settings::{ClickMethod, ModuleId};
 use modulofus_win::{engine::{App, AppState, Ui}, game};
 use std::sync::{Arc, Mutex};
 use std::{thread, time::Duration};
@@ -120,6 +120,70 @@ fn repete_le_clic_sur_les_comptes_coches_puis_f8() {
     b.press(left, p.x, p.y);
     thread::sleep(Duration::from_millis(300));
     assert_eq!(CLICKS.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn repart_de_la_fenetre_choisie_a_la_main() {
+    let _g = start();
+    let (kiwi, _prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_order(vec!["Kiwi".into(), "Prune".into(), "Mangue".into()]);
+    // Plusieurs fois, pour tomber entre deux relevés de la liste des fenêtres.
+    for _ in 0..4 {
+        game::activate(kiwi.0);
+        thread::sleep(Duration::from_millis(620));
+        game::activate(mangue.0);
+        // Bien moins que les 500 ms du relevé, mais assez pour que la fenêtre ait fini de s'activer.
+        thread::sleep(Duration::from_millis(60));
+        b.press(X2, 5, 5);
+        assert!(wait_for(|| game::foreground() == Some(kiwi.0)), "après Mangue vient Kiwi : devant {:?}, k {} p {} m {}", game::foreground(), kiwi.0, _prune.0, mangue.0);
+    }
+}
+
+#[test]
+fn clic_pendant_une_repetition_fenetre_par_fenetre() {
+    let _g = start();
+    let (kiwi, prune, mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_click_method(ClickMethod::Foreground);
+    b.app.set_repeat(true);
+    game::activate(kiwi.0);
+    let mut p = POINT { x: 50, y: 70 };
+    unsafe { ClientToScreen(kiwi.hwnd(), &mut p).unwrap() };
+    let left = Trigger::Mouse(MouseButton::Left);
+    b.press(left, p.x, p.y);
+    // Le joueur reclique pendant que les autres comptes passent devant.
+    assert!(wait_for(|| game::foreground() != Some(kiwi.0)));
+    let front = if game::foreground() == Some(prune.0) { &prune } else { &mangue };
+    let mut q = POINT { x: 20, y: 90 };
+    unsafe { ClientToScreen(front.hwnd(), &mut q).unwrap() };
+    b.press(left, q.x, q.y);
+    thread::sleep(Duration::from_millis(1200));
+    assert_eq!(game::foreground(), Some(kiwi.0), "on revient sur le compte de départ");
+    let mut clicks: Vec<isize> = CLICKS.lock().unwrap().iter().map(|c| c.0).collect();
+    clicks.sort();
+    let mut expected = [prune.0, mangue.0];
+    expected.sort();
+    assert_eq!(clicks, expected);
+}
+
+#[test]
+fn f8_annonce_meme_quand_la_file_est_pleine() {
+    let _g = start();
+    let (kiwi, _prune, _mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    b.app.set_repeat(true);
+    game::activate(kiwi.0);
+    let mut p = POINT { x: 50, y: 70 };
+    unsafe { ClientToScreen(kiwi.hwnd(), &mut p).unwrap() };
+    for _ in 0..12 {
+        b.press(Trigger::Mouse(MouseButton::Left), p.x, p.y);
+    }
+    b.press(F8, 0, 0);
+    assert!(wait_for(|| b.repeats.lock().unwrap().last() == Some(&false)));
 }
 
 #[test]

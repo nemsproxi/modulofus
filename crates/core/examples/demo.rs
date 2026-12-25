@@ -1,0 +1,53 @@
+//! Écrit les vues réelles de l'atelier dans `ui/src/test/demo.json`, pour les tests et l'aperçu de l'interface.
+//! `cargo run -p modulofus-core --example demo`
+
+use modulofus_core::{catalog::ItemId, workshop::Workshop};
+use serde_json::json;
+use std::path::Path;
+
+fn main() {
+    let dir = std::env::temp_dir().join("modulofus-demo");
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut w = Workshop::open(&dir).0;
+    let id = |w: &Workshop, name: &str| -> ItemId { w.search(name, false).into_iter().find(|i| i.name == name).unwrap().id };
+    let day = 86_400;
+    let now = 1_798_200_000;
+    let mut set = |name: &str, lot: u32, price: u64, at: i64| {
+        let item = id(&w, name);
+        w.set_price(item, lot, Some(price), at).unwrap();
+        item
+    };
+    for (i, price) in [39_000, 40_500, 38_000, 44_000, 43_000, 41_500].into_iter().enumerate() {
+        set("Anneau Ouroboulos", 1, price, now - (5 - i as i64) * day);
+    }
+    let scale = set("Écailles d'Ouroboulos", 1, 820, now);
+    set("Boule de Boulépique", 1, 1450, now);
+    set("Sable Fin", 1, 60, now - 3 * day);
+    set("Sable Fin", 10, 500, now - 3 * day);
+    set("Carapace du Mantiscore", 1, 2300, now);
+    let sub = set("Substrat de Fascine", 1, 3900, now);
+    let ring = set("Anneau Ouroboulos", 1, 41_500, now);
+    for (item, _) in w.catalog.recipe(sub).unwrap().ingredients.clone() {
+        w.set_price(item, 1, Some(90), now).unwrap();
+    }
+    let gelano = id(&w, "Gelano");
+    w.follow(ring, true);
+    w.follow(gelano, true);
+    w.set_basket(ring, 2);
+    w.set_stock(scale, 5);
+    w.change(|p| (p.job.from, p.job.to) = (80, 84));
+    let out = json!({
+        "now": now,
+        "craft_prefs": w.prefs(),
+        "craft_search": w.search("ouroboulos", true),
+        "craft_sheet": w.sheet(ring, now),
+        "incomplete": w.sheet(gelano, now),
+        "resource": w.sheet(scale, now),
+        "craft_history": w.history(ring),
+        "craft_ranking": w.ranking(now),
+        "craft_shopping": w.shopping(now),
+        "job_plan": w.job(now),
+    });
+    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
+    std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
+}

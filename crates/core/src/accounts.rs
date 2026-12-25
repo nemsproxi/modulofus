@@ -29,10 +29,12 @@ pub fn merge_order(old: &[String], names: Vec<String>) -> Vec<String> {
     names.into_iter().chain(absent).collect()
 }
 
-/// Le titre commence par le nom du personnage, ou par « Dofus » avant la connexion.
+/// Le titre commence par le nom du personnage, ou par « Dofus » (et parfois sa version) avant la connexion.
 pub fn character_name(title: &str) -> Option<String> {
     let name = title.split(" - ").next().unwrap_or_default().trim();
-    (!name.is_empty() && name != "Dofus").then(|| name.to_string())
+    let login = name == "Dofus"
+        || name.strip_prefix("Dofus ").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    (!name.is_empty() && !login).then(|| name.to_string())
 }
 
 /// Range les fenêtres selon `order` ; les personnages inconnus suivent, par identifiant.
@@ -78,8 +80,12 @@ mod tests {
         assert_eq!(character_name("Kiwi-Bleu - Iop - 3.8.4.9 - Release"), Some("Kiwi-Bleu".into()));
     }
     #[test]
+    fn un_personnage_peut_commencer_par_dofus() {
+        assert_eq!(character_name("Dofusien - Iop - 3"), Some("Dofusien".into()));
+    }
+    #[test]
     fn connexion_sans_nom() {
-        for title in ["Dofus", "Dofus - 3.8.4.9 - Release", ""] {
+        for title in ["Dofus", "Dofus - 3.8.4.9 - Release", "", "Dofus 3.8.4", "Dofus 3 - Release"] {
             assert_eq!(character_name(title), None, "{title}");
         }
     }
