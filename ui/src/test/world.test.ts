@@ -211,3 +211,11 @@ test('archimonstres sans compte ouvert ni capture', async () => {
   render(ArchiModule, { state: { ...sample(), accounts: [] } })
   expect(await screen.findByText(/Connecte un personnage/)).toBeInTheDocument()
 })
+test('chasse au trésor : la fenêtre s’ouvre, et un échec est dit', async () => {
+  render(TravelModule, { state: sample() })
+  await user.click(screen.getByRole('button', { name: 'Chasse au trésor' }))
+  expect(invoke).toHaveBeenCalledWith('hunt_open')
+  invoke.mockImplementation((async (c: string) => { if (c === 'hunt_open') throw 'pas ouverte' }) as never)
+  await user.click(screen.getByRole('button', { name: 'Chasse au trésor' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('pas ouverte')
+})

@@ -252,3 +252,24 @@ pub fn rescue(handle: &AppHandle) {
         }
     }
 }
+
+const HUNT: &str = "hunt";
+const HUNT_PAGE: &str = "https://dofusdb.fr/fr/tools/treasure-hunt";
+
+/// Outil de chasse au trésor de DofusDB, dans une petite fenêtre devant le jeu. Le site n'a accès à aucune commande de
+/// ModuloFus, et la fenêtre ne peut pas aller ailleurs que sur ce site.
+pub fn hunt(handle: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = handle.get_webview_window(HUNT) {
+        window.unminimize()?;
+        window.show()?;
+        return window.set_focus();
+    }
+    let page = HUNT_PAGE.parse().expect("adresse valide");
+    WebviewWindowBuilder::new(handle, HUNT, WebviewUrl::External(page))
+        .title("Chasse au trésor, DofusDB")
+        .inner_size(440.0, 700.0)
+        .always_on_top(true)
+        .on_navigation(|url| url.scheme() == "https" && matches!(url.host_str(), Some("dofusdb.fr" | "www.dofusdb.fr")))
+        .build()?;
+    Ok(())
+}

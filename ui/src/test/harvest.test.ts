@@ -18,14 +18,23 @@ beforeEach(() => {
 const at = (x: number, y: number, count = 1): Stop => ({ x, y, count, world: '' })
 const id = (name: string) => resources.find((r) => r.name === name)!.id
 
-test('données : chaque ressource a des cartes, et les quatre métiers sont là', () => {
-  expect(new Set(resources.map((r) => r.job))).toEqual(new Set(['Alchimiste', 'Bûcheron', 'Mineur', 'Paysan']))
+test('données : chaque ressource a des cartes, et les cinq métiers sont là', () => {
+  expect(new Set(resources.map((r) => r.job))).toEqual(new Set(['Alchimiste', 'Bûcheron', 'Mineur', 'Paysan', 'Pêcheur']))
+  const zones = new Set(fields(resources.map((r) => r.id)).map((z) => z.name))
+  for (const closed of ['Test conventionné', 'Cartes de combat', 'Tutoriel guidé']) expect(zones).not.toContain(closed)
   for (const r of resources) expect(fields([r.id]).length, r.name).toBeGreaterThan(0)
 })
 test('zones : la plus fournie d’abord, et deux ressources s’additionnent', () => {
   const [wheat, both] = [fields([id('Blé')]), fields([id('Blé'), id('Orge')])]
   expect(wheat.map((z) => z.count)).toEqual(wheat.map((z) => z.count).sort((a, b) => b - a))
   expect(both.reduce((s, z) => s + z.count, 0)).toBeGreaterThan(wheat.reduce((s, z) => s + z.count, 0))
+})
+test('poissons : un banc qui en donne deux n’est compté qu’une fois', () => {
+  const by = (...names: string[]) => new Map(fields(names.map(id)).map((z) => [z.key, z.count]))
+  const [one, two, both] = [by('Goujon'), by('Truite'), by('Goujon', 'Truite')]
+  for (const [key, count] of both) expect(count, key).toBe(Math.max(one.get(key) ?? 0, two.get(key) ?? 0))
+  // Deux tailles de bancs s'additionnent.
+  expect([...by('Goujon', 'Brochet').values()].reduce((s, n) => s + n, 0)).toBeGreaterThan([...one.values()].reduce((s, n) => s + n, 0))
 })
 test('circuit : boucle sans détour, cartes les plus fournies gardées', () => {
   const ring = [at(0, 0), at(3, 3), at(3, 0), at(0, 3), at(1, 0), at(2, 3), at(2, 0), at(1, 3)]

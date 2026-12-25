@@ -2,7 +2,7 @@
 """Fabrique ui/src/data/{lieux,almanax,archimonstres,butin,donjons,quetes,recolte}.json à partir des fichiers du jeu.
 
 Usage : python3 -I tools/monde.py VERSION DOSSIER [DOSSIER...]
-Fichiers de dofusdude/dofus3-main : fr, npcs, quests, quest_objectives, quest_steps, maps_information, subareas,
+Fichiers de dofusdude/dofus3-main : fr, npcs, quests, quest_objectives, quest_steps, maps_information, subareas, areas,
 monsters, dungeons, achievements, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
 worldmapsdata, monsterminibossesdata, skillsdata, maps.sqlite.
 
@@ -296,7 +296,9 @@ print(f"  {len(quests)} quêtes")
 # --- Récolte ---
 
 # Image posée sur la carte -> ressource. Trouvé en comparant les zones de chaque image à celles que le jeu donne à chaque
-# ressource. Les poissons partagent leurs images : ils n'y sont pas.
+# ressource. Les poissons partagent leurs bancs, petits, moyens ou grands : chaque banc est présent dans toutes les zones
+# de ses poissons.
+SMALL, MEDIUM, LARGE = [1018], [1021], [1839]
 LOOKS = {
     "Bois de Frêne": [650], "Bois de Châtaignier": [651], "Bois de Noyer": [652], "Bois de Chêne": [653],
     "Bois d'Érable": [654], "Bois d'If": [655], "Bois de Merisier": [656], "Bois d'Ébène": [657], "Bois de Charme": [658],
@@ -310,29 +312,46 @@ LOOKS = {
     "Ginseng": [3230], "Salikrone": [3555],
     "Fer": [1081], "Cuivre": [1075, 2200], "Bronze": [1074, 2188], "Kobalte": [1063, 2205], "Manganèse": [1078, 2206],
     "Étain": [1077, 2203], "Argent": [1072, 2186], "Bauxite": [1073], "Or": [1079, 2208], "Dolomite": [2202],
+    "Goujon": SMALL, "Greuvette": SMALL, "Truite": SMALL, "Crabe Sourimi": SMALL, "Poisson-Chaton": SMALL,
+    "Poisson Pané": SMALL, "Carpe d'Iem": SMALL,
+    "Sardine Brillante": MEDIUM, "Brochet": MEDIUM, "Dorade Grise": MEDIUM, "Perche": MEDIUM, "Raie Bleue": MEDIUM,
+    "Lotte": LARGE, "Bar Rikain": LARGE, "Morue": LARGE, "Tanche": LARGE, "Espadon": LARGE, "Poisskaille": LARGE,
+    "Kralamoure": [9248], "Anguille": [9255], "Requin Marteau-Faucille": [9256], "Patelle": [3552],
     "Silicate": [2209], "Obsidienne": [1290], "Écume de mer": [3553], "Cendrepierre": [7249, 7250],
 }
 skills = {s["gatheredRessourceItem"]: s for s in rows("skillsdata", "gatheredRessourceItem") if s["gatheredRessourceItem"] > 0}
 job_names = {2: "Bûcheron", 24: "Mineur", 26: "Alchimiste", 28: "Paysan", 36: "Pêcheur"}
 by_name = {item_names[i]: i for i in skills if i in item_names}
-looks = {look: by_name[name] for name, all_looks in LOOKS.items() for look in all_looks}
+looks = {}
+for name, all_looks in LOOKS.items():
+    for look in all_looks:
+        looks.setdefault(look, []).append(by_name[name])
+shared = {item: look for look, items in looks.items() if len(items) > 1 for item in items}
 base = next(f / "maps.sqlite" for f in folders if (f / "maps.sqlite").exists())
 
 
+# Cartes où un joueur ne va pas récolter : mode tactique, salon, tutoriel, expéditions.
+regions = {a["id"]: text(a["nameId"]) for a in rows("areas", "nameId")}
+
+
 def harvest_zones(item):
-    return {a["id"] for a in areas.values() if item in a["harvestables"]["Array"]}
+    closed = lambda a: regions.get(a["areaId"]) in ("Mode tactique", "Convention", "Expéditions") or text(a["nameId"]) == "Tutoriel guidé"
+    return {a["id"] for a in areas.values() if item in a["harvestables"]["Array"] and not closed(a)}
 
 
 points = {row for row in sqlite3.connect(f"file:{base}?mode=ro", uri=True).execute("select distinct mapId, cellId, gfxId from map_interactions") if row[2] in looks}
+areas_of = {i: harvest_zones(i) for i in by_name.values()}
 fields, left_out = {}, 0
 for map_id, _, look in points:
-    item, place = looks[look], maps.get(map_id)
+    place = maps.get(map_id)
     # Le jeu doit confirmer que cette ressource pousse dans cette zone.
-    if not place or place["subAreaId"] not in harvest_zones(item) or zone(place["subAreaId"]) is None or worlds.get(place["worldMap"]) == "Mappemondes":
+    here = [i for i in looks[look] if place and place["subAreaId"] in areas_of[i]]
+    if not here or zone(place["subAreaId"]) is None or worlds.get(place["worldMap"]) == "Mappemondes":
         left_out += 1
         continue
-    fields.setdefault(item, {}).setdefault(map_id, 0)
-    fields[item][map_id] += 1
+    for item in here:
+        fields.setdefault(item, {}).setdefault(map_id, 0)
+        fields[item][map_id] += 1
 field_worlds = ["", "intérieur"]
 
 
@@ -347,10 +366,10 @@ assert left_out < len(points) * 0.08, "trop de points hors des zones officielles
 write("recolte", {
     "version": version,
     "zones": zones,
-    # objet, nom, métier, niveau, puis [zone, x, y, nombre, monde]
+    # objet, nom, métier, niveau, puis [zone, x, y, nombre, monde], et le banc partagé ou 0
     "resources": sorted([
         [i, item_names[i], job_names[skills[i]["parentJobId"]], skills[i]["levelMin"],
-         sorted([zone(maps[m]["subAreaId"]), maps[m]["posX"], maps[m]["posY"], n, world_id(m)] for m, n in spots.items())]
+         sorted([zone(maps[m]["subAreaId"]), maps[m]["posX"], maps[m]["posY"], n, world_id(m)] for m, n in spots.items()), shared.get(i, 0)]
         for i, spots in fields.items()
     ], key=lambda r: (r[2], r[3], r[1])),
     "worlds": field_worlds,

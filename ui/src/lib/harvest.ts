@@ -2,27 +2,37 @@ import data from '../data/recolte.json'
 
 export interface Stop { x: number; y: number; world: string; count: number }
 export interface Resource { id: number; name: string; job: string; level: number }
-type Row = [number, string, string, number, [number, number, number, number, number][]]
+type Row = [number, string, string, number, [number, number, number, number, number][], number]
 
 const rows = data.resources as unknown as Row[]
 export const resources: Resource[] = rows.map(([id, name, job, level]) => ({ id, name, job, level }))
 export const jobs = [...new Set(resources.map((r) => r.job))]
 const spots = new Map(rows.map((r) => [r[0], r[4]]))
+/** Poissons d'une même taille : ils sortent des mêmes bancs. */
+const shared = new Map(rows.map((r) => [r[0], r[5]]))
 
 export interface Field { key: string; name: string; world: string; stops: Stop[]; count: number }
 
 /** Zones où poussent ces ressources, la plus fournie d'abord. */
 export function fields(ids: Iterable<number>): Field[] {
   const found = new Map<string, Map<string, Stop>>()
+  const counted = new Set<string>()
   for (const id of ids) {
+    const shoal = shared.get(id)
+    // Deux cartes peuvent partager leur position : un poisson ne s'écarte que devant un autre.
+    const mine: string[] = []
     for (const [zone, x, y, count, w] of spots.get(id) ?? []) {
       const world = data.worlds[w]
+      const place = `${shoal}|${zone}|${w}|${x},${y}|${count}`
+      if (shoal && counted.has(place)) continue
+      mine.push(place)
       const key = `${zone}|${w}`
       const stops = found.get(key) ?? found.set(key, new Map()).get(key)!
       const stop = stops.get(`${x},${y}`)
       if (stop) stop.count += count
       else stops.set(`${x},${y}`, { x, y, world, count })
     }
+    mine.forEach((p) => counted.add(p))
   }
   return [...found].map(([key, stops]) => {
     const list = [...stops.values()]

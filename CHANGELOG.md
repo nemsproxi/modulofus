@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.13
+- Corrige un arrêt possible de ModuloFus au démarrage dans la 0.1.12
+- Récolte : les poissons sont là, avec les bancs de chaque zone et leurs circuits. Un banc partagé par plusieurs poissons n'est compté qu'une fois
+- Déplacements : un bouton ouvre l'outil de chasse au trésor de DofusDB dans une petite fenêtre, devant le jeu
+
 ## 0.1.12
 - Nouveau module Tour de jeu : la suite de sorts qui frappe le plus avec tes PA, boosts compris, contre le boss choisi
 - Avec l'écoute réseau, ton équipement, tes panoplies et tes PA se remplissent tout seuls : il reste à choisir la classe, une fois

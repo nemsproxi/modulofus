@@ -51,6 +51,10 @@
     } catch (e) { error = String(e) }
     live.bump()
   }
+  async function hunt() {
+    error = ''
+    try { await backend.invoke('hunt_open') } catch (e) { error = String(e) }
+  }
   async function remove(p: Place) {
     try { await backend.invoke('desk_change', { change: { removePlace: p.id } }) } catch (e) { error = String(e) }
     live.bump()
@@ -97,7 +101,7 @@
       <input class="at" aria-label="Position" placeholder="-12,5" autocomplete="off" bind:value={position} />
       <button class="btn">Ajouter</button><button type="button" class="btn" onclick={() => { adding = false; error = '' }}>Annuler</button>
     </form>
-  {:else}<button class="btn add" onclick={() => (adding = true)}>Ajouter un lieu</button>{/if}
+  {:else}<div class="buttons"><button class="btn" onclick={() => (adding = true)}>Ajouter un lieu</button><button class="btn" title="Ouvre l'outil de DofusDB dans une petite fenêtre" onclick={hunt}>Chasse au trésor</button></div>{/if}
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
   <label class="row"><span class="grow mut">Commande copiée</span>
     <select aria-label="Commande copiée" value={mode} onchange={(e) => setMode(e.currentTarget.value)}>
@@ -116,7 +120,6 @@
   form { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
   .name { flex: 1 1 180px; }
   .at { width: 96px; }
-  .add { margin: 8px 0; }
   .place .warn { padding: 0; }
   .pos { color: var(--ac); }
   .star { width: 24px; height: 28px; display: grid; place-items: center; }

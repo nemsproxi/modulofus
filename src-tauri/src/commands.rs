@@ -213,6 +213,10 @@ pub async fn set_theme(app: Shared<'_>, theme: String) -> Reply {
     app.change(|s| s.theme = theme);
     Ok(())
 }
+#[tauri::command]
+pub async fn hunt_open(handle: AppHandle) -> Reply {
+    panels::hunt(&handle).map_err(|e| format!("La chasse au trésor n'a pas pu s'ouvrir : {e}"))
+}
 /// Ouvre une fiche dans le navigateur. Seuls les sites prévus sont acceptés.
 #[tauri::command]
 pub async fn open_site(url: String) -> Reply {

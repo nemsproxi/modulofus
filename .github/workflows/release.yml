@@ -39,6 +39,17 @@ jobs:
       - run: npm run build
       - run: cargo test --workspace --no-fail-fast -- --test-threads=1
       - run: npm run tauri build -- --bundles nsis
+      - name: Lancer l'appli pour de vrai
+        run: |
+          errors="$APPDATA/fr.modulofus.app/erreurs.txt"
+          for i in 1 2 3; do
+            target/release/modulofus.exe &
+            sleep 12
+            if test -s "$errors"; then cat "$errors"; exit 1; fi
+            tasklist //FI "IMAGENAME eq modulofus.exe" | grep -i modulofus.exe
+            taskkill //F //IM modulofus.exe
+            sleep 2
+          done
       - name: Publier
         env:
           GH_TOKEN: ${{ github.token }}

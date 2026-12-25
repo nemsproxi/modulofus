@@ -6,6 +6,7 @@ mod commands;
 mod crush;
 #[cfg(windows)]
 mod desk;
+#[cfg(windows)]
 mod ganymede;
 #[cfg(windows)]
 mod trades;
@@ -124,6 +125,7 @@ fn main() {
             trades::trades_read,
             ganymede::ganymede_step,
             ganymede::copy_text,
+            commands::hunt_open,
             commands::companion_open,
             commands::companion_choose,
             commands::companion_pin,
@@ -160,23 +162,25 @@ fn main() {
             let (book, trades_warning) = modulofus_core::trades::Trades::open(&folder);
             tauri_app.manage(trades::Book(std::sync::Mutex::new(book)));
             tauri_app.manage(panels::Targets::default());
+            tauri_app.manage(crush::Stands::default());
+            tauri_app.manage(crush::Mill(std::sync::Mutex::new(modulofus_core::crush::Crusher::open(&folder))));
+            tauri_app.manage(net::Net::new(&folder));
+            tauri_app.manage(screen::Watch::default());
+            tauri_app.manage(ganymede::Guide::new());
+            tauri_app.manage(app.clone());
+            // Tout ce qui précède doit être prêt avant le premier fil et la première fenêtre : un état demandé trop tôt
+            // arrête l'appli.
             for text in warning.into_iter().chain(desk_warning).chain(trades_warning) {
                 app.warn(text);
             }
-            tauri_app.manage(ganymede::Guide::new());
             ganymede::watch(handle.clone());
             desk::watch(handle.clone());
             update::start(&handle, &app);
             let flashed = app.clone();
             modulofus_win::alerts::listen(move |id| flashed.on_flash(id));
-            tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
-            tauri_app.manage(crush::Stands::default());
-            tauri_app.manage(crush::Mill(std::sync::Mutex::new(modulofus_core::crush::Crusher::open(&folder))));
-            tauri_app.manage(net::Net::new(&folder));
             net::watch(handle.clone());
-            tauri_app.manage(screen::Watch::default());
             // Sans elle, le reste de l'appli marche quand même.
             match screen::create(&handle) {
                 Ok(()) => screen::watch(handle.clone()),
