@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Fenêtres de ModuloFus","local":true,"windows":["*"],"permissions":["core:default","core:window:allow-start-dragging","dialog:allow-open","dialog:allow-save"]}}
