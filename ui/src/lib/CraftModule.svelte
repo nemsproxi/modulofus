@@ -76,81 +76,91 @@
       onkeydown={(e) => e.key === 'Enter' && found?.[0] && open(found[0].id)} />
     {#if found}
       <label class="row"><span class="grow mut">Ressources aussi</span><input type="checkbox" bind:checked={resources} /></label>
-      {#each found as item (item.id)}
-        <button class="row result link" onclick={() => open(item.id)}><span class="grow">{item.name}</span><span class="mut">{item.kind}, niv. {item.level}</span></button>
-      {:else}<p class="mut">Aucun objet trouvé</p>{/each}
+      <div class="list">
+        {#each found as item (item.id)}
+          <button class="row go" onclick={() => open(item.id)}><span class="grow">{item.name}</span><span class="mut">{item.kind}, niv. {item.level}</span></button>
+        {:else}<p class="mut">Aucun objet trouvé</p>{/each}
+      </div>
     {:else if selected !== null}
       {#key selected}<SheetView id={selected} oldAfter={prefs?.oldAfter ?? 24} />{/key}
-    {:else}<p class="mut">Survole un objet dans Dofus, ou cherche-le ici, pour comparer son craft et son prix HDV.</p>{/if}
+    {:else}<p class="empty"><b>Survole un objet dans Dofus</b>Son craft et son prix HDV se comparent ici tout seuls. Tu peux aussi le chercher.</p>{/if}
   {:else if tab === 'ranking'}
-    <div class="row" role="radiogroup" aria-label="Objets classés">
-      <label><input type="radio" name="scope" checked={!everything} onchange={() => (everything = false)} /> Mes objets suivis</label>
-      <label><input type="radio" name="scope" checked={everything} onchange={() => (everything = true)} /> Tous les crafts</label>
+    <div class="pick" role="radiogroup" aria-label="Objets classés">
+      <label><input type="radio" name="scope" checked={!everything} onchange={() => (everything = false)} />Mes objets suivis</label>
+      <label><input type="radio" name="scope" checked={everything} onchange={() => (everything = true)} />Tous les crafts</label>
     </div>
     {#if everything}<AllCraftsView {open} />{:else}
     {#if ranking.length}
-      <div class="row" role="radiogroup" aria-label="Trier">
-        <label><input type="radio" name="sort" checked={!percent} onchange={() => (percent = false)} /> En kamas</label>
-        <label><input type="radio" name="sort" checked={percent} onchange={() => (percent = true)} /> En %</label>
-      </div>
+      <div class="head"><h3>Bénéfice après taxe</h3>
+        <div class="pick unit" role="radiogroup" aria-label="Trier">
+          <label><input type="radio" name="sort" aria-label="En kamas" checked={!percent} onchange={() => (percent = false)} />Kamas</label>
+          <label><input type="radio" name="sort" aria-label="En %" checked={percent} onchange={() => (percent = true)} />%</label>
+        </div></div>
     {/if}
-    <ul>
+    <ul class="list">
       {#each sorted as s (s.item.id)}
-        <li class="row"><button class="grow link" onclick={() => open(s.item.id)}>{s.item.name}</button>
+        <li><button class="row go" onclick={() => open(s.item.id)}><span class="grow">{s.item.name}
+            {#if s.profit !== null && (s.craft.suspicious || s.priceSuspicious)}<br /><span class="warn">à vérifier</span>
+            {:else if s.profit !== null && (s.craft.old || s.priceOld)}<br /><span class="mut">prix anciens</span>{/if}</span>
           {#if s.profit !== null}
-            {#if s.craft.suspicious || s.priceSuspicious}<span class="warn">à vérifier</span>
-            {:else if s.craft.old || s.priceOld}<span class="mut">prix anciens</span>{/if}
-            <span class={['num', { gain: s.profit > 0 }]}>{s.craft.estimated || s.priceEstimated ? '≈ ' : ''}{percent && s.margin !== null ? `${signed(Math.round(s.margin / 100))} %` : signed(s.profit)}</span>
-          {:else}<span class="mut">{s.decision === 'noPrice' ? 'prix HDV ?' : 'incomplet'}</span>{/if}</li>
-      {:else}<li class="mut">Suis des objets avec l'étoile de leur fiche : ils seront classés ici.</li>{/each}
+            <b class={['num', { gain: s.profit > 0 }]}>{s.craft.estimated || s.priceEstimated ? '≈ ' : ''}{percent && s.margin !== null ? `${signed(Math.round(s.margin / 100))} %` : signed(s.profit)}</b>
+          {:else}<span class="mut">{s.decision === 'noPrice' ? 'prix HDV ?' : 'incomplet'}</span>{/if}</button></li>
+      {:else}<li class="empty"><b>Aucun objet suivi</b>Suis des objets avec l'étoile de leur fiche : ils seront classés ici.</li>{/each}
     </ul>
-    {#if ranking.length}<p class="mut">Bénéfice par objet, après taxe</p>{/if}
     {/if}
   {:else if tab === 'review' && review}
-    {#if review.length}<p class="mut">Tes objets suivis et tes courses dépendent de ces prix, les plus utiles d'abord.</p>{/if}
     {#if edited}
-      <div class="row"><b class="grow"><CopyName name={edited.name} /></b><button class="btn" onclick={() => (edited = null)}>Terminé</button></div>
+      <div class="head"><h2><CopyName name={edited.name} /></h2><button class="btn" onclick={() => (edited = null)}>Terminé</button></div>
       {#key edited.id}<PriceEditor id={edited.id} saved={live.bump} />{/key}
     {/if}
-    {#each review.filter((r) => r.item.id !== edited?.id) as { item, reason, uses, at } (item.id)}
-      <div class="row"><span class="grow"><CopyName name={item.name} /><br /><span class="mut">{plural(uses, 'objet')} en {uses > 1 ? 'dépendent' : 'dépend'}</span></span>
-        <button class="price old" aria-label={`Prix de ${item.name}`} title={at ? ago(at) : ''} onclick={() => (edited = item)}>{reasons[reason]}</button></div>
-    {:else}{#if !edited}<p class="mut">Rien à revoir : les prix de tes objets suivis et de tes courses sont à jour.</p>{/if}{/each}
+    {#if review.length}<p class="mut">Tes objets suivis et tes courses en dépendent, les plus utiles d'abord.</p>{/if}
+    <div class="list">
+      {#each review.filter((r) => r.item.id !== edited?.id) as { item, reason, uses, at } (item.id)}
+        <div class="row"><span class="grow"><CopyName name={item.name} />{#if uses > 1}<span class="mut">, pour {plural(uses, 'objet')}</span>{/if}</span>
+          <button class="price old" aria-label={`Prix de ${item.name}`} title={at ? ago(at) : ''} onclick={() => (edited = item)}>{reasons[reason]}</button></div>
+      {:else}{#if !edited}<p class="empty"><b>Rien à revoir</b>Les prix de tes objets suivis et de tes courses sont à jour.</p>{/if}{/each}
+    </div>
   {:else if tab === 'shopping' && shopping}
-    <PasteList saved={live.bump} />
     {#if shopping.basket.length}
-      <h3>Objectif</h3>
-      {#each shopping.basket as { item, quantity: n, buying, buyPrice, saving } (item.id)}
-        <div class="row"><button class="grow link" onclick={() => open(item.id)}>{item.name}</button>{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</div>
-        {#if buying}<p class="mut">Acheté, pas fabriqué. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: null } })}>Le fabriquer</button></p>
-        {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>À l'achat : {kamas(buyPrice)}{saving ? `, ${kamas(saving)} d'économie` : ''}. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}
-      {/each}
-      <h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
-      {#each shopping.buy as { item, quantity: n, cost } (item.id)}
-        <div class="row"><span class="grow">{kamas(n)} × <CopyName name={item.name} /><br />
-          <button class={['price', { none: cost.missing > 0, old: cost.old || cost.suspicious }]} aria-label={`Prix de ${item.name}`} aria-expanded={editing === item.id}
-            onclick={() => (editing = editing === item.id ? null : item.id)}>{cost.missing ? 'prix ?' : `${cost.estimated ? '≈ ' : ''}${kamas(cost.total)}`}</button>
-          <CostHint {cost} /></span>
-          {@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}</div>
-        {#if editing === item.id}<PriceEditor id={item.id} saved={live.bump} />{/if}
-      {/each}
-      <h3>À fabriquer</h3>
-      {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="row"><span class="grow">{kamas(n)} × <CopyName name={item.name} />
-        {#if !feasible}<br /><span class="warn">tes métiers ne le permettent pas</span>{/if}</span>
-        {#if !shopping.basket.some((l) => l.item.id === item.id)}{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}{/if}</div>{/each}
-      <p class="sum" data-testid="shopping-total"><b>Total</b><b class="num">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b></p>
+      <p class="grand" data-testid="shopping-total">Total{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>
       {#if shopping.missing}<p class="warn">Total incomplet : {shopping.missing} prix inconnu{shopping.missing > 1 ? 's' : ''}</p>{/if}
       <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
-      <button class="btn" onclick={() => clear('clearBasket')}>Vider la liste</button>
-    {:else}<p class="mut">Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste.</p>{/if}
+      <h3>Objectif</h3>
+      {#each shopping.basket as { item, quantity: n, buying, buyPrice, saving } (item.id)}
+        <div class="buy"><button class="link" onclick={() => open(item.id)}>{item.name}</button><span></span><span class="own">{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</span>
+        {#if buying}<p class="mut">Acheté, pas fabriqué. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: null } })}>Le fabriquer</button></p>
+        {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>À l'achat : {kamas(buyPrice)}{saving ? `, ${kamas(saving)} d'économie` : ''}. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}</div>
+      {/each}
+    {:else}<p class="empty"><b>Ta liste de courses est vide</b>Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste.</p>{/if}
+    <PasteList saved={live.bump} />
+    {#if shopping.basket.length}
+      <h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
+      <div class="list">
+        {#each shopping.buy as { item, quantity: n, cost } (item.id)}
+          <div class="buy"><span>{kamas(n)} × <CopyName name={item.name} /></span>
+            <button class={['price', { none: cost.missing > 0, old: cost.old || cost.suspicious }]} aria-label={`Prix de ${item.name}`} aria-expanded={editing === item.id}
+              onclick={() => (editing = editing === item.id ? null : item.id)}>{cost.missing ? 'prix ?' : `${cost.estimated ? '≈ ' : ''}${kamas(cost.total)}`}</button>
+            <span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}</span>
+            <div class="hint"><CostHint {cost} /></div>
+            {#if editing === item.id}<div class="hint"><PriceEditor id={item.id} saved={live.bump} /></div>{/if}</div>
+        {/each}
+      </div>
+      <h3>À fabriquer</h3>
+      {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><span>{kamas(n)} × <CopyName name={item.name} />
+        {#if !feasible}<br /><span class="warn">tes métiers ne le permettent pas</span>{/if}</span><span></span>
+        {#if !shopping.basket.some((l) => l.item.id === item.id)}<span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}</span>{/if}</div>{/each}
+    {/if}
     {#if shopping.inStock.length}
       <h3 class="split"><span>Aussi en stock</span><span>Possédé</span></h3>
       {#each shopping.inStock as { item, quantity: n } (item.id)}
-        <div class="row"><span class="grow"><CopyName name={item.name} /></span>{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, n)}</div>
+        <div class="buy"><span><CopyName name={item.name} /></span><span></span><span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, n)}</span></div>
       {/each}
     {/if}
     {#if shopping.moreStock > 0}<p class="mut">Et {plural(shopping.moreStock, 'autre objet')} en stock</p>{/if}
-    {#if Object.keys(shopping.stock).length}<button class="btn" onclick={() => clear('clearStock')}>Vider le stock</button>{/if}
+    <div class="even">
+      {#if shopping.basket.length}<button class="btn" onclick={() => clear('clearBasket')}>Vider la liste</button>{/if}
+      {#if Object.keys(shopping.stock).length}<button class="btn" onclick={() => clear('clearStock')}>Vider le stock</button>{/if}
+    </div>
   {:else if tab === 'prefs' && prefs}
     <PrefsView {prefs} saved={live.bump} />
   {/if}
@@ -159,9 +169,16 @@
 
 <style>
   ul { list-style: none; margin: 0; padding: 0; }
-  .result { width: 100%; }
-  .gain { color: var(--ac); }
+  p { margin: 4px 0; }
+  li b { font-size: 16px; font-weight: 600; }
+  li .row { min-height: 40px; line-height: 1.3; }
   li .warn { padding: 0; }
-  label { display: flex; align-items: center; gap: 6px; margin-right: 12px; }
+  .gain { color: var(--ac); }
+  .unit { width: 116px; margin: 4px 0; }
   .split { display: flex; justify-content: space-between; }
+  .buy { display: grid; grid-template-columns: 1fr auto 54px; align-items: center; gap: 0 10px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--line); line-height: 1.3; }
+  .buy > :first-child { overflow-wrap: anywhere; }
+  .buy > p, .hint { grid-column: 1 / -1; margin: 0; }
+  .hint :global(br) { display: none; }
+  .own :global(input) { width: 100%; height: 28px; }
 </style>

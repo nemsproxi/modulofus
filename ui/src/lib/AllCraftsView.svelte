@@ -24,7 +24,7 @@
   }
 </script>
 
-<div class="row">
+<div class="filter">
   <select class="grow" aria-label="Métier" value={String(filter.job ?? '')} onchange={(e) => (filter = { ...filter, job: Number(e.currentTarget.value) || null })}>
     <option value="">Tous les métiers</option>
     {#each jobs as [id, name] (id)}<option value={String(id)}>{name}</option>{/each}
@@ -35,19 +35,24 @@
   <span class="level"><Field label="Niveau maximum" value={String(filter.max)} commit={(t) => level(t, 'max')} /></span>
 </div>
 {#if all}
-  {#each all.rows as r (r.item.id)}
-    <div class="row"><span class="grow text"><button class="link" onclick={() => open(r.item.id)}>{r.item.name}</button><br />
-        <span class="mut">{r.job}, coût {kamas(r.cost)}</span></span>
-      {#if r.suspicious}<span class="warn">à vérifier</span>{:else if r.old}<span class="mut">anciens</span>{/if}
-      <span class={['num', { gain: r.profit > 0 }]}>{r.estimated ? '≈ ' : ''}{signed(r.profit)}<br /><span class="mut">{signed(Math.round(r.margin / 100))} %</span></span></div>
-  {:else}<p class="mut">Aucune recette dont tu connais tous les prix.</p>{/each}
+  <div class="list">
+    {#each all.rows as r (r.item.id)}
+      <button class="row go" aria-label={r.item.name} onclick={() => open(r.item.id)}><span class="grow text">{r.item.name}<br />
+          <span class="mut">{r.job}, coût {kamas(r.cost)}{#if r.suspicious}, <span class="warn">à vérifier</span>{:else if r.old}, prix anciens{/if}</span></span>
+        <span class="num"><b class={{ gain: r.profit > 0 }}>{r.estimated ? '≈ ' : ''}{signed(r.profit)}</b><br /><span class="mut">{signed(Math.round(r.margin / 100))} %</span></span></button>
+    {:else}<p class="empty"><b>Aucune recette dont tu connais tous les prix</b>Fais défiler l'HDV avec l'écoute réseau active : les prix s'ajoutent tout seuls.</p>{/each}
+  </div>
   {#if all.complete > all.rows.length}<p class="mut">Les {all.rows.length} meilleurs sur {kamas(all.complete)}</p>{/if}
   {#if all.incomplete}<p class="mut">{plural(all.incomplete, 'recette')} {all.incomplete > 1 ? 'écartées' : 'écartée'}, il manque des prix</p>{/if}
 {/if}
 
 <style>
+  .filter { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
   .level :global(input) { width: 46px; }
   .text { padding: 4px 0; }
+  .row { line-height: 1.3; }
   .num { text-align: right; }
+  .num b { font-size: 16px; font-weight: 600; }
+  .warn { padding: 0; }
   .gain { color: var(--ac); }
 </style>
