@@ -1,0 +1,420 @@
+//! État partagé : réglages, comptes ouverts, raccourcis et file des actions.
+
+use crate::{panels, tray};
+use modulofus_core::accounts::{is_dofus, merge_order, sort_accounts, step, Account, GameWindow, WindowId};
+use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
+use modulofus_core::repeat::{same_shape, targets, Client};
+use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
+use modulofus_win::{click, game, hook::Hooks};
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::{thread, time::Duration};
+use tauri::{AppHandle, Emitter};
+
+const ESCAPE: u16 = 0x1B;
+
+struct Inner {
+    settings: Settings,
+    dirty: bool,
+    router: Router,
+    windows: Vec<game::Window>,
+    accounts: Vec<Account>,
+    active: Option<WindowId>,
+    /// Dernier compte affiché, point de départ quand Dofus n'est pas devant.
+    last: Option<WindowId>,
+    warning: Option<String>,
+    capture: Option<mpsc::Sender<Option<Trigger>>>,
+    /// Bouton choisi pendant la saisie d'un raccourci : son relâchement est avalé.
+    captured: Option<Trigger>,
+}
+
+enum Job {
+    Run(Action),
+    Repeat { source: WindowId, x: i32, y: i32 },
+}
+
+pub struct App {
+    handle: AppHandle,
+    path: PathBuf,
+    self_elevated: bool,
+    inner: Mutex<Inner>,
+    hooks: Mutex<Option<Hooks>>,
+    jobs: mpsc::SyncSender<Job>,
+    /// Vrai quand la répétition est coupée : arrête aussi celle en cours.
+    stop: AtomicBool,
+}
+
+#[derive(Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountView {
+    id: WindowId,
+    name: Option<String>,
+    minimized: bool,
+    active: bool,
+    checked: bool,
+    same_shape: bool,
+}
+
+#[derive(Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppState {
+    settings: Settings,
+    accounts: Vec<AccountView>,
+    repeat: bool,
+    needs_admin: bool,
+    warning: Option<String>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl App {
+    pub fn start(handle: AppHandle, path: PathBuf) -> Arc<Self> {
+        let (settings, warning) = settings::load(&path);
+        let router = Router::new(settings.bindings.clone()).expect("raccourcis vérifiés au chargement");
+        let (jobs, todo) = mpsc::sync_channel(5);
+        let app = Arc::new(Self {
+            handle,
+            path,
+            self_elevated: game::self_elevated(),
+            inner: Mutex::new(Inner {
+                settings,
+                dirty: false,
+                router,
+                windows: Vec::new(),
+                accounts: Vec::new(),
+                active: None,
+                last: None,
+                warning,
+                capture: None,
+                captured: None,
+            }),
+            hooks: Mutex::new(None),
+            jobs,
+            stop: AtomicBool::new(true),
+        });
+        let worker = app.clone();
+        thread::spawn(move || {
+            for job in todo {
+                worker.work(job);
+            }
+        });
+        let watcher = app.clone();
+        thread::spawn(move || loop {
+            watcher.refresh();
+            watcher.save();
+            thread::sleep(Duration::from_millis(500));
+        });
+        app.update_hooks();
+        app
+    }
+
+    pub fn settings(&self) -> Settings {
+        lock(&self.inner).settings.clone()
+    }
+
+    pub fn view(&self) -> AppState {
+        let inner = lock(&self.inner);
+        let client = |id| inner.windows.iter().find(|w| w.id == id).map(|w| Client { id, w: w.w, h: w.h });
+        let reference = inner.active.or(inner.last).and_then(client);
+        let accounts = inner.accounts.iter().map(|a| AccountView {
+            id: a.id,
+            name: a.name.clone(),
+            minimized: a.minimized,
+            active: inner.active == Some(a.id),
+            checked: a.name.as_ref().is_none_or(|n| !inner.settings.repeat_unchecked.contains(n)),
+            same_shape: a.minimized || reference.zip(client(a.id)).is_none_or(|(r, c)| same_shape(&r, &c)),
+        });
+        AppState {
+            accounts: accounts.collect(),
+            settings: inner.settings.clone(),
+            repeat: inner.router.repeat(),
+            needs_admin: !self.self_elevated && inner.windows.iter().any(|w| w.elevated == Some(true)),
+            warning: inner.warning.clone(),
+        }
+    }
+
+    pub fn emit(&self) {
+        let _ = self.handle.emit("state", self.view());
+    }
+
+    /// Change les réglages, les enregistre sous peu et prévient les fenêtres.
+    pub fn change<T>(&self, f: impl FnOnce(&mut Settings) -> T) -> T {
+        let result = {
+            let mut inner = lock(&self.inner);
+            inner.dirty = true;
+            f(&mut inner.settings)
+        };
+        self.emit();
+        result
+    }
+
+    /// Comme `change`, sans prévenir les fenêtres : sert pendant un déplacement.
+    pub fn remember(&self, f: impl FnOnce(&mut Settings)) {
+        let mut inner = lock(&self.inner);
+        inner.dirty = true;
+        f(&mut inner.settings);
+    }
+
+    pub fn save(&self) {
+        let settings = {
+            let mut inner = lock(&self.inner);
+            if !std::mem::take(&mut inner.dirty) {
+                return;
+            }
+            inner.settings.clone()
+        };
+        if let Err(e) = settings::save(&self.path, &settings) {
+            lock(&self.inner).warning = Some(format!("Les réglages n'ont pas pu être enregistrés : {e}"));
+            self.emit();
+        }
+    }
+
+    pub fn dismiss_warning(&self) {
+        lock(&self.inner).warning = None;
+        self.emit();
+    }
+
+    fn refresh(&self) {
+        let windows = game::list(is_dofus);
+        let front = game::foreground();
+        let changed = {
+            let mut inner = lock(&self.inner);
+            let open = windows
+                .iter()
+                .map(|w| GameWindow { id: w.id, title: w.title.clone(), minimized: w.minimized })
+                .collect();
+            let accounts = sort_accounts(open, &inner.settings.order);
+            let active = front.filter(|id| accounts.iter().any(|a| a.id == *id));
+            let sizes = |list: &[game::Window]| list.iter().map(|w| (w.id, w.w, w.h)).collect::<Vec<_>>();
+            let changed =
+                accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
+            inner.last = active.or(inner.last);
+            inner.active = active;
+            inner.accounts = accounts;
+            inner.windows = windows;
+            changed
+        };
+        if changed {
+            self.emit();
+        }
+    }
+
+    // --- Souris et clavier ---
+
+    /// Les crochets n'existent que si le module est actif.
+    pub fn update_hooks(self: &Arc<Self>) {
+        let wanted = lock(&self.inner).settings.panels[&ModuleId::Windows].enabled;
+        if !wanted {
+            self.set_repeat(false);
+        }
+        let mut hooks = lock(&self.hooks);
+        if wanted && hooks.is_none() {
+            let app = self.clone();
+            match Hooks::start(move |event| app.on_input(event)) {
+                Ok(h) => *hooks = Some(h),
+                Err(e) => lock(&self.inner).warning = Some(e),
+            }
+        } else if !wanted {
+            *hooks = None;
+        }
+    }
+
+    /// Appelé par Windows à chaque clic ou touche : doit répondre tout de suite.
+    fn on_input(&self, event: &InputEvent) -> bool {
+        let front = game::foreground();
+        let mut inner = lock(&self.inner);
+        if let Some(swallowed) = capture(&mut inner, event) {
+            return swallowed;
+        }
+        let foreground = match front {
+            Some(id) if inner.accounts.iter().any(|a| a.id == id) => Foreground::Dofus(id),
+            Some(id) if game::is_own(id) => Foreground::ModuloFus,
+            _ => Foreground::Other,
+        };
+        let decision = inner.router.route(event, foreground);
+        drop(inner);
+        match decision {
+            Decision::Pass => false,
+            Decision::Swallow => true,
+            Decision::Run(action) => {
+                if action == Action::StopRepeat {
+                    self.stop.store(true, Ordering::Relaxed);
+                }
+                let _ = self.jobs.try_send(Job::Run(action));
+                true
+            }
+            Decision::Repeat { source, x, y } => {
+                // File pleine : le clic est abandonné plutôt que rejoué trop tard.
+                let _ = self.jobs.try_send(Job::Repeat { source, x, y });
+                false
+            }
+        }
+    }
+
+    fn work(&self, job: Job) {
+        match job {
+            Job::Run(Action::StopRepeat) => self.repeat_changed(),
+            Job::Run(action) => {
+                let target = {
+                    let inner = lock(&self.inner);
+                    match &action {
+                        Action::Account(name) => {
+                            inner.accounts.iter().find(|a| a.name.as_ref() == Some(name)).map(|a| a.id)
+                        }
+                        _ => step(&inner.accounts, inner.active, inner.last, action == Action::Next),
+                    }
+                };
+                if let Some(id) = target {
+                    self.activate(id);
+                }
+            }
+            Job::Repeat { source, x, y } => {
+                let (method, list) = {
+                    let inner = lock(&self.inner);
+                    let s = &inner.settings;
+                    (s.click_method, targets(source, &inner.accounts, &s.repeat_unchecked))
+                };
+                click::repeat(method, source, x, y, &list, &self.stop);
+            }
+        }
+    }
+
+    pub fn activate(&self, id: WindowId) {
+        if game::activate(id) {
+            let mut inner = lock(&self.inner);
+            // Sans attendre le prochain relevé, pour que deux appuis rapides avancent de deux comptes.
+            inner.active = Some(id);
+            inner.last = Some(id);
+        }
+        self.emit();
+    }
+
+    pub fn set_repeat(&self, on: bool) {
+        {
+            let mut inner = lock(&self.inner);
+            let on = on && inner.settings.panels[&ModuleId::Windows].enabled;
+            inner.router.set_repeat(on);
+            self.stop.store(!on, Ordering::Relaxed);
+        }
+        self.repeat_changed();
+    }
+
+    fn repeat_changed(&self) {
+        tray::show_repeat(&self.handle, lock(&self.inner).router.repeat());
+        self.emit();
+    }
+
+    /// Attend le prochain bouton ou la prochaine touche. `None` si Échap ou après 10 secondes.
+    pub fn capture_trigger(&self) -> Option<Trigger> {
+        let (tx, rx) = mpsc::channel();
+        lock(&self.inner).capture = Some(tx);
+        let trigger = rx.recv_timeout(Duration::from_secs(10)).ok().flatten();
+        lock(&self.inner).capture = None;
+        trigger
+    }
+
+    pub fn set_binding(&self, action: Action, trigger: Option<Trigger>) -> Result<(), String> {
+        {
+            let mut inner = lock(&self.inner);
+            let mut bindings = inner.settings.bindings.clone();
+            bindings.retain(|(_, a)| *a != action);
+            bindings.extend(trigger.map(|t| (t, action)));
+            let mut router = Router::new(bindings.clone()).map_err(|e| {
+                match e {
+                    BindingError::Duplicate(_) => "Ce raccourci sert déjà à une autre action.",
+                    BindingError::Reserved(_) => "Les clics gauche et droit ne peuvent pas servir de raccourci.",
+                }
+                .to_string()
+            })?;
+            router.set_repeat(inner.router.repeat());
+            inner.router = router;
+            inner.settings.bindings = bindings;
+            inner.dirty = true;
+        }
+        self.emit();
+        Ok(())
+    }
+
+    // --- Comptes et réglages ---
+
+    pub fn set_order(&self, names: Vec<String>) {
+        self.change(|s| s.order = merge_order(&s.order, names));
+        self.refresh();
+    }
+
+    pub fn set_checked(&self, name: String, on: bool) {
+        self.change(|s| {
+            s.repeat_unchecked.retain(|n| *n != name);
+            if !on {
+                s.repeat_unchecked.push(name);
+            }
+        });
+    }
+
+    pub fn set_click_method(&self, method: ClickMethod) {
+        self.change(|s| s.click_method = method);
+    }
+
+    pub fn export(&self, path: PathBuf) -> Result<(), String> {
+        settings::save(&path, &self.settings()).map_err(|e| format!("Export impossible : {e}"))
+    }
+
+    pub fn import(self: &Arc<Self>, path: PathBuf) -> Result<(), String> {
+        let new = settings::import(&path)?;
+        self.set_repeat(false);
+        {
+            let mut inner = lock(&self.inner);
+            inner.router = Router::new(new.bindings.clone()).expect("raccourcis vérifiés à l'import");
+            inner.settings = new;
+            inner.dirty = true;
+        }
+        self.update_hooks();
+        panels::apply_all(&self.handle, self);
+        self.refresh();
+        self.emit();
+        Ok(())
+    }
+
+    /// Texte à envoyer quand une fenêtre n'est pas reconnue. Ne sort pas du PC sans l'utilisateur.
+    pub fn diagnostic(&self) -> String {
+        let inner = lock(&self.inner);
+        let mut out = format!(
+            "ModuloFus {}, administrateur : {}, clic : {:?}\nÉcrans : {:?}\n",
+            env!("CARGO_PKG_VERSION"),
+            self.self_elevated,
+            inner.settings.click_method,
+            game::screens(),
+        );
+        drop(inner);
+        for w in game::list(|p| p.to_lowercase().contains("dofus") || p.to_lowercase().contains("ganymede")) {
+            out += &format!(
+                "{} | {} | {} | {}x{} | réduite : {} | administrateur : {:?}\n",
+                w.process, w.title, w.class, w.w, w.h, w.minimized, w.elevated
+            );
+        }
+        out
+    }
+}
+
+/// Saisie d'un raccourci en cours. `None` : l'événement suit son chemin normal.
+fn capture(inner: &mut Inner, event: &InputEvent) -> Option<bool> {
+    if event.injected || matches!(event.trigger, Trigger::Mouse(MouseButton::Left | MouseButton::Right)) {
+        return None;
+    }
+    if !event.down {
+        let same = |t: &Trigger| match (t, &event.trigger) {
+            (Trigger::Key { vk: a, .. }, Trigger::Key { vk: b, .. }) => a == b,
+            (a, b) => a == b,
+        };
+        return inner.captured.take_if(|t| same(t)).map(|_| true);
+    }
+    let waiting = inner.capture.take()?;
+    inner.captured = Some(event.trigger);
+    let escape = matches!(event.trigger, Trigger::Key { vk: ESCAPE, .. });
+    let _ = waiting.send((!escape).then_some(event.trigger));
+    Some(true)
+}
