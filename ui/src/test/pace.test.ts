@@ -41,17 +41,17 @@ test('valeur d’un tour : prix manquants signalés, banc partagé compté une f
 test('récolte : un tour complet donne un gain par heure, un saut dans la liste non', async () => {
   localStorage.setItem('harvest', JSON.stringify({ picked: [id('Blé')], most: 3, job: 'Paysan' }))
   render(HarvestModule, { state: sample() })
-  await user.click(screen.getAllByRole('button', { name: /sur \d+ carte/ })[0])
+  await user.click(screen.getAllByRole('button', { name: /\d+ carte/ })[0])
   const next = () => user.click(screen.getByRole('button', { name: /^Copier (le départ|la suite)/ }))
   await next()
-  await user.click(document.querySelectorAll('.result')[2])
+  await user.click(screen.getByRole('button', { name: /^Carte 3 :/ }))
   now += 60_000
   await next()
-  expect(plain()).not.toContain('par heure')
+  expect(plain()).toMatch(/Par heure ?à mesurer/)
   await next(); await next()
   now += 60_000
   await next()
-  expect(plain()).toMatch(/par heure.*Tour en 1 min 00 en moyenne, sur 1/)
+  expect(plain()).toMatch(/Par heure ?[\d ]+ ?Un tour ?1 min 00/)
 })
 test('donjon : chronomètre d’un run, gain par heure et effacement', async () => {
   render(DungeonsModule, { state: sample() })

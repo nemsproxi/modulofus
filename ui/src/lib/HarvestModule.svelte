@@ -5,6 +5,7 @@
   import Input from './Field.svelte'
   import { kamas, parseCount, plural } from './format'
   import Frame from './Frame.svelte'
+  import Icon from './Icon.svelte'
   import { circuit, type Field, fields, fieldWorth, jobs, length, resources } from './harvest'
   import { changes, onTarget } from './live.svelte'
   import { clock, hourly, note, pace } from './pace'
@@ -31,24 +32,41 @@
       .then((l) => (prices = new Map((l ?? []).filter((r) => r[1] !== null).map(([id, sale]) => [id, sale!]))))
   })
   let found = $derived(fields(picked))
+  /** Choix des ressources ouvert. Une fois fait, il laisse la place aux zones. */
+  let choosing = $state(!picked.size)
+  let full = $state(false)
   let loop = $derived(zone ? circuit(zone.stops, most) : [])
-  let box = $derived.by(() => {
+  /** Dessin en points d'écran : les textes gardent leur taille quelle que soit la zone. */
+  const WIDE = 302, HIGH = 206, LEFT = 32, TOP = 24, PAD = 12
+  let map = $derived.by(() => {
     const [xs, ys] = [loop.map((p) => p.x), loop.map((p) => p.y)]
-    const [x, y] = [Math.min(...xs), Math.min(...ys)]
-    return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 }
+    const [x, y, w, h] = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]
+    const cell = Math.min((WIDE - LEFT - 2 * PAD) / (w || 1), (HIGH - TOP - 2 * PAD) / (h || 1), 38)
+    const left = LEFT + PAD + (WIDE - LEFT - 2 * PAD - w * cell) / 2
+    const marks = (from: number, size: number, room: number) => {
+      const every = [1, 2, 5, 10, 20, 50].find((n) => n * cell >= room) ?? 100
+      return Array.from({ length: size + 1 }, (_, i) => from + i).filter((n) => n % every === 0)
+    }
+    return { px: (n: number) => left + (n - x) * cell, py: (n: number) => TOP + PAD + (n - y) * cell, height: TOP + 2 * PAD + h * cell, dot: Math.min(cell * 0.4, 11), cols: marks(x, w, 26), rows: marks(y, h, 17) }
   })
+  const line = (stops: typeof loop) => stops.map((p) => `${map.px(p.x)},${map.py(p.y)}`).join(' ')
   let top = $derived(Math.max(1, ...loop.map((p) => p.count)))
   function toggle(id: number) {
     if (!picked.delete(id)) picked.add(id)
-    zone = null
     save()
   }
-  function open(z: Field) { zone = z; step = -1; started = 0 }
+  function open(z: Field) { zone = z; step = -1; started = 0; full = false }
   // Un autre choix de ressources ou de cartes fait un autre tour.
   let lap = $derived(zone ? `récolte|${zone.key}|${[...picked].sort((a, b) => a - b).join(',')}|${loop.length}` : '')
   let speed = $derived(laps >= 0 && lap ? pace(lap) : null)
   let worth = $derived(zone ? fieldWorth(picked, zone.key, loop, prices) : null)
-  onTarget((name) => { const r = resources.find((r) => r.name === name); if (r) { picked.clear(); picked.add(r.id); job = r.job; zone = null } })
+  onTarget((name) => { const r = resources.find((r) => r.name === name); if (r) { picked.clear(); picked.add(r.id); job = r.job; zone = null; choosing = false } })
+  /** La carte en cours et les suivantes ; toutes sur demande. */
+  const SHOWN = 5
+  let from = $derived(full ? 0 : Math.max(0, Math.min(step, loop.length - SHOWN)))
+  /** « Bois de » se répète à chaque ligne des bûcherons. */
+  const short = (name: string) => name.replace(/^Bois (?:de |d')/, '')
+  const cost = (id: number) => (prices.has(id) ? `, ${kamas(prices.get(id)!)} kamas` : '')
   /** Seul le bouton « suite » fait un vrai tour : un clic dans la liste saute des cartes. */
   function next() {
     const i = (step + 1) % loop.length
@@ -69,50 +87,88 @@
 <Frame title="Récolte" state={app} pinned={app.settings.panels.harvest.pinned}>
   {#if zone}
     <div class="head"><h2>{zone.name}</h2><button class="small-link" onclick={() => (zone = null)}>Zones</button></div>
-    <p class="mut">{plural(loop.length, 'carte')}, {plural(loop.reduce((s, p) => s + p.count, 0), 'ressource')}, boucle de {plural(length(loop), 'déplacement')}{zone.world === 'intérieur' ? ', en intérieur ou sous terre' : ''}</p>
-    <svg viewBox="{box.x - 0.6} {box.y - 0.6} {box.w + 0.2} {box.h + 0.2}" role="img" aria-label="Circuit dans {zone.name}">
-      <polygon points={loop.map((p) => `${p.x},${p.y}`).join(' ')} />
-      {#each loop as p, i (i)}<circle cx={p.x} cy={p.y} r={0.16 + 0.24 * Math.sqrt(p.count / top)} class={{ now: i === step, done: i < step }}><title>{p.x},{p.y} : {p.count}</title></circle>{/each}
+    <p class="mut">{plural(loop.length, 'carte')}, {plural(loop.reduce((s, p) => s + p.count, 0), 'ressource')}, {plural(length(loop), 'déplacement')}{zone.world === 'intérieur' ? ', en intérieur ou sous terre' : ''}</p>
+    <svg viewBox="0 0 {WIDE} {map.height}" role="img" aria-label="Circuit dans {zone.name}">
+      {#each map.cols as n (n)}<path class="grid" d="M{map.px(n)} {TOP}V{map.height}" /><text x={map.px(n)} y="16" text-anchor="middle">{n}</text>{/each}
+      {#each map.rows as n (n)}<path class="grid" d="M{LEFT} {map.py(n)}H{WIDE}" /><text x={LEFT - 5} y={map.py(n) + 4.5} text-anchor="end">{n}</text>{/each}
+      <polygon points={line(loop)} />
+      {#each loop as p, i (i)}<circle cx={map.px(p.x)} cy={map.py(p.y)} r={Math.max(3, map.dot * (0.55 + 0.45 * Math.sqrt(p.count / top)))} class={{ done: i < step }}><title>{p.x},{p.y} : {p.count}</title></circle>{/each}
+      {#if step >= 0}<g class="me" style:transform="translate({map.px(loop[step].x)}px, {map.py(loop[step].y)}px)"><circle class="now" r={Math.max(4, map.dot)} /><circle class="halo" r={Math.max(4, map.dot) + 4} /></g>{/if}
     </svg>
-    <div class="buttons"><button class="btn" onclick={next}>{step < 0 ? 'Copier le départ' : `Copier la suite (${((step + 1) % loop.length) + 1}/${loop.length})`}</button></div>
+    <button class="btn main" onclick={next}>
+      {#key step}<span class={{ 'now-in': step >= 0 }}><Icon name={step >= 0 && toast.text ? 'check' : 'copy'} /></span>{/key}
+      {step < 0 ? 'Copier le départ' : `Copier la suite (${((step + 1) % loop.length) + 1}/${loop.length})`}<b aria-hidden="true">{loop[(step + 1) % loop.length].x},{loop[(step + 1) % loop.length].y}</b></button>
+    <div>
+      {#each loop.slice(from, full ? undefined : from + SHOWN) as p, k (from + k)}
+        {let i = $derived(from + k)}
+        <button class={['row go stop', { now: i === step }]} aria-label={`Carte ${i + 1} : ${p.x},${p.y}, ${plural(p.count, 'ressource')}`} aria-current={i === step ? 'step' : undefined} onclick={() => go(i)}><span class="mut n">{i + 1}</span><span class="num at">{p.x},{p.y}</span><span class="grow mut">{i === step ? 'copiée' : ''}</span><span class={{ mut: i !== step }}>{plural(p.count, 'ressource')}</span></button>
+      {/each}
+    </div>
+    {#if loop.length > SHOWN}<button class="more" aria-expanded={full} onclick={() => (full = !full)}>{full ? 'Seulement les prochaines' : `Voir les ${loop.length} cartes`}</button>{/if}
     {#if worth?.value}
-      <p>Au moins <b>{kamas(worth.value)}</b> kamas par tour{speed ? `, ${kamas(hourly(worth.value, speed.ms))} par heure` : ''}{worth.unknown ? `, ${plural(worth.unknown, 'prix', 'prix')} inconnu${worth.unknown > 1 ? 's' : ''}` : ''}</p>
-      <p class="mut">{speed ? `Tour en ${clock(speed.ms)} en moyenne, sur ${speed.tries}.` : 'Ton temps se mesure tout seul en suivant la boucle avec ce bouton.'} Compté à 1 ressource par récolte.</p>
+      <div class="tiles">
+        <div><span>Par tour</span><b>{kamas(worth.value)}</b></div>
+        <div><span>Par heure</span>{#key laps}<b class="bump">{speed ? kamas(hourly(worth.value, speed.ms)) : 'à mesurer'}</b>{/key}</div>
+        {#if speed}<div title={`Moyenne sur ${speed.tries}`}><span>Un tour</span><b>{clock(speed.ms)}</b></div>{/if}
+      </div>
+      <p class="mut">Au moins, à 1 ressource par récolte{worth.unknown ? `, ${plural(worth.unknown, 'prix', 'prix')} inconnu${worth.unknown > 1 ? 's' : ''}` : ''}.{speed ? '' : ' Ton temps se mesure tout seul avec le bouton du haut.'}</p>
     {/if}
-    <div class="row"><span class="grow">Cartes au plus</span><Input label="Cartes au plus" value={String(most)} commit={(t) => { const n = parseCount(t, 2, 80); if (n === null) return false; most = n; step = -1; started = 0; save() }} /></div>
-    {#each loop as p, i (i)}
-      <button class={['row result link', { now: i === step }]} onclick={() => go(i)}><span class="mut n">{i + 1}</span><span class="grow">{p.x},{p.y}</span><span class="mut">{plural(p.count, 'ressource')}</span></button>
-    {/each}
-    <p class="mut">Ordre calculé en cartes, sans tenir compte des murs. Les cartes trop isolées sont laissées de côté.</p>
-  {:else}
+    <div class="row"><span class="grow">Cartes au plus<br /><span class="mut">Ordre sans tenir compte des murs, cartes trop isolées laissées de côté</span></span><Input label="Cartes au plus" value={String(most)} commit={(t) => { const n = parseCount(t, 2, 80); if (n === null) return false; most = n; step = -1; started = 0; save() }} /></div>
+  {:else if choosing}
     <div role="tablist" class="tabs">
       {#each jobs as j (j)}<button role="tab" aria-selected={job === j} onclick={() => { job = j; save() }}>{j}</button>{/each}
     </div>
-    <div class="chips">
+    {#if !picked.size}<p class="mut">Que veux-tu récolter ? Tu peux en choisir plusieurs.</p>{/if}
+    <div class="cells">
       {#each resources.filter((r) => r.job === job) as r (r.id)}
-        <button class="chip" aria-pressed={picked.has(r.id)} onclick={() => toggle(r.id)}>{r.name} <span class="mut">{r.level}{prices.has(r.id) ? `, ${kamas(prices.get(r.id)!)} k` : ''}</span></button>
+        <button class="cell" aria-pressed={picked.has(r.id)} aria-label={`${r.name}, niveau ${r.level}${cost(r.id)}`} onclick={() => toggle(r.id)}>{short(r.name)}<small>niv. {r.level}{cost(r.id)}</small></button>
       {/each}
     </div>
-    {#each found.slice(0, 40) as z (z.key)}
-      <button class="row result link" onclick={() => open(z)}><span class="grow">{z.name}{elsewhere(spot(0, 0, z.world)) ? ` (${z.world})` : ''}</span><span class="mut">{z.count} sur {plural(z.stops.length, 'carte')}</span></button>
-    {:else}<p class="mut">Choisis une ou plusieurs ressources : les zones les plus fournies s'affichent, avec un circuit prêt à suivre.</p>{/each}
+    {#if picked.size}<div class="ready"><button class="btn main" onclick={() => (choosing = false)}>Voir les zones<b>{found.length}</b></button></div>{/if}
+  {:else}
+    <div class="chips">
+      {#each resources.filter((r) => picked.has(r.id)) as r (r.id)}<button class="chip" aria-label={`Retirer : ${r.name}`} title="Retirer" onclick={() => toggle(r.id)}>{short(r.name)}<Icon name="close" /></button>{/each}
+      <button class="chip other" onclick={() => (choosing = true)}>{picked.size ? 'Changer' : 'Choisir des ressources'}</button>
+    </div>
+    <div class="list">
+      {#each found.slice(0, 40) as z (z.key)}
+        <button class="row go zone" onclick={() => open(z)}><span class="grow">{z.name}{elsewhere(spot(0, 0, z.world)) ? ` (${z.world})` : ''}<br /><span class="mut">{plural(z.stops.length, 'carte')}</span></span><b class="num">{kamas(z.count)}</b></button>
+      {:else}<p class="empty"><b>Aucune ressource choisie</b>Choisis ce que tu récoltes : les zones les plus fournies s'affichent, avec un circuit prêt à suivre.</p>{/each}
+    </div>
+    {#if found.length}<p class="mut">Nombre de ressources par zone, la plus fournie d'abord.</p>{/if}
   {/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
 <style>
-  .head { display: flex; align-items: baseline; gap: 10px; }
-  h2 { flex: 1; margin: 4px 0 0; font-size: 18px; }
   p { margin: 4px 0; }
-  .result { width: 100%; }
-  .n { min-width: 24px; }
-  .row.now { color: var(--ac); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-  .chip { padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-  .chip[aria-pressed='true'] { border-color: var(--ac); color: var(--ac); }
-  svg { display: block; width: 100%; max-height: 230px; margin: 8px 0; }
-  polygon { fill: none; stroke: var(--line); stroke-width: 0.12; stroke-linejoin: round; }
-  circle { fill: var(--mut); }
-  circle.done { opacity: 0.4; }
-  circle.now { fill: var(--ac); }
+  svg { display: block; width: 100%; margin: 8px 0; background: var(--field); }
+  polygon { fill: none; stroke: var(--off); stroke-width: 3; stroke-linejoin: round; }
+  .grid { stroke: var(--line); }
+  text { font-size: 13px; fill: var(--mut); font-variant-numeric: tabular-nums; }
+  circle { fill: var(--mut); stroke: var(--field); stroke-width: 1.5; }
+  circle.done { fill: var(--off); }
+  .me { transition: transform .22s cubic-bezier(.3, 0, .2, 1); }
+  .me .now { fill: var(--h); stroke: none; }
+  .me .halo { fill: none; stroke: var(--h); stroke-width: 2; }
+  .stop { min-height: 30px; }
+  .btn + div { margin-top: 4px; }
+  .stop.now { color: var(--h); font-weight: 600; }
+  .stop.now .mut { color: inherit; }
+  .n { min-width: 20px; }
+  .at { min-width: 56px; }
+  .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  .cell { min-height: 40px; padding: 4px 8px 4px 10px; line-height: 1.2; background: var(--field); transition: background .12s, color .12s, box-shadow .12s; }
+  .cell:hover { background: var(--lift); }
+  .cell small { display: block; font-size: 13px; color: var(--mut); }
+  .cell[aria-pressed='true'] { background: var(--h); color: var(--hink); font-weight: 600; }
+  .cell[aria-pressed='true'] small { color: inherit; font-weight: 400; }
+  .ready { position: sticky; bottom: -12px; margin-top: 6px; padding: 4px 0 12px; background: var(--bg); animation: arrive .16s ease-out; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; }
+  .chip { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 9px; background: var(--h); color: var(--hink); font-weight: 600; border-radius: 3px; }
+  .chip :global(.ic) { width: 12px; height: 12px; stroke-width: 2.6; }
+  .chip.other { background: var(--field); color: var(--ink); font-weight: 400; }
+  .chip.other:hover { background: var(--lift); }
+  .zone { min-height: 46px; line-height: 1.3; }
+  .zone b { font-size: 16px; font-weight: 600; }
 </style>

@@ -58,6 +58,7 @@ test('choisir une ressource, une zone, puis suivre le circuit', async () => {
   render(HarvestModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Paysan' }))
   await user.click(await screen.findByRole('button', { name: /^Blé/ }))
+  await user.click(screen.getByRole('button', { name: /^Voir les zones/ }))
   const best = fields([id('Blé')])[0]
   await user.click(screen.getAllByRole('button', { name: new RegExp(`^${best.name}`) })[0])
   const loop = circuit(best.stops, 30)
@@ -65,4 +66,19 @@ test('choisir une ressource, une zone, puis suivre le circuit', async () => {
   expect(writeText).toHaveBeenLastCalledWith(`/travel ${loop[0].x},${loop[0].y}`)
   await user.click(screen.getByRole('button', { name: /^Copier la suite \(2\// }))
   expect(writeText).toHaveBeenLastCalledWith(`/travel ${loop[1].x},${loop[1].y}`)
+  // Seules les prochaines cartes sont listées, les autres sur demande.
+  expect(screen.getByRole('button', { name: new RegExp(`^Carte 2 : ${loop[1].x},${loop[1].y}`) })).toHaveAttribute('aria-current', 'step')
+  expect(screen.queryByRole('button', { name: new RegExp(`^Carte ${loop.length} :`) })).toBeNull()
+  await user.click(screen.getByRole('button', { name: `Voir les ${loop.length} cartes` }))
+  await user.click(screen.getByRole('button', { name: new RegExp(`^Carte ${loop.length} :`) }))
+  expect(writeText).toHaveBeenLastCalledWith(`/travel ${loop.at(-1)!.x},${loop.at(-1)!.y}`)
+})
+test('un choix déjà fait ouvre directement les zones, et se retire', async () => {
+  localStorage.setItem('harvest', JSON.stringify({ picked: [id('Blé')] }))
+  render(HarvestModule, { state: sample() })
+  expect(screen.getAllByRole('button', { name: new RegExp(`^${fields([id('Blé')])[0].name}`) }).length).toBeGreaterThan(0)
+  await user.click(screen.getByRole('button', { name: 'Retirer : Blé' }))
+  expect(screen.getByText(/Aucune ressource choisie/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Choisir des ressources' }))
+  expect(screen.getAllByRole('tab')).toHaveLength(5)
 })
