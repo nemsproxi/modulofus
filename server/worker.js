@@ -42,6 +42,8 @@ async function voice(request, world, time, env) {
 
 async function sendPrices(request, env) {
   if (!(await free('envoi', request, env))) return refuse(429, 'trop d’envois')
+  // Pas une vraie protection : elle écarte seulement ce qui n'est pas l'appli.
+  if (request.headers.get('user-agent') !== 'ModuloFus') return refuse(403, 'réservé à ModuloFus')
   // Une page web ne peut pas envoyer ce type depuis le navigateur d'un visiteur.
   if (!request.headers.get('content-type')?.startsWith('application/json')) return refuse(415, 'JSON attendu')
   if (Number(request.headers.get('content-length') ?? MOST_BODY + 1) > MOST_BODY) return refuse(413, 'envoi trop gros')

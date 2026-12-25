@@ -1,4 +1,5 @@
-//! Prix partagés entre joueurs d'un même serveur de jeu. Tout le monde peut en envoyer : aucun n'est cru seul s'il est absurde.
+//! Prix partagés entre joueurs de confiance d'un même serveur de jeu : le plus récent est retenu. Les prix absurdes, une
+//! erreur de lecture par exemple, sont écartés par `prices`.
 
 use crate::catalog::ItemId;
 use crate::files;
@@ -9,10 +10,6 @@ use std::path::{Path, PathBuf};
 
 /// Un prix vu il y a plus d'un jour ne dit plus rien du marché.
 const FRESH: i64 = 86_400;
-/// Les prix d'un joueur seul comptent, à partir de trois joueurs c'est le prix du milieu.
-const CROWD: usize = 3;
-/// Seuls les prix proches du plus récent sont comparés : un marché bouge dans la journée.
-const CLOSE: i64 = 3 * 3600;
 /// Ses propres empreintes à retenir : une par jour.
 const MINE: usize = 3;
 
@@ -168,10 +165,7 @@ impl Shared {
     /// Prix retenu pour chaque lot de chaque serveur de jeu.
     pub fn offers(&self, now: i64) -> HashMap<World, HashMap<(ItemId, u32), Offer>> {
         let pick = |((item, lot), by): (&(ItemId, u32), &Seen)| {
-            let latest = *by.values().filter(|(_, at)| now - at < FRESH).max_by_key(|(_, at)| *at)?;
-            let mut close: Vec<(u64, i64)> = by.values().filter(|(_, at)| latest.1 - at < CLOSE).copied().collect();
-            close.sort_unstable();
-            let (price, at) = if close.len() >= CROWD { close[close.len() / 2] } else { latest };
+            let (price, at) = *by.values().filter(|(_, at)| now - at < FRESH).max_by_key(|(_, at)| *at)?;
             Some(((*item, *lot), Offer { lot: *lot, price, at: at.min(now), shared: true }))
         };
         self.saved.rooms.iter().filter(|_| self.saved.on).map(|(world, r)| (*world, r.seen.iter().filter_map(pick).collect())).collect()
@@ -247,13 +241,13 @@ mod tests {
         assert!(s.to_send(DRACO, &all, NOW).is_empty());
     }
     #[test]
-    fn un_faux_prix_ne_pese_pas_contre_trois_joueurs() {
+    fn le_prix_le_plus_recent_compte() {
         let (dir, mut s) = bench();
         s.receive(SALAR, NOW, vec![by("a", 3400, NOW - 50), by("b", 3500, NOW - 90)], NOW).unwrap();
         assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)], Offer { lot: 100, price: 3400, at: NOW - 50, shared: true });
         assert!(s.offers(NOW)[&DRACO].is_empty(), "l'autre serveur a ses prix à lui");
-        s.receive(SALAR, NOW, vec![by("c", 1, NOW - 10), by("a", 3450, NOW - 5)], NOW).unwrap();
-        assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)].price, 3450, "le prix du milieu");
+        s.receive(SALAR, NOW, vec![by("c", 3300, NOW - 10), by("a", 3450, NOW - 5)], NOW).unwrap();
+        assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)].price, 3450);
         let again = Shared::open(dir.path());
         assert_eq!(again.summary().rooms, [RoomView { world: DRACO, prices: 0, players: 0 }, RoomView { world: SALAR, prices: 1, players: 3 }]);
         assert!(again.offers(NOW + FRESH)[&SALAR].is_empty(), "trop vieux");

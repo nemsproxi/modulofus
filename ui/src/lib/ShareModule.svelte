@@ -46,7 +46,7 @@
     {#if error || (status.on && status.error)}<p class="warn" role="alert">{error || status.error}</p>{/if}
   {/if}
   <p class="mut">Partagé : l'objet, la taille du lot, le prix, l'heure et le serveur de jeu, avec une empreinte anonyme qui change chaque jour. Jamais tes pseudos, tes kamas, ton stock ni tes ventes. Un personnage sans serveur ne partage rien.</p>
-  <p class="mut">Le prix d'un autre joueur sert quand le tien manque ou a vieilli. Les prix absurdes sont écartés, mais tout le monde peut en envoyer : vérifie en HDV avant un gros achat.</p>
+  <p class="mut">Le prix d'un autre joueur sert quand le tien manque ou a vieilli. Le plus récent est retenu, et les prix absurdes sont écartés.</p>
 </Frame>
 
 <style>

@@ -28,9 +28,9 @@ before(async () => {
 after(() => mf.dispose())
 
 let address = 0
-const post = (body, ip = `10.0.0.${++address}`, type = 'application/json') => {
+const post = (body, ip = `10.0.0.${++address}`, type = 'application/json', agent = 'ModuloFus') => {
   const text = typeof body === 'string' ? body : JSON.stringify(body)
-  return mf.dispatchFetch('http://x/v1/prices', { method: 'POST', body: text, headers: { 'cf-connecting-ip': ip, 'content-type': type, 'content-length': String(Buffer.byteLength(text)) } })
+  return mf.dispatchFetch('http://x/v1/prices', { method: 'POST', body: text, headers: { 'cf-connecting-ip': ip, 'user-agent': agent, 'content-type': type, 'content-length': String(Buffer.byteLength(text)) } })
 }
 const prices = async (world, since = 0) => (await mf.dispatchFetch(`http://x/v1/prices?world=${world}&since=${since}`, { headers: { 'cf-connecting-ip': `10.1.0.${++address}` } })).json()
 const [ann, bob] = ['1.1.1.1', '2.2.2.2']
@@ -63,6 +63,7 @@ test('les envois anormaux sont refusés', async () => {
   }
   assert.equal((await post('x'.repeat(30_000))).status, 413)
   assert.equal((await post({ world: 291, prices: [line] }, undefined, 'text/plain')).status, 415, 'une page web')
+  assert.equal((await post({ world: 291, prices: [line] }, undefined, undefined, 'curl')).status, 403, 'pas l’appli')
   // Trop vieux, ou d'un PC à l'heure fausse : le reste de l'envoi compte.
   assert.equal((await (await post({ world: 291, prices: [[999, 1, 5, at - 90_000], [999, 1, 5, at + 9999], [998, 1, 5, at]] })).json()).kept, 1)
   assert.equal((await mf.dispatchFetch('http://x/v1/prices?world=291&since=abc')).status, 400)

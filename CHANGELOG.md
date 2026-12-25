@@ -1,6 +1,7 @@
 # Versions de ModuloFus
 
 ## 0.1.22
+- Prix partagés : le prix le plus récent est toujours retenu, puisqu'on est entre joueurs de confiance
 - Nouveau module Prix de vente : remet tes ventes 1 kama sous le moins cher. Il vérifie d'abord sans rien changer, te montre la liste et la taxe, et n'applique que si tu valides. Échap ou un mouvement de souris arrête tout
 - Il ne descend jamais sous ton minimum, jamais sous tes propres ventes, et n'utilise jamais les prix d'autres joueurs
 - Chasse au trésor : la fenêtre de confidentialité et le badge reCAPTCHA ne recouvrent plus l'outil
