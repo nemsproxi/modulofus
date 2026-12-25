@@ -384,8 +384,8 @@ pub struct Talk {
     place: Option<u64>,
     /// Nom du message qui liste les ventes du joueur, appris sur une liste non vide.
     sales_name: Option<String>,
-    /// Lot que le joueur vient de déplacer.
-    moved: Option<u64>,
+    /// Lots que le joueur vient de reprendre, en attente de la réponse du jeu.
+    moved: Vec<u64>,
     /// Objet de chaque exemplaire vu dans l'inventaire.
     uids: HashMap<u64, ItemId>,
 }
@@ -460,7 +460,11 @@ impl Talk {
     }
 
     fn request(&mut self, f: &Fields) {
-        self.moved = f.int(1).filter(|uid| self.own.contains(uid));
+        // Reprendre un lot : son numéro et une quantité négative. Plusieurs peuvent partir avant la première réponse.
+        let back = f.int(2).is_some_and(|n| (n as i64) < 0) && f.only(&[1, 2]);
+        if let Some(uid) = f.int(1).filter(|uid| back && self.own.contains(uid) && !self.moved.contains(uid)) {
+            self.moved.push(uid);
+        }
         // Achat : numéro de l'offre, prix, taille du lot. Une mise en vente a la même forme, mais pas un numéro d'offre vue.
         let (Some(offer), Some(price), Some(size)) = (f.int(1), f.int(2), f.int(3)) else { return };
         let Some((_, prices)) = self.offers.get(&offer).filter(|_| f.only(&[1, 2, 3])) else { return };
@@ -613,8 +617,8 @@ impl Talk {
             }
         }
         // Seulement si le joueur vient de reprendre ce lot : une vente pourrait avoir la même forme.
-        let removed = f.int(2).filter(|uid| f.0.len() == 1 && self.moved == Some(*uid))?;
-        self.moved = None;
+        let removed = f.int(2).filter(|uid| f.0.len() == 1 && self.moved.contains(uid))?;
+        self.moved.retain(|uid| *uid != removed);
         self.own.retain(|uid| *uid != removed);
         Some(Event::Removed(removed))
     }
@@ -873,6 +877,22 @@ mod tests {
         t.read(false, "x", &[n(1, 563), n(2, u64::MAX)].concat(), &c);
         assert_eq!(t.read(true, "x", &n(2, 563), &c), [Event::Removed(563)]);
         assert!(t.read(true, "x", &n(2, 563), &c).is_empty());
+    }
+    #[test]
+    fn plusieurs_lots_repris_a_la_suite() {
+        let c = catalog();
+        let mut t = Talk { own: vec![8, 9], ..Talk::default() };
+        let take = |uid| [n(1, uid), n(2, u64::MAX)].concat();
+        // Le jeu répond après les deux demandes, et un autre message part entre-temps.
+        for body in [take(8), take(9), n(1, 3)] {
+            t.read(false, "x", &body, &c);
+        }
+        assert_eq!(t.read(true, "x", &n(2, 8), &c), [Event::Removed(8)], "sinon il passerait pour vendu");
+        assert_eq!(t.read(true, "x", &n(2, 9), &c), [Event::Removed(9)]);
+        // Un changement de prix n'est pas une reprise.
+        let mut t = Talk { own: vec![8], ..Talk::default() };
+        t.read(false, "x", &[n(1, 8), n(2, 500), n(3, 1)].concat(), &c);
+        assert!(t.read(true, "x", &n(2, 8), &c).is_empty());
     }
     #[test]
     fn prix_moyens_et_avis_de_vente() {
