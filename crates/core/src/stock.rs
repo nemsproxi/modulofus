@@ -2,6 +2,7 @@
 
 use crate::catalog::ItemId;
 use crate::files;
+use crate::sell::Key;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -77,6 +78,39 @@ impl Stocks {
     }
 }
 
+/// Ventes de chaque compte dans le dernier HDV ouvert : numéro, puis vente.
+#[derive(Default)]
+pub struct OnSale(HashMap<String, Vec<(u64, Key)>>);
+
+impl OnSale {
+    pub fn set(&mut self, account: &str, list: Vec<(u64, Key)>) {
+        self.0.insert(account.into(), list);
+    }
+    pub fn add(&mut self, account: &str, uid: u64, sale: Key) {
+        if let Some(list) = self.0.get_mut(account) {
+            list.push((uid, sale));
+        }
+    }
+    pub fn reprice(&mut self, account: &str, uid: u64, price: u64) {
+        if let Some((_, sale)) = self.0.get_mut(account).and_then(|l| l.iter_mut().find(|(u, _)| *u == uid)) {
+            sale.price = price;
+        }
+    }
+    /// Lot repris, qui revient dans le sac.
+    pub fn take(&mut self, account: &str, uid: u64) -> Option<Key> {
+        let list = self.0.get_mut(account)?;
+        let at = list.iter().position(|(u, _)| *u == uid)?;
+        Some(list.remove(at).1)
+    }
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+    /// `None` : liste pas reçue.
+    pub fn of(&self, account: &str) -> Option<Vec<Key>> {
+        self.0.get(account).map(|l| l.iter().map(|(_, k)| *k).collect())
+    }
+}
+
 /// Deux banques qui ont au moins la moitié de leurs lignes identiques sont la même, vue à deux moments.
 fn same_bank(a: &Items, b: &Items) -> bool {
     let common = a.iter().filter(|(item, count)| b.get(item) == Some(count)).count();
@@ -107,6 +141,18 @@ mod tests {
         s.add("Prune", 9, -20).unwrap();
         s.add("Inconnu", 1, 50).unwrap();
         assert_eq!(Stocks::open(d.path()).total(), m(&[(1, 16), (2, 140), (3, 7)]), "retrouvé au redémarrage");
+    }
+    #[test]
+    fn un_lot_repris_revient_dans_le_stock() {
+        let key = |lot, price| Key { item: 1, lot, price };
+        let mut sales = OnSale::default();
+        sales.add("Kiwi", 7, key(10, 90));
+        assert_eq!(sales.of("Kiwi"), None, "sans la liste complète, rien n'est affirmé");
+        sales.set("Kiwi", vec![(7, key(10, 90)), (8, key(1, 9))]);
+        sales.add("Kiwi", 9, key(100, 800));
+        sales.reprice("Kiwi", 7, 80);
+        assert_eq!((sales.take("Kiwi", 7), sales.take("Kiwi", 7), sales.take("Prune", 8)), (Some(key(10, 80)), None, None));
+        assert_eq!(sales.of("Kiwi"), Some(vec![key(1, 9), key(100, 800)]));
     }
     #[test]
     fn une_vente_depuis_la_banque_baisse_le_stock() {

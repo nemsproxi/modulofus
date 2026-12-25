@@ -8,7 +8,7 @@ use modulofus_core::catalog::ItemId;
 use crate::copy::Copying;
 use modulofus_core::sell::{Key, Sheet};
 use modulofus_core::settings::ModuleId;
-use modulofus_core::stock::Stocks;
+use modulofus_core::stock::{OnSale, Stocks};
 use modulofus_core::wire::{Event, Segment, Talk};
 use modulofus_win::{engine::App, net};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -62,8 +62,7 @@ struct Heard {
     buyers: HashSet<String>,
     /// Dernière fiche de chaque objet reçue par chaque compte, telle quelle.
     sheets: HashMap<(String, ItemId), (Instant, Sheet)>,
-    /// Ventes de chaque compte dans le dernier HDV ouvert : numéro, puis vente.
-    sales: HashMap<String, Vec<(u64, Key)>>,
+    sales: OnSale,
 }
 
 #[derive(Default)]
@@ -91,7 +90,7 @@ impl Net {
     }
     /// Ventes de ce compte dans l'HDV ouvert, à jour de chaque changement confirmé par le jeu.
     pub fn sales(&self, account: &str) -> Vec<Key> {
-        lock(&self.heard).sales.get(account).map(|l| l.iter().map(|(_, k)| *k).collect()).unwrap_or_default()
+        lock(&self.heard).sales.of(account).unwrap_or_default()
     }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
     pub fn has_stock(&self) -> bool {
@@ -388,7 +387,7 @@ impl Desk {
                     shop.save()?;
                 }
                 let sale = |l: &modulofus_core::wire::Listing| Some((l.uid, Key { item: l.item, lot: u32::try_from(l.quantity).ok()?, price: l.price }));
-                lock(&net.heard).sales.insert(account.to_string(), list.iter().filter_map(sale).collect());
+                lock(&net.heard).sales.set(account, list.iter().filter_map(sale).collect());
                 let place = named_place(account, Some(place));
                 // Vrai si rien n'a pu échapper à l'écoute depuis la liste précédente de cet HDV.
                 let sure = !self.followed.insert(place.clone());
@@ -396,8 +395,8 @@ impl Desk {
                 Ok(true)
             }
             Event::Listed { new, place } => {
-                if let (Some(list), Ok(lot)) = (lock(&net.heard).sales.get_mut(account), u32::try_from(new.quantity)) {
-                    list.push((new.uid, Key { item: new.item, lot, price: new.price }));
+                if let Ok(lot) = u32::try_from(new.quantity) {
+                    lock(&net.heard).sales.add(account, new.uid, Key { item: new.item, lot, price: new.price });
                 }
                 lock(&net.stocks).add(account, new.item, -(new.quantity as i64))?;
                 self.restock()?;
@@ -407,16 +406,16 @@ impl Desk {
             }
             Event::Repriced(list) => {
                 for (uid, price) in list {
-                    if let Some((_, key)) = lock(&net.heard).sales.get_mut(account).and_then(|l| l.iter_mut().find(|(u, _)| *u == uid)) {
-                        key.price = price;
-                    }
+                    lock(&net.heard).sales.reprice(account, uid, price);
                     book.lock().repriced(uid, price, tax, now)?;
                 }
                 Ok(true)
             }
             Event::Removed(uid) => {
-                if let Some(list) = lock(&net.heard).sales.get_mut(account) {
-                    list.retain(|(u, _)| *u != uid);
+                let back = lock(&net.heard).sales.take(account, uid);
+                if let Some(back) = back {
+                    lock(&net.stocks).add(account, back.item, i64::from(back.lot))?;
+                    self.restock()?;
                 }
                 book.lock().removed(uid, now)?;
                 Ok(true)
