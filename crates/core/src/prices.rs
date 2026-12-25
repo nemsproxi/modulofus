@@ -15,7 +15,7 @@ pub type World = u16;
 pub const ELSEWHERE: World = u16::MAX;
 /// Lot fictif : prix moyen à l'unité affiché par le jeu.
 pub const AVERAGE: u32 = 0;
-const MAX_PRICE: u64 = 100_000_000_000;
+pub const MAX_PRICE: u64 = 100_000_000_000;
 /// En dessous de cet écart, son propre relevé vaut mieux que celui d'un autre.
 const NEWER: i64 = 1800;
 
@@ -39,6 +39,16 @@ pub struct Reading {
     /// Serveur de jeu du personnage qui l'a vu. Zéro : inconnu, valable partout.
     #[serde(default, skip_serializing_if = "unknown")]
     pub world: World,
+}
+
+fn possible(r: &Reading) -> Result<(), String> {
+    if r.lot != AVERAGE && !LOTS.contains(&r.lot) {
+        return Err(format!("Lot inconnu : {}", r.lot));
+    }
+    if r.price.is_some_and(|p| p == 0 || p > MAX_PRICE) {
+        return Err("Ce prix n'est pas possible.".into());
+    }
+    Ok(())
 }
 
 fn unknown(world: &World) -> bool {
@@ -97,7 +107,7 @@ impl Journal {
         // Abîmé ou absent : le jeu renverra cette liste.
         let averages = fs::read(path.with_file_name("moyens.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let mut journal = Self { needs_newline: !text.is_empty() && !text.ends_with('\n'), averages, ..Self::empty(path) };
-        for reading in text.lines().filter_map(|line| serde_json::from_str(line).ok()) {
+        for reading in text.lines().filter_map(|line| serde_json::from_str(line).ok()).filter(|r| possible(r).is_ok()) {
             journal.keep(reading);
         }
         Ok(journal)
@@ -138,12 +148,7 @@ impl Journal {
     }
 
     pub fn record(&mut self, r: Reading) -> Result<(), String> {
-        if r.lot != AVERAGE && !LOTS.contains(&r.lot) {
-            return Err(format!("Lot inconnu : {}", r.lot));
-        }
-        if r.price.is_some_and(|p| p == 0 || p > MAX_PRICE) {
-            return Err("Ce prix n'est pas possible.".into());
-        }
+        possible(&r)?;
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -321,6 +326,9 @@ mod tests {
         assert_eq!(j.offers(7).len(), 1);
         j.record(read(8, 1, Some(9), 2)).unwrap();
         assert_eq!(Journal::open(&path).unwrap().offers(8).len(), 1);
+        // Un prix nul rendrait un craft gratuit.
+        fs::write(&path, fs::read_to_string(&path).unwrap() + "{\"item\":7,\"lot\":1,\"price\":0,\"at\":9,\"source\":\"manual\"}\n").unwrap();
+        assert_eq!(Journal::open(&path).unwrap().offers(7)[0].price, 5);
     }
     #[test]
     fn un_vieux_prix_importe_ne_remplace_pas_le_recent() {

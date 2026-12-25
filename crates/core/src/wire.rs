@@ -6,7 +6,7 @@
 use crate::catalog::{Catalog, ItemId};
 use crate::crush::Own;
 use crate::grasp::Pulse;
-use crate::prices::LOTS;
+use crate::prices::{LOTS, MAX_PRICE};
 use std::collections::{BTreeMap, HashMap};
 
 pub const PORT: u16 = 5555;
@@ -94,7 +94,11 @@ impl Flow {
         // Distance signée : les numéros reviennent à zéro après 4 Go.
         let ahead = segment.seq.wrapping_sub(next) as i32;
         if ahead > 0 {
-            self.waiting.insert(segment.seq, segment.data.clone());
+            // Renvoyé découpé autrement : le plus long des deux contient l'autre.
+            let kept = self.waiting.entry(segment.seq).or_default();
+            if kept.len() < segment.data.len() {
+                *kept = segment.data.clone();
+            }
             // Un morceau manqué n'arrivera plus : on repart du suivant.
             if self.waiting.len() > 400 {
                 self.skip();
@@ -512,7 +516,7 @@ impl Talk {
         for row in rows {
             let row = Fields::read(row)?;
             let prices = list(row.bytes(2).next()?)?;
-            if row.int(3)? != category || row.int(5)? != u64::from(item) || prices.is_empty() || prices.len() > LOTS.len() {
+            if row.int(3)? != category || row.int(5)? != u64::from(item) || prices.is_empty() || !possible(&prices) {
                 return None;
             }
             let effects: Vec<(u32, u32)> = row.bytes(4).filter_map(effect).collect();
@@ -531,7 +535,7 @@ impl Talk {
         let (item, offer) = (u32::try_from(f.int(3)?).ok()?, f.int(4)?);
         let prices = list(f.bytes(1).next()?)?;
         f.int(5)?;
-        if !f.only(&[1, 2, 3, 4, 5]) || prices.len() > LOTS.len() || self.current != Some(item) {
+        if !f.only(&[1, 2, 3, 4, 5]) || !possible(&prices) || self.current != Some(item) {
             return None;
         }
         self.offers.insert(offer, (item, prices));
@@ -597,7 +601,7 @@ impl Talk {
         let one = |b: &[u8]| {
             let r = Fields::read(b)?;
             // Premier et dernier coefficients quand plusieurs exemplaires sont brisés d'un coup : le dernier est le plus bas.
-            let coef = r.0.iter().filter_map(|(_, v)| if let Value::Float(c) = v { Some(*c) } else { None }).filter(|c| *c > 0.0).reduce(f32::min)?;
+            let coef = r.0.iter().filter_map(|(_, v)| if let Value::Float(c) = v { Some(*c) } else { None }).filter(|c| (f32::MIN_POSITIVE..=1000.0).contains(c)).reduce(f32::min)?;
             let runes: Option<Vec<(ItemId, u64)>> = r.bytes(1).map(|b| Fields::read(b).and_then(|p| Some((rune(p.int(2)?)?, p.int(1)?)))).collect();
             let uid = r.int(5)?;
             let known = self.uids.get(&uid);
@@ -641,7 +645,7 @@ impl Talk {
             let change = |bytes| {
                 let c = Fields::read(bytes).filter(|c| c.only(&[3, 4, 5, 6, 7]))?;
                 let left = c.int(4).filter(|l| (1..=SALE_LASTS as u64).contains(l));
-                left.and(c.int(5)).and(Some((c.int(7)?, c.int(3)?)))
+                left.and(c.int(5)).and(Some((c.int(7)?, c.int(3).filter(price)?)))
             };
             // Le jeu peut changer plusieurs lots d'un coup.
             if let Some(list) = f.bytes(1).map(change).collect::<Option<Vec<_>>>().filter(|l| !l.is_empty()) {
@@ -671,6 +675,15 @@ impl Talk {
     }
 }
 
+/// Un prix de vente possible. Au-delà, c'est un autre message qui a la même forme.
+fn price(kamas: &u64) -> bool {
+    (1..=MAX_PRICE).contains(kamas)
+}
+/// Prix d'une offre par taille de lot. Zéro : pas de lot de cette taille.
+fn possible(prices: &[u64]) -> bool {
+    prices.len() <= LOTS.len() && prices.iter().all(|p| *p <= MAX_PRICE)
+}
+
 /// Lot en vente. `at` : champ qui contient l'objet.
 fn listing(f: &Fields, at: u64) -> Option<Listing> {
     let left = f.int(1).filter(|l| *l <= SALE_LASTS as u64)? as i64;
@@ -679,14 +692,14 @@ fn listing(f: &Fields, at: u64) -> Option<Listing> {
         uid: item.int(4)?,
         item: u32::try_from(item.int(2)?).ok()?,
         quantity: item.int(3).filter(|q| LOTS.iter().any(|l| u64::from(*l) == *q))?,
-        price: f.int(3).filter(|p| *p > 0)?,
+        price: f.int(3).filter(price)?,
         left,
     })
 }
 
 /// Prix moyen, demandé par le jeu au moment de vendre.
 fn average(f: &Fields) -> Option<Event> {
-    let (item, price) = (u32::try_from(f.int(1)?).ok()?, f.int(2).filter(|p| *p > 0)?);
+    let (item, price) = (u32::try_from(f.int(1)?).ok()?, f.int(2).filter(price)?);
     let inner = f.message(3).filter(|_| f.only(&[1, 2, 3]))?;
     let lots = list(inner.bytes(2).next()?)?;
     (lots.len() == LOTS.len() && inner.int(1).is_some()).then_some(Event::Average { item, price })
@@ -705,9 +718,9 @@ fn averages(f: &Fields, known: &impl Fn(u64) -> Option<ItemId>) -> Option<Event>
             return None;
         }
         // Deux nombres possibles pour le prix : le plus grand est rempli.
-        let price = int(2).unwrap_or(0).max(int(3).unwrap_or(0));
-        if let Some(item) = int(1).and_then(known).filter(|_| (1..=100_000_000_000).contains(&price)) {
-            out.push((item, price));
+        let average = int(2).unwrap_or(0).max(int(3).unwrap_or(0));
+        if let Some(item) = int(1).and_then(known).filter(|_| price(&average)) {
+            out.push((item, average));
         }
     }
     (out.len() >= 500).then_some(Event::Averages(out))
@@ -727,13 +740,14 @@ fn stock(f: &Fields) -> Option<(Holdings, Holdings, u64)> {
             let place = Fields::read(place)?;
             // 1 : sur le personnage. 2 et 3 : banque et havre-sac.
             if place.int(2).is_some_and(|p| p > 1) {
-                away += place.int(1).unwrap_or(0);
+                away = place.int(1).unwrap_or(0).saturating_add(away);
             }
         }
         let away = away.min(quantity);
         for (count, side) in [(quantity - away, &mut bag), (away, &mut bank)] {
             if count > 0 {
-                *side.entry(id).or_default() += count;
+                let held: &mut u64 = side.entry(id).or_default();
+                *held = held.saturating_add(count);
             }
         }
     }
@@ -745,9 +759,9 @@ fn notice(f: &Fields, known: &impl Fn(u64) -> Option<ItemId>) -> Option<Event> {
     let number = |b: &[u8]| std::str::from_utf8(b).ok()?.parse::<u64>().ok();
     let kind = f.int(4).filter(|k| *k != BOUGHT_NOTICE && f.only(&[3, 4]))?;
     let values: Vec<Option<u64>> = f.bytes(3).map(number).collect();
-    let [price, _, item, quantity] = values[..] else { return None };
+    let [paid, _, item, quantity] = values[..] else { return None };
     let quantity = quantity.filter(|q| kind > 0 && LOTS.iter().any(|l| u64::from(*l) == *q))?;
-    Some(Event::Sold { item: known(item?)?, quantity, price: price.filter(|p| *p > 0)? })
+    Some(Event::Sold { item: known(item?)?, quantity, price: paid.filter(price)? })
 }
 
 #[cfg(test)]
