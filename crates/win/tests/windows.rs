@@ -51,7 +51,7 @@ fn repeat_with(method: ClickMethod) {
     let gone = TestWindow::new("C", 0, 300, 200, 100);
     let gone_id = gone.0;
     gone.close();
-    game::activate(a.0);
+    assert!(game::activate(a.0), "devant : {:?}", game::foreground());
     let mut p = POINT { x: 100, y: 60 };
     unsafe { ClientToScreen(a.hwnd(), &mut p).unwrap() };
     click::repeat(method, a.0, p.x, p.y, &[gone_id, b.0], &AtomicBool::new(false));

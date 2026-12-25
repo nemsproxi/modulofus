@@ -14,9 +14,11 @@ use std::{thread, time::Duration};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 
-struct Log(Arc<Mutex<Vec<bool>>>);
+struct Log(Arc<Mutex<Vec<bool>>>, Arc<Mutex<Vec<AppState>>>);
 impl Ui for Log {
-    fn state(&self, _: AppState) {}
+    fn state(&self, state: AppState) {
+        self.1.lock().unwrap().push(state);
+    }
     fn repeat(&self, on: bool) {
         self.0.lock().unwrap().push(on);
     }
@@ -25,13 +27,15 @@ impl Ui for Log {
 struct Bench {
     app: Arc<App>,
     repeats: Arc<Mutex<Vec<bool>>>,
+    states: Arc<Mutex<Vec<AppState>>>,
     dir: tempfile::TempDir,
 }
 
 fn bench() -> Bench {
     let (dir, repeats) = (tempfile::tempdir().unwrap(), Arc::new(Mutex::new(Vec::new())));
-    let app = App::start(Log(repeats.clone()), dir.path().join("settings.json"));
-    Bench { app, repeats, dir }
+    let states = Arc::new(Mutex::new(Vec::new()));
+    let app = App::start(Log(repeats.clone(), states.clone()), dir.path().join("settings.json"));
+    Bench { app, repeats, states, dir }
 }
 
 impl Bench {
@@ -216,15 +220,28 @@ fn saisie_d_un_raccourci() {
 }
 
 #[test]
-fn enregistre_exporte_et_importe() {
+fn enregistre_et_reprend_des_reglages() {
     let _g = start();
     let b = bench();
-    let (file, export) = (b.dir.path().join("settings.json"), b.dir.path().join("export.json"));
-    b.app.export(export.clone()).unwrap();
+    let file = b.dir.path().join("settings.json");
+    let before = b.app.settings();
     b.app.set_checked("Prune".into(), false);
     assert!(wait_for(|| std::fs::read_to_string(&file).is_ok_and(|t| t.contains("Prune"))));
-    b.app.import(export).unwrap();
+    b.app.import(before);
     assert!(b.app.settings().repeat_unchecked.is_empty());
-    std::fs::write(&file, "{oups").unwrap();
-    assert!(b.app.import(file).is_err());
+}
+
+#[test]
+fn annonce_le_compte_actif_apres_un_clic_dans_une_autre_fenetre() {
+    let _g = start();
+    let (kiwi, prune, _mangue) = accounts();
+    let b = bench();
+    assert!(wait_for(|| b.names().len() == 3));
+    game::activate(kiwi.0);
+    let shown = |id| b.states.lock().unwrap().last().is_some_and(|s| s.accounts.iter().any(|a| a.active && a.id == id));
+    assert!(wait_for(|| shown(kiwi.0)));
+    game::activate(prune.0);
+    // Le clic arrive avant le relevé suivant.
+    b.press(Trigger::Mouse(MouseButton::Left), 5, 5);
+    assert!(wait_for(|| shown(prune.0)));
 }

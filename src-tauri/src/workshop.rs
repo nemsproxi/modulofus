@@ -1,11 +1,12 @@
 //! Commandes des modules Prix & craft et Métiers. Le calcul est dans `modulofus_core::workshop`.
 
-use modulofus_core::catalog::ItemId;
+use modulofus_core::catalog::{ItemId, JobId};
 use modulofus_core::prices::Reading;
-use modulofus_core::workshop::{ItemView, JobView, Prefs, Sheet, Shopping, Workshop};
-use std::sync::{Mutex, MutexGuard};
+use modulofus_core::workshop::{Change, ItemView, JobView, Prefs, Sheet, Shopping, Workshop};
+use modulofus_win::engine::App;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct Shop(pub Mutex<Workshop>);
 type Shared<'a> = State<'a, Shop>;
@@ -17,14 +18,17 @@ impl Shop {
     }
 
     /// Applique un changement, l'enregistre, puis demande aux fenêtres de se remettre à jour.
-    fn change(&self, handle: &AppHandle, f: impl FnOnce(&mut Workshop)) -> Reply {
+    pub fn change(&self, handle: &AppHandle, f: impl FnOnce(&mut Workshop)) -> Reply {
         let saved = {
             let mut shop = self.lock();
             f(&mut shop);
             shop.save()
         };
+        if let Err(e) = saved {
+            handle.state::<Arc<App>>().warn(e);
+        }
         let _ = handle.emit("workshop", ());
-        saved
+        Ok(())
     }
 }
 
@@ -37,8 +41,12 @@ pub async fn craft_prefs(shop: Shared<'_>) -> Reply<Prefs> {
     Ok(shop.lock().prefs().clone())
 }
 #[tauri::command]
-pub async fn craft_set_prefs(handle: AppHandle, shop: Shared<'_>, prefs: Prefs) -> Reply {
-    shop.change(&handle, |w| w.change(|p| *p = prefs))
+pub async fn craft_change(handle: AppHandle, shop: Shared<'_>, change: Change) -> Reply {
+    shop.change(&handle, |w| w.apply(change))
+}
+#[tauri::command]
+pub async fn craft_jobs(shop: Shared<'_>) -> Reply<Vec<(JobId, String)>> {
+    Ok(shop.lock().jobs())
 }
 #[tauri::command]
 pub async fn craft_search(shop: Shared<'_>, text: String, craftable: bool) -> Reply<Vec<ItemView>> {
@@ -81,4 +89,8 @@ pub async fn craft_set_stock(handle: AppHandle, shop: Shared<'_>, id: ItemId, qu
 #[tauri::command]
 pub async fn job_plan(shop: Shared<'_>) -> Reply<JobView> {
     Ok(shop.lock().job(now()))
+}
+#[tauri::command]
+pub async fn job_to_basket(handle: AppHandle, shop: Shared<'_>) -> Reply {
+    shop.change(&handle, |w| w.job_to_basket(now()))
 }

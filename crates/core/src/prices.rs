@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 pub const LOTS: [u32; 4] = [1, 10, 100, 1000];
 /// Lot fictif : prix moyen à l'unité affiché par le jeu.
 pub const AVERAGE: u32 = 0;
-const MAX_PRICE: u64 = 1_000_000_000_000;
+const MAX_PRICE: u64 = 100_000_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -48,7 +48,7 @@ pub struct Journal {
 
 impl Journal {
     pub fn open(path: &Path) -> io::Result<Self> {
-        let text = match fs::read(path) {
+        let text = match crate::files::read(path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e),
@@ -106,17 +106,24 @@ impl Journal {
         self.last(item, AVERAGE)
     }
 
+    /// Toutes les lectures, de la plus ancienne à la plus récente.
+    pub fn all(&self) -> Vec<Reading> {
+        let mut all: Vec<Reading> = self.history.values().flatten().copied().collect();
+        all.sort_by_key(|r| (r.at, r.item, r.lot));
+        all
+    }
+
     pub fn history(&self, item: ItemId) -> &[Reading] {
         self.history.get(&item).map_or(&[], Vec::as_slice)
     }
 
-    /// Dernier prix plus de 5 fois au-dessus ou au-dessous du précédent, pas encore confirmé.
+    /// Dernier prix plus de 5 fois au-dessus ou au-dessous des deux précédents : une seconde lecture le confirme,
+    /// et une faute de frappe corrigée ne reste pas signalée.
     pub fn suspicious(&self, item: ItemId, lot: u32) -> bool {
         let mut prices = self.history(item).iter().rev().filter(|r| r.lot == lot).filter_map(|r| r.price);
-        match (prices.next(), prices.next()) {
-            (Some(last), Some(before)) => last > before * 5 || last * 5 < before,
-            _ => false,
-        }
+        let Some(last) = prices.next() else { return false };
+        let mut before = prices.take(2).peekable();
+        before.peek().is_some() && before.all(|p| last > p.saturating_mul(5) || last.saturating_mul(5) < p)
     }
 }
 
@@ -180,9 +187,13 @@ mod tests {
         assert!(!j.suspicious(7, 1));
         j.record(read(7, 1, Some(500), 2)).unwrap();
         assert!(!j.suspicious(7, 1));
-        j.record(read(7, 1, Some(99), 3)).unwrap();
+        j.record(read(7, 1, Some(5), 3)).unwrap();
         assert!(j.suspicious(7, 1));
-        j.record(read(7, 1, Some(98), 4)).unwrap();
+        j.record(read(7, 1, Some(490), 4)).unwrap();
+        assert!(!j.suspicious(7, 1), "faute de frappe corrigée");
+        j.record(read(7, 1, Some(9000), 5)).unwrap();
+        assert!(j.suspicious(7, 1));
+        j.record(read(7, 1, Some(9100), 6)).unwrap();
         assert!(!j.suspicious(7, 1), "confirmé par une seconde lecture");
     }
 }

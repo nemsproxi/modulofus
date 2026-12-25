@@ -1,47 +1,43 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { backend } from '../api'
-  import type { JobView, Prefs } from '../workshop'
+  import type { Change, Prefs } from '../workshop'
+  import Field from './Field.svelte'
+  import { parseCount } from './format'
   import Switch from './Switch.svelte'
 
   let { prefs, saved }: { prefs: Prefs; saved: () => void } = $props()
   let jobs = $state.raw<[number, string][]>([])
-  $effect(() => { void backend.invoke<JobView>('job_plan').then((j) => (jobs = j?.jobs ?? [])) })
+  onMount(() => { void backend.invoke<[number, string][]>('craft_jobs').then((j) => (jobs = j ?? [])) })
 
-  async function change(part: Partial<Prefs>) {
-    await backend.invoke('craft_set_prefs', { prefs: { ...prefs, ...part } })
-    saved()
+  const change = (change: Change) => void backend.invoke('craft_change', { change }).then(saved)
+  function tax(text: string) {
+    const n = Number(text.replace(',', '.'))
+    if (!text.trim() || !Number.isFinite(n) || n < 0 || n > 100) return false
+    change({ tax: Math.round(n * 100) })
   }
-  /** Lit un nombre dans des bornes, sinon remet la valeur d'avant. */
-  function number(input: HTMLInputElement, before: number, min: number, max: number, apply: (n: number) => void) {
-    const n = Number(input.value.replace(',', '.'))
-    if (!Number.isFinite(n) || n < min || n > max || input.value.trim() === '') { input.value = String(before); return }
-    if (n !== before) apply(n)
+  function hours(text: string) {
+    const oldAfter = parseCount(text, 1, 8760)
+    if (oldAfter === null) return false
+    change({ oldAfter })
   }
-  function level(id: number, input: HTMLInputElement) {
-    const before = prefs.jobLevels[id] ?? 0
-    if (!input.value.trim()) input.value = '0'
-    number(input, before, 0, 200, (n) => {
-      const jobLevels: Record<string, number> = { ...prefs.jobLevels, [id]: Math.round(n) }
-      if (!n) delete jobLevels[id]
-      void change({ jobLevels })
-    })
+  function level(job: number, text: string) {
+    const n = parseCount(text, 0, 200)
+    if (n === null) return false
+    change({ jobLevel: { job, level: n } })
   }
-  const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLElement).blur()
 </script>
 
-<label class="row"><span class="grow">Taxe de vente (%)</span>
-  <input class="small" inputmode="decimal" aria-label="Taxe de vente (%)" value={String(prefs.tax / 100).replace('.', ',')} onkeydown={enter}
-    onblur={(e) => number(e.currentTarget, prefs.tax / 100, 0, 100, (n) => change({ tax: Math.round(n * 100) }))} /></label>
-<label class="row"><span class="grow">Signaler un prix après (h)</span>
-  <input class="small" inputmode="numeric" aria-label="Signaler un prix après (h)" value={prefs.oldAfter} onkeydown={enter}
-    onblur={(e) => number(e.currentTarget, prefs.oldAfter, 1, 8760, (n) => change({ oldAfter: Math.round(n) }))} /></label>
+<div class="row"><span class="grow">Taxe de vente (%)</span>
+  <Field label="Taxe de vente (%)" mode="decimal" value={String(prefs.tax / 100).replace('.', ',')} commit={tax} /></div>
+<div class="row"><span class="grow">Signaler un prix après (h)</span>
+  <Field label="Signaler un prix après (h)" value={String(prefs.oldAfter)} commit={hours} /></div>
 <div class="row"><span class="grow">Seulement mes métiers<br /><span class="mut">N'utilise que les sous-crafts que tu peux faire</span></span>
   <Switch label="Seulement mes métiers" on={prefs.onlyMyJobs} change={(onlyMyJobs) => change({ onlyMyJobs })} /></div>
 {#if prefs.onlyMyJobs}
   <h3>Meilleur niveau, tous comptes confondus</h3>
   {#each jobs as [id, name] (id)}
-    <label class="row"><span class="grow">{name}</span>
-      <input class="small" inputmode="numeric" aria-label={`Niveau : ${name}`} placeholder="0" value={prefs.jobLevels[id] ?? ''} onkeydown={enter}
-        onblur={(e) => level(id, e.currentTarget)} /></label>
+    <div class="row"><span class="grow">{name}</span>
+      <Field label={`Niveau : ${name}`} value={String(prefs.jobLevels[id] ?? '')} commit={(text) => level(id, text)} /></div>
   {/each}
 {/if}

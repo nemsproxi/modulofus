@@ -1,7 +1,7 @@
 //! Écrit les vues réelles de l'atelier dans `ui/src/test/demo.json`, pour les tests et l'aperçu de l'interface.
 //! `cargo run -p modulofus-core --example demo`
 
-use modulofus_core::{catalog::ItemId, workshop::Workshop};
+use modulofus_core::{catalog::ItemId, workshop::{Change, GoalChange, Workshop}};
 use serde_json::json;
 use std::path::Path;
 
@@ -35,7 +35,7 @@ fn main() {
     w.follow(gelano, true);
     w.set_basket(ring, 2);
     w.set_stock(scale, 5);
-    w.change(|p| (p.job.from, p.job.to) = (80, 84));
+    w.apply(Change::Goal(GoalChange { from: Some(80), to: Some(84), ..Default::default() }));
     let out = json!({
         "now": now,
         "craft_prefs": w.prefs(),
@@ -47,6 +47,7 @@ fn main() {
         "craft_ranking": w.ranking(now),
         "craft_shopping": w.shopping(now),
         "job_plan": w.job(now),
+        "craft_jobs": w.jobs(),
     });
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();

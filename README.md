@@ -10,7 +10,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 2. Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.
 3. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
-ModuloFus n'envoie rien sur Internet, sauf l'installation de WebView2 (Microsoft) si ton PC ne l'a pas.
+ModuloFus n'envoie aucune donnée sur toi. Il va sur Internet seulement pour les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
 
 ## Même clic partout
 

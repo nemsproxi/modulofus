@@ -11,20 +11,20 @@ pub struct Loaded<T> {
     pub writable: bool,
 }
 
-/// Lit un fichier. S'il est abîmé, il est mis de côté sous le nom « ….abime.json ».
-pub fn load<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> Loaded<T> {
-    // Un antivirus ou une sauvegarde peut bloquer le fichier un court instant.
-    let mut read = fs::read(path);
+/// Lit un fichier, avec un peu de patience : un antivirus ou une sauvegarde peut le bloquer un court instant.
+pub fn read(path: &Path) -> io::Result<Vec<u8>> {
     for _ in 0..5 {
-        match &read {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                sleep(Duration::from_millis(60));
-                read = fs::read(path);
-            }
-            _ => break,
+        match fs::read(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => sleep(Duration::from_millis(60)),
+            result => return result,
         }
     }
-    let bytes = match read {
+    fs::read(path)
+}
+
+/// Lit un fichier. S'il est abîmé, il est mis de côté sous le nom « ….abime.json ».
+pub fn load<T>(path: &Path, parse: impl Fn(&str) -> Result<T, String>) -> Loaded<T> {
+    let bytes = match read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Loaded { value: None, warning: None, writable: true },
         Err(e) => {

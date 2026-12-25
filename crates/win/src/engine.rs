@@ -36,6 +36,8 @@ struct Inner {
     /// Dernier compte affiché, point de départ quand Dofus n'est pas devant.
     last: Option<WindowId>,
     warning: Option<String>,
+    /// Le compte actif a changé sans que l'interface soit prévenue.
+    stale: bool,
     /// Fenêtre de Ganymède, si elle est ouverte et que son module est actif.
     guest: Option<WindowId>,
     capture: Option<mpsc::Sender<Option<Trigger>>>,
@@ -108,6 +110,7 @@ impl App {
                 active: None,
                 last: None,
                 warning,
+                stale: false,
                 guest: None,
                 capture: None,
                 captured: None,
@@ -198,7 +201,14 @@ impl App {
     }
 
     pub fn warn(&self, text: String) {
-        lock(&self.inner).warning = Some(text);
+        {
+            let warning = &mut lock(&self.inner).warning;
+            *warning = match warning.take() {
+                Some(old) if old.contains(&text) => Some(old),
+                Some(old) => Some(format!("{old} {text}")),
+                None => Some(text),
+            };
+        }
         self.emit();
     }
 
@@ -221,8 +231,8 @@ impl App {
             let front = if self.busy.load(Ordering::Relaxed) { inner.active } else { front.or(inner.active) };
             let active = front.filter(|id| accounts.iter().any(|a| a.id == *id));
             let sizes = |list: &[game::Window]| list.iter().map(|w| (w.id, w.w, w.h)).collect::<Vec<_>>();
-            let changed =
-                accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
+            let changed = std::mem::take(&mut inner.stale)
+                || accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
             inner.last = active.or(inner.last);
             inner.active = active;
             inner.accounts = accounts;
@@ -239,10 +249,14 @@ impl App {
     /// Suit la fenêtre de Ganymède : la replace à son ouverture, puis retient où elle se trouve.
     fn refresh_companion(&self) {
         let settings = self.settings();
-        let guest = settings.panels[&ModuleId::Ganymede].enabled.then(companion::find).flatten();
+        let path = settings.companion.path.as_deref();
+        let guest = settings.panels[&ModuleId::Ganymede].enabled.then(|| companion::find(path)).flatten();
         let before = std::mem::replace(&mut lock(&self.inner).guest, guest);
         if guest != before {
             snap::follow(guest);
+            if let Some(old) = before {
+                companion::set_topmost(old, false);
+            }
             if let Some(id) = guest {
                 companion::set_topmost(id, settings.companion.pinned);
                 if let Some(r) = settings.companion.rect {
@@ -260,13 +274,20 @@ impl App {
     }
 
     pub fn companion_open(&self) -> Result<(), String> {
-        if let Some(id) = companion::find() {
+        let chosen = self.settings().companion.path.filter(|p| p.is_file());
+        if let Some(id) = companion::find(chosen.as_deref()) {
             game::activate(id);
             return Ok(());
         }
-        let chosen = self.settings().companion.path.filter(|p| p.is_file());
         let path = chosen.or_else(companion::default_path);
         companion::launch(&path.ok_or("Ganymède n'est pas installé à l'endroit habituel. Choisis son programme.")?)
+    }
+
+    /// Rend sa fenêtre normale à Ganymède quand ModuloFus se ferme.
+    pub fn release_companion(&self) {
+        if let Some(id) = lock(&self.inner).guest.take() {
+            companion::set_topmost(id, false);
+        }
     }
 
     pub fn companion_choose(&self, path: PathBuf) -> Result<(), String> {
@@ -314,6 +335,7 @@ impl App {
         let front = game::foreground();
         if let Some(id) = front.filter(|id| inner.accounts.iter().any(|a| a.id == *id)) {
             if !self.busy.load(Ordering::Relaxed) {
+                inner.stale |= inner.active != Some(id);
                 inner.active = Some(id);
                 inner.last = Some(id);
             }
@@ -460,12 +482,7 @@ impl App {
         self.change(|s| s.click_method = method);
     }
 
-    pub fn export(&self, path: PathBuf) -> Result<(), String> {
-        settings::save(&path, &self.settings()).map_err(|e| format!("Export impossible : {e}"))
-    }
-
-    pub fn import(self: &Arc<Self>, path: PathBuf) -> Result<(), String> {
-        let new = settings::import(&path)?;
+    pub fn import(self: &Arc<Self>, new: Settings) {
         self.set_repeat(false);
         {
             let mut inner = lock(&self.inner);
@@ -476,7 +493,6 @@ impl App {
         self.update_hooks();
         self.refresh();
         self.emit();
-        Ok(())
     }
 
     /// Texte à envoyer quand une fenêtre n'est pas reconnue. Ne sort pas du PC sans l'utilisateur.

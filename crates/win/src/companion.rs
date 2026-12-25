@@ -9,8 +9,11 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const PROCESS: &str = "ganymede.exe";
 
-pub fn find() -> Option<WindowId> {
-    game::list(|p| p.eq_ignore_ascii_case(PROCESS)).first().map(|w| w.id)
+/// `chosen` : programme désigné par le joueur, qui peut porter un autre nom.
+pub fn find(chosen: Option<&Path>) -> Option<WindowId> {
+    let name = chosen.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
+    let known = |p: &str| p.eq_ignore_ascii_case(PROCESS) || name.as_ref().is_some_and(|n| p.eq_ignore_ascii_case(n));
+    game::list(known).first().map(|w| w.id)
 }
 
 /// Endroit où son installeur la place.

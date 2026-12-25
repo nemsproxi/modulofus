@@ -2,6 +2,7 @@
   import { backend } from '../api'
   import type { Reading, Sheet } from '../workshop'
   import { ago, kamas, parsePrice } from './format'
+  import Field from './Field.svelte'
   import History from './History.svelte'
   import { changes } from './live.svelte'
 
@@ -23,17 +24,18 @@
     : [...[1, 10, 100, 1000].map((lot) => ({ lot, label: `Lot de ${lot}` })), { lot: 0, label: "Prix moyen à l'unité" }])
   const current = (lot: number) => (lot === 0 ? sheet?.average : sheet?.offers.find((o) => o.lot === lot)) ?? null
 
-  async function save(lot: number, input: HTMLInputElement) {
-    const before = current(lot)?.price ?? null
-    const price = parsePrice(input.value)
+  async function record(lot: number, price: number | null) {
     error = ''
-    if (price === undefined) { error = 'Prix illisible. Exemples : 1200, 12k, 1,5m'; return }
-    if (price === before) return
     try {
       await backend.invoke('craft_set_price', { id, lot, price })
       live.bump()
       saved()
     } catch (e) { error = String(e) }
+  }
+  function save(lot: number, text: string) {
+    const price = parsePrice(text)
+    if (price === undefined) { error = 'Prix illisible. Exemples : 1200, 12k, 1,5m'; return 'keep' as const }
+    if (price !== (current(lot)?.price ?? null)) void record(lot, price)
   }
 </script>
 
@@ -41,14 +43,14 @@
   <div class="editor">
     {#each fields as { lot, label } (lot)}
       {let known = $derived(current(lot))}
-      <label class="row">
+      <div class="row">
         <span class="grow">{label}</span>
-        {#if known}<span class="mut">{ago(known.at)}</span>{/if}
-        <input inputmode="decimal" autocomplete="off" aria-label={label} placeholder={lot === 0 ? 'inconnu' : 'aucune offre'} value={known ? kamas(known.price) : ''}
-          onkeydown={(e) => e.key === 'Enter' && save(lot, e.currentTarget)}
-          onblur={(e) => save(lot, e.currentTarget)} />
-      </label>
-      {#if sheet.toVerify.includes(lot)}<p class="warn">Très différent du prix précédent, à vérifier</p>{/if}
+        {#if known}<button class="mut link" aria-label={`Toujours ce prix : ${label}`} title="Toujours ce prix : cliquer pour le confirmer"
+          onclick={() => record(lot, known.price)}>{ago(known.at)}</button>{/if}
+        <span class="wide"><Field {label} small={false} mode="decimal" placeholder={lot === 0 ? 'inconnu' : 'aucune offre'} value={known ? kamas(known.price) : ''}
+          commit={(text) => save(lot, text)} /></span>
+      </div>
+      {#if sheet.toVerify.includes(lot)}<p class="warn">Très différent des prix précédents : corrige-le, ou clique sur sa date pour le confirmer</p>{/if}
     {/each}
     {#if error}<p class="warn" role="alert">{error}</p>{/if}
     <History readings={history} />
@@ -57,5 +59,6 @@
 
 <style>
   .editor { margin: 2px 0 8px; padding: 4px 10px 8px; background: var(--bar); border-radius: 4px; }
-  input { width: 104px; }
+  .wide { width: 104px; flex: none; }
+  .wide :global(input) { width: 100%; }
 </style>

@@ -77,7 +77,9 @@ fn main() {
             commands::companion_pin,
             commands::companion_beside,
             workshop::craft_prefs,
-            workshop::craft_set_prefs,
+            workshop::craft_change,
+            workshop::craft_jobs,
+            workshop::job_to_basket,
             workshop::craft_search,
             workshop::craft_sheet,
             workshop::craft_history,
@@ -122,6 +124,7 @@ fn main() {
             tauri::RunEvent::Exit => {
                 if let Some(app) = handle.try_state::<Arc<App>>() {
                     app.save();
+                    app.release_companion();
                 }
             }
             _ => {}

@@ -1,7 +1,7 @@
 //! Coût d'un achat ou d'un craft.
 
 use crate::catalog::{Catalog, ItemId, JobId, Recipe};
-use crate::prices::{Journal, Offer};
+use crate::prices::{Journal, Offer, AVERAGE};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,8 +26,8 @@ pub fn buy(offers: &[Offer], need: u64) -> Option<Purchase> {
         rest.map(|mut p| {
             if count > 0 {
                 p.lots.insert(0, (big.lot, count));
-                p.total += count * big.price;
-                p.quantity += count * u64::from(big.lot);
+                p.total = p.total.saturating_add(count.saturating_mul(big.price));
+                p.quantity = p.quantity.saturating_add(count.saturating_mul(u64::from(big.lot)));
             }
             p
         })
@@ -60,6 +60,14 @@ pub struct Cost {
     /// Objets sans aucun prix. Le total est alors incomplet.
     pub missing: Vec<ItemId>,
     pub lots: Vec<(u32, u64)>,
+    /// Unités achetées en trop, faute de plus petit lot intéressant.
+    pub surplus: u64,
+    /// Un prix utilisé est très différent des précédents.
+    pub suspicious: bool,
+    /// Un sous-craft n'a pas pu être comparé : il manque des prix d'ingrédients.
+    pub uncompared: bool,
+    /// Un sous-craft serait moins cher, mais les métiers du joueur ne le permettent pas.
+    pub blocked: bool,
 }
 
 impl Cost {
@@ -68,12 +76,26 @@ impl Cost {
     }
 
     fn empty(way: Way) -> Self {
-        Self { total: 0, way, estimated: false, oldest: None, missing: Vec::new(), lots: Vec::new() }
+        Self {
+            total: 0,
+            way,
+            estimated: false,
+            oldest: None,
+            missing: Vec::new(),
+            lots: Vec::new(),
+            surplus: 0,
+            suspicious: false,
+            uncompared: false,
+            blocked: false,
+        }
     }
 
     fn add(&mut self, other: &Cost) {
-        self.total += other.total;
+        self.total = self.total.saturating_add(other.total);
         self.estimated |= other.estimated;
+        self.suspicious |= other.suspicious;
+        self.uncompared |= other.uncompared;
+        self.blocked |= other.blocked;
         self.oldest = self.oldest.into_iter().chain(other.oldest).min();
         for item in &other.missing {
             if !self.missing.contains(item) {
@@ -98,9 +120,13 @@ pub struct Plan {
     pub craft: Vec<(ItemId, u64)>,
     pub total: u64,
     pub estimated: bool,
+    pub suspicious: bool,
     pub oldest: Option<i64>,
     pub missing: Vec<ItemId>,
 }
+
+/// « Base » regroupe les recettes que tout le monde peut faire : elle n'a pas de niveau.
+pub const BASE_JOB: JobId = 1;
 
 #[derive(Clone, Copy)]
 pub struct Calculator<'a> {
@@ -114,7 +140,7 @@ pub struct Calculator<'a> {
 
 impl Calculator<'_> {
     pub fn can_craft(&self, recipe: &Recipe) -> bool {
-        self.jobs.is_none_or(|jobs| jobs.get(&recipe.job).is_some_and(|level| *level >= recipe.level))
+        recipe.job == BASE_JOB || self.jobs.is_none_or(|jobs| jobs.get(&recipe.job).is_some_and(|level| *level >= recipe.level))
     }
 
     fn crafts(&self, item: ItemId, quantity: u64) -> u64 {
@@ -128,11 +154,14 @@ impl Calculator<'_> {
         if let Some(p) = buy(&offers, quantity) {
             let used = |o: &&Offer| p.lots.iter().any(|(lot, _)| *lot == o.lot);
             cost.oldest = offers.iter().filter(used).map(|o| o.at).min();
+            cost.suspicious = p.lots.iter().any(|(lot, _)| self.journal.suspicious(item, *lot));
             cost.total = p.total;
+            cost.surplus = p.quantity.saturating_sub(quantity);
             cost.lots = p.lots;
         } else if let Some(average) = self.journal.average(item) {
-            cost.total = average.price * quantity;
+            cost.total = average.price.saturating_mul(quantity);
             cost.estimated = true;
+            cost.suspicious = self.journal.suspicious(item, AVERAGE);
             cost.oldest = Some(average.at);
         } else {
             cost.way = Way::Unknown;
@@ -144,24 +173,36 @@ impl Calculator<'_> {
     /// Fabrication, chaque ingrédient étant acheté ou fabriqué selon le moins cher.
     /// `None` si l'objet n'a pas de recette.
     pub fn craft(&self, item: ItemId, quantity: u64) -> Option<Cost> {
+        self.craft_with(item, quantity, &|_| 0)
+    }
+
+    /// Comme `craft`, en déduisant de chaque ingrédient ce que `owned` annonce.
+    fn craft_with(&self, item: ItemId, quantity: u64, owned: &dyn Fn(ItemId) -> u64) -> Option<Cost> {
         let recipe = self.catalog.recipe(item)?;
         let crafts = self.crafts(item, quantity);
         let mut cost = Cost::empty(Way::Craft);
         for (ingredient, count) in &recipe.ingredients {
-            cost.add(&self.cost(*ingredient, count * crafts));
+            cost.add(&self.cost(*ingredient, count.saturating_mul(crafts).saturating_sub(owned(*ingredient))));
         }
         Some(cost)
     }
 
     /// Le moins cher entre l'achat et la fabrication.
     pub fn cost(&self, item: ItemId, quantity: u64) -> Cost {
-        let bought = self.purchase(item, quantity);
-        let allowed = self.catalog.recipe(item).is_some_and(|r| self.can_craft(r));
-        let crafted = if allowed { self.craft(item, quantity) } else { None };
-        match crafted {
-            Some(c) if c.complete() && (!bought.complete() || c.total < bought.total) => c,
-            _ => bought,
+        self.cost_with(item, quantity, &|_| 0)
+    }
+
+    fn cost_with(&self, item: ItemId, quantity: u64, owned: &dyn Fn(ItemId) -> u64) -> Cost {
+        let mut bought = self.purchase(item, quantity);
+        let Some(recipe) = self.catalog.recipe(item).filter(|_| quantity > 0) else { return bought };
+        let Some(crafted) = self.craft_with(item, quantity, owned) else { return bought };
+        let better = crafted.complete() && (!bought.complete() || crafted.total < bought.total);
+        if better && self.can_craft(recipe) {
+            return crafted;
         }
+        bought.blocked = better;
+        bought.uncompared = !crafted.complete() && bought.complete() && self.can_craft(recipe);
+        bought
     }
 
     /// Réunit plusieurs crafts : les quantités sont additionnées avant de choisir les lots.
@@ -173,13 +214,18 @@ impl Calculator<'_> {
         }
         let mut needs: HashMap<ItemId, u64> = HashMap::new();
         let mut plan =
-            Plan { buy: Vec::new(), craft: Vec::new(), total: 0, estimated: false, oldest: None, missing: Vec::new() };
+            Plan { buy: Vec::new(), craft: Vec::new(), total: 0, estimated: false, suspicious: false, oldest: None, missing: Vec::new() };
         let mut sum = Cost::empty(Way::Buy);
         for item in self.parents_first(targets) {
             let need = needs.get(&item).copied().unwrap_or(0).saturating_sub(stock.get(&item).copied().unwrap_or(0));
             let mut crafted = wanted.get(&item).copied().unwrap_or(0);
             if need > 0 {
-                let cost = self.cost(item, need);
+                // Ce qui reste du stock une fois servis les objets déjà traités.
+                let owned = |i: ItemId| {
+                    let has = stock.get(&i).copied().unwrap_or(0);
+                    has.saturating_sub(needs.get(&i).copied().unwrap_or(0))
+                };
+                let cost = self.cost_with(item, need, &owned);
                 if cost.way == Way::Craft {
                     crafted += need;
                 } else {
@@ -191,12 +237,13 @@ impl Calculator<'_> {
                 let crafts = self.crafts(item, crafted);
                 plan.craft.push((item, crafts));
                 for (ingredient, count) in &recipe.ingredients {
-                    *needs.entry(*ingredient).or_default() += count * crafts;
+                    let need = needs.entry(*ingredient).or_default();
+                    *need = need.saturating_add(count.saturating_mul(crafts));
                 }
             }
         }
         plan.craft.reverse();
-        Plan { total: sum.total, estimated: sum.estimated, oldest: sum.oldest, missing: sum.missing, ..plan }
+        Plan { total: sum.total, estimated: sum.estimated, suspicious: sum.suspicious, oldest: sum.oldest, missing: sum.missing, ..plan }
     }
 
     /// Tous les objets concernés, chacun placé avant ses ingrédients.
@@ -222,7 +269,7 @@ impl Calculator<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::prices::{Reading, Source, AVERAGE};
+    use crate::prices::{Reading, Source};
     use std::collections::BTreeMap;
 
     fn offers(list: &[(u32, u64)]) -> Vec<Offer> {
@@ -318,6 +365,70 @@ mod tests {
         // Plus cher à fabriquer : on achète.
         b.substrat_ingredients(100_000);
         assert_eq!(b.calc().craft(ring, 1).unwrap().total, 31_400);
+    }
+    #[test]
+    fn signale_un_prix_douteux_jusque_dans_les_sous_crafts() {
+        let mut b = Bench::new();
+        let ring = b.id("Anneau Ouroboulos");
+        assert!(!b.calc().craft(ring, 1).unwrap().suspicious);
+        b.set("Écailles d'Ouroboulos", 1, 8);
+        assert!(b.calc().craft(ring, 1).unwrap().suspicious);
+        assert!(b.calc().plan(&[(ring, 1)], &EMPTY).suspicious);
+        let mut b = Bench::new();
+        b.substrat_ingredients(100);
+        assert!(!b.calc().craft(ring, 1).unwrap().suspicious);
+        b.substrat_ingredients(1);
+        assert!(b.calc().craft(ring, 1).unwrap().suspicious, "douteux dans le sous-craft");
+    }
+    #[test]
+    fn sous_craft_non_compare_faute_de_prix() {
+        let mut b = Bench::new();
+        let sub = b.id("Substrat de Fascine");
+        assert!(b.calc().cost(sub, 1).uncompared);
+        assert!(b.calc().craft(b.id("Anneau Ouroboulos"), 1).unwrap().uncompared);
+        b.substrat_ingredients(1);
+        assert_eq!(b.calc().cost(sub, 1).way, Way::Craft, "comparé, et moins cher");
+        assert!(!b.calc().cost(b.id("Écailles d'Ouroboulos"), 1).uncompared, "pas de recette");
+    }
+    #[test]
+    fn surplus_annonce() {
+        let mut b = Bench::new();
+        b.set("Gelée Bleuet", 100, 5000);
+        let c = b.calc().cost(b.id("Gelée Bleuet"), 11);
+        assert_eq!((c.total, c.surplus), (5000, 89));
+    }
+    #[test]
+    fn nombres_enormes_sans_debordement() {
+        let b = Bench::new();
+        let c = b.calc().craft(b.id("Anneau Ouroboulos"), u64::MAX / 2).unwrap();
+        assert_eq!(c.total, u64::MAX);
+    }
+    #[test]
+    fn stock_d_ingredients_compte_pour_choisir_le_sous_craft() {
+        let mut b = Bench::new();
+        // Fabriquer coûterait plus cher que 3900, mais tout est déjà en stock.
+        b.substrat_ingredients(100_000);
+        let (ring, sub) = (b.id("Anneau Ouroboulos"), b.id("Substrat de Fascine"));
+        let stock: BTreeMap<_, _> = b.catalog.recipe(sub).unwrap().ingredients.iter().map(|(i, _)| (*i, 1000)).collect();
+        let p = b.calc().plan(&[(ring, 1)], &stock);
+        assert_eq!(p.craft[0], (sub, 2));
+        assert_eq!(p.total, 31_400 - 7800);
+    }
+    #[test]
+    fn metier_de_base_sans_niveau() {
+        let b = Bench::new();
+        let none = BTreeMap::new();
+        let calc = Calculator { jobs: Some(&none), ..b.calc() };
+        assert!(b.catalog.recipes().filter(|r| r.job == BASE_JOB).all(|r| calc.can_craft(r)));
+    }
+    #[test]
+    fn sous_craft_moins_cher_mais_hors_de_portee() {
+        let mut b = Bench::new();
+        b.substrat_ingredients(1);
+        let sub = b.id("Substrat de Fascine");
+        let none = BTreeMap::new();
+        assert!(Calculator { jobs: Some(&none), ..b.calc() }.cost(sub, 1).blocked);
+        assert!(!b.calc().cost(sub, 1).blocked);
     }
     #[test]
     fn seulement_mes_metiers() {
