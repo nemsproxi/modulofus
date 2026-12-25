@@ -5,6 +5,7 @@
 
 use crate::net::Net;
 use crate::screen::OVERLAY;
+use crate::trades::Book;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::paste::{Choice, Choices, Sight, Step};
@@ -250,7 +251,9 @@ impl Desk {
         let since = choice.at.checked_sub(Duration::from_secs(1)).unwrap_or(choice.at);
         let Some(sheet) = net.sheet_since(account, choice.item, since) else { return false };
         let floor = self.app.settings().price_floor;
-        let advice = lot.map(|lot| sell::advise(choice.item, lot, &sheet, &net.sales(account), floor));
+        // Sans la liste du jeu, le journal évite de passer sous ses propres ventes.
+        let own = net.known_sales(account).unwrap_or_else(|| self.handle.state::<Book>().lock().open_lots(account));
+        let advice = lot.map(|lot| sell::advise(choice.item, lot, &sheet, &own, floor));
         // La fenêtre a pu changer pendant la lecture.
         if self.front(account).is_none() {
             return false;

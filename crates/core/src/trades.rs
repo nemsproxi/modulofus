@@ -3,6 +3,7 @@
 use crate::catalog::{Catalog, ItemId};
 use crate::files;
 use crate::screen::{read_chat, ChatTrade};
+use crate::sell::Key;
 use crate::wire::{Listing, SALE_LASTS};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -362,6 +363,12 @@ impl Trades {
         self.list.iter().filter(|t| t.state == State::Listed).map(|t| (t.item, t.price)).collect()
     }
 
+    /// Lots en vente de ce personnage, quand le jeu n'a pas encore redonné la liste.
+    pub fn open_lots(&self, account: &str) -> Vec<Key> {
+        let own = |t: &&Trade| t.state == State::Listed && t.place.split_once('|').is_some_and(|(name, _)| name == account);
+        self.list.iter().filter(own).filter_map(|t| Some(Key { item: t.item, lot: u32::try_from(t.quantity).ok()?, price: t.price })).collect()
+    }
+
     pub fn removed(&mut self, uid: u64, now: i64) -> Result<(), String> {
         let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
         self.apply(TradeChange::Withdraw(id), 0, now)
@@ -580,6 +587,8 @@ mod tests {
         assert_eq!(t.all()[1].state, State::Withdrawn);
         t.removed(3, now).unwrap();
         assert_eq!(t.all()[2].state, State::Withdrawn);
+        assert_eq!(t.open_lots("Prune"), [Key { item: RING, lot: 1, price: 70 }]);
+        assert!(t.open_lots("Kiwi").is_empty() && t.open_lots("").is_empty(), "tout est vendu ou repris");
         assert!(t.sold(RING, 1, 70, now).unwrap() && !t.sold(RING, 1, 70, now).unwrap());
     }
     #[test]

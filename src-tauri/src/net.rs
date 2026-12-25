@@ -90,7 +90,11 @@ impl Net {
     }
     /// Ventes de ce compte dans l'HDV ouvert, à jour de chaque changement confirmé par le jeu.
     pub fn sales(&self, account: &str) -> Vec<Key> {
-        lock(&self.heard).sales.of(account).unwrap_or_default()
+        self.known_sales(account).unwrap_or_default()
+    }
+    /// `None` : liste pas reçue, ou perdue avec un morceau du trafic.
+    pub fn known_sales(&self, account: &str) -> Option<Vec<Key>> {
+        lock(&self.heard).sales.of(account)
     }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
     pub fn has_stock(&self) -> bool {
