@@ -1,6 +1,7 @@
 //! Lecture automatique : regarde Dofus, enregistre les prix vus et montre la petite fenêtre au survol.
 
 use crate::net::Net;
+use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::accounts::WindowId;
@@ -167,12 +168,13 @@ impl Watcher {
     /// Enregistre des prix sûrs et prévient les fenêtres s'il y a du nouveau.
     fn keep(&self, list: &[Seen]) {
         let shop = self.handle.state::<Shop>();
+        let world = self.app.front_account().map_or(0, |(_, name)| self.handle.state::<Sharing>().home(&name));
         let (mut new, mut recent) = (false, Vec::new());
         let result = {
             let mut shop = shop.lock();
             let mut result = Ok(());
             for seen in list {
-                let changed = shop.observe(seen, now()).unwrap_or_else(|e| {
+                let changed = shop.from(world, true).observe(seen, now()).unwrap_or_else(|e| {
                     result = Err(e);
                     false
                 });

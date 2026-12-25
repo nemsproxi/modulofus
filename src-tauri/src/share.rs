@@ -26,6 +26,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Sharing {
+    /// Serveur de jeu d'un personnage, zéro s'il n'est pas choisi.
+    pub fn home(&self, account: &str) -> u16 {
+        lock(&self.shared).home(account)
+    }
     pub fn new(folder: &std::path::Path) -> Self {
         Self { shared: Mutex::new(Shared::open(folder)), error: Mutex::new(None), ask: Mutex::new(None) }
     }
@@ -35,22 +39,35 @@ impl Sharing {
 pub struct Status {
     #[serde(flatten)]
     summary: Summary,
+    /// Marché sur lequel portent les calculs.
+    market: u16,
     error: Option<String>,
 }
 
 #[tauri::command]
-pub async fn share_status(sharing: State<'_, Sharing>) -> Result<Status, String> {
+pub async fn share_status(sharing: State<'_, Sharing>, shop: State<'_, Shop>) -> Result<Status, String> {
+    let market = shop.lock().market();
     let summary = lock(&sharing.shared).summary();
-    Ok(Status { summary, error: lock(&sharing.error).clone() })
+    Ok(Status { summary, market, error: lock(&sharing.error).clone() })
 }
 #[tauri::command]
-pub async fn share_set(handle: AppHandle, sharing: State<'_, Sharing>, on: bool, world: u16) -> Result<(), String> {
-    lock(&sharing.shared).set(on, world, now())?;
-    refresh(&handle);
+pub async fn share_set(handle: AppHandle, sharing: State<'_, Sharing>, on: bool) -> Result<(), String> {
+    lock(&sharing.shared).set_on(on, now())?;
+    changed(&handle, &sharing);
+    Ok(())
+}
+#[tauri::command]
+pub async fn share_home(handle: AppHandle, sharing: State<'_, Sharing>, account: String, world: u16) -> Result<(), String> {
+    lock(&sharing.shared).set_home(&account, world, now())?;
+    changed(&handle, &sharing);
+    Ok(())
+}
+
+fn changed(handle: &AppHandle, sharing: &Sharing) {
+    refresh(handle);
     if let Some(ask) = lock(&sharing.ask).as_ref() {
         let _ = ask.send(());
     }
-    Ok(())
 }
 
 /// Donne à l'atelier les prix retenus, ou aucun si le module est coupé.
@@ -96,26 +113,31 @@ pub fn watch(handle: AppHandle) {
 /// Vrai si le partage est actif. Aucun verrou n'est gardé pendant les échanges.
 fn exchange(handle: &AppHandle) -> Result<bool, String> {
     let sharing = handle.state::<Sharing>();
-    let Some((world, sender, mut since)) = lock(&sharing.shared).active() else { return Ok(false) };
-    let readings = handle.state::<Shop>().lock().readings();
-    let list = lock(&sharing.shared).to_send(&readings, now());
-    let mut parts = list.chunks(share::MOST).take(TURNS).peekable();
-    while let Some(part) = parts.next() {
-        share::send(world, &sender, part)?;
-        // La seconde du dernier prix peut continuer dans l'envoi suivant.
-        let until = part[part.len() - 1].3 - i64::from(parts.peek().is_some());
-        let mut shared = lock(&sharing.shared);
-        if shared.active().is_none_or(|(w, ..)| w != world) {
-            return Ok(true);
-        }
-        shared.sent(until)?;
+    let (sender, rooms) = lock(&sharing.shared).active();
+    if rooms.is_empty() {
+        return Ok(false);
     }
-    for _ in 0..TURNS {
-        let page = share::read(world, since)?;
-        since = page.next;
-        lock(&sharing.shared).receive(world, page.next, page.prices, now())?;
-        if !page.more {
-            break;
+    let readings = handle.state::<Shop>().lock().readings();
+    for (world, mut since) in rooms {
+        let list = lock(&sharing.shared).to_send(world, &readings, now());
+        let mut parts = list.chunks(share::MOST).take(TURNS).peekable();
+        while let Some(part) = parts.next() {
+            // Coupé entre-temps, ou plus personne sur ce serveur : rien d'autre ne part.
+            if !lock(&sharing.shared).active().1.iter().any(|(w, _)| *w == world) {
+                return Ok(true);
+            }
+            share::send(world, &sender, part)?;
+            // La seconde du dernier prix peut continuer dans l'envoi suivant.
+            let until = part[part.len() - 1].3 - i64::from(parts.peek().is_some());
+            lock(&sharing.shared).sent(world, until)?;
+        }
+        for _ in 0..TURNS {
+            let page = share::read(world, since)?;
+            since = page.next;
+            lock(&sharing.shared).receive(world, page.next, page.prices, now())?;
+            if !page.more {
+                break;
+            }
         }
     }
     Ok(true)

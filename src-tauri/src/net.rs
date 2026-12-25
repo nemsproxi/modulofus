@@ -1,6 +1,7 @@
 //! Écoute réseau : transforme ce que Dofus reçoit en prix, stock, achats et ventes.
 
 use crate::crush::{Mill, Stands};
+use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
@@ -256,6 +257,7 @@ impl Desk {
         let net = self.handle.state::<Net>();
         let known = |id: ItemId| shop.lock().catalog.item(id).is_some();
         let tax = shop.lock().prefs().tax;
+        let world = self.handle.state::<Sharing>().home(account);
         let now = now();
         match event {
             Event::Offers { item, offers } => {
@@ -263,7 +265,16 @@ impl Desk {
                     return Ok(false);
                 }
                 let before = lock(&net.heard).offers.insert(item, now);
-                let new = shop.lock().exact(item, &offers, None, now)?;
+                let new = {
+                    let mut shop = shop.lock();
+                    let before = shop.market();
+                    let new = shop.from(world, true).exact(item, &offers, None, now)?;
+                    if shop.market() != before {
+                        // Les annonces suivies venaient d'un autre serveur de jeu.
+                        *self.handle.state::<Stands>().lock() = Default::default();
+                    }
+                    new
+                };
                 if new || before.is_none_or(|at| now - at > 5) {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));
                     let _ = self.handle.emit("seen", item);
@@ -278,10 +289,10 @@ impl Desk {
                 if !known(item) {
                     return Ok(false);
                 }
-                shop.lock().exact(item, &BTreeMap::new(), Some(price), now)
+                shop.lock().from(world, true).exact(item, &BTreeMap::new(), Some(price), now)
             }
             Event::Averages(list) => {
-                let kept = shop.lock().averages(&list, now)?;
+                let kept = shop.lock().from(world, false).averages(&list, now)?;
                 if kept {
                     lock(&net.status).averages = list.len();
                 }

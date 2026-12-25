@@ -356,7 +356,7 @@ mod tests {
         }
         fn set(&mut self, name: &str, lot: u32, price: u64) {
             let item = self.id(name);
-            self.journal.record(Reading { item, lot, price: Some(price), at: 50, source: Source::Manual }).unwrap();
+            self.journal.record(Reading { item, lot, price: Some(price), at: 50, source: Source::Manual, world: 0 }).unwrap();
         }
         fn calc(&self) -> Calculator<'_> {
             Calculator { catalog: &self.catalog, journal: &self.journal, jobs: None, yields: &EMPTY, forced: &FREE }
@@ -366,7 +366,7 @@ mod tests {
             let id = self.id("Substrat de Fascine");
             let list = self.catalog.recipe(id).unwrap().ingredients.clone();
             for (item, _) in &list {
-                self.journal.record(Reading { item: *item, lot: 1, price: Some(price), at: 40, source: Source::Manual }).unwrap();
+                self.journal.record(Reading { item: *item, lot: 1, price: Some(price), at: 40, source: Source::Manual, world: 0 }).unwrap();
             }
             list.iter().map(|(_, n)| n * price).sum()
         }

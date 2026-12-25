@@ -129,6 +129,7 @@ fn main() {
             ganymede::copy_text,
             share::share_status,
             share::share_set,
+            share::share_home,
             commands::companion_open,
             commands::companion_choose,
             commands::companion_pin,

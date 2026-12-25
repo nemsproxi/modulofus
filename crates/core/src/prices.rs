@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 /// Tailles de lot de l'HDV.
 pub const LOTS: [u32; 4] = [1, 10, 100, 1000];
+/// Numéro d'un serveur de jeu.
+pub type World = u16;
 /// Lot fictif : prix moyen à l'unité affiché par le jeu.
 pub const AVERAGE: u32 = 0;
 const MAX_PRICE: u64 = 100_000_000_000;
@@ -32,6 +34,13 @@ pub struct Reading {
     /// Secondes depuis 1970.
     pub at: i64,
     pub source: Source,
+    /// Serveur de jeu du personnage qui l'a vu. Zéro : inconnu, valable partout.
+    #[serde(default, skip_serializing_if = "unknown")]
+    pub world: World,
+}
+
+fn unknown(world: &World) -> bool {
+    *world == 0
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -50,12 +59,17 @@ pub struct Journal {
     /// Prix moyens de tous les objets, envoyés d'un coup par le jeu. Gardés à part : ils rempliraient l'historique.
     averages: Averages,
     /// Prix d'autres joueurs. Jamais écrits dans le journal.
-    shared: HashMap<(ItemId, u32), Offer>,
+    shared: HashMap<World, HashMap<(ItemId, u32), Offer>>,
+    /// Marché montré, et relevés des autres marchés.
+    world: World,
+    hidden: Vec<Reading>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Averages {
     at: i64,
+    #[serde(default)]
+    world: World,
     prices: HashMap<ItemId, u64>,
 }
 
@@ -76,10 +90,30 @@ impl Journal {
     }
 
     pub fn empty(path: &Path) -> Self {
-        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default(), shared: HashMap::new() }
+        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default(), shared: HashMap::new(), world: 0, hidden: Vec::new() }
+    }
+
+    /// Montre un marché : ses relevés, et ceux dont le serveur est inconnu. Zéro montre tout.
+    pub fn set_world(&mut self, world: World) {
+        if world == self.world {
+            return;
+        }
+        let all = self.all();
+        self.world = world;
+        self.history.clear();
+        self.latest.clear();
+        self.hidden.clear();
+        all.into_iter().for_each(|r| self.keep(r));
+    }
+
+    fn shows(&self, world: World) -> bool {
+        world == 0 || self.world == 0 || world == self.world
     }
 
     fn keep(&mut self, r: Reading) {
+        if !self.shows(r.world) {
+            return self.hidden.push(r);
+        }
         // Un import peut apporter d'anciens relevés : l'historique reste dans l'ordre et le plus récent gagne.
         let history = self.history.entry(r.item).or_default();
         history.insert(history.partition_point(|other| other.at <= r.at), r);
@@ -124,7 +158,7 @@ impl Journal {
     }
 
     fn borrowed(&self, item: ItemId, lot: u32) -> Option<Offer> {
-        let theirs = self.shared.get(&(item, lot))?;
+        let theirs = self.shared.get(&self.world)?.get(&(item, lot))?;
         let own = self.latest.get(&item).and_then(|l| l.get(&lot));
         if own.is_some_and(|r| theirs.at < r.at + NEWER) {
             return None;
@@ -134,7 +168,7 @@ impl Journal {
         (!absurd).then_some(*theirs)
     }
 
-    pub fn set_shared(&mut self, offers: HashMap<(ItemId, u32), Offer>) {
+    pub fn set_shared(&mut self, offers: HashMap<World, HashMap<(ItemId, u32), Offer>>) {
         self.shared = offers;
     }
 
@@ -145,18 +179,18 @@ impl Journal {
 
     /// Prix moyen à l'unité le plus récent.
     pub fn average(&self, item: ItemId) -> Option<Offer> {
-        let all = self.averages.prices.get(&item).map(|p| Offer { lot: AVERAGE, price: *p, at: self.averages.at });
+        let all = self.averages.prices.get(&item).filter(|_| self.shows(self.averages.world)).map(|p| Offer { lot: AVERAGE, price: *p, at: self.averages.at });
         self.last(item, AVERAGE).into_iter().chain(all).max_by_key(|o| o.at)
     }
 
-    pub fn set_averages(&mut self, prices: HashMap<ItemId, u64>, at: i64) -> Result<(), String> {
-        self.averages = Averages { at, prices };
+    pub fn set_averages(&mut self, prices: HashMap<ItemId, u64>, at: i64, world: World) -> Result<(), String> {
+        self.averages = Averages { at, world, prices };
         crate::files::save(&self.path.with_file_name("moyens.json"), &self.averages).map_err(|e| format!("Prix moyens non enregistrés : {e}"))
     }
 
-    /// Toutes les lectures, de la plus ancienne à la plus récente.
+    /// Toutes les lectures, tous marchés confondus, de la plus ancienne à la plus récente.
     pub fn all(&self) -> Vec<Reading> {
-        let mut all: Vec<Reading> = self.history.values().flatten().copied().collect();
+        let mut all: Vec<Reading> = self.history.values().flatten().chain(&self.hidden).copied().collect();
         all.sort_by_key(|r| (r.at, r.item, r.lot));
         all
     }
@@ -181,24 +215,43 @@ mod tests {
     use std::fs;
 
     fn read(item: u32, lot: u32, price: Option<u64>, at: i64) -> Reading {
-        Reading { item, lot, price, at, source: Source::Manual }
+        Reading { item, lot, price, at, source: Source::Manual, world: 0 }
     }
 
+    #[test]
+    fn les_marches_ne_se_melangent_pas() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("prix.jsonl");
+        let mut j = Journal::open(&path).unwrap();
+        for (world, price, at) in [(352, 100, 10), (295, 900, 20), (0, 50, 5)] {
+            j.record(Reading { item: 7, lot: 1, price: Some(price), at, source: Source::Network, world }).unwrap();
+        }
+        assert_eq!(j.offers(7)[0].price, 900, "sans serveur choisi, tout compte");
+        j.set_world(352);
+        assert_eq!((j.offers(7)[0].price, j.history(7).len(), j.all().len()), (100, 2, 3));
+        j.record(Reading { item: 7, lot: 1, price: Some(950), at: 30, source: Source::Network, world: 295 }).unwrap();
+        assert_eq!(j.offers(7)[0].price, 100, "un autre personnage, ailleurs");
+        j.set_averages([(8, 5)].into(), 40, 295).unwrap();
+        assert!(j.average(8).is_none());
+        let mut j = Journal::open(&path).unwrap();
+        j.set_world(295);
+        assert_eq!((j.offers(7)[0].price, j.average(8).map(|o| o.price)), (950, Some(5)));
+    }
     #[test]
     fn prix_d_un_autre_joueur() {
         let dir = tempfile::tempdir().unwrap();
         let mut j = Journal::open(&dir.path().join("prix.jsonl")).unwrap();
         let theirs = |lot, price, at| ((7, lot), Offer { lot, price, at });
-        j.record(Reading { item: 7, lot: 1, price: Some(100), at: 10_000, source: Source::Network }).unwrap();
-        j.set_shared([theirs(1, 90, 10_600), theirs(10, 950, 9000)].into());
+        j.record(Reading { item: 7, lot: 1, price: Some(100), at: 10_000, source: Source::Network, world: 0 }).unwrap();
+        j.set_shared([(0, [theirs(1, 90, 10_600), theirs(10, 950, 9000)].into())].into());
         assert_eq!(j.offers(7).iter().map(|o| o.price).collect::<Vec<_>>(), [100, 950], "le sien est aussi récent, le lot de 10 manquait");
-        j.set_shared([theirs(1, 90, 20_000), theirs(10, 950, 9000)].into());
+        j.set_shared([(0, [theirs(1, 90, 20_000), theirs(10, 950, 9000)].into())].into());
         assert_eq!(j.offers(7)[0].price, 90);
         // Cinq fois trop cher ou trop bon marché.
-        j.set_shared([theirs(1, 501, 20_000)].into());
+        j.set_shared([(0, [theirs(1, 501, 20_000)].into())].into());
         assert_eq!(j.offers(7)[0].price, 100);
-        j.set_averages([(8, 50)].into(), 5).unwrap();
-        j.set_shared([((8, 100), Offer { lot: 100, price: 3, at: 20_000 })].into());
+        j.set_averages([(8, 50)].into(), 5, 0).unwrap();
+        j.set_shared([(0, [((8, 100), Offer { lot: 100, price: 3, at: 20_000 })].into())].into());
         assert!(j.offers(8).is_empty(), "comparé au prix moyen");
         assert_eq!(j.all().len(), 1, "rien n'entre dans le journal");
     }
@@ -222,7 +275,7 @@ mod tests {
         let path = d.path().join("prix.jsonl");
         let mut j = Journal::open(&path).unwrap();
         j.record(read(7, AVERAGE, Some(90), 10)).unwrap();
-        j.set_averages(HashMap::from([(7, 100), (8, 5)]), 20).unwrap();
+        j.set_averages(HashMap::from([(7, 100), (8, 5)]), 20, 0).unwrap();
         j.record(read(8, AVERAGE, Some(6), 30)).unwrap();
         for j in [&j, &Journal::open(&path).unwrap()] {
             assert_eq!([7, 8, 9].map(|i| j.average(i).map(|o| o.price)), [Some(100), Some(6), None], "le plus récent");

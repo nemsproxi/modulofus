@@ -4,7 +4,7 @@ use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
 use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
-use crate::prices::{AVERAGE, Journal, LOTS, Offer, Reading, Source};
+use crate::prices::{AVERAGE, Journal, LOTS, Offer, Reading, Source, World};
 use crate::screen::Seen;
 #[cfg(test)]
 use crate::screen::Kind;
@@ -57,6 +57,8 @@ pub struct Prefs {
     pub job_levels: BTreeMap<JobId, u16>,
     pub server: String,
     pub job: JobGoal,
+    /// Serveur de jeu du marché suivi.
+    pub world: World,
 }
 
 impl Default for Prefs {
@@ -73,6 +75,7 @@ impl Default for Prefs {
             job_levels: BTreeMap::new(),
             server: String::new(),
             job: JobGoal::default(),
+            world: 0,
         }
     }
 }
@@ -428,6 +431,8 @@ pub struct Workshop {
     path: PathBuf,
     dirty: bool,
     writable: bool,
+    /// Serveur de jeu du personnage dont viennent les prochains relevés.
+    seen_in: World,
     /// Prix moyens surprenants, et l'heure de leur dernière lecture.
     doubt: HashMap<ItemId, (u64, i64)>,
 }
@@ -447,7 +452,9 @@ impl Workshop {
             Journal::empty(&prices)
         });
         let prefs = loaded.value.unwrap_or_default();
-        (Self { catalog: Catalog::embedded(), journal, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
+        let mut journal = journal;
+        journal.set_world(prefs.world);
+        (Self { catalog: Catalog::embedded(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
     }
 
     pub fn prefs(&self) -> &Prefs {
@@ -502,12 +509,14 @@ impl Workshop {
 
     /// Reprend les préférences et ajoute les prix qui manquent.
     pub fn restore(&mut self, backup: Backup) -> Result<(), String> {
+        let known: std::collections::HashSet<(ItemId, u32, i64, World)> = self.readings().iter().map(|r| (r.item, r.lot, r.at, r.world)).collect();
         for reading in backup.prices {
-            if !self.journal.history(reading.item).contains(&reading) {
+            if !known.contains(&(reading.item, reading.lot, reading.at, reading.world)) {
                 self.journal.record(reading)?;
             }
         }
         self.change(|p| *p = backup.prefs);
+        self.journal.set_world(self.prefs.world);
         Ok(())
     }
 
@@ -555,7 +564,7 @@ impl Workshop {
     }
 
     pub fn set_price(&mut self, item: ItemId, lot: u32, price: Option<u64>, now: i64) -> Result<(), String> {
-        self.journal.record(Reading { item, lot, price, at: now, source: Source::Manual })
+        self.journal.record(Reading { item, lot, price, at: now, source: Source::Manual, world: self.prefs.world })
     }
 
     /// Enregistre les prix lus à l'écran. Rend vrai s'il y a du nouveau.
@@ -593,7 +602,7 @@ impl Workshop {
             if last.is_some_and(|r| r.price == price && now - r.at < REFRESH) || (last.is_none() && price.is_none()) {
                 continue;
             }
-            self.journal.record(Reading { item: seen.item, lot, price, at: now, source: Source::Screen })?;
+            self.journal.record(Reading { item: seen.item, lot, price, at: now, source: Source::Screen, world: self.seen_in })?;
             new = true;
         }
         Ok(new)
@@ -639,12 +648,29 @@ impl Workshop {
         list
     }
 
+    /// À appeler avant `observe`, `exact` ou `averages` : le serveur de jeu du personnage. `looking` : le joueur regarde ce
+    /// marché, et tous les calculs passent sur lui.
+    pub fn from(&mut self, world: World, looking: bool) -> &mut Self {
+        self.seen_in = world;
+        if looking && world != 0 && world != self.prefs.world {
+            self.change(|p| p.world = world);
+            self.journal.set_world(world);
+            self.doubt.clear();
+        }
+        self
+    }
+
+    /// Marché sur lequel portent les calculs. Zéro : inconnu.
+    pub fn market(&self) -> World {
+        self.prefs.world
+    }
+
     /// Relevés du joueur, pour les partager.
     pub fn readings(&self) -> Vec<Reading> {
         self.journal.all()
     }
 
-    pub fn set_shared(&mut self, offers: HashMap<(ItemId, u32), Offer>) {
+    pub fn set_shared(&mut self, offers: HashMap<World, HashMap<(ItemId, u32), Offer>>) {
         self.journal.set_shared(offers);
     }
 
@@ -659,7 +685,7 @@ impl Workshop {
             if pointless || last.is_some_and(|r| r.price == price && now - r.at < REFRESH) {
                 continue;
             }
-            self.journal.record(Reading { item, lot, price, at: now, source: Source::Network })?;
+            self.journal.record(Reading { item, lot, price, at: now, source: Source::Network, world: self.seen_in })?;
             new = true;
         }
         Ok(new)
@@ -667,13 +693,16 @@ impl Workshop {
 
     /// Prix moyens de tous les objets. Refusés s'ils n'ont rien à voir avec ceux déjà relevés : c'était une autre liste.
     pub fn averages(&mut self, list: &[(ItemId, u64)], now: i64) -> Result<bool, String> {
+        if self.seen_in != 0 && self.prefs.world != 0 && self.seen_in != self.prefs.world {
+            return Ok(false);
+        }
         let known = |id: ItemId| self.journal.average(id).or_else(|| self.journal.offers(id).into_iter().find(|o| o.lot == 1));
         let pairs: Vec<(u64, u64)> = list.iter().filter_map(|(id, price)| Some((known(*id)?.price, *price))).collect();
         let near = pairs.iter().filter(|(a, b)| *a <= b.saturating_mul(5) && *b <= a.saturating_mul(5)).count();
         if pairs.len() < 5 || near * 2 < pairs.len() {
             return Ok(false);
         }
-        self.journal.set_averages(list.iter().copied().collect(), now)?;
+        self.journal.set_averages(list.iter().copied().collect(), now, self.seen_in)?;
         Ok(true)
     }
 
@@ -1568,6 +1597,24 @@ mod tests {
         assert!(c.w.job(1000).steps.is_empty());
         c.w.apply(Change::Goal(GoalChange { resale: Some(false), ..Default::default() }));
         assert_eq!(c.w.job(1000).steps.len(), 1);
+    }
+    #[test]
+    fn les_calculs_suivent_le_marche_regarde() {
+        let mut b = bench();
+        let sand = b.w.search("Sable Fin", false)[0].id;
+        let see = |w: &mut Workshop, world, looking, price, at| w.from(world, looking).exact(sand, &BTreeMap::from([(1, Some(price))]), None, at).unwrap();
+        see(&mut b.w, 352, true, 60, 100);
+        see(&mut b.w, 295, true, 600, 200);
+        assert_eq!((b.w.market(), b.w.cheapest(sand)), (295, Some(600.0)));
+        // Reçu en arrière-plan pour un perso d'ailleurs, ou d'un perso sans serveur : le marché suivi ne change pas.
+        see(&mut b.w, 352, false, 61, 300);
+        assert_eq!((b.w.market(), b.w.cheapest(sand)), (295, Some(600.0)));
+        see(&mut b.w, 352, true, 62, 4000);
+        assert_eq!((b.w.market(), b.w.cheapest(sand)), (352, Some(62.0)));
+        // Un export puis un import ne double rien.
+        let (backup, count) = (b.w.backup(), b.w.readings().len());
+        b.w.restore(backup).unwrap();
+        assert_eq!((b.w.readings().len(), b.w.market()), (count, 352));
     }
     #[test]
     fn preferences_abimees() {

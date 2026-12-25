@@ -2,6 +2,7 @@
 
 ## 0.1.20
 - Nouveau module Prix partagés : les prix d'HDV vus par les joueurs de ton serveur complètent les tiens. Coupé d'office, et sans jamais envoyer ton pseudo, tes kamas ni tes ventes
+- Chaque personnage a son serveur de jeu : les prix de deux serveurs ne se mélangent plus, et les calculs suivent l'HDV que tu regardes
 - Les mises à jour viennent maintenant du serveur de ModuloFus
 
 ## 0.1.19
