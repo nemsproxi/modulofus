@@ -37,8 +37,6 @@ pub struct Status {
     /// Pourquoi ça s'est arrêté. `None` pendant le travail, ou avant.
     end: Option<&'static str>,
     finished: bool,
-    /// Les changements peuvent être appliqués.
-    can_apply: bool,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -47,10 +45,6 @@ struct Named {
     #[serde(flatten)]
     note: Note,
 }
-
-/// La liste de l'HDV a des cases à cocher. Tant qu'on ne sait pas si elles s'accumulent, un seul « Modifier » pourrait
-/// changer plusieurs ventes : rien n'est appliqué.
-const APPLY: bool = false;
 
 /// Ce que la dernière vérification a proposé, et pour qui.
 struct Proposal {
@@ -73,7 +67,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[tauri::command]
 pub async fn sell_status(selling: State<'_, Selling>) -> Result<Status, String> {
-    Ok(Status { can_apply: APPLY, ..lock(&selling.status).clone() })
+    Ok(lock(&selling.status).clone())
 }
 #[tauri::command]
 pub async fn sell_stop(selling: State<'_, Selling>) -> Result<(), String> {
@@ -94,9 +88,6 @@ pub async fn sell_check(handle: AppHandle, floor: u64) -> Result<(), String> {
 /// Applique ce que le joueur a coché dans la dernière vérification.
 #[tauri::command]
 pub async fn sell_apply(handle: AppHandle, selling: State<'_, Selling>, keys: Vec<Key>, most: usize) -> Result<(), String> {
-    if !APPLY {
-        return Err("Pas encore possible : ModuloFus montre seulement les prix à mettre.".into());
-    }
     if !(1..=100).contains(&most) {
         return Err("Nombre impossible.".into());
     }
@@ -264,7 +255,12 @@ impl Hands {
         }
         let Some(area) = self.area else { return Some((None, corner)) };
         let [first, second] = [2.0, 2.7].map(|scale| sell::read(&self.reader.read(&shot.image, area, scale), catalog));
-        let tab = first.zip(second).map(|(a, b)| agree(a, &b));
+        let mut tab = first.zip(second).map(|(a, b)| agree(a, &b));
+        if let Some(panel) = tab.as_mut().and_then(|t| t.panel.take()) {
+            let [near, nearer] = [3.0, 4.0].map(|scale| self.reader.read(&shot.image, panel.inside, scale));
+            let ink = sell::ink(&shot.image, panel.inside);
+            tab.as_mut().expect("lu juste avant").panel = Some(panel.reread(&near, &nearer, ink));
+        }
         if tab.is_none() {
             // La fenêtre de l'HDV a pu bouger.
             self.area = None;

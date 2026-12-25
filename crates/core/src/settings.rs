@@ -133,6 +133,10 @@ pub struct Settings {
     pub theme: String,
     /// Petite fenêtre de prix au survol d'un objet.
     pub glance: bool,
+    /// Copie le prix à mettre dès qu'un objet est choisi dans l'onglet Vente.
+    pub copy_price: bool,
+    /// Jamais de prix proposé sous cette part du prix moyen, en pour cent.
+    pub price_floor: u64,
     /// Dernière version dont l'installation a été lancée.
     pub update_attempt: Option<String>,
     /// Version au dernier lancement, pour montrer les nouveautés une seule fois.
@@ -147,11 +151,13 @@ pub struct Companion {
     pub path: Option<PathBuf>,
     pub pinned: bool,
     pub rect: Option<Rect>,
+    /// Ouverte et suivie avec ModuloFus. Absent avant la 0.1.23, où le module activé suffisait.
+    pub auto: Option<bool>,
 }
 
 impl Default for Companion {
     fn default() -> Self {
-        Self { path: None, pinned: true, rect: None }
+        Self { path: None, pinned: true, rect: None, auto: None }
     }
 }
 
@@ -176,12 +182,43 @@ impl Default for Settings {
             remembered: Vec::new(),
             repeat_unchecked: Vec::new(),
             click_method: ClickMethod::default(),
-            companion: Companion::default(),
+            companion: Companion { auto: Some(false), ..Companion::default() },
             auto_update: true,
             theme: String::new(),
             glance: true,
+            copy_price: true,
+            price_floor: 70,
             update_attempt: None,
             last_version: None,
+        }
+    }
+}
+
+/// Avant la 0.1.23, les fenêtres avaient d'autres largeurs : celles qui se touchaient se touchent encore.
+fn repack(s: &mut Settings) {
+    let Some(bar) = s.launcher.rect.filter(|r| r.w >= 200) else { return };
+    let px = |points: i32| (f64::from(points * bar.w) / 256.0).round() as i32;
+    let mut old: Vec<(Option<ModuleId>, Rect, i32)> = vec![(None, bar, px(48))];
+    for (id, panel) in s.panels.iter().filter(|(_, p)| p.enabled) {
+        let width = |r: Rect| match id {
+            ModuleId::Hunt => r.w,
+            ModuleId::Windows => px(320),
+            _ => px(364),
+        };
+        old.extend(panel.rect.map(|r| (Some(*id), r, width(r))));
+    }
+    old.sort_by_key(|(_, r, _)| r.x);
+    let mut placed: Vec<(Rect, i32)> = Vec::new();
+    for (id, was, width) in old {
+        let touching = |(o, _): &&(Rect, i32)| (o.right() - was.x).abs() <= 2 && o.y < was.bottom() && was.y < o.bottom();
+        let x = placed.iter().find(touching).map_or(was.x, |(_, right)| *right);
+        placed.push((was, x + width));
+        let panel = match id {
+            Some(id) => s.panels.get_mut(&id),
+            None => Some(&mut s.launcher),
+        };
+        if let Some(panel) = panel {
+            panel.rect = Some(Rect { x, w: width, ..was });
         }
     }
 }
@@ -220,6 +257,10 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     }
     for (id, panel) in Settings::default().panels {
         settings.panels.entry(id).or_insert(panel);
+    }
+    if settings.companion.auto.is_none() {
+        settings.companion.auto = Some(settings.panels[&ModuleId::Ganymede].enabled);
+        repack(&mut settings);
     }
     gather(&mut settings.panels);
     Ok(settings)
@@ -333,6 +374,25 @@ mod tests {
         let windows: Vec<ModuleId> = ModuleId::ALL.into_iter().filter(|id| id.home() == Some(*id)).collect();
         assert_eq!(windows.len(), 16);
         assert!(ModuleId::ALL.iter().filter_map(|id| id.home()).all(|h| windows.contains(&h)));
+    }
+    #[test]
+    fn passage_a_la_0_1_23() {
+        let mut s = Settings { companion: Companion::default(), ..Settings::default() };
+        let at = |x, y, w| Some(Rect { x, y, w, h: 300 });
+        s.launcher.rect = at(100, 0, 256);
+        // Collées à la suite, et une autre posée ailleurs.
+        for (id, rect) in [(ModuleId::Craft, at(356, 0, 340)), (ModuleId::Windows, at(696, 50, 280)), (ModuleId::Quests, at(1400, 500, 340))] {
+            s.panels.insert(id, PanelState { enabled: true, rect, ..PanelState::default() });
+        }
+        let s = parse(&serde_json::to_string(&s).unwrap()).unwrap();
+        let x = |id| s.panels[&id].rect.unwrap().x;
+        assert_eq!((s.launcher.rect.unwrap().x, x(ModuleId::Craft), x(ModuleId::Windows), x(ModuleId::Quests)), (100, 148, 512, 1400));
+        assert_eq!(s.companion.auto, Some(false), "Ganymède coupé : il ne se lance pas parce que Quêtes est actif");
+        assert!(s.panels[&ModuleId::Ganymede].enabled, "mais son onglet est là");
+        assert_eq!(parse(&serde_json::to_string(&s).unwrap()).unwrap(), s, "une seule fois");
+        let mut s = Settings { companion: Companion::default(), ..Settings::default() };
+        s.panels.get_mut(&ModuleId::Ganymede).unwrap().enabled = true;
+        assert_eq!(parse(&serde_json::to_string(&s).unwrap()).unwrap().companion.auto, Some(true), "comme avant");
     }
     #[test]
     fn import_refuse() {

@@ -13,7 +13,7 @@ const HUNT_PAGE: &str = "https://dofusdb.fr/fr/tools/treasure-hunt";
 const HUNT_HEIGHT: f64 = 700.0;
 /// Retire de la page ce qui recouvre l'outil. Aucun consentement n'est donné à la place du joueur.
 const HUNT_CLEAN: &str = include_str!("chasse.js");
-const MAX_HEIGHT: f64 = 760.0;
+const MAX_HEIGHT: f64 = 800.0;
 /// Barre d'icônes seule. Ses tiroirs l'élargissent.
 const BAR: f64 = 48.0;
 
@@ -136,7 +136,11 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
             // Windows place une fenêtre réduite en (-32000, -32000) : on ne retient pas cet endroit.
             if own.is_visible().unwrap_or(false) && !own.is_minimized().unwrap_or(true) {
-                if let Some(rect) = snap::rect(id) {
+                if let Some(mut rect) = snap::rect(id) {
+                    // Poussée par son tiroir, la fenêtre garde en mémoire la place choisie par le joueur.
+                    if let Some((before, _)) = pushed().get(&name).filter(|(_, after)| *after == rect.x) {
+                        rect.x = *before;
+                    }
                     app.remember(|s| {
                         if let Some(p) = panel(s, &name) {
                             p.rect = Some(rect);
@@ -258,10 +262,10 @@ pub fn set_enabled(handle: &AppHandle, app: &Arc<App>, id: ModuleId, on: bool) {
 }
 
 pub fn set_pinned(handle: &AppHandle, app: &Arc<App>, label: &str, on: bool) {
-    app.change(|s| {
-        if let Some(p) = panel(s, label) {
-            p.pinned = on;
-        }
+    app.change(|s| match module(label) {
+        Some(id) => set_all(s, id, |p| p.pinned = on),
+        None if label == LAUNCHER => s.launcher.pinned = on,
+        None => {}
     });
     if let Some(window) = handle.get_webview_window(label) {
         let _ = window.set_always_on_top(on);
@@ -271,32 +275,45 @@ pub fn set_pinned(handle: &AppHandle, app: &Arc<App>, label: &str, on: bool) {
 /// Fenêtres poussées par leur tiroir : place d'avant, place d'après.
 static PUSHED: std::sync::Mutex<std::collections::BTreeMap<String, (i32, i32)>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
+fn pushed() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<String, (i32, i32)>> {
+    PUSHED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Ajuste la taille au contenu, et remonte la fenêtre si elle dépasse en bas de l'écran.
 pub fn fit(window: &WebviewWindow, height: f64, wanted: Option<f64>) {
     if window.label() == crate::screen::OVERLAY {
         return;
     }
+    // Page pas encore affichée.
+    if height < 1.0 {
+        return;
+    }
     let height = height.clamp(40.0, MAX_HEIGHT);
     let width = wanted.map_or(width(window.label()), |w| w.clamp(24.0, 480.0));
-    let _ = window.set_size(LogicalSize::new(width, height));
     let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { return };
     let px = |v: f64| (v * window.scale_factor().unwrap_or(1.0)).round() as i32;
+    let target = LogicalSize::new(width, height);
     let (width, height) = (px(width), px(height));
     let screens = game::screens();
-    let Some(s) = screens.iter().find(|s| (s.x..s.x + s.w).contains(&rect.x) && (s.y..s.y + s.h).contains(&rect.y)) else {
+    let screen = screens.iter().find(|s| (s.x..s.x + s.w).contains(&rect.x) && (s.y..s.y + s.h).contains(&rect.y));
+    let Some(s) = screen else {
+        let _ = window.set_size(target);
         return;
     };
     let y = rect.y.min(s.y + s.h - height).max(s.y);
-    // Un tiroir ouvert près du bord droit pousse la fenêtre ; refermé, elle revient où le joueur l'avait mise.
-    let mut pushed = PUSHED.lock().unwrap_or_else(|e| e.into_inner());
-    let from = match pushed.remove(window.label()) {
-        Some((before, after)) if after == rect.x => before,
-        _ => rect.x,
-    };
-    let x = from.min(s.x + s.w - width).max(s.x.min(from));
-    if x != from {
-        pushed.insert(window.label().into(), (from, x));
+    let mut x = rect.x;
+    // Une fenêtre à cheval sur deux écrans n'est déplacée que si elle s'élargit.
+    if (width - rect.w).abs() > 1 {
+        // Un tiroir ouvert près du bord droit pousse la fenêtre ; refermé, elle revient où le joueur l'avait mise.
+        let mut pushed = pushed();
+        let from = pushed.remove(window.label()).filter(|(_, after)| *after == rect.x).map_or(rect.x, |(before, _)| before);
+        x = if width > rect.w { from.min(s.x + s.w - width).max(s.x) } else { from };
+        if x != from {
+            pushed.insert(window.label().into(), (from, x));
+        }
     }
+    // Sans garder le verrou : déplacer la fenêtre la fait aussitôt mémoriser.
+    let _ = window.set_size(target);
     if (x, y) != (rect.x, rect.y) {
         let _ = window.set_position(PhysicalPosition::new(x, y));
     }

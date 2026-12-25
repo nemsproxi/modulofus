@@ -13,11 +13,14 @@ export interface Settings {
   order: string[]
   repeat_unchecked: string[]
   click_method: ClickMethod
-  companion: { pinned: boolean }
+  companion: { pinned: boolean; auto: boolean | null }
   auto_update: boolean
   theme: string
   /** Petite fenêtre de prix au survol d'un objet. */
   glance: boolean
+  /** Copie le prix à mettre à chaque objet choisi dans l'onglet Vente, jamais sous `price_floor` % du prix moyen. */
+  copy_price: boolean
+  price_floor: number
 }
 export interface Account {
   id: number; name: string | null; minimized: boolean; active: boolean; checked: boolean; sameShape: boolean
@@ -86,7 +89,7 @@ export function sample(): AppState {
         [{ mouse: 'x1' }, 'previous'],
         [{ key: { vk: 119, ctrl: false, alt: false, shift: false } }, 'stopRepeat'],
       ],
-      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true }, auto_update: true, theme: '', glance: true,
+      order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true, auto: false }, auto_update: true, theme: '', glance: true, copy_price: true, price_floor: 70,
     },
     accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
     repeat: false, needsAdmin: false, warning: null, companionOpen: false, choosing: false, candidates: [], newWindows: 0, alarms: [], version: '0.1.3', update: { status: 'upToDate' }, whatsNew: null, newerGame: null, canUndoArrange: false,

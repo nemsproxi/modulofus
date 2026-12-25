@@ -9,6 +9,8 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// Largeur de la barre principale, tiroirs fermés, avant l'échelle de l'écran.
+const BAR: i32 = 48;
 /// En pixels logiques : multiplié par l'échelle de l'écran.
 const DISTANCE: i32 = 12;
 const SUBCLASS: usize = 1;
@@ -75,7 +77,10 @@ fn begin(id: WindowId) {
     }
     let leader = shared.windows.contains(&(id, true));
     let others = if leader { visible_others(&shared, id) } else { Vec::new() };
-    let rects: Vec<Rect> = std::iter::once(own).chain(others.iter().map(|(_, r)| *r)).collect();
+    // Tiroir ouvert, la barre n'emporte pas les fenêtres qu'il recouvre.
+    let bar = BAR * unsafe { GetDpiForWindow(hwnd(id)) }.max(96) as i32 / 96;
+    let base = Rect { w: if leader { own.w.min(bar) } else { own.w }, ..own };
+    let rects: Vec<Rect> = std::iter::once(base).chain(others.iter().map(|(_, r)| *r)).collect();
     let group = attached_group(&rects, 0)
         .into_iter()
         .map(|i| (others[i - 1].0, rects[i].x - own.x, rects[i].y - own.y))

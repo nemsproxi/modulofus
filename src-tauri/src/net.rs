@@ -5,6 +5,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
+use crate::copy::Copying;
 use modulofus_core::sell::{Key, Sheet};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stock::Stocks;
@@ -296,6 +297,7 @@ impl Desk {
                     heard.sheets.insert((account.to_string(), item), (Instant::now(), Sheet { offers: offers.clone(), average }));
                     heard.offers.insert(item, now)
                 };
+                self.handle.state::<Copying>().offers(account, item);
                 let new = shop.lock().from(world, true).exact(item, &offers, None, now)?;
                 if new || before.is_none_or(|at| now - at > 5) {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));

@@ -5,6 +5,7 @@ mod commands;
 #[cfg(windows)]
 mod crush;
 #[cfg(windows)]
+mod copy;
 mod desk;
 #[cfg(windows)]
 mod ganymede;
@@ -132,6 +133,9 @@ fn main() {
             trades::trades_read,
             ganymede::ganymede_step,
             ganymede::copy_text,
+            copy::copy_status,
+            copy::set_copy_price,
+            copy::set_price_floor,
             sell::sell_status,
             sell::sell_check,
             sell::sell_apply,
@@ -142,6 +146,7 @@ fn main() {
             commands::companion_open,
             commands::companion_choose,
             commands::companion_pin,
+            commands::companion_auto,
             commands::companion_beside,
             workshop::craft_prefs,
             workshop::craft_change,
@@ -181,6 +186,7 @@ fn main() {
             tauri_app.manage(screen::Watch::default());
             tauri_app.manage(share::Sharing::new(&folder));
             tauri_app.manage(sell::Selling::default());
+            tauri_app.manage(copy::Copying::default());
             tauri_app.manage(ganymede::Guide::new());
             tauri_app.manage(app.clone());
             // Tout ce qui précède doit être prêt avant le premier fil et la première fenêtre : un état demandé trop tôt
@@ -199,10 +205,14 @@ fn main() {
             share::watch(handle.clone());
             // Sans elle, le reste de l'appli marche quand même.
             match screen::create(&handle) {
-                Ok(()) => screen::watch(handle.clone()),
+                Ok(()) => {
+                    screen::watch(handle.clone());
+                    copy::watch(handle.clone());
+                }
                 Err(e) => app.warn(format!("La lecture automatique n'a pas pu démarrer : {e}")),
             }
-            if app.settings().panels[&modulofus_core::settings::ModuleId::Ganymede].enabled {
+            let settings = app.settings();
+            if settings.companion.auto == Some(true) && settings.panels[&modulofus_core::settings::ModuleId::Ganymede].enabled {
                 // Absente ou déplacée : son module le dira quand on voudra l'ouvrir.
                 let _ = app.companion_open();
             }

@@ -9,10 +9,10 @@ pub struct Rect {
 }
 
 impl Rect {
-    fn right(&self) -> i32 {
+    pub fn right(&self) -> i32 {
         self.x + self.w
     }
-    fn bottom(&self) -> i32 {
+    pub fn bottom(&self) -> i32 {
         self.y + self.h
     }
     fn touches(&self, o: &Rect) -> bool {
@@ -96,7 +96,8 @@ pub fn bring_back(rect: Rect, screens: &[Rect]) -> Rect {
     let title = Rect { h: rect.h.min(40), ..rect };
     let visible = screens.iter().any(|s| {
         let (x, y) = title.overlap(s);
-        x >= 60 && y >= 20
+        // La barre et les fenêtres repliées font moins de 60 de large.
+        x >= title.w.min(60) && y >= title.h.min(20)
     });
     let Some(main) = screens.first().filter(|_| !visible) else { return rect };
     let fit = |pos: i32, size: i32, start: i32, len: i32| {
@@ -206,6 +207,11 @@ mod tests {
     #[test]
     fn ne_bouge_pas_si_visible() {
         assert_eq!(bring_back(r(1700, 200, 300, 400), &[S]), r(1700, 200, 300, 400));
+        // Barre et fenêtre repliée, au bord et sur un deuxième écran.
+        let second = Rect { x: 1920, ..S };
+        for (x, w) in [(0, 48), (1872, 48), (2500, 48), (3000, 38)] {
+            assert_eq!(bring_back(r(x, 0, w, 600), &[S, second]), r(x, 0, w, 600));
+        }
     }
     #[test]
     fn rangements() {

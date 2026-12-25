@@ -6,7 +6,7 @@
 
 use crate::catalog::{fold, Catalog, ItemId};
 use crate::prices::LOTS;
-use crate::screen::{identify, Line, Word};
+use crate::screen::{identify, Image, Line, Word};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -44,9 +44,33 @@ pub struct Panel {
     pub blank: bool,
     pub field: Spot,
     pub modify: Spot,
+    /// Intérieur du champ, sans son cadre ni le symbole du kama.
+    pub inside: (f32, f32, f32, f32),
 }
 
 impl Panel {
+    /// Le champ relu seul et de près, à deux échelles : son cadre et le surlignage gênent la lecture de l'ensemble.
+    /// `ink` : part de l'intérieur qui n'est pas du fond.
+    pub fn reread(self, near: &[Line], nearer: &[Line], ink: f32) -> Panel {
+        let see = |lines: &[Line]| {
+            let words: Vec<Word> = lines.iter().flatten().filter_map(uncaret).collect();
+            let refs: Vec<&Word> = words.iter().collect();
+            let edge = words.first().is_some_and(|w| w.x - self.inside.0 < 0.09 * self.inside.2);
+            number(&refs).map(|n| (n, edge))
+        };
+        let blank = self.shown.is_none() && ink < BLANK;
+        let (shown, whole, sure) = match (see(near), see(nearer)) {
+            (Some(a), Some(b)) if a == b => (Some(a.0), a.1, true),
+            (Some(_), Some(_)) => (None, false, false),
+            (Some(one), None) | (None, Some(one)) if self.shown.is_none_or(|n| n == one.0) => (Some(one.0), one.1, self.sure),
+            (None, None) => (self.shown, self.whole, self.sure),
+            _ => (None, false, false),
+        };
+        // Deux lectures sûres mais différentes : aucune n'est crue.
+        let clash = self.sure && sure && self.shown != shown;
+        Panel { shown: shown.filter(|_| !clash), whole, sure: sure && !clash, blank, ..self }
+    }
+
     /// Le champ montre-t-il ce prix ? Un « 1 » isolé en tête échappe souvent à la lecture : il est admis seulement si le
     /// reste est écrit à sa place, plus loin que le bord du champ.
     fn shows(&self, price: u64) -> bool {
@@ -56,6 +80,31 @@ impl Panel {
             None => false,
         }
     }
+}
+
+/// Le curseur seul dans un champ vide couvre moins que ça ; le plus petit prix, bien plus.
+const BLANK: f32 = 0.02;
+
+/// Part des points qui se détachent du fond, pris dans un coin. `area` : gauche, haut, largeur, hauteur.
+pub fn ink(image: &Image, area: (f32, f32, f32, f32)) -> f32 {
+    let (x, y) = (area.0.max(0.0) as usize, area.1.max(0.0) as usize);
+    let (right, bottom) = ((x + area.2 as usize).min(image.w), (y + area.3 as usize).min(image.h));
+    if x >= right || y >= bottom {
+        return 1.0;
+    }
+    let at = |x: usize, y: usize| image.pixels[(y * image.w + x) * 4..][..3].iter().map(|v| i32::from(*v)).collect::<Vec<_>>();
+    let ground = at(right - 1, y);
+    let marked = (y..bottom).flat_map(|y| (x..right).map(move |x| (x, y))).filter(|(x, y)| at(*x, *y).iter().zip(&ground).any(|(a, b)| (a - b).abs() > 40)).count();
+    marked as f32 / ((right - x) * (bottom - y)) as f32
+}
+
+/// Sans le curseur, lu comme une barre après le nombre. Une barre collée à un groupe de trois chiffres ne peut pas être un 1.
+fn uncaret(w: &Word) -> Option<Word> {
+    let text = match w.text.strip_suffix('|') {
+        Some(rest) if rest.is_empty() || rest.len() == 3 => rest,
+        _ => &w.text,
+    };
+    (!text.is_empty()).then(|| Word { text: text.to_string(), ..w.clone() })
 }
 
 /// « 1 874 » dont le premier groupe n'est pas lu.
@@ -176,14 +225,8 @@ fn panel(words: &[&Word], right: f32, catalog: &Catalog) -> Option<Panel> {
     field.sort_by(|a, b| a.x.total_cmp(&b.x));
     // À droite du champ se trouve le symbole du kama, souvent lu comme un chiffre.
     let amount: Vec<&Word> = field.iter().filter(|w| w.h < 2.2 * h).copied().collect();
-    let quantity = side.iter().find(|w| is(w, "quantite"))?;
-    let lots: Vec<&Word> = side.iter().filter(|w| w.y > quantity.y + 1.8 * h && w.y < quantity.y + 5.0 * h && w.x < quantity.x + 8.0 * h).copied().collect();
-    let lot = number(&lots).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
-    // Nom : les lignes au-dessus de « Niv. ».
-    let level = find("niv")?;
-    let mut names: Vec<&Word> = side.iter().filter(|w| w.y + 0.5 * h < level.y && level.y - w.y < 5.0 * h && w.x > level.x - h).copied().collect();
-    names.sort_by(|a, b| (a.y / h).round().total_cmp(&(b.y / h).round()).then(a.x.total_cmp(&b.x)));
-    let item = identify(catalog, &names.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "), None)?;
+    let lot = quantity(&side, h);
+    let item = heading(&side, h, catalog)?;
     let first = amount.iter().find(|w| w.text.starts_with(|c: char| c.is_ascii_digit()));
     Some(Panel {
         item,
@@ -195,6 +238,7 @@ fn panel(words: &[&Word], right: f32, catalog: &Catalog) -> Option<Panel> {
         // Après le dernier chiffre : au milieu, le curseur couperait le nombre en deux.
         field: spot(title.x + 13.0 * h, title.y + 3.4 * h),
         modify: spot(modify.x + modify.w / 2.0, middle(modify)),
+        inside: (title.x + 0.4 * h, title.y + 2.8 * h, 12.6 * h, 2.1 * h),
     })
 }
 
@@ -218,6 +262,73 @@ fn resolve(row: &Row, own: &[Key]) -> Option<Key> {
     found.dedup();
     let first = *found.first()?;
     found.iter().all(|k| *k == first).then_some(first)
+}
+
+/// Lot choisi à gauche de l'onglet Vente, qu'il soit déjà en vente ou à y mettre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Chosen {
+    pub item: ItemId,
+    /// Écrit sous « Quantité ». `None` : pas lu avec certitude.
+    pub lot: Option<u32>,
+}
+
+/// Titre « Prix du lot », et taille des capitales du jeu, d'après laquelle tout est placé.
+fn price_title<'a>(words: &[&'a Word]) -> Option<(&'a Word, f32)> {
+    let beside = |w: &Word, text: &str| words.iter().any(|d| is(d, text) && near(d, w) && d.x > w.x && d.x < w.x + 8.0 * w.h);
+    words.iter().find(|w| is(w, "prix") && beside(w, "du") && beside(w, "lot")).map(|w| (*w, 0.76 * w.h))
+}
+
+/// Partie à relire de près pour `chosen`.
+pub fn chosen_area(lines: &[Line]) -> Option<(f32, f32, f32, f32)> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    Some(((title.x - 2.0 * h).max(0.0), (title.y - 14.0 * h).max(0.0), 26.0 * h, 27.0 * h))
+}
+
+/// Objet et taille de lot affichés à gauche de l'onglet Vente.
+pub fn chosen(lines: &[Line], catalog: &Catalog) -> Option<Chosen> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    let side: Vec<&Word> = words.into_iter().filter(|w| w.x < title.x + 26.0 * h && w.x > title.x - 3.0 * h).collect();
+    Some(Chosen { item: heading(&side, h, catalog)?, lot: quantity(&side, h) })
+}
+
+/// Nom de l'objet : les lignes au-dessus de « Niv. ».
+fn heading(side: &[&Word], h: f32, catalog: &Catalog) -> Option<ItemId> {
+    let level = side.iter().find(|w| fold(&w.text).starts_with("niv"))?;
+    let mut names: Vec<&Word> = side.iter().filter(|w| w.y + 0.5 * h < level.y && level.y - w.y < 5.0 * h && w.x > level.x - h).copied().collect();
+    names.sort_by(|a, b| (a.y / h).round().total_cmp(&(b.y / h).round()).then(a.x.total_cmp(&b.x)));
+    identify(catalog, &names.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "), None)
+}
+
+/// Taille de lot sous « Quantité ». Une lettre, ou un nombre qui n'est pas une taille de lot : rien n'est affirmé.
+fn quantity(side: &[&Word], h: f32) -> Option<u32> {
+    let title = side.iter().find(|w| is(w, "quantite"))?;
+    let mut lots: Vec<&Word> = side.iter().filter(|w| w.y > title.y + 1.8 * h && w.y < title.y + 5.0 * h && w.x < title.x + 8.0 * h).copied().collect();
+    lots.sort_by(|a, b| a.x.total_cmp(&b.x));
+    // Le nombre commence au bord du champ : plus loin, son début manque.
+    lots.first().filter(|w| w.x < title.x + 2.0 * h && !lots.iter().any(|w| w.text.contains(char::is_alphabetic)))?;
+    number(&lots).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l))
+}
+
+/// Prix à copier pour ce lot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Advice {
+    Put(u64),
+    /// Personne n'en vend dans cette taille de lot.
+    NoOffer,
+    NoAverage,
+    /// Le moins cher est anormalement bas par rapport au prix moyen.
+    TooLow(u64),
+}
+
+/// 1 kama sous le moins cher de la même taille de lot, ou au même prix si c'est le sien.
+pub fn advise(item: ItemId, lot: u32, sheet: &Sheet, own: &[Key], floor: u64) -> Advice {
+    let Some(lowest) = sheet.offers.get(&lot).copied().flatten() else { return Advice::NoOffer };
+    let Some(average) = sheet.average else { return Advice::NoAverage };
+    let target = if own.contains(&Key { item, lot, price: lowest }) { lowest } else { (lowest - 1).max(1) };
+    if target < (average * u64::from(lot) * floor).div_ceil(100) { Advice::TooLow(target) } else { Advice::Put(target) }
 }
 
 /// Offres et prix moyen d'un objet, envoyés par le jeu à ce personnage.
@@ -566,6 +677,59 @@ mod tests {
         assert_eq!(row(4, None, 874), Some(own[5]));
     }
 
+    #[test]
+    fn champ_relu_de_pres() {
+        let line = |texts: &[(&str, f32)]| vec![texts.iter().map(|(t, x)| Word { text: (*t).into(), x: *x, y: 5.0, w: 8.0 * t.len() as f32, h: 10.0 }).collect::<Line>()];
+        let panel = Panel { item: 1, lot: Some(1), shown: None, whole: false, sure: false, blank: false, field: (0, 0), modify: (0, 0), inside: (28.0, 200.0, 120.0, 20.0) };
+        let see = |a: &[(&str, f32)], b: &[(&str, f32)], ink| {
+            let p = panel.clone().reread(&line(a), &line(b), ink);
+            (p.shown, p.whole, p.sure, p.blank)
+        };
+        let good = [("7", 35.0), ("874", 46.0)];
+        assert_eq!(see(&good, &[("7", 35.0), ("874|", 46.0)], 0.1), (Some(7874), true, true, false), "curseur après le nombre");
+        assert_eq!(see(&good, &[("7", 35.0), ("824", 46.0)], 0.1), (None, false, false, false));
+        assert_eq!(see(&good, &[], 0.1), (Some(7874), true, false, false), "une seule lecture : pas sûr");
+        assert!(see(&[("874", 35.0)], &[("874", 35.0)], 0.1).1 && !see(&[("874", 45.0)], &[("874", 45.0)], 0.1).1, "le premier chiffre manque");
+        assert_eq!(see(&[("87|", 35.0)], &[("87|", 35.0)], 0.1).0, None, "87 ou 871 ?");
+        assert_eq!((see(&[("|", 35.0)], &[], 0.008), see(&[], &[], 0.05)), ((None, false, false, true), (None, false, false, false)), "vide seulement si l'image l'est");
+        let known = Panel { shown: Some(970), sure: true, ..panel };
+        assert_eq!(known.reread(&line(&good), &line(&good), 0.1).shown, None, "deux lectures sûres qui se contredisent");
+    }
+    #[test]
+    fn encre_du_champ() {
+        let mut image = Image { w: 100, h: 20, pixels: vec![10; 100 * 20 * 4] };
+        assert_eq!(ink(&image, (0.0, 0.0, 100.0, 20.0)), 0.0);
+        (0..14).for_each(|y| image.pixels[(y * 100 + 5) * 4] = 250);
+        assert!(ink(&image, (0.0, 0.0, 100.0, 20.0)) < BLANK, "un curseur");
+        (0..14).for_each(|y| (8..14).for_each(|x| image.pixels[(y * 100 + x) * 4 + 1] = 90));
+        assert!(ink(&image, (0.0, 0.0, 100.0, 20.0)) > BLANK, "un chiffre surligné");
+        assert_eq!(ink(&image, (500.0, 0.0, 10.0, 10.0)), 1.0);
+    }
+
+    #[test]
+    fn prix_a_copier_selon_la_taille_du_lot() {
+        let sheet = Sheet { offers: [(1, Some(60)), (10, Some(550)), (100, Some(5000)), (1000, None)].into(), average: Some(55) };
+        let say = |lot| advise(1, lot, &sheet, &[Key { item: 1, lot: 10, price: 550 }], 70);
+        assert_eq!([say(1), say(10), say(100), say(1000)], [Advice::Put(59), Advice::Put(550), Advice::Put(4999), Advice::NoOffer], "jamais l'offre d'une autre taille");
+        let trap = Sheet { offers: [(100, Some(60))].into(), average: Some(55) };
+        assert_eq!(advise(1, 100, &trap, &[], 70), Advice::TooLow(59), "un lot de 100 au prix d'un seul");
+        assert_eq!(advise(1, 1, &Sheet { average: None, ..sheet }, &[], 70), Advice::NoAverage);
+        assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(1))].into(), average: Some(1) }, &[], 70), Advice::Put(1));
+    }
+    #[test]
+    fn quantite_affirmee_seulement_si_elle_est_certaine() {
+        let word = |text: &str, x: f32, y: f32| Word { text: text.into(), x, y, w: 8.0 * text.len() as f32, h: 10.0 };
+        let see = |texts: &[(&str, f32)]| {
+            let mut words = vec![word("Quantité", 25.0, 238.0)];
+            words.extend(texts.iter().map(|(t, x)| word(t, *x, 270.0)));
+            quantity(&words.iter().collect::<Vec<_>>(), 10.0)
+        };
+        assert_eq!([see(&[("1", 36.0)]), see(&[("100", 36.0)]), see(&[("1", 36.0), ("000", 48.0)])], [Some(1), Some(100), Some(1000)]);
+        for bad in [vec![], vec![("1OO", 36.0)], vec![("l", 36.0)], vec![("000", 48.0)], vec![("50", 36.0)], vec![("1", 36.0), ("OO", 48.0)], vec![("10", 60.0)]] {
+            assert_eq!(see(&bad), None, "{bad:?}");
+        }
+    }
+
     /// Un faux HDV : il réagit aux gestes comme le jeu, et l'écran peut mentir.
     struct Fake {
         rows: Vec<Key>,
@@ -598,7 +762,7 @@ mod tests {
         fn tab(&self) -> Tab {
             let shown = self.rows.iter().enumerate().skip(self.top).take(VISIBLE);
             let panel = self.chosen.map(|i| Panel {
-                item: self.rows[i].item, lot: Some(1), shown: self.field.parse().ok(), whole: true, sure: true, blank: self.field.is_empty() && !self.hidden, field: (1, 1), modify: (2, 2) });
+                item: self.rows[i].item, lot: Some(1), shown: self.field.parse().ok(), whole: true, sure: true, blank: self.field.is_empty() && !self.hidden, field: (1, 1), modify: (2, 2), inside: (0.0, 0.0, 0.0, 0.0) });
             Tab { rows: shown.map(|(i, k)| Row { item: k.item, lot: None, price: k.price, at: (100, (i - self.top) as i32) }).collect(), panel, list: (100, 100) }
         }
         fn run(&mut self, job: Job, most: usize) -> (End, Robot) {

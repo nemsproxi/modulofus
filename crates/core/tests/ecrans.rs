@@ -83,7 +83,14 @@ fn onglet_vente() {
     // Milieu du champ du prix et du bouton Modifier, loin de Retirer.
     assert!((24..168).contains(&p.field.0) && (197..226).contains(&p.field.1), "{:?}", p.field);
     assert!((140..248).contains(&p.modify.0) && (411..439).contains(&p.modify.1), "{:?}", p.modify);
-    for name in ["hdv-ressource", "hdv-liste", "infobulle-hdv"] {
+    for name in ["hdv-vente", "hdv-vente-grand"] {
+        let lines = screen(name).2;
+        assert_eq!(sell::chosen(&lines, &catalog), Some(sell::Chosen { item: p.item, lot: Some(1) }), "{name}");
+        let (x, y, w, h) = sell::chosen_area(&lines).unwrap();
+        assert!(x < 24.0 && y < 100.0 && x + w > 180.0 && y + h > 282.0, "{x} {y} {w} {h}");
+    }
+    for name in ["hdv-ressource", "hdv-liste", "infobulle-hdv", "hdv-equipement"] {
+        assert!(sell::chosen(&screen(name).2, &catalog).is_none(), "{name}");
         assert!(sell::read(&screen(name).2, &catalog).is_none(), "{name} n'est pas l'onglet Vente");
     }
 }

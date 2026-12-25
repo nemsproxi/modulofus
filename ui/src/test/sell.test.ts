@@ -2,87 +2,52 @@ import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
+import CopiedView from '../lib/CopiedView.svelte'
 import SellModule from '../lib/SellModule.svelte'
+import type { Copied } from '../workshop'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
-let status: Record<string, unknown>
-const notes = [
-  { name: 'Caleçon Brun', item: 1, lot: 1, price: 10_440, verdict: { change: 10_299 }, count: 5 },
-  { name: 'Bave de Mol Usk', item: 2, lot: 1, price: 7970, verdict: 'best', count: 1 },
-  { name: 'Fer', item: 3, lot: 100, price: 3000, verdict: { tooLow: 900 }, count: 1 },
-  { name: 'Gelano', item: 4, lot: 1, price: 5_000_000, verdict: { tooFar: 299_999 }, count: 1 },
-  { name: 'Orge', item: 5, lot: 10, price: 500, verdict: { change: 449 }, count: 1 },
-]
+const now = Date.now() / 1000
+const line = (more: Partial<Copied>): Copied => ({ name: 'Bave de Mol Usk', item: 1, lot: 1, lowest: 7875, advice: { put: 7874 }, at: now, ...more })
+let recent: Copied[]
 beforeEach(() => {
-  localStorage.clear()
-  status = { running: false, checking: false, account: '', changes: 0, notes: [], end: null, finished: false, can_apply: true }
+  recent = []
   invoke.mockReset()
-  invoke.mockImplementation((async (c: string) => (c === 'sell_status' ? status : undefined)) as never)
+  invoke.mockImplementation((async (c: string) => (c === 'copy_status' ? recent : undefined)) as never)
 })
 const plain = () => document.body.textContent!.replace(/\s/g, ' ')
 function show(network = true) {
   const state = sample()
   state.settings.panels.network.enabled = network
-  render(SellModule, { state })
+  return render(SellModule, { state })
 }
-const checked = () => (status = { running: false, checking: true, account: 'Kiwi', changes: 0, notes, end: 'Toute la liste a été vue.', finished: true, can_apply: true })
 
-test('on vérifie d’abord : impossible d’appliquer sans avoir vu la liste', async () => {
+test('les derniers prix copiés, avec leur quantité, et la raison quand rien ne l’est', async () => {
+  recent = [line({}), line({ lot: 100, lowest: 650_000, advice: { put: 649_999 } }), line({ item: 2, name: 'Fer', lot: null, lowest: null, advice: null }), line({ item: 3, name: 'Orge', lot: 10, lowest: 60, advice: { tooLow: 59 } })]
   show()
-  await user.click(await screen.findByRole('button', { name: 'Vérifier mes prix' }))
-  expect(invoke).toHaveBeenCalledWith('sell_check', { floor: 70 })
-  expect(screen.queryByRole('button', { name: /Appliquer/ })).toBeNull()
-  expect(plain()).toContain('ton compte peut être banni')
+  await user.click(await screen.findByRole('button', { name: /649.999, Bave de Mol Usk, lot de 100/ }))
+  expect(await navigator.clipboard.readText()).toBe('649999')
+  expect(plain()).toContain('Quantité pas lue avec certitude : rien n\'a été copié')
+  expect(plain()).toContain('Le moins cher, 60, est anormalement bas : rien n\'a été copié')
+  expect(screen.queryByRole('button', { name: /Vérifier|Appliquer/ }), 'le changement automatique viendra plus tard').toBeNull()
 })
-test('sans l’écoute réseau, rien ne se lance', async () => {
-  show(false)
-  expect(await screen.findByText(/dans les réglages/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Vérifier mes prix' })).toBeNull()
-})
-test('liste vérifiée : baisses, taxe, prix laissés, et seulement ce qui est coché est appliqué', async () => {
-  checked()
+test('réglages : couper la copie, changer le minimum', async () => {
   show()
-  await screen.findByText('À baisser, Kiwi')
-  expect(plain()).toMatch(/5 × Caleçon Brun\s*10 440\s*10 299/)
-  expect(plain()).toContain('environ 1 039 kamas')
-  expect(plain()).toContain('il faudrait 900, sous ton minimum')
-  expect(plain()).toContain('il faudrait 299 999, plus de 30 % de baisse')
-  await user.click(screen.getByRole('checkbox', { name: /Orge/ }))
-  expect(plain()).toContain('environ 1 030 kamas')
-  await user.click(screen.getByRole('button', { name: 'Appliquer 5 prix' }))
-  expect(invoke).toHaveBeenCalledWith('sell_apply', { keys: [{ item: 1, lot: 1, price: 10_440 }], most: 30 })
-  expect(screen.queryByRole('button', { name: /Appliquer/ })).toBeNull()
-})
-test('changer le minimum demande de vérifier de nouveau', async () => {
-  checked()
-  show()
-  await screen.findByRole('button', { name: 'Appliquer 6 prix' })
+  await user.click(screen.getByRole('switch', { name: 'Copier le prix à chaque clic' }))
+  expect(invoke).toHaveBeenCalledWith('set_copy_price', { on: false })
   const field = screen.getByLabelText('Jamais sous ce % du prix moyen')
   await user.clear(field)
-  await user.type(field, '90{Enter}')
-  expect(screen.queryByRole('button', { name: /Appliquer/ })).toBeNull()
+  await user.type(field, '85{Enter}')
+  expect(invoke).toHaveBeenCalledWith('set_price_floor', { percent: 85 })
 })
-test('une vérification interrompue ne permet pas d’appliquer', async () => {
-  status = { ...checked(), end: 'Arrêté par toi.', finished: false }
-  show()
-  await screen.findByText(/Arrêté par toi/)
-  expect(screen.queryByRole('button', { name: /Appliquer/ })).toBeNull()
+test('sans l’écoute réseau, il le dit', () => {
+  show(false)
+  expect(plain()).toContain('Écoute réseau dans les réglages')
 })
-test('en cours : on peut arrêter', async () => {
-  status = { running: true, checking: false, account: 'Kiwi', changes: 3, notes, end: null, finished: false, can_apply: true }
-  show()
-  expect(await screen.findByText(/3 prix changés/)).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Arrêter' }))
-  expect(invoke).toHaveBeenCalledWith('sell_stop')
-})
-test('tant que l’application est fermée : on copie les prix', async () => {
-  status = { ...checked(), can_apply: false }
-  show()
-  await user.click(await screen.findByRole('button', { name: /Copier 10.299, Caleçon Brun/ }))
-  expect(await navigator.clipboard.readText()).toBe('10299')
-  expect(await screen.findByText('Copié : 10299')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /Appliquer/ })).toBeNull()
-  expect(screen.queryByRole('checkbox')).toBeNull()
-  expect(plain()).toContain('ne change pas encore les prix à ta place')
+test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien', async () => {
+  const { rerender } = render(CopiedView, { copied: line({ lot: 1000, advice: { put: 29_636 } }) })
+  expect(plain()).toMatch(/29 636 copié ?lot de 1 000/)
+  await rerender({ copied: line({ advice: 'noOffer', lowest: null }) })
+  expect(plain()).toMatch(/Rien de copié ?Personne n'en vend dans cette quantité/)
 })

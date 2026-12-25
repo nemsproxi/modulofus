@@ -7,8 +7,9 @@ export const FOLDED = 38
 export const DRAWER = 344
 export const widthOf = (label: string) => (label === 'launcher' ? BAR : label === 'windows' ? 320 : 364)
 
-/** Largeur demandée par le contenu : tiroir ouvert, fenêtre repliée. `null` : celle de départ. */
-export const shell = $state<{ width: number | null }>({ width: null })
+/** `width` : largeur demandée par le contenu, tiroir ouvert ou fenêtre repliée. `null` : celle de départ.
+ * `called` : une autre fenêtre veut montrer quelque chose ici, même si celle-ci est repliée. */
+export const shell = $state<{ width: number | null; called: boolean }>({ width: null, called: false })
 
 /** Module affiché ici. `embedded` : dans les réglages, sans cadre autour. */
 export interface Place { id: ModuleId; embedded: boolean; select?: (id: ModuleId) => void }

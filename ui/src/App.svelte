@@ -1,11 +1,13 @@
 <script lang="ts">
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWindow } from '@tauri-apps/api/window'
-  import { onMount, type Component } from 'svelte'
+  import { onMount, tick, type Component } from 'svelte'
   import { backend, inTauri, sample, type AppState, type ModuleId } from './api'
+  import GanymedeWatch from './lib/GanymedeWatch.svelte'
   import ModuleView from './lib/ModuleView.svelte'
   import { placeOf } from './lib/modules'
   import { shell, widthOf } from './lib/shell.svelte'
+  import { load } from './lib/views'
 
   let { label }: { label: string } = $props()
   let app = $state.raw<AppState | null>(null)
@@ -24,11 +26,21 @@
     if (!inTauri) return label as ModuleId
     try { return tabs?.find((t) => t.id === localStorage.getItem(key))?.id ?? (label as ModuleId) } catch { return label as ModuleId }
   }
-  function select(id: ModuleId) {
+  async function select(id: ModuleId) {
+    if (id === tab) return
+    // Chargé d'abord : la fenêtre ne se vide pas entre deux onglets.
+    await load(id)
+    const typed = document.activeElement?.getAttribute('role') === 'tab'
     tab = id
     try { localStorage.setItem(key, id) } catch { /* sans gravité */ }
+    await tick()
+    if (typed) page.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
   }
-  const fit = () => void backend.invoke('fit', { height: Math.ceil(page.getBoundingClientRect().height), width })
+  function fit() {
+    const height = Math.ceil(page.getBoundingClientRect().height)
+    // Rien d'affiché encore : la fenêtre garde sa taille.
+    if (height) void backend.invoke('fit', { height, width })
+  }
 
   $effect(() => {
     document.documentElement.dataset.theme = app?.settings.theme ?? ''
@@ -48,8 +60,8 @@
       }
     }
     // Une autre fenêtre demande un onglet précis.
-    const turn = () => void backend.invoke<ModuleId | null>('take_tab').then((id) => { if (id) select(id) })
-    const asked = inTauri && tabs ? getCurrentWindow().listen('target', turn) : null
+    const turn = () => void backend.invoke<ModuleId | null>('take_tab').then((id) => { if (id) { shell.called = true; void select(id) } })
+    const asked = inTauri && place ? getCurrentWindow().listen('target', turn) : null
     void asked?.then(turn)
     const unlisten = inTauri ? listen<AppState>('state', (e) => (app = e.payload)) : null
     // Après l'abonnement, pour ne manquer aucun changement.
@@ -65,5 +77,6 @@
   {#if app}
     {#if Special}<Special state={app} />
     {:else if place}{#key tab}<ModuleView id={tab} state={app} {select} />{/key}{/if}
+    {#if place?.pane.id === 'quests'}<GanymedeWatch />{/if}
   {/if}
 </div>

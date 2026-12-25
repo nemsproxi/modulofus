@@ -3,16 +3,20 @@
   import { onMount } from 'svelte'
   import { inTauri, type AppState } from '../api'
   import type { Glance } from '../workshop'
+  import type { Copied } from '../workshop'
+  import CopiedView from './CopiedView.svelte'
   import GlanceView from './GlanceView.svelte'
 
   // Mêmes propriétés que les autres fenêtres.
   let { state: _ }: { state: AppState } = $props()
   const demo: Glance = { id: 0, name: 'Exemple', craftable: true, craft: 23960, craftEstimated: false, missing: 0, market: 41500, marketAt: Date.now() / 1000 - 7200, average: 42000, old: false }
   let glance = $state.raw<Glance | null>(inTauri ? null : demo)
+  let copied = $state.raw<Copied | null>(null)
   onMount(() => {
     const stop = inTauri ? getCurrentWindow().listen<Glance | null>('glance', (e) => (glance = e.payload)) : null
-    return () => void stop?.then((f) => f())
+    const other = inTauri ? getCurrentWindow().listen<Copied | null>('copied', (e) => (copied = e.payload)) : null
+    return () => { void stop?.then((f) => f()); void other?.then((f) => f()) }
   })
 </script>
 
-{#if glance}<GlanceView {glance} />{/if}
+{#if copied}<CopiedView {copied} />{:else if glance}<GlanceView {glance} />{/if}

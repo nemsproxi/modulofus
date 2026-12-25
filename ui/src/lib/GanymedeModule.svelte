@@ -1,35 +1,26 @@
 <script lang="ts">
   import { open as pick } from '@tauri-apps/plugin-dialog'
   import { backend, inTauri, type AppState } from '../api'
-  import { say, toast } from './CopyName.svelte'
+  import { toast } from './CopyName.svelte'
   import Frame from './Frame.svelte'
+  import { autoCopy, copySpot, readStep, type Step } from './ganymede'
   import { changes } from './live.svelte'
   import Switch from './Switch.svelte'
-  import { command, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
   let error = $state('')
 
-  interface Step { profile: string; guide: string; step: number; steps: number; spots: { x: number; y: number }[] }
   const live = changes()
   let step = $state.raw<Step | null>(null)
-  let auto = $state(read())
-  function read() { try { return localStorage.getItem('ganymede-copy') === '1' } catch { return false } }
-  function setAuto(on: boolean) { auto = on; try { localStorage.setItem('ganymede-copy', on ? '1' : '0') } catch { /* sans gravité */ } }
+  let auto = $state(autoCopy.on)
+  const setAuto = (on: boolean) => (auto = autoCopy.on = on)
   $effect(() => {
     void live.count
-    void backend.invoke<Step | null>('ganymede_step').then((next) => {
-      next ??= null
-      const moved = step && next && (step.guide !== next.guide || step.step !== next.step)
-      step = next
-      // Le presse-papiers n'est touché qu'au changement d'étape, jamais à l'ouverture.
-      if (moved && auto && next?.spots.length) void put(next.spots[0])
-    }, () => (step = null))
+    void readStep().then((s) => (step = s))
   })
-  const travelTo = (s: Step['spots'][number]) => command(spot(s.x, s.y))
   async function put(s: Step['spots'][number]) {
     error = ''
-    try { await backend.invoke('copy_text', { text: travelTo(s) }); say(travelTo(s)) } catch (e) { error = String(e) }
+    try { await copySpot(s) } catch (e) { error = String(e) }
   }
 
   async function run(command: string, args?: Record<string, unknown>) {
@@ -59,6 +50,8 @@
       <button class="btn" onclick={() => run('companion_open')}>Ouvrir Ganymède</button>
     {/if}</div>
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
+  <div class="row"><span class="grow">Ouvrir avec ModuloFus</span>
+    <Switch label="Ouvrir avec ModuloFus" on={app.settings.companion.auto === true} change={(on) => run('companion_auto', { on })} /></div>
   <div class="row"><span class="grow">Ganymède par-dessus Dofus</span>
     <Switch label="Ganymède par-dessus Dofus" on={app.settings.companion.pinned} change={(on) => run('companion_pin', { on })} /></div>
   <button class="btn" onclick={choose}>Choisir un autre programme</button>

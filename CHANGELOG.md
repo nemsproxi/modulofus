@@ -6,7 +6,10 @@
 - Une fenêtre se replie d'un clic sur son icône et ne garde que sa tranche
 - 25 modules rangés en 16 fenêtres. Bons plans réunit les idées de craft et les bonnes affaires. Ventes réunit les achats et ventes, les prix à mettre et la session. Combat réunit les donjons et le tour de jeu. Quêtes accueille Ganymède, et Pense-bête les minuteurs
 - Écoute réseau, Lecture automatique et Prix partagés passent dans les réglages, en simple bouton activé ou désactivé
+- Prix à mettre : dans l'onglet Vente de l'HDV, clique sur un objet et colle. Le bon prix est déjà copié, 1 kama sous le moins cher de la même quantité. Si la quantité n'est pas lue avec certitude, ou si le prix est anormalement bas, rien n'est copié
+- Les prix de tous les consommables, équipements et ressources qui se vendent sont gardés, même s'ils ne servent à aucun craft : 3 549 objets de plus
 - Fiche d'objet : le craft et l'HDV côte à côte, le meilleur choix en couleur
+- Ganymède : un bouton choisit si l'appli s'ouvre avec ModuloFus
 
 ## 0.1.22
 - Prix partagés : le prix le plus récent est toujours retenu, puisqu'on est entre joueurs de confiance

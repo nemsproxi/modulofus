@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { backend, sameAction, triggerName, type AppState } from '../api'
   import ChooseWindows from './ChooseWindows.svelte'
   import Icon from './Icon.svelte'
@@ -11,23 +12,32 @@
   let { state: app }: { state: AppState } = $props()
   type Drawer = 'modules' | 'settings' | 'notice'
   let wanted = $state<Drawer | null>(null)
-  /** Message déjà refermé par le joueur : il ne se rouvre pas tout seul. */
-  let closed = $state('')
   let installing = $derived(app.update.status === 'installing')
-  let urgent = $derived(JSON.stringify([installing, app.choosing, app.whatsNew, app.warning, app.needsAdmin, app.alarms]))
-  const NOTHING = JSON.stringify([false, false, null, null, false, []])
-  let called = $derived(urgent !== NOTHING && urgent !== closed)
-  let drawer = $derived<Drawer | null>(called && (app.choosing || installing || !wanted) ? 'notice' : wanted)
+  /** Le choix des fenêtres attend une réponse : le moteur ne suit aucun personnage avant. */
+  let asking = $derived(app.choosing || installing)
+  let messages = $derived([app.needsAdmin && 'admin', app.warning && `avis ${app.warning}`, app.whatsNew && 'nouveautés', ...app.alarms.map((a) => `alarme ${a}`)].filter((m) => typeof m === 'string'))
+  /** Messages refermés par le joueur : ils ne se rouvrent pas tout seuls, sauf s'ils ont disparu entre-temps. */
+  let closed = $state<string[]>([])
+  $effect(() => {
+    const now = messages // lu même quand rien n'est refermé, pour suivre la suite
+    untrack(() => {
+      const still = closed.filter((m) => now.includes(m))
+      if (still.length !== closed.length) closed = still
+    })
+  })
+  let drawer = $derived<Drawer | null>(asking ? 'notice' : (wanted ?? (messages.some((m) => !closed.includes(m)) ? 'notice' : null)))
   let stop = $derived(app.settings.bindings.find(([, a]) => sameAction(a, 'stopRepeat'))?.[0])
   let update = $derived(app.update.status === 'ready' || app.update.status === 'available' ? app.update.version : null)
   const titles = { modules: 'Mes modules', settings: 'Réglages', notice: 'ModuloFus' }
 
   $effect(() => { shell.width = drawer ? BAR + DRAWER : null })
-  function close() {
-    closed = urgent
-    wanted = null
+  function go(to: Drawer | null) {
+    if (app.choosing) void backend.invoke('skip_choice')
+    closed = messages
+    wanted = to
   }
-  const toggle = (d: Drawer) => (drawer === d ? close() : (closed = urgent, wanted = d))
+  const close = () => go(null)
+  const toggle = (d: Drawer) => go(drawer === d ? null : d)
   const on = (p: Pane) => app.settings.panels[p.id].enabled
   const live = (p: Pane) => app.settings.panels[p.id].visible
   const show = (p: Pane) => backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })

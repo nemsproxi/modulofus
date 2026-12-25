@@ -150,6 +150,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tout_ce_qui_se_vend_est_connu() {
+        let c = Catalog::embedded();
+        for (id, name, gear) in [(468, "Pain d'Incarnam", false), (283, "Potion de Soin", false), (548, "Potion de Rappel", false), (797, "Puissant Parchemin de Force", false), (2469, "Gelano", true), (739, "Dofus Turquoise", true)] {
+            let item = c.item(id).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!((item.name.as_str(), item.equipment), (name, gear));
+        }
+        assert!(c.item(12736).is_none(), "les Kolizétons ne se vendent pas");
+    }
+    #[test]
     fn catalogue_complet() {
         let c = Catalog::embedded();
         assert_eq!(c.version, GAME_VERSION);

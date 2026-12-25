@@ -79,7 +79,7 @@
 
 <Frame title="Recherche" state={app} pinned={app.settings.panels.search.pinned}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input type="search" autofocus bind:this={field} bind:value={query} onkeydown={keys} autocomplete="off" aria-label="Chercher partout" placeholder="Lieu, PNJ, objet, donjon, quête"
+  <input type="search" autofocus data-first bind:this={field} bind:value={query} onkeydown={keys} autocomplete="off" aria-label="Chercher partout" placeholder="Lieu, PNJ, objet, donjon, quête"
     aria-controls="results" aria-activedescendant={results.length ? `result-${at}` : undefined} />
   <div id="results" role="listbox" aria-label="Résultats">
     {#each results as r, i (r.id)}

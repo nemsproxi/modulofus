@@ -61,6 +61,8 @@ struct Inner {
     stale: bool,
     /// Fenêtre de Ganymède, si elle est ouverte et que son module est actif.
     guest: Option<WindowId>,
+    /// Le joueur a ouvert Ganymède depuis ModuloFus : sa fenêtre est suivie jusqu'à la fermeture.
+    called: bool,
     capture: Option<mpsc::Sender<Option<Trigger>>>,
     /// Bouton choisi pendant la saisie d'un raccourci : son relâchement est avalé.
     captured: Option<Trigger>,
@@ -191,6 +193,7 @@ impl App {
                 alarms: Vec::new(),
                 stale: false,
                 guest: None,
+                called: false,
                 capture: None,
                 captured: None,
             }),
@@ -368,7 +371,8 @@ impl App {
     fn refresh_companion(&self) {
         let settings = self.settings();
         let path = settings.companion.path.as_deref();
-        let guest = settings.panels[&ModuleId::Ganymede].enabled.then(|| companion::find(path)).flatten();
+        let asked = settings.companion.auto == Some(true) || lock(&self.inner).called;
+        let guest = (asked && settings.panels[&ModuleId::Ganymede].enabled).then(|| companion::find(path)).flatten();
         let before = std::mem::replace(&mut lock(&self.inner).guest, guest);
         if guest != before {
             snap::follow(guest);
@@ -392,6 +396,7 @@ impl App {
     }
 
     pub fn companion_open(&self) -> Result<(), String> {
+        lock(&self.inner).called = true;
         let chosen = self.settings().companion.path.filter(|p| p.is_file());
         if let Some(id) = companion::find(chosen.as_deref()) {
             game::activate(id);
@@ -411,6 +416,11 @@ impl App {
     pub fn companion_choose(&self, path: PathBuf) -> Result<(), String> {
         self.change(|s| s.companion.path = Some(path));
         self.companion_open()
+    }
+
+    pub fn companion_auto(&self, on: bool) {
+        lock(&self.inner).called = false;
+        self.change(|s| s.companion.auto = Some(on));
     }
 
     pub fn companion_pin(&self, on: bool) {

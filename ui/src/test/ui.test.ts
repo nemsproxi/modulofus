@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample, triggerName, type AppState } from '../api'
 import GanymedeModule from '../lib/GanymedeModule.svelte'
+import GanymedeWatch from '../lib/GanymedeWatch.svelte'
 import Launcher from '../lib/Launcher.svelte'
 import Settings from '../lib/Settings.svelte'
 import ModuleView from '../lib/ModuleView.svelte'
@@ -94,10 +95,41 @@ test('en arrière-plan : de simples interrupteurs, avec leurs détails', async (
   expect(invoke).toHaveBeenCalledWith('share_set', { on: true })
   expect(await screen.findByRole('combobox', { name: /Serveur de Kiwi/ })).toBeInTheDocument()
 })
+test('refermer le choix des fenêtres vaut « Plus tard » : le moteur ne reste pas en attente', async () => {
+  for (const way of ['Refermer', 'Mes modules', 'Réglages']) {
+    const { unmount } = show(Launcher, (s) => { s.choosing = true })
+    invoke.mockClear()
+    await open(way)
+    expect(invoke, way).toHaveBeenCalledWith('skip_choice')
+    unmount()
+  }
+  const { rerender } = show(Launcher, (s) => { s.choosing = true })
+  await user.keyboard('{Escape}')
+  expect(invoke).toHaveBeenCalledWith('skip_choice')
+  await rerender({ state: sample() })
+  expect(screen.queryByText(/Quelles fenêtres/)).toBeNull()
+  await rerender({ state: { ...sample(), choosing: true } })
+  expect(screen.getByText(/Quelles fenêtres/)).toBeInTheDocument()
+})
+test('une fenêtre repliée se déplie quand une autre lui demande de montrer quelque chose', async () => {
+  localStorage.setItem('replie-search', '1')
+  render(ModuleView, { id: 'search', state: sample() })
+  expect(await screen.findByRole('button', { name: 'Déplier Recherche' })).toBeInTheDocument()
+  shell.called = true
+  expect(await screen.findByRole('searchbox')).toHaveFocus()
+  expect(localStorage.getItem('replie-search')).toBe('0')
+  localStorage.clear()
+})
 test('un message refermé ne se rouvre pas, un nouveau oui', async () => {
   const { rerender } = show(Launcher, (s) => { s.needsAdmin = true })
   await open('Refermer')
   expect(screen.queryByText(/lancé en administrateur/)).toBeNull()
+  await rerender({ state: { ...sample(), needsAdmin: true, alarms: ['Enclos'] } })
+  expect(screen.getByRole('alert')).toHaveTextContent('Terminé : Enclos')
+  // La même alarme, vue puis sonnant de nouveau, se montre encore.
+  await open('Refermer')
+  expect(screen.queryByRole('alert')).toBeNull()
+  await rerender({ state: { ...sample(), needsAdmin: true } })
   await rerender({ state: { ...sample(), needsAdmin: true, alarms: ['Enclos'] } })
   expect(screen.getByRole('alert')).toHaveTextContent('Terminé : Enclos')
 })
@@ -198,6 +230,8 @@ test('Ganymède : ouvrir, coller, garder devant', async () => {
   expect(invoke).toHaveBeenCalledWith('companion_beside')
   await user.click(screen.getByRole('switch', { name: 'Ganymède par-dessus Dofus' }))
   expect(invoke).toHaveBeenCalledWith('companion_pin', { on: false })
+  await user.click(screen.getByRole('switch', { name: 'Ouvrir avec ModuloFus' }))
+  expect(invoke).toHaveBeenCalledWith('companion_auto', { on: true })
 })
 test('Ganymède : trajets de l’étape, et copie au changement d’étape seulement', async () => {
   const step = (n: number, x: number) => ({ profile: 'Kiwi', guide: 'Le Dofus', step: n, steps: 9, spots: [{ x, y: -18 }] })
@@ -205,6 +239,8 @@ test('Ganymède : trajets de l’étape, et copie au changement d’étape seule
   invoke.mockImplementation((async (c: string) => (c === 'ganymede_step' ? now : undefined)) as never)
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const first = show(GanymedeModule)
+  // Tourne à part : la copie continue quand un autre onglet est affiché.
+  const watch = render(GanymedeWatch)
   await user.click(await screen.findByRole('switch', { name: "Copier dès que l'étape change" }))
   expect(invoke).not.toHaveBeenCalledWith('copy_text', expect.anything())
   await user.click(screen.getByRole('button', { name: /^5,-18/ }))
@@ -214,6 +250,10 @@ test('Ganymède : trajets de l’étape, et copie au changement d’étape seule
   expect(await screen.findByText(/Étape 4 sur 9/)).toBeInTheDocument()
   expect(invoke).toHaveBeenLastCalledWith('copy_text', { text: '/travel 7,-18' })
   first.unmount()
+  now = step(5, 9)
+  vi.advanceTimersByTime(60_000)
+  await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith('copy_text', { text: '/travel 9,-18' }))
+  watch.unmount()
   vi.useRealTimers()
 })
 test('Ganymède introuvable : la raison est affichée', async () => {

@@ -35,6 +35,7 @@ BREAKABLE = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 19, 20, 21, 22, 82, 114,
 RUNE = 78
 HUNTING = 795  # « Arme de chasse » : ne donne pas de rune
 refs = {ref["rid"]: ref["data"] for ref in load("items.json")["references"]["RefIds"] if ref.get("data")}
+refs_by_id = {d["id"]: d for d in refs.values() if "typeId" in d and "m_flags" in d}
 gear = {d["id"]: d for d in refs.values() if d.get("typeId") in BREAKABLE and "possibleEffects" in d and d["id"] in mapped}
 runes = {d["id"]: d for d in refs.values() if d.get("typeId") == RUNE and "possibleEffects" in d and d["id"] in mapped}
 effects = {e["id"]: e for e in rows("effects.json")}
@@ -69,6 +70,18 @@ crush = {
     "items": {i: [n for l in broken[i] for n in l] for i in sorted(broken)},
 }
 used |= broken.keys() | runes.keys()
+
+# Tout ce qui s'échange entre joueurs a un prix à suivre : pains, potions, parchemins, familiers, ressources…
+EXCHANGEABLE = 1 << 2
+WANTED = {0, 1, 2}  # équipements, consommables, ressources ; ni quêtes, ni apparats
+names = {mapped[i]["name"]["fr"] for i in used}
+for i in sorted(mapped):
+    m = mapped[i]
+    name = m["name"]["fr"]
+    # Un nom en double désigne presque toujours une ancienne version de l'objet.
+    if i not in used and m["type"]["categoryId"] in WANTED and refs_by_id.get(i, {}).get("m_flags", 0) & EXCHANGEABLE and name and name not in names:
+        used.add(i)
+        names.add(name)
 kinds = sorted({mapped[i]["type"]["name"]["fr"] for i in used})
 sets = {}
 for i in sorted({r["resultId"] for r in recipes}):

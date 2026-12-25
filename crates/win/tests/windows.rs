@@ -154,16 +154,16 @@ fn aimante_et_se_decolle() {
 #[test]
 fn une_fenetre_d_un_autre_programme_suit_le_groupe() {
     let _g = start();
-    let main = TestWindow::with("Principale", 200, 200, 200, 150, |h| snap::attach(h, true));
+    let main = TestWindow::with("Principale", 200, 200, 48, 150, |h| snap::attach(h, true));
     let other = TestWindow::new("Ganymède", 700, 200, 100, 150);
     snap::follow(Some(other.0));
     companion::place_beside(other.0, main.0);
-    assert!(wait_for(|| other.rect() == (400, 200, 100, 150)), "collée à droite : {:?}", other.rect());
+    assert!(wait_for(|| other.rect() == (248, 200, 100, 150)), "collée à droite : {:?}", other.rect());
     drag(&main, (210, 210), &[(240, 230), (260, 240)]);
-    assert!(wait_for(|| other.rect().0 == 450 && other.rect().1 == 230));
+    assert!(wait_for(|| other.rect().0 == 298 && other.rect().1 == 230));
     snap::follow(None);
     drag(&main, (260, 240), &[(210, 210)]);
-    assert_eq!(other.rect().0, 450, "plus suivie");
+    assert_eq!(other.rect().0, 298, "plus suivie");
     companion::set_topmost(other.0, true);
     assert!(wait_for(|| companion::is_topmost(other.0)));
     companion::set_topmost(other.0, false);
@@ -175,17 +175,20 @@ fn une_fenetre_d_un_autre_programme_suit_le_groupe() {
 #[test]
 fn la_fenetre_principale_entraine_son_groupe() {
     let _g = start();
-    let main = TestWindow::with("Principale", 200, 200, 200, 150, |h| snap::attach(h, true));
-    let stuck = TestWindow::with("Collée", 400, 200, 100, 150, |h| snap::attach(h, false));
+    // Tiroir ouvert : la barre fait 48 de large, le reste recouvre une fenêtre qui n'est pas collée.
+    let main = TestWindow::with("Principale", 200, 200, 300, 150, |h| snap::attach(h, true));
+    let covered = TestWindow::with("Recouverte", 380, 210, 100, 50, |h| snap::attach(h, false));
+    let stuck = TestWindow::with("Collée", 248, 200, 100, 150, |h| snap::attach(h, false));
     let far = TestWindow::with("Loin", 200, 500, 100, 50, |h| snap::attach(h, false));
     drag(&main, (210, 210), &[(240, 230), (260, 240)]);
-    assert_eq!(main.rect(), (250, 230, 200, 150));
-    assert_eq!(stuck.rect(), (450, 230, 100, 150));
+    assert_eq!(main.rect(), (250, 230, 300, 150));
+    assert_eq!(stuck.rect(), (298, 230, 100, 150));
+    assert_eq!(covered.rect(), (380, 210, 100, 50));
     assert_eq!(far.rect(), (200, 500, 100, 50));
     // Un module déplacé part seul.
-    drag(&stuck, (460, 240), &[(560, 240)]);
+    drag(&stuck, (308, 240), &[(708, 240)]);
     assert_eq!(main.rect().0, 250);
-    assert_eq!(stuck.rect().0, 550);
+    assert_eq!(stuck.rect().0, 698);
 }
 
 #[test]

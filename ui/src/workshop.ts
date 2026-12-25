@@ -89,3 +89,7 @@ export interface Idea {
   ready: number; estimated: boolean; old: boolean; careful: boolean
 }
 export interface IdeaFilter { sort: 'profit' | 'margin'; ready: boolean; budget: number | null; real: boolean }
+
+/** Prix à mettre pour un lot. Une clé par cas, comme dans le moteur. */
+export type Advice = { put: number } | 'noOffer' | 'noAverage' | { tooLow: number }
+export interface Copied { name: string; item: number; lot: number | null; lowest: number | null; advice: Advice | null; at: number }

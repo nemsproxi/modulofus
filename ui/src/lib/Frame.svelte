@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet, untrack } from 'svelte'
+  import { type Snippet, tick, untrack } from 'svelte'
   import { backend, sameAction, triggerName, type AppState } from '../api'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
@@ -16,10 +16,20 @@
   // Une alarme se montre même repliée.
   let closed = $derived(folded && !app.alarms.length)
   $effect(() => { if (!place?.embedded) shell.width = closed ? FOLDED : null })
-  function fold() {
-    folded = !closed
-    try { localStorage.setItem(key, folded ? '1' : '0') } catch { /* sans gravité */ }
+  function keep(on: boolean) {
+    folded = on
+    try { localStorage.setItem(key, on ? '1' : '0') } catch { /* sans gravité */ }
   }
+  let body = $state<HTMLElement>()
+  $effect(() => {
+    if (!shell.called || place?.embedded) return
+    shell.called = false
+    if (untrack(() => folded)) {
+      keep(false)
+      // Le champ n'a pas pu prendre le clavier tant qu'il était caché.
+      void tick().then(() => body?.querySelector<HTMLElement>('[data-first]')?.focus())
+    }
+  })
 </script>
 
 {#if place?.embedded}<div class="inside">{@render children()}</div>
@@ -27,13 +37,13 @@
   <div class="win">
     <!-- La tranche déplace la fenêtre ; son icône la replie. -->
     <header class="spine" data-tauri-drag-region>
-      <button class="tool" aria-expanded={!closed} aria-label={closed ? `Déplier ${name}` : `Replier ${name}`} title={closed ? 'Déplier' : 'Replier'} onclick={fold}><Icon name={(place?.id ?? 'grid') as IconName} /></button>
+      <button class="tool" aria-expanded={!closed} aria-label={closed ? `Déplier ${name}` : `Replier ${name}`} title={closed ? 'Déplier' : 'Replier'} onclick={() => keep(!closed)}><Icon name={(place?.id ?? 'grid') as IconName} /></button>
       <b data-tauri-drag-region>{name}</b>
       <button class="tool pin" aria-label="Garder par-dessus Dofus" title="Garder par-dessus Dofus" aria-pressed={pinned} onclick={() => backend.invoke('set_pinned', { on: !pinned })}><Icon name="pin" /></button>
       <button class="tool" aria-label="Masquer" title="Masquer" onclick={() => backend.invoke('hide_window')}><Icon name="close" /></button>
     </header>
     <!-- Repliée, la fenêtre garde ce qui était en cours. -->
-    <div class="body" hidden={closed}>
+    <div class="body" hidden={closed} bind:this={body}>
       {#if app.repeat}
         <p class="live" role="status">Même clic partout actif{stop ? `, ${triggerName(stop)} pour couper` : ''}</p>
       {/if}

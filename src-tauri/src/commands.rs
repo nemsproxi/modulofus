@@ -177,6 +177,11 @@ pub async fn companion_choose(app: Shared<'_>, path: PathBuf) -> Reply {
     app.companion_choose(path)
 }
 #[tauri::command]
+pub async fn companion_auto(app: Shared<'_>, on: bool) -> Reply {
+    app.companion_auto(on);
+    Ok(())
+}
+#[tauri::command]
 pub async fn companion_pin(app: Shared<'_>, on: bool) -> Reply {
     app.companion_pin(on);
     Ok(())
