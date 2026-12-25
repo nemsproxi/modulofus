@@ -79,6 +79,11 @@ pub struct Settings {
     pub repeat_unchecked: Vec<String>,
     pub click_method: ClickMethod,
     pub companion: Companion,
+    pub auto_update: bool,
+    /// Dernière version dont l'installation a été lancée.
+    pub update_attempt: Option<String>,
+    /// Version au dernier lancement, pour montrer les nouveautés une seule fois.
+    pub last_version: Option<String>,
 }
 
 /// Fenêtre de l'appli Ganymède.
@@ -114,6 +119,9 @@ impl Default for Settings {
             repeat_unchecked: Vec::new(),
             click_method: ClickMethod::default(),
             companion: Companion::default(),
+            auto_update: true,
+            update_attempt: None,
+            last_version: None,
         }
     }
 }

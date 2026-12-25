@@ -16,7 +16,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check
-      - run: cargo test -p modulofus-core
+      - run: cargo test -p modulofus-core -p modulofus-update
   windows:
     runs-on: windows-latest
     steps:

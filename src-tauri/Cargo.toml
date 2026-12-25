@@ -1,6 +1,6 @@
 [package]
 name = "modulofus"
-version = "0.1.2"
+version = "0.0.0" # le numéro affiché vient de package.json
 edition = "2021"
 
 [build-dependencies]
@@ -8,6 +8,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 modulofus-core = { path = "../crates/core" }
+modulofus-update = { path = "../crates/update" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon", "image-png"] }

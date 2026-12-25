@@ -38,6 +38,8 @@ struct Inner {
     choosing: bool,
     /// Aucun choix n'a encore été fait depuis le lancement.
     first_choice: bool,
+    update: Update,
+    whats_new: Option<String>,
     accounts: Vec<Account>,
     active: Option<WindowId>,
     /// Dernier compte affiché, point de départ quand Dofus n'est pas devant.
@@ -61,6 +63,7 @@ enum Job {
 
 pub struct App {
     ui: Box<dyn Ui>,
+    version: String,
     path: PathBuf,
     self_elevated: bool,
     /// Seulement pour les tests, dont les fausses fenêtres Dofus appartiennent au même programme.
@@ -74,6 +77,23 @@ pub struct App {
     writable: bool,
     /// Vrai quand la répétition est coupée : arrête aussi celle en cours.
     stop: AtomicBool,
+}
+
+/// Où en est la mise à jour.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "status")]
+pub enum Update {
+    /// Pas encore vérifié.
+    #[default]
+    Unknown,
+    Checking,
+    UpToDate,
+    Available { version: String },
+    Downloading { version: String },
+    /// Téléchargée et vérifiée.
+    Ready { version: String, failed_before: bool },
+    Installing { version: String },
+    Failed { reason: String },
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -113,6 +133,10 @@ pub struct AppState {
     pub candidates: Vec<CandidateView>,
     /// Fenêtres ouvertes depuis le choix, ni suivies ni refusées.
     pub new_windows: usize,
+    pub version: String,
+    pub update: Update,
+    /// Nouveautés à montrer une fois, après une mise à jour.
+    pub whats_new: Option<String>,
     pub alarms: Vec<String>,
 }
 
@@ -121,13 +145,14 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl App {
-    pub fn start(ui: impl Ui, path: PathBuf) -> Arc<Self> {
+    pub fn start(ui: impl Ui, path: PathBuf, version: &str) -> Arc<Self> {
         let loaded = settings::open(&path);
         let (settings, warning) = (loaded.value.unwrap_or_default(), loaded.warning);
         let router = Router::new(settings.bindings.clone()).expect("raccourcis vérifiés au chargement");
         let (jobs, todo) = mpsc::channel();
         let app = Arc::new(Self {
             ui: Box::new(ui),
+            version: version.to_string(),
             path,
             self_elevated: game::self_elevated(),
             own_windows: std::env::current_exe().is_ok_and(|p| p.file_name().is_some_and(|n| is_dofus(&n.to_string_lossy()))),
@@ -139,6 +164,8 @@ impl App {
                 choice: Choice::default(),
                 choosing: true,
                 first_choice: true,
+                update: Update::default(),
+                whats_new: None,
                 accounts: Vec::new(),
                 active: None,
                 last: None,
@@ -198,6 +225,9 @@ impl App {
             companion_open: inner.guest.is_some(),
             choosing: inner.choosing,
             candidates: if inner.choosing { candidates(&inner) } else { Vec::new() },
+            version: self.version.clone(),
+            update: inner.update.clone(),
+            whats_new: inner.whats_new.clone(),
             new_windows: if inner.choosing { 0 } else { new_windows(&inner) },
             alarms: inner.alarms.clone(),
         }
@@ -529,6 +559,37 @@ impl App {
         Ok(())
     }
 
+    // --- Mises à jour ---
+
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    pub fn set_update(&self, update: Update) {
+        lock(&self.inner).update = update;
+        self.emit();
+    }
+
+    /// Le joueur n'a pas encore choisi ses fenêtres depuis le lancement.
+    pub fn starting(&self) -> bool {
+        lock(&self.inner).first_choice
+    }
+
+    /// Montre les nouveautés si la version a changé depuis le dernier lancement.
+    pub fn greet(&self, notes: Option<String>) {
+        let mut inner = lock(&self.inner);
+        let before = inner.settings.last_version.replace(self.version.clone());
+        inner.dirty = true;
+        if before.is_some_and(|v| v != self.version) {
+            inner.whats_new = notes;
+        }
+    }
+
+    pub fn dismiss_news(&self) {
+        lock(&self.inner).whats_new = None;
+        self.emit();
+    }
+
     // --- Choix des fenêtres ---
 
     /// Le joueur a coché ses fenêtres.
@@ -600,7 +661,7 @@ impl App {
         let inner = lock(&self.inner);
         let mut out = format!(
             "ModuloFus {}, administrateur : {}, clic : {:?}\nÉcrans : {:?}\n",
-            env!("CARGO_PKG_VERSION"),
+            self.version,
             self.self_elevated,
             inner.settings.click_method,
             game::screens(),

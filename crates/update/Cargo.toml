@@ -1,0 +1,11 @@
+[package]
+name = "modulofus-update"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# TLS du système : mêmes certificats que Windows, y compris ceux d'un antivirus.
+ureq = { version = "3", default-features = false, features = ["native-tls"] }

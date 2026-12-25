@@ -3,6 +3,7 @@
   import ChooseWindows from './ChooseWindows.svelte'
   import Frame from './Frame.svelte'
   import Settings from './Settings.svelte'
+  import UpdateNotice from './UpdateNotice.svelte'
   import Switch from './Switch.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -35,7 +36,14 @@
   {#if app.needsAdmin}
     <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
   {/if}
-  {#if app.choosing}
+  {#if !settings || app.choosing}<UpdateNotice state={app} />{/if}
+  {#if app.whatsNew}
+    <div class="news"><b>Nouveautés de la version {app.version}</b>
+      <ul>{#each app.whatsNew.split('\n').filter((l) => l.trim()) as line, i (i)}<li>{line.replace(/^\s*-\s*/, '')}</li>{/each}</ul>
+      <button class="btn" onclick={() => backend.invoke('dismiss_news')}>Compris</button></div>
+  {/if}
+  {#if app.update.status === 'installing'}<!-- Rien à choisir : l'appli redémarre. -->
+  {:else if app.choosing}
     <ChooseWindows state={app} />
   {:else if settings}
     <Settings state={app} />
@@ -47,5 +55,12 @@
         <Switch label={name} {on} change={(on) => backend.invoke('set_enabled', { id, on })} />
       </div>
     {/each}
+    <p class="mut version">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</p>
   {/if}
 </Frame>
+
+<style>
+  .version { margin: 8px 0 0; }
+  .news { margin: 6px 0; padding: 8px 10px; background: var(--bar); border-radius: 4px; }
+  .news ul { margin: 4px 0 8px; padding-left: 18px; }
+</style>
