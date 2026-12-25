@@ -138,6 +138,7 @@ fn main() {
             workshop::craft_set_basket,
             workshop::craft_set_stock,
             workshop::job_plan,
+            workshop::craft_worth,
             workshop::craft_all,
             workshop::craft_review,
             workshop::craft_read_list,

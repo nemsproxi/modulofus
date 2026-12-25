@@ -1,5 +1,11 @@
 # Versions de ModuloFus
 
+## 0.1.8
+- Nouveau module Donjons : boss, résistances, esquives, clé et son prix, butin, succès, et trajet en un clic
+- Rentabilité des donjons pour toute ton équipe, clés déduites, et calcul du retrait de PA et de PM
+- Nouveau module Quêtes : 1 400 quêtes avec leurs étapes, leurs positions en un clic et leur guide
+- Donjons et quêtes sont aussi dans la Recherche globale
+
 ## 0.1.7
 - Nouveau module Idées de craft : les objets les plus rentables d'après tes prix et ton stock, à vendre ou à briser
 - Nouveau module Brisage : quoi briser dans ton sac d'après les vrais jets, meilleur focus, coefficient à partir duquel ça rapporte, fusion de runes

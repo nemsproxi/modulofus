@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const LAUNCHER: &str = "launcher";
-const MAX_HEIGHT: f64 = 700.0;
+const MAX_HEIGHT: f64 = 760.0;
 
 pub fn label(id: ModuleId) -> &'static str {
     match id {
@@ -28,6 +28,8 @@ pub fn label(id: ModuleId) -> &'static str {
         ModuleId::Network => "network",
         ModuleId::Crush => "crush",
         ModuleId::Ideas => "ideas",
+        ModuleId::Dungeons => "dungeons",
+        ModuleId::Quests => "quests",
     }
 }
 

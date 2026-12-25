@@ -71,6 +71,9 @@ export function route(p: Place, space: boolean, hops: number): string {
   return [...Array<string>(hops).fill(hop), travel(p, space)].join(';')
 }
 
+/** Commande vers une position. `world` : autre monde, où il faut déjà se trouver. */
+export const spot = (x: number, y: number, world = ''): Place => ({ kind: '', name: '', x, y, zone: '', world, level: 0 })
+
 export function copyChoice(): { space: boolean; mode: string } {
   const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
   return { space: read('travel-space') === '1', mode: read('travel-mode') ?? 'travel' }

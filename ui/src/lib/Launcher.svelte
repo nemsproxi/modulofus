@@ -8,24 +8,34 @@
 
   let { state: app }: { state: AppState } = $props()
   let settings = $state(false)
-  const modules: { id: ModuleId; name: string }[] = [
-    { id: 'windows', name: 'Fenêtres & souris' },
-    { id: 'screen', name: 'Lecture automatique' },
-    { id: 'network', name: 'Écoute réseau' },
-    { id: 'craft', name: 'Prix & craft' },
-    { id: 'ideas', name: 'Idées de craft' },
-    { id: 'jobs', name: 'Métiers' },
-    { id: 'trades', name: 'Achats & ventes' },
-    { id: 'crush', name: 'Brisage' },
-    { id: 'ganymede', name: 'Ganymède' },
-    { id: 'search', name: 'Recherche globale' },
-    { id: 'travel', name: 'Déplacements' },
-    { id: 'loot', name: 'Butin' },
-    { id: 'almanax', name: 'Almanax' },
-    { id: 'archi', name: 'Archimonstres' },
-    { id: 'notes', name: 'Pense-bête' },
-    { id: 'timers', name: 'Minuteurs' },
-    { id: 'session', name: 'Session' },
+  const groups: { title: string; modules: { id: ModuleId; name: string }[] }[] = [
+    { title: 'Jeu', modules: [
+      { id: 'windows', name: 'Fenêtres & souris' },
+      { id: 'screen', name: 'Lecture automatique' },
+      { id: 'network', name: 'Écoute réseau' },
+      { id: 'search', name: 'Recherche globale' },
+    ] },
+    { title: 'Kamas', modules: [
+      { id: 'craft', name: 'Prix & craft' },
+      { id: 'ideas', name: 'Idées de craft' },
+      { id: 'jobs', name: 'Métiers' },
+      { id: 'trades', name: 'Achats & ventes' },
+      { id: 'crush', name: 'Brisage' },
+      { id: 'session', name: 'Session' },
+    ] },
+    { title: 'Monde', modules: [
+      { id: 'travel', name: 'Déplacements' },
+      { id: 'quests', name: 'Quêtes' },
+      { id: 'dungeons', name: 'Donjons' },
+      { id: 'loot', name: 'Butin' },
+      { id: 'almanax', name: 'Almanax' },
+      { id: 'archi', name: 'Archimonstres' },
+      { id: 'ganymede', name: 'Ganymède' },
+    ] },
+    { title: 'Aide-mémoire', modules: [
+      { id: 'notes', name: 'Pense-bête' },
+      { id: 'timers', name: 'Minuteurs' },
+    ] },
   ]
 </script>
 
@@ -55,18 +65,24 @@
   {:else if settings}
     <Settings state={app} />
   {:else}
-    {#each modules as { id, name } (id)}
-      <div class="row">
-        {let on = $derived(app.settings.panels[id].enabled)}
-        <button class="grow link" disabled={!on} onclick={() => backend.invoke('show_panel', { id })}>{name}</button>
-        <Switch label={name} {on} change={(on) => backend.invoke('set_enabled', { id, on })} />
-      </div>
+    {#each groups as g (g.title)}
+      <h3>{g.title}</h3>
+      {#each g.modules as { id, name } (id)}
+        <div class="row">
+          {let on = $derived(app.settings.panels[id].enabled)}
+          <button class="grow link" disabled={!on} onclick={() => backend.invoke('show_panel', { id })}>{name}</button>
+          <Switch label={name} {on} change={(on) => backend.invoke('set_enabled', { id, on })} />
+        </div>
+      {/each}
     {/each}
     <p class="mut version">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</p>
   {/if}
 </Frame>
 
 <style>
+  h3 { margin: 8px 0 0; }
+  h3:first-child { margin-top: 0; }
+  .row { min-height: 28px; }
   .version { margin: 8px 0 0; }
   .news { margin: 6px 0; padding: 8px 10px; background: var(--bar); border-radius: 4px; }
   .news ul { margin: 4px 0 8px; padding-left: 18px; }

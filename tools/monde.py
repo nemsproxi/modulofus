@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Fabrique ui/src/data/{lieux,almanax,archimonstres}.json à partir des fichiers du jeu.
+"""Fabrique ui/src/data/{lieux,almanax,archimonstres,butin,donjons,quetes}.json à partir des fichiers du jeu.
 
 Usage : python3 -I tools/monde.py VERSION DOSSIER [DOSSIER...]
 Fichiers de dofusdude/dofus3-main : fr, npcs, quests, quest_objectives, quest_steps, maps_information, subareas,
-monsters, dungeons, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
+monsters, dungeons, achievements, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
 worldmapsdata, monsterminibossesdata.
 
 Aucune position n'est inventée : un PNJ sans position dans les fichiers est absent du résultat.
@@ -165,3 +165,129 @@ write("butin", {
     "zones": zones,
 })
 print(f"  {len(drops)} objets sur des monstres, {len(harvest)} à récolter, {len(beasts)} monstres")
+
+
+# --- Donjons ---
+
+
+def spot(map_id):
+    """x, y et monde d'une carte. Monde vide : on peut y aller avec /travel."""
+    place = maps.get(map_id)
+    if not place:
+        return None
+    world = {1: "", -1: ""}.get(place["worldMap"], worlds.get(place["worldMap"], "autre carte"))
+    return [place["posX"], place["posY"], world]
+
+
+def fighter(m):
+    """Nom, niveau, vie, PA, PM, résistances (neutre, terre, feu, eau, air) en % et fixes, esquives PA et PM."""
+    g = max(m["grades"]["Array"], key=lambda g: g["level"])
+    flat = [g[f"reduction{e}Flat"] for e in ("Neutral", "Earth", "Fire", "Water", "Air")]
+    percent = [g[f"reduction{e}"] for e in ("Neutral", "Earth", "Fire", "Water", "Air")]
+    dodge = [g[k] + g["wisdom"] // 10 for k in ("paLostDodge", "mpLostDodge")]
+    return [text(m["nameId"]), g["level"], g["lifePoints"], g["actionPoints"], g["movementPoints"], percent, flat, dodge]
+
+
+def loot(m):
+    """Objets donnés sans condition, avec leur taux au plus haut grade."""
+    best = {}
+    for d in m["drops"]["Array"]:
+        rates = d["percentDropsForGrades"]["Array"] or [d["maxDropPercentage"]]
+        if d["objectId"] in known and not d["hasCriterions"] and rates[-1] > 0:
+            best[d["objectId"]] = max(best.get(d["objectId"], 0), round(rates[-1], 3))
+    return [n for pair in sorted(best.items(), key=lambda p: -p[1]) for n in pair]
+
+
+achievements = {a["id"]: a for a in rows("achievements", "descriptionId")}
+
+
+def win(a):
+    """Succès : son nom, et son but avec le nom du challenge plutôt que son numéro."""
+    name = text(a["nameId"])
+    challenge = name[name.rfind("(") + 1:].rstrip(")") if "(" in name else "demandé"
+    return [name, re.sub(r"\[challenge,\d+\]", challenge, text(a["descriptionId"]))]
+
+
+dungeons, used_monsters, used_items, seen_names = [], {}, set(), set()
+for d in sorted(rows("dungeons", "bosses"), key=lambda d: (d["optimalPlayerLevel"], d["id"])):
+    name, bosses = text(d["nameId"]), [b for b in d["bosses"]["Array"] if b in monsters]
+    if not name or name in seen_names or not bosses:
+        continue
+    seen_names.add(name)
+    rooms = [maps[i] for i in d["mapIds"]["Array"] if i in maps]
+    area = areas.get(rooms[0]["subAreaId"], {}) if rooms else {}
+    others = [i for i in area.get("monsters", {}).get("Array", []) if i in monsters and i not in bosses and text(monsters[i]["nameId"])]
+    for i in bosses + others:
+        used_monsters[i] = monsters[i]
+    keys = [[o["id"], o["quantity"]] for o in d["requiredObjects"]["Array"]]
+    wins = [win(achievements[a]) for a in d["achievements"]["Array"] if a in achievements]
+    dungeons.append([name, d["optimalPlayerLevel"], spot(d["entranceMapId"]), len(rooms), keys, bosses, others, wins])
+beasts = {i: fighter(m) + [loot(m)] for i, m in sorted(used_monsters.items())}
+for b in beasts.values():
+    used_items |= set(b[8][::2])
+used_items |= {k for d in dungeons for k, _ in d[4]}
+write("donjons", {
+    "version": version,
+    # nom, niveau conseillé, [x, y, monde] de l'entrée, salles, [clé, quantité], boss, autres monstres, succès [nom, but]
+    "dungeons": dungeons,
+    "monsters": beasts,
+    "items": {i: known[i] for i in sorted(used_items) if i in known},
+})
+print(f"  {len(dungeons)} donjons, {len(beasts)} monstres")
+
+# --- Quêtes ---
+
+objectives = {o["id"]: o for o in rows("quest_objectives", "typeId")}
+steps = {s["id"]: s for s in rows("quest_steps", "objectiveIds")}
+item_names = {i["ankama_id"]: i["name"]["fr"] for i in load("MAPPED_ITEMS") if i["name"].get("fr")}
+
+
+def goal_text(o):
+    p = [o["parameters"][f"parameter{i}"] for i in range(5)]
+    npc, item = npcs.get(p[0]), item_names.get(p[1], "un objet")
+    monster = text(monsters[p[0]]["nameId"]) if p[0] in monsters else "un monstre"
+    kind = o["typeId"]
+    if kind in (0, 4):
+        return ("Découvrir : " if kind == 4 else "") + text(p[0])
+    if kind == 5:
+        return f"Découvrir : {text(areas.get(p[0], {}).get('nameId'))}"
+    if kind in (1, 9) and npc:
+        return f"Parler à {npc}" if kind == 1 else f"Retourner voir {npc}"
+    if kind in (2, 3) and npc:
+        return f"{'Montrer' if kind == 2 else 'Apporter'} à {npc} : {max(p[2], 1)} × {item}"
+    if kind == 12 and npc:
+        soul = text(monsters[p[1]]["nameId"]) if p[1] in monsters else "un monstre"
+        return f"Apporter à {npc} : {max(p[2], 1)} × âme de {soul}"
+    if kind in (6, 14, 16):
+        return f"Vaincre {max(p[1], 1)} × {monster}"
+    if kind == 17:
+        return f"Fabriquer {max(p[1], 1)} × {item_names.get(p[0], 'un objet')}"
+    return ""
+
+
+def goal_spot(o):
+    if o["mapId"] in maps:
+        return spot(o["mapId"])
+    x, y = o["coords"]["x"], o["coords"]["y"]
+    return [x, y, ""] if abs(x) < 200 and abs(y) < 200 and (x, y) != (0, 0) else None
+
+
+quests = []
+for q in rows("quests", "stepIds"):
+    name = text(q["nameId"])
+    if not name or name.startswith("[") or q["isEvent"]:
+        continue
+    begin = next(((npcs.get(s["npcId"]) or "", spot(s["mapId"])) for s in q["startPosition"]["Array"] if s["mapId"] in maps), None)
+    parts = []
+    for i in q["stepIds"]["Array"]:
+        if i in steps:
+            goals = [[goal_text(objectives[o])] + (goal_spot(objectives[o]) or []) for o in steps[i]["objectiveIds"]["Array"] if o in objectives]
+            goals = [g for g in goals if g[0]]
+            if goals:
+                parts.append([text(steps[i]["nameId"]), goals])
+    if begin or parts:
+        quests.append([q["id"], name, q["levelMin"], [begin[0], *begin[1]] if begin else 0, parts])
+quests.sort(key=lambda q: (q[1].lower(), q[0]))
+# numéro, nom, niveau, départ [PNJ, x, y, monde], étapes [nom, [but, x, y, monde]]
+write("quetes", {"version": version, "quests": quests})
+print(f"  {len(quests)} quêtes")

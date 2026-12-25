@@ -2,6 +2,8 @@
   import { backend, type AppState, type ModuleId } from '../api'
   import archi from '../data/archimonstres.json'
   import loot from '../data/butin.json'
+  import quests from '../data/quetes.json'
+  import { dungeons } from './dungeons'
   import type { Item } from '../workshop'
   import { copy, toast } from './CopyName.svelte'
   import type { Desk } from './desk'
@@ -53,6 +55,10 @@
       ...items.slice(0, EACH).map((i) => ({ id: `i${i.id}`, name: i.name, detail: `Prix & craft, ${i.kind}, niv. ${i.level}`, run: goTo('craft', String(i.id)) })),
       ...(loot.items as [number, string][]).filter((i) => has(i[1])).slice(0, EACH)
         .map((i) => ({ id: `l${i[0]}`, name: i[1], detail: "Butin : où l'obtenir", run: goTo('loot', String(i[0])) })),
+      ...dungeons.filter((d) => has([d.name, ...d.bosses.map((b) => b.name)].join(' '))).slice(0, EACH)
+        .map((d) => ({ id: `d${d.name}`, name: d.name, detail: `Donjon, niv. ${d.level}, ${d.bosses.map((b) => b.name).join(', ')}`, run: goTo('dungeons', d.name) })),
+      ...(quests.quests as unknown as [number, string, number][]).filter((q) => has(q[1])).slice(0, EACH)
+        .map((q) => ({ id: `q${q[0]}`, name: q[1], detail: `Quête, niv. ${q[2]}`, run: goTo('quests', String(q[0])) })),
       ...(archi.monsters as [number, string, string][]).filter((m) => has(`${m[1]} ${m[2]}`)).slice(0, EACH)
         .map((m) => ({ id: `a${m[0]}`, name: m[1], detail: `Archimonstre, ${m[2]}`, run: goTo('archi', m[1]) })),
     ]
@@ -71,7 +77,7 @@
 
 <Frame title="Recherche" state={app} pinned={app.settings.panels.search.pinned}>
   <!-- svelte-ignore a11y_autofocus -->
-  <input type="search" autofocus bind:this={field} bind:value={query} onkeydown={keys} autocomplete="off" aria-label="Chercher partout" placeholder="Lieu, PNJ, objet, archimonstre"
+  <input type="search" autofocus bind:this={field} bind:value={query} onkeydown={keys} autocomplete="off" aria-label="Chercher partout" placeholder="Lieu, PNJ, objet, donjon, quête"
     aria-controls="results" aria-activedescendant={results.length ? `result-${at}` : undefined} />
   <div id="results" role="listbox" aria-label="Résultats">
     {#each results as r, i (r.id)}

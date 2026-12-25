@@ -26,6 +26,8 @@
     network: () => import('./lib/NetworkModule.svelte'),
     crush: () => import('./lib/CrushModule.svelte'),
     ideas: () => import('./lib/IdeasModule.svelte'),
+    dungeons: () => import('./lib/DungeonsModule.svelte'),
+    quests: () => import('./lib/QuestsModule.svelte'),
     overlay: () => import('./lib/OverlayWindow.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }

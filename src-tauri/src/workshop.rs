@@ -114,3 +114,11 @@ pub async fn craft_read_list(shop: Shared<'_>, text: String) -> Reply<Pasted> {
 pub async fn craft_add_basket(handle: AppHandle, shop: Shared<'_>, items: Vec<(ItemId, u64)>) -> Reply {
     shop.change(&handle, |w| w.add_basket(&items))
 }
+/// Objet, vente après taxe, coût pour l'obtenir.
+type Worth = (ItemId, Option<u64>, Option<u64>);
+
+#[tauri::command]
+pub async fn craft_worth(shop: Shared<'_>, items: Vec<ItemId>) -> Reply<Vec<Worth>> {
+    let shop = shop.lock();
+    Ok(items.into_iter().map(|i| (i, shop.resale(i), shop.acquire(i))).collect())
+}
