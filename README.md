@@ -8,6 +8,8 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ, demande [Npcap](https://npcap.com)) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
+| Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
+| Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
 | Métiers | les recettes les moins chères pour monter un métier |
 | Achats & ventes | journal de l'HDV rempli depuis le chat, bilan réel |
 | Recherche globale | une seule barre pour les lieux, objets et archimonstres |

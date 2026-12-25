@@ -4,6 +4,7 @@
 //! recoupements : au moindre doute, le message est ignoré et la lecture d'écran prend le relais.
 
 use crate::catalog::{Catalog, ItemId};
+use crate::crush::Own;
 use crate::prices::LOTS;
 use std::collections::{BTreeMap, HashMap};
 
@@ -11,6 +12,7 @@ pub const PORT: u16 = 5555;
 /// Présent au début de chaque message.
 const MARK: &[u8] = b"type.ankama.com/";
 const LONGEST: usize = 8 << 20;
+const RUNE_KIND: &str = "Rune de forgemagie";
 /// Durée d'une mise en vente, en secondes.
 pub const SALE_LASTS: i64 = 2_419_200;
 
@@ -327,8 +329,20 @@ pub enum Event {
     Listed { new: Listing, place: Option<u64> },
     Repriced { uid: u64, price: u64 },
     Removed(u64),
+    /// Équipements possédés, avec leurs jets.
+    Gear(Vec<Own>),
+    /// Objets brisés : ce qu'ils étaient, leur coefficient en pour cent, et les runes reçues.
+    Crushed(Vec<Broken>),
     /// « Banque : + … Kamas (vente : …) ».
     Sold { item: ItemId, quantity: u64, price: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Broken {
+    pub uid: u64,
+    pub item: Option<ItemId>,
+    pub coef: f64,
+    pub runes: Vec<(ItemId, u64)>,
 }
 
 /// Ce qu'on sait d'une connexion : les demandes n'ont de sens qu'avec leur réponse.
@@ -350,6 +364,8 @@ pub struct Talk {
     sales_name: Option<String>,
     /// Lot que le joueur vient de déplacer.
     moved: Option<u64>,
+    /// Objet de chaque exemplaire vu dans l'inventaire.
+    uids: HashMap<u64, ItemId>,
 }
 
 /// Nom du message des kamas dans la version 3.8.4 du jeu. Un autre nom s'apprend au premier achat.
@@ -400,9 +416,13 @@ impl Talk {
         if let Some(event) = average(&f).or_else(|| averages(&f, &known)) {
             return vec![event];
         }
+        let gear = self.learn(&f);
         if let Some((bag, bank, kamas)) = stock(&f) {
             self.kamas = Some(kamas);
-            return vec![Event::Stock { bag, bank }, Event::Kamas(kamas)];
+            return vec![Event::Stock { bag, bank }, Event::Gear(gear), Event::Kamas(kamas)];
+        }
+        if let Some(event) = self.crushed(&f, catalog) {
+            return vec![event];
         }
         if let Some(event) = self.listings(name, &f) {
             return vec![event];
@@ -470,6 +490,45 @@ impl Talk {
         self.buying = None;
         let (item, _) = self.offers.get(&offer)?;
         Some(vec![Event::Bought { item: *item, quantity, price }])
+    }
+
+    /// Retient quel objet porte chaque numéro d'exemplaire. Rend ceux qui ont des caractéristiques.
+    fn learn(&mut self, f: &Fields) -> Vec<Own> {
+        let mut gear = Vec::new();
+        for slot in f.bytes(1) {
+            let Some(item) = Fields::read(slot).and_then(|s| s.message(2)) else { continue };
+            let (Some(uid), Some(_), Some(id)) = (item.int(4), item.int(5), item.int(6)) else { continue };
+            let Ok(id) = ItemId::try_from(id) else { continue };
+            if self.uids.len() > 50_000 {
+                self.uids.clear();
+            }
+            self.uids.insert(uid, id);
+            let effect = |b: &[u8]| {
+                let e = Fields::read(b)?;
+                Some((u32::try_from(e.int(8)?).ok()?, u32::try_from(e.int(2)?).ok()?))
+            };
+            let effects: Vec<(u32, u32)> = item.bytes(2).filter_map(effect).collect();
+            if !effects.is_empty() {
+                gear.push(Own { uid, item: id, effects });
+            }
+        }
+        gear
+    }
+
+    /// Résultat d'un brisage : par objet, ses runes, son coefficient et son numéro.
+    fn crushed(&self, f: &Fields, catalog: &Catalog) -> Option<Event> {
+        let rune = |id: u64| ItemId::try_from(id).ok().filter(|i| catalog.item(*i).is_some_and(|i| i.kind == RUNE_KIND));
+        let one = |b: &[u8]| {
+            let r = Fields::read(b)?;
+            // Premier et dernier coefficients quand plusieurs exemplaires sont brisés d'un coup : le dernier est le plus bas.
+            let coef = r.0.iter().filter_map(|(_, v)| if let Value::Float(c) = v { Some(*c) } else { None }).filter(|c| *c > 0.0).reduce(f32::min)?;
+            let runes: Option<Vec<(ItemId, u64)>> = r.bytes(1).map(|b| Fields::read(b).and_then(|p| Some((rune(p.int(2)?)?, p.int(1)?)))).collect();
+            let uid = r.int(5)?;
+            Some(Broken { uid, item: self.uids.get(&uid).copied(), coef: (f64::from(coef) * 10_000.0).round() / 100.0, runes: runes?.into_iter().collect() })
+        };
+        let list: Option<Vec<Broken>> = f.bytes(1).map(one).collect();
+        let list = list.filter(|l| f.only(&[1]) && l.iter().any(|b| !b.runes.is_empty()))?;
+        Some(Event::Crushed(list))
     }
 
     fn listings(&mut self, name: &str, f: &Fields) -> Option<Event> {
@@ -688,9 +747,25 @@ mod tests {
         let mut t = Talk::default();
         let full = [slot(IRON, 1471, &[(1400, 2), (71, 1)]), slot(IRON, 2, &[(2, 1)]), n(3, 900)].concat();
         let stock = Event::Stock { bag: HashMap::from([(iron(), 73)]), bank: HashMap::from([(iron(), 1400)]) };
-        assert_eq!(t.read(true, "x", &full, &c), [stock, Event::Kamas(900)]);
+        assert_eq!(t.read(true, "x", &full, &c), [stock, Event::Gear(vec![]), Event::Kamas(900)]);
         assert!(t.read(true, "x", &[slot(IRON, 5, &[]), n(3, 900)].concat(), &c).is_empty(), "sac ou banque ?");
         assert!(t.read(true, "x", &[slot(IRON, 5, &[(5, 1)]), n(3, 900)].concat(), &c).is_empty(), "sac seul");
+    }
+    #[test]
+    fn brisage_et_jets() {
+        let c = catalog();
+        let id = |n: &str| u64::from(c.named(n).unwrap().id);
+        let mut t = Talk::default();
+        // Un objet reçu dans le sac, avec 25 de force.
+        let ring = [b(2, &[n(2, 25), n(8, 118)].concat()), n(4, 4242), n(5, 1), n(6, id("Anneau Ouroboulos"))].concat();
+        assert!(t.read(true, "x", &b(1, &[n(1, 63), b(2, &ring)].concat()), &c).is_empty());
+        let float = |field: u64, v: f32| [vec![(field << 3 | 5) as u8], v.to_le_bytes().to_vec()].concat();
+        let rune = |name: &str, q| b(1, &[n(1, q), n(2, id(name))].concat());
+        let result = b(1, &[rune("Rune Fo", 14), rune("Rune Vi", 3), float(2, 0.5291), n(5, 4242), float(7, 0.53)].concat());
+        let broken = Broken { uid: 4242, item: Some(id("Anneau Ouroboulos") as ItemId), coef: 52.91, runes: vec![(id("Rune Fo") as ItemId, 14), (id("Rune Vi") as ItemId, 3)] };
+        assert_eq!(t.read(true, "x", &result, &c), [Event::Crushed(vec![broken])]);
+        let other = b(1, &[rune("Sable Fin", 14), float(2, 0.5), n(5, 4242)].concat());
+        assert!(t.read(true, "x", &other, &c).is_empty(), "pas des runes");
     }
     #[test]
     fn mes_ventes() {

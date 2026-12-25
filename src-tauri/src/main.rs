@@ -3,6 +3,8 @@
 #[cfg(windows)]
 mod commands;
 #[cfg(windows)]
+mod crush;
+#[cfg(windows)]
 mod desk;
 #[cfg(windows)]
 mod trades;
@@ -97,6 +99,12 @@ fn main() {
             desk::desk_get,
             desk::desk_change,
             commands::diagnostic,
+            crush::craft_ideas,
+            crush::crush_owned,
+            crush::crush_ranking,
+            crush::crush_sheet,
+            crush::crush_runes,
+            crush::crush_coef,
             net::net_status,
             screen::screen_status,
             screen::screen_text,
@@ -156,6 +164,7 @@ fn main() {
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
+            tauri_app.manage(crush::Mill(std::sync::Mutex::new(modulofus_core::crush::Crusher::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
             net::watch(handle.clone());
             tauri_app.manage(screen::Watch::default());

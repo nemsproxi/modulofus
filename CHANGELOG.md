@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.7
+- Nouveau module Idées de craft : les objets les plus rentables d'après tes prix et ton stock, à vendre ou à briser
+- Nouveau module Brisage : quoi briser dans ton sac d'après les vrais jets, meilleur focus, coefficient à partir duquel ça rapporte, fusion de runes
+- Avec l'écoute réseau, le coefficient et les runes reçues se notent tout seuls à chaque brisage
+
 ## 0.1.6
 - Nouveau module Écoute réseau, à activer si tu veux : prix, stock, kamas, achats et ventes exacts, sans rien lire à l'écran
 - Tes lots déjà en vente arrivent seuls dans Achats & ventes, et passent en « vendu » quand ils ont disparu de l'HDV

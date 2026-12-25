@@ -70,5 +70,18 @@ export interface ScreenStatus {
 export interface NetStatus {
   phase: 'off' | 'missing' | 'listening' | 'failed'; error: string | null; traffic: boolean
   kamas: Record<string, number>; stock: number; averages: number
-  recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold'; name: string; quantity: number; price: number }[]
+  recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold' | 'crushed'; name: string; quantity: number; price: number }[]
 }
+export interface Crushed {
+  item: Item; coef: { value: number; at: number } | null
+  /** Coefficient utilisé : le dernier connu, ou 100 %. */
+  used: number
+  lines: { name: string; rune: string; quantity: number; focused: number; value: number | null }[]
+  plain: number; focus: string | null; best: number; cost: number | null; profit: number | null; breakEven: number | null; missing: number
+}
+export interface CrushRunes { fusions: { from: string; to: string; cost: number; value: number; gain: number }[]; unpriced: string[] }
+export interface Idea {
+  item: Item; job: string; outlet: 'sell' | 'crush'; cost: number; outlay: number; income: number; profit: number; margin: number
+  ready: number; estimated: boolean; old: boolean; careful: boolean
+}
+export interface IdeaFilter { sort: 'profit' | 'margin'; ready: boolean; budget: number | null; real: boolean }

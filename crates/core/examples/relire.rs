@@ -26,6 +26,7 @@ fn main() {
                             Event::Average { item, price } => println!("moyen       {} {price}", name(&item)),
                             Event::Averages(l) => println!("moyens      {} objets", l.len()),
                             Event::Stock { bag, bank } => println!("stock       {} objets sur soi, {} ailleurs", bag.len(), bank.len()),
+                            Event::Gear(g) => println!("équipements {}", g.len()),
                             Event::Bought { item, quantity, price } => println!("acheté      {quantity} × {} {price}", name(&item)),
                             Event::Listings { list, tax, .. } => println!("mes ventes  {} lots, taxe {tax}", list.len()),
                             Event::Listed { new: l, .. } => println!("en vente    {} × {} {}", l.quantity, name(&l.item), l.price),

@@ -351,6 +351,59 @@ pub struct Glance {
     pub old: bool,
 }
 
+/// Que faire de l'objet une fois fabriqué.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Outlet {
+    Sell,
+    Crush,
+}
+
+/// Craft proposé.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Idea {
+    pub item: ItemView,
+    pub job: String,
+    pub outlet: Outlet,
+    /// Valeur de tous les ingrédients, stock compris.
+    pub cost: u64,
+    /// Ce qu'il reste à payer avec le stock.
+    pub outlay: u64,
+    /// Vente ou runes, taxe déduite.
+    pub income: u64,
+    pub profit: i64,
+    /// En centièmes de pour cent du coût.
+    pub margin: i64,
+    /// Nombre de fabrications possibles sans rien acheter.
+    pub ready: u64,
+    /// Repose au moins en partie sur des prix moyens.
+    pub estimated: bool,
+    pub old: bool,
+    /// Vendu bien au-dessus du prix moyen : le calcul prend un prix plus prudent.
+    pub careful: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IdeaSort {
+    #[default]
+    Profit,
+    Margin,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct IdeaFilter {
+    pub sort: IdeaSort,
+    /// Seulement ce qui se fabrique sans rien acheter.
+    pub ready: bool,
+    /// Dépense maximale par objet.
+    pub budget: Option<u64>,
+    /// Seulement les objets dont l'offre HDV a été vue.
+    pub real: bool,
+}
+
 /// Un prix relu identique est réenregistré après ce délai, pour rester daté sans gonfler le journal.
 const REFRESH: i64 = 600;
 
@@ -535,6 +588,26 @@ impl Workshop {
         Ok(new)
     }
 
+    /// Prix à l'unité de l'offre la plus avantageuse, ou prix moyen.
+    pub fn cheapest(&self, item: ItemId) -> Option<f64> {
+        let unit = |o: &Offer| o.price as f64 / f64::from(o.lot.max(1));
+        let offers = self.journal.offers(item);
+        offers.iter().map(unit).min_by(f64::total_cmp).or_else(|| self.journal.average(item).map(|o| o.price as f64))
+    }
+
+    /// Le moins cher entre fabriquer et acheter un exemplaire, si on sait le chiffrer.
+    pub fn acquire(&self, item: ItemId) -> Option<u64> {
+        let calc = self.calc();
+        let feasible = self.catalog.recipe(item).is_some_and(|r| calc.can_craft(r));
+        let craft = calc.craft(item, 1).filter(|c| feasible && c.complete()).map(|c| c.total);
+        craft.into_iter().chain(self.unit_price(item).map(|(o, _)| o.price)).min()
+    }
+
+    /// Ce que rapporterait la vente d'un exemplaire, taxe déduite.
+    pub fn resale(&self, item: ItemId) -> Option<u64> {
+        self.unit_price(item).map(|(o, _)| self.prefs.after_tax(o.price))
+    }
+
     /// Prix exacts reçus par le jeu.
     pub fn exact(&mut self, item: ItemId, offers: &BTreeMap<u32, Option<u64>>, average: Option<u64>, now: i64) -> Result<bool, String> {
         let gear = self.catalog.item(item).is_some_and(|i| i.equipment);
@@ -617,7 +690,7 @@ impl Workshop {
         }
     }
 
-    fn view_id(&self, id: ItemId) -> Option<ItemView> {
+    pub fn view_id(&self, id: ItemId) -> Option<ItemView> {
         self.catalog.item(id).map(|i| self.view(i))
     }
 
@@ -719,6 +792,56 @@ impl Workshop {
         let mut sheets: Vec<Sheet> = self.prefs.followed.iter().filter_map(|id| self.sheet(*id, now)).collect();
         sheets.sort_by_key(|s| (s.profit.is_none(), std::cmp::Reverse(s.profit)));
         sheets
+    }
+
+    /// Crafts qui rapportent. `crush` : valeur des runes d'un objet, taxe déduite, si son coefficient est connu.
+    pub fn ideas(&self, filter: &IdeaFilter, crush: impl Fn(ItemId) -> Option<u64>, now: i64) -> Vec<Idea> {
+        let calc = self.calc();
+        let idea = |recipe: &Recipe| {
+            let makes = self.makes(recipe.item);
+            let (offer, average) = self.unit_price(recipe.item)?;
+            if average && filter.real {
+                return None;
+            }
+            // Une offre seule et hors de prix ne se vendra pas : au plus une fois et demie le prix moyen.
+            let limit = self.journal.average(recipe.item).map(|a| a.price.saturating_mul(3) / 2);
+            let careful = !average && limit.is_some_and(|l| offer.price > l);
+            let sale = self.prefs.after_tax(if careful { limit? } else { offer.price });
+            let runes = crush(recipe.item).filter(|v| *v > sale);
+            let income = runes.unwrap_or(sale).saturating_mul(makes);
+            let cost = calc.craft(recipe.item, makes).filter(Cost::complete)?;
+            let profit = income as i64 - cost.total as i64;
+            let outlay = calc.craft_from(recipe.item, makes, &self.prefs.stock)?;
+            if profit <= 0 || filter.budget.is_some_and(|b| outlay.total > b) {
+                return None;
+            }
+            let has = |(i, n): &(ItemId, u64)| self.prefs.stock.get(i).copied().unwrap_or(0) / (*n).max(1);
+            let ready = recipe.ingredients.iter().map(has).min().unwrap_or(0);
+            if filter.ready && ready == 0 {
+                return None;
+            }
+            Some(Idea {
+                item: self.view_id(recipe.item)?,
+                job: self.catalog.jobs.get(&recipe.job).cloned().unwrap_or_default(),
+                outlet: if runes.is_some() { Outlet::Crush } else { Outlet::Sell },
+                cost: cost.total,
+                outlay: outlay.total,
+                income,
+                profit,
+                margin: if cost.total > 0 { profit.saturating_mul(10_000) / cost.total as i64 } else { i64::from(i32::MAX) },
+                ready,
+                estimated: average || cost.estimated,
+                old: self.is_old(Some(offer.at), now) || self.is_old(cost.oldest, now),
+                careful: careful && runes.is_none(),
+            })
+        };
+        let mut list: Vec<Idea> = self.catalog.recipes().filter(|r| calc.can_craft(r)).filter_map(idea).collect();
+        list.sort_by(|a, b| {
+            let key = |i: &Idea| if filter.sort == IdeaSort::Margin { i.margin } else { i.profit };
+            key(b).cmp(&key(a)).then_with(|| a.item.name.cmp(&b.item.name))
+        });
+        list.truncate(CRAFTS_SHOWN);
+        list
     }
 
     /// Toutes les recettes dont les prix sont connus, triées par bénéfice.
@@ -1153,6 +1276,37 @@ mod tests {
         assert!(!none(Filter { job: Some(16), min: 80, max: 80 }));
         b.w.apply(Change::OnlyMyJobs(true));
         assert!(b.w.all_crafts(&Filter::default(), 1000).rows.is_empty(), "métier insuffisant");
+    }
+    #[test]
+    fn idees_de_craft() {
+        let (mut b, ring) = bench().ring();
+        let get = |b: &Bench, f: IdeaFilter, runes: Option<u64>| b.w.ideas(&f, |i| runes.filter(|_| i == ring), 1000);
+        assert!(get(&b, IdeaFilter::default(), None).iter().all(|i| i.item.id != ring), "sans prix de vente");
+        b.set("Anneau Ouroboulos", 41_500);
+        let first = |b: &Bench, f, runes| get(b, f, runes).into_iter().find(|i| i.item.id == ring);
+        let i = first(&b, IdeaFilter::default(), None).unwrap();
+        assert_eq!((i.profit, i.cost, i.outlay, i.outlet, i.ready), (10_770, 29_900, 29_900, Outlet::Sell, 0));
+        // Briser rapporte plus.
+        let i = first(&b, IdeaFilter::default(), Some(60_000)).unwrap();
+        assert_eq!((i.outlet, i.profit), (Outlet::Crush, 30_100));
+        assert_eq!(first(&b, IdeaFilter::default(), Some(5)).unwrap().outlet, Outlet::Sell);
+        // Budget, stock et prix gonflé.
+        let budget = |n| IdeaFilter { budget: Some(n), ..Default::default() };
+        assert!(first(&b, budget(20_000), None).is_none());
+        let needs = b.w.catalog.recipe(ring).unwrap().ingredients.clone();
+        assert!(first(&b, IdeaFilter { ready: true, ..Default::default() }, None).is_none());
+        for (item, n) in needs {
+            b.w.set_stock(item, n * 2);
+        }
+        let i = first(&b, IdeaFilter { ready: true, budget: Some(0), ..Default::default() }, None).unwrap();
+        assert_eq!((i.ready, i.outlay, i.cost, i.profit), (2, 0, 29_900, 10_770), "le stock a aussi une valeur");
+        b.w.set_price(ring, AVERAGE, Some(22_000), 1000).unwrap();
+        let i = first(&b, IdeaFilter::default(), None).unwrap();
+        assert_eq!((i.careful, i.income), (true, 32_340), "33 000 moins la taxe");
+        b.w.set_price(ring, 1, None, 1001).unwrap();
+        b.w.set_price(ring, AVERAGE, Some(60_000), 1001).unwrap();
+        assert!(first(&b, IdeaFilter::default(), None).unwrap().estimated);
+        assert!(first(&b, IdeaFilter { real: true, ..Default::default() }, None).is_none());
     }
     #[test]
     fn prix_a_revoir_en_priorite() {

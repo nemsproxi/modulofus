@@ -24,6 +24,8 @@
     search: () => import('./lib/SearchModule.svelte'),
     screen: () => import('./lib/ScreenModule.svelte'),
     network: () => import('./lib/NetworkModule.svelte'),
+    crush: () => import('./lib/CrushModule.svelte'),
+    ideas: () => import('./lib/IdeasModule.svelte'),
     overlay: () => import('./lib/OverlayWindow.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }

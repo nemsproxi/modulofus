@@ -1,7 +1,7 @@
 {
   "craft_all": {
-    "complete": 2,
-    "incomplete": 4766,
+    "complete": 3,
+    "incomplete": 4765,
     "rows": [
       {
         "cost": 23960,
@@ -39,6 +39,25 @@
         "old": false,
         "price": 3900,
         "profit": 3642,
+        "suspicious": false
+      },
+      {
+        "cost": 285,
+        "estimated": false,
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 78044,
+          "id": 1545,
+          "kind": "Rune de forgemagie",
+          "level": 5,
+          "name": "Rune Pa Fo"
+        },
+        "job": "Base",
+        "margin": 4421,
+        "old": false,
+        "price": 420,
+        "profit": 126,
         "suspicious": false
       }
     ]
@@ -205,6 +224,74 @@
       "lot": 1,
       "price": 41500,
       "source": "manual"
+    }
+  ],
+  "craft_ideas": [
+    {
+      "careful": false,
+      "cost": 23960,
+      "estimated": false,
+      "income": 52240,
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9321,
+        "id": 18424,
+        "kind": "Anneau",
+        "level": 80,
+        "name": "Anneau Ouroboulos"
+      },
+      "job": "Bijoutier",
+      "margin": 11803,
+      "old": true,
+      "outlay": 19860,
+      "outlet": "crush",
+      "profit": 28280,
+      "ready": 0
+    },
+    {
+      "careful": false,
+      "cost": 180,
+      "estimated": false,
+      "income": 3822,
+      "item": {
+        "craftable": true,
+        "equipment": false,
+        "icon": 26018,
+        "id": 2543,
+        "kind": "Substrat",
+        "level": 80,
+        "name": "Substrat de Fascine"
+      },
+      "job": "Bûcheron",
+      "margin": 202333,
+      "old": false,
+      "outlay": 180,
+      "outlet": "sell",
+      "profit": 3642,
+      "ready": 0
+    },
+    {
+      "careful": false,
+      "cost": 285,
+      "estimated": false,
+      "income": 411,
+      "item": {
+        "craftable": true,
+        "equipment": false,
+        "icon": 78044,
+        "id": 1545,
+        "kind": "Rune de forgemagie",
+        "level": 5,
+        "name": "Rune Pa Fo"
+      },
+      "job": "Base",
+      "margin": 4421,
+      "old": false,
+      "outlay": 285,
+      "outlet": "sell",
+      "profit": 126,
+      "ready": 0
     }
   ],
   "craft_jobs": [
@@ -1397,6 +1484,300 @@
     },
     "suspicious": false,
     "total": 43820
+  },
+  "crush_owned": [
+    {
+      "best": 0,
+      "breakEven": null,
+      "coef": null,
+      "cost": null,
+      "focus": null,
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9047,
+        "id": 2469,
+        "kind": "Anneau",
+        "level": 60,
+        "name": "Gelano"
+      },
+      "lines": [
+        {
+          "focused": 1.32,
+          "name": "PA",
+          "quantity": 0.91,
+          "rune": "Rune Ga Pa",
+          "value": null
+        },
+        {
+          "focused": 1.416666666666667,
+          "name": "PM",
+          "quantity": 0.9111111111111111,
+          "rune": "Rune Ga Pme",
+          "value": null
+        }
+      ],
+      "missing": 2,
+      "plain": 0,
+      "profit": null,
+      "used": 100.0
+    },
+    {
+      "best": 30684,
+      "breakEven": 281.6532172209683,
+      "coef": {
+        "at": 1798192800,
+        "value": 212.5
+      },
+      "cost": 40670,
+      "focus": "Portée",
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9321,
+        "id": 18424,
+        "kind": "Anneau",
+        "level": 80,
+        "name": "Anneau Ouroboulos"
+      },
+      "lines": [
+        {
+          "focused": 115.94,
+          "name": "Vitalité",
+          "quantity": 16.915,
+          "rune": "Rune Vi",
+          "value": 1590
+        },
+        {
+          "focused": 140.42,
+          "name": "Force",
+          "quantity": 65.875,
+          "rune": "Rune Fo",
+          "value": 13073
+        },
+        {
+          "focused": 3.4033333333333338,
+          "name": "Portée",
+          "quantity": 2.591666666666667,
+          "rune": "Rune Po",
+          "value": 30684
+        }
+      ],
+      "missing": 0,
+      "plain": 29731,
+      "profit": -9986,
+      "used": 212.5
+    }
+  ],
+  "crush_ranking": [
+    {
+      "best": 52240,
+      "breakEven": 97.46324382841263,
+      "coef": {
+        "at": 1798192800,
+        "value": 212.5
+      },
+      "cost": 23960,
+      "focus": "Portée",
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9321,
+        "id": 18424,
+        "kind": "Anneau",
+        "level": 80,
+        "name": "Anneau Ouroboulos"
+      },
+      "lines": [
+        {
+          "focused": 236.98000000000005,
+          "name": "Vitalité",
+          "quantity": 15.13,
+          "rune": "Rune Vi",
+          "value": 3251
+        },
+        {
+          "focused": 259.8025,
+          "name": "Force",
+          "quantity": 60.775,
+          "rune": "Rune Fo",
+          "value": 24187
+        },
+        {
+          "focused": 259.8025,
+          "name": "Chance",
+          "quantity": 60.775,
+          "rune": "Rune Cha",
+          "value": 22405
+        },
+        {
+          "focused": 60.806875,
+          "name": "Tacle",
+          "quantity": 6.90625,
+          "rune": "Rune Tac",
+          "value": null
+        },
+        {
+          "focused": 40.96291666666667,
+          "name": "Résistance Feu %",
+          "quantity": 5.4541666666666675,
+          "rune": "Rune Ré Per Feu",
+          "value": null
+        },
+        {
+          "focused": 14.711375,
+          "name": "Dommage",
+          "quantity": 6.48125,
+          "rune": "Rune Do",
+          "value": null
+        },
+        {
+          "focused": 5.7941666666666665,
+          "name": "Portée",
+          "quantity": 2.591666666666667,
+          "rune": "Rune Po",
+          "value": 52240
+        }
+      ],
+      "missing": 3,
+      "plain": 34473,
+      "profit": 28280,
+      "used": 212.5
+    }
+  ],
+  "crush_runes": {
+    "fusions": [
+      {
+        "cost": 285,
+        "from": "Rune Fo",
+        "gain": 126,
+        "to": "Rune Pa Fo",
+        "value": 411
+      }
+    ],
+    "unpriced": [
+      "Rune Sa",
+      "Rune Cri",
+      "Rune Prospe",
+      "Rune Age",
+      "Rune Ine",
+      "Rune Do Feu",
+      "Rune Do Eau",
+      "Rune Pui",
+      "Rune Do Terre",
+      "Rune Do Air",
+      "Rune Ré Per Air",
+      "Rune Ini",
+      "Rune Ré Per Eau",
+      "Rune Ré Per Feu",
+      "Rune Ré Per Terre",
+      "Rune Fui",
+      "Rune Invo",
+      "Rune Tac",
+      "Rune Do Neutre",
+      "Rune Do",
+      "Rune So",
+      "Rune Ré Per Neutre",
+      "Rune Ga Pme",
+      "Rune Ga Pa",
+      "Rune Ret Pme",
+      "Rune Do Pou",
+      "Rune Ré Cri",
+      "Rune Do Cri",
+      "Rune Ré Pme",
+      "Rune Ré Pa",
+      "Rune Ret Pa",
+      "Rune Ré Pou",
+      "Rune Ré Air",
+      "Rune Ré Feu",
+      "Rune Ré Eau",
+      "Rune Ré Terre",
+      "Rune Ré Neutre",
+      "Rune Pod",
+      "Rune Ré Per Di",
+      "Rune Ré Per Mé",
+      "Rune Per Pi",
+      "Rune Do Pi",
+      "Rune Do Ren",
+      "Rune Do Per Ar",
+      "Rune Do Per Mé",
+      "Rune Do Per So",
+      "Rune Do Per Di"
+    ]
+  },
+  "crush_sheet": {
+    "best": 52240,
+    "breakEven": 97.46324382841263,
+    "coef": {
+      "at": 1798192800,
+      "value": 212.5
+    },
+    "cost": 23960,
+    "focus": "Portée",
+    "item": {
+      "craftable": true,
+      "equipment": true,
+      "icon": 9321,
+      "id": 18424,
+      "kind": "Anneau",
+      "level": 80,
+      "name": "Anneau Ouroboulos"
+    },
+    "lines": [
+      {
+        "focused": 236.98000000000005,
+        "name": "Vitalité",
+        "quantity": 15.13,
+        "rune": "Rune Vi",
+        "value": 3251
+      },
+      {
+        "focused": 259.8025,
+        "name": "Force",
+        "quantity": 60.775,
+        "rune": "Rune Fo",
+        "value": 24187
+      },
+      {
+        "focused": 259.8025,
+        "name": "Chance",
+        "quantity": 60.775,
+        "rune": "Rune Cha",
+        "value": 22405
+      },
+      {
+        "focused": 60.806875,
+        "name": "Tacle",
+        "quantity": 6.90625,
+        "rune": "Rune Tac",
+        "value": null
+      },
+      {
+        "focused": 40.96291666666667,
+        "name": "Résistance Feu %",
+        "quantity": 5.4541666666666675,
+        "rune": "Rune Ré Per Feu",
+        "value": null
+      },
+      {
+        "focused": 14.711375,
+        "name": "Dommage",
+        "quantity": 6.48125,
+        "rune": "Rune Do",
+        "value": null
+      },
+      {
+        "focused": 5.7941666666666665,
+        "name": "Portée",
+        "quantity": 2.591666666666667,
+        "rune": "Rune Po",
+        "value": 52240
+      }
+    ],
+    "missing": 3,
+    "plain": 34473,
+    "profit": 28280,
+    "used": 212.5
   },
   "desk_get": {
     "captures": {

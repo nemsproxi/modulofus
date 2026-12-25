@@ -13,7 +13,7 @@
     void live.count
     void backend.invoke<NetStatus>('net_status').then((s) => (status = s))
   })
-  const words = { offers: 'Prix de l’HDV', bought: 'Acheté', listed: 'Mis en vente', sold: 'Vendu' }
+  const words = { offers: 'Prix de l’HDV', bought: 'Acheté', listed: 'Mis en vente', sold: 'Vendu', crushed: 'Brisé' }
 </script>
 
 <Frame title="Écoute réseau" state={app} pinned={app.settings.panels.network.pinned}>
@@ -38,8 +38,8 @@
     {#if status.averages}<div class="row"><span class="grow">Prix moyens</span><span>{plural(status.averages, 'objet')}</span></div>{/if}
     {#if status.recent.length}<h3>Reçu dernièrement</h3>{/if}
     {#each status.recent as r, i (i)}
-      <div class="row"><span class="grow text">{words[r.what]} : {r.what === 'offers' ? '' : `${kamas(r.quantity)} × `}{r.name}<br /><span class="mut">{ago(r.at)}</span></span>
-        <span class="num">{kamas(r.price)}</span></div>
+      <div class="row"><span class="grow text">{words[r.what]} : {r.what === 'offers' || r.what === 'crushed' ? '' : `${kamas(r.quantity)} × `}{r.name}<br /><span class="mut">{ago(r.at)}{r.what === 'crushed' ? `, ${plural(r.quantity, 'rune')}` : ''}</span></span>
+        <span class="num">{kamas(r.price)}{r.what === 'crushed' ? ' %' : ''}</span></div>
     {/each}
   {/if}
   <p class="mut note">ModuloFus écoute sans rien envoyer, et rien ne quitte ton PC. Ankama peut voir ce type d'outil comme une infraction : à toi de décider.</p>

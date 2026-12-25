@@ -1,5 +1,6 @@
 //! Écoute réseau : transforme ce que Dofus reçoit en prix, stock, achats et ventes.
 
+use crate::crush::Mill;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
@@ -285,6 +286,29 @@ impl Desk {
             Event::Stock { bag, bank } => {
                 lock(&net.stocks).set(account, &bag, &bank, now)?;
                 self.restock()
+            }
+            Event::Gear(gear) => {
+                self.handle.state::<Mill>().lock().set_gear(account, gear)?;
+                Ok(true)
+            }
+            Event::Crushed(list) => {
+                for broken in list {
+                    let mill = self.handle.state::<Mill>();
+                    mill.lock().forget(broken.uid);
+                    let mut stocks = lock(&net.stocks);
+                    for (rune, count) in &broken.runes {
+                        stocks.add(account, *rune, *count as i64)?;
+                    }
+                    if let Some(item) = broken.item {
+                        stocks.add(account, item, -1)?;
+                        drop(stocks);
+                        mill.lock().set_coef(item, Some(broken.coef), now)?;
+                        // Le coefficient est montré à la place du prix.
+                        self.note("crushed", item, broken.runes.iter().map(|r| r.1).sum(), broken.coef.round() as u64);
+                    }
+                }
+                self.restock()?;
+                Ok(true)
             }
             Event::Kamas(kamas) => {
                 let name = if account.is_empty() { "Personnage non suivi" } else { account };

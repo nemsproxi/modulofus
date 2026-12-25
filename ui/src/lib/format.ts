@@ -1,6 +1,10 @@
 const integer = new Intl.NumberFormat('fr-FR')
 export const kamas = (n: number) => integer.format(n)
 export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + integer.format(Math.abs(n))
+/** « 212,5 % ». */
+export const percent = (n: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: n < 100 ? 1 : 0 }).format(n)} %`
+/** Nombre moyen de runes. */
+export const runes = (n: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: n < 10 ? 2 : 0 }).format(n)
 export const plural = (n: number, word: string) => `${kamas(n)} ${word}${n > 1 ? 's' : ''}`
 
 /** Prix tapé par le joueur. `null` : champ vide. `undefined` : illisible. */

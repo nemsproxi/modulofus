@@ -185,6 +185,11 @@ impl Calculator<'_> {
         self.craft_with(item, quantity, &|_| 0)
     }
 
+    /// Ce qu'il reste à payer pour fabriquer, une fois servi dans le stock.
+    pub fn craft_from(&self, item: ItemId, quantity: u64, stock: &BTreeMap<ItemId, u64>) -> Option<Cost> {
+        self.craft_with(item, quantity, &|i| stock.get(&i).copied().unwrap_or(0))
+    }
+
     /// Comme `craft`, en déduisant de chaque ingrédient ce que `owned` annonce.
     fn craft_with(&self, item: ItemId, quantity: u64, owned: &dyn Fn(ItemId) -> u64) -> Option<Cost> {
         let recipe = self.catalog.recipe(item)?;

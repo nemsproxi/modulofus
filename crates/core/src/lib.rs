@@ -14,4 +14,5 @@ pub mod trades;
 pub mod wire;
 pub mod workshop;
 pub mod files;
+pub mod crush;
 pub mod desk;

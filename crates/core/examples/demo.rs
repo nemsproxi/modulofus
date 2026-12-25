@@ -48,7 +48,22 @@ fn main() {
         book.apply(change, 200, at).unwrap();
     }
     let names = json!({ scale.to_string(): "Écailles d'Ouroboulos", ring.to_string(): "Anneau Ouroboulos", gelano.to_string(): "Gelano" });
+    let mut mill = modulofus_core::crush::Crusher::open(&dir);
+    for (name, price) in [("Rune Fo", 95), ("Rune Vi", 14), ("Rune Cha", 88), ("Rune Po", 9200)] {
+        let rune = id(&w, name);
+        w.set_price(rune, 1, Some(price), now).unwrap();
+    }
+    let pa = id(&w, "Rune Pa Fo");
+    w.set_price(pa, 1, Some(420), now).unwrap();
+    mill.set_coef(ring, Some(212.5), now - 2 * hour).unwrap();
+    let own = |uid, item, effects: &[(u32, u32)]| modulofus_core::crush::Own { uid, item, effects: effects.to_vec() };
+    mill.set_gear("Kiwi-Bleu", vec![own(1, ring, &[(125, 29), (118, 25), (117, 1)]), own(2, gelano, &[(111, 1), (128, 1)])]).unwrap();
     let out = json!({
+        "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), now),
+        "crush_owned": mill.owned(&w),
+        "crush_ranking": mill.ranking(&w),
+        "crush_sheet": mill.sheet(&w, ring),
+        "crush_runes": { "fusions": mill.fusions(&w), "unpriced": mill.unpriced(&w) },
         "screen_status": { "error": null, "trades": 3, "recent": [
             { "id": ring, "name": "Anneau Ouroboulos", "average": 42_000, "offers": [[1, 41_500]], "market": true, "at": now - 40 },
             { "id": scale, "name": "Écailles d'Ouroboulos", "average": 815, "offers": [[1, 820], [10, 7900], [100, 76_000], [1000, null]], "market": true, "at": now - 95 },
