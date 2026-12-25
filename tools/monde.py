@@ -273,7 +273,7 @@ write("donjons", {
     "dungeons": dungeons,
     "monsters": beasts,
     "items": {i: known[i] for i in sorted(used_items) if i in known},
-    # Objets d'entrée absents du catalogue des prix : ils s'obtiennent autrement qu'en HDV.
+    # Objets d'entrée absents du catalogue des prix : leur prix n'est pas suivi.
     "others": {i: text(names[i]) for i in sorted(used_items) if i not in known and i in names},
 })
 print(f"  {len(dungeons)} donjons, {len(beasts)} monstres")

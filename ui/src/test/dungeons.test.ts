@@ -44,7 +44,7 @@ test('butin et clé', () => {
   expect(bossLoot(royal, worth, 100)).toEqual({ value: 530, unknown: 2 })
   expect(bossLoot(royal, worth, 400).value).toBe(1000)
   expect([entry(royal, worth), entry(royal, new Map())]).toEqual([700, null])
-  // La clé de ce donjon ne se vend pas : il reste chiffrable.
+  // Le prix de cette clé n'est pas suivi : le donjon reste chiffrable.
   expect(entry(dungeons.find((d) => d.name === 'Donjon des Larves')!, new Map())).toBe(0)
 })
 test('fiche : trajet, clé, faiblesse et guide', async () => {

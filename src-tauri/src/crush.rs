@@ -1,5 +1,6 @@
 //! Commandes du module Brisage. Le calcul est dans `modulofus_core::crush`.
 
+use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use modulofus_core::crush::{Crushed, Crusher, Fusion, Outfit};
@@ -79,12 +80,13 @@ pub async fn craft_ideas(shop: State<'_, Shop>, mill: State<'_, Mill>, filter: I
 }
 /// Annonces à saisir et lots à redécouper, d'après les prix des dernières 24 heures.
 #[tauri::command]
-pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: State<'_, Stands>) -> Reply<Deals> {
+pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: State<'_, Stands>, book: State<'_, Book>) -> Reply<Deals> {
+    let own = book.lock().open_sales();
     let shop = shop.lock();
     let mill = mill.lock();
     let stands = stands.lock();
     let now = now();
-    Ok(Deals { deals: stands.deals(&shop, &mill, now), splits: shop.splits(now - 86_400), watched: stands.len(now) })
+    Ok(Deals { deals: stands.deals(&shop, &mill, &own, now), splits: shop.splits(now - 86_400), watched: stands.len(now) })
 }
 /// Ce que porte chaque personnage, d'après le dernier inventaire reçu.
 #[tauri::command]

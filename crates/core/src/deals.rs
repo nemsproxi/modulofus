@@ -51,11 +51,14 @@ impl Market {
         self.0.insert(item, (now, stalls));
     }
 
-    pub fn deals(&self, shop: &Workshop, crusher: &Crusher, now: i64) -> Vec<Deal> {
+    /// `own` : ventes en cours du joueur, objet et prix. Les numéros diffèrent d'une liste à l'autre : seuls ces deux-là comptent.
+    pub fn deals(&self, shop: &Workshop, crusher: &Crusher, own: &[(ItemId, u64)], now: i64) -> Vec<Deal> {
         let mut list = Vec::new();
         for (item, (at, stalls)) in self.0.iter().filter(|(_, (at, _))| now - at < FRESH) {
             let Some(view) = shop.view_id(*item) else { continue };
-            let rated: Vec<(&Stall, f64)> = stalls.iter().filter_map(|s| Some((s, crusher.quality(*item, &s.effects)?))).collect();
+            let mut own: Vec<u64> = own.iter().filter(|o| o.0 == *item).map(|o| o.1).collect();
+            let mut mine = |price: u64| own.iter().position(|p| *p == price).map(|i| own.swap_remove(i)).is_some();
+            let rated: Vec<(&Stall, f64)> = stalls.iter().filter(|s| !mine(s.price)).filter_map(|s| Some((s, crusher.quality(*item, &s.effects)?))).collect();
             for (i, (stall, quality)) in rated.iter().enumerate() {
                 // Ce qu'un acheteur devrait payer ailleurs pour un jet au moins équivalent.
                 let rivals = || rated.iter().enumerate().filter(|(j, (_, q))| *j != i && *q >= quality - CLOSE).map(|(_, (s, _))| s.price);
@@ -117,7 +120,7 @@ mod tests {
         let (_dir, shop, crusher, ring) = bench();
         let mut market = Market::default();
         market.set(ring, vec![stall(5000, 25), stall(9000, 1), stall(10_000, 25), stall(12_000, 25)], 100);
-        let deals = market.deals(&shop, &crusher, 200);
+        let deals = market.deals(&shop, &crusher, &[], 200);
         assert_eq!(deals.len(), 1, "{deals:?}");
         let d = &deals[0];
         // Revendu 1 kama sous le prochain équivalent, moins 2 % de taxe.
@@ -125,14 +128,25 @@ mod tests {
         assert_eq!(d.jets, ["25 Force", "25 Vitalité"]);
     }
     #[test]
+    fn ses_propres_ventes_sont_ecartees_meme_connues_apres_coup() {
+        let (_dir, shop, crusher, ring) = bench();
+        let mut market = Market::default();
+        market.set(ring, vec![stall(5000, 25), stall(10_000, 25), stall(12_000, 25)], 100);
+        assert_eq!(market.deals(&shop, &crusher, &[(ring + 1, 5000)], 200).len(), 1);
+        assert!(market.deals(&shop, &crusher, &[(ring, 5000)], 200).is_empty());
+        // Un autre joueur vend au même prix : son annonce reste.
+        market.set(ring, vec![stall(5000, 25), stall(5000, 25), stall(10_000, 25), stall(12_000, 25)], 100);
+        assert_eq!(market.deals(&shop, &crusher, &[(ring, 5000)], 200).len(), 1);
+    }
+    #[test]
     fn une_seule_annonce_hors_de_prix_ne_suffit_pas() {
         let (_dir, shop, crusher, ring) = bench();
         let mut market = Market::default();
         market.set(ring, vec![stall(5000, 25), stall(900_000, 25)], 100);
-        assert!(market.deals(&shop, &crusher, 200).is_empty());
+        assert!(market.deals(&shop, &crusher, &[], 200).is_empty());
         // Une différence de prix qui couvre à peine la taxe non plus.
         market.set(ring, vec![stall(5000, 25), stall(5400, 25), stall(5500, 25)], 100);
-        assert!(market.deals(&shop, &crusher, 200).is_empty());
+        assert!(market.deals(&shop, &crusher, &[], 200).is_empty());
     }
     #[test]
     fn runes_plus_cheres_que_l_objet_et_annonces_anciennes() {
@@ -141,12 +155,12 @@ mod tests {
         shop.set_price(rune, 1, Some(1000), 100).unwrap();
         let mut market = Market::default();
         market.set(ring, vec![stall(5000, 25)], 100);
-        assert!(market.deals(&shop, &crusher, 200).is_empty(), "coefficient inconnu");
+        assert!(market.deals(&shop, &crusher, &[], 200).is_empty(), "coefficient inconnu");
         crusher.set_coef(ring, Some(100.0), 100).unwrap();
-        let deals = market.deals(&shop, &crusher, 200);
+        let deals = market.deals(&shop, &crusher, &[], 200);
         assert_eq!((deals.len(), deals[0].reason), (1, Reason::Runes));
         assert_eq!((market.len(200), market.len(100 + FRESH)), (1, 0));
-        assert!(market.deals(&shop, &crusher, 100 + FRESH).is_empty());
+        assert!(market.deals(&shop, &crusher, &[], 100 + FRESH).is_empty());
     }
     #[test]
     fn lots_a_redecouper() {

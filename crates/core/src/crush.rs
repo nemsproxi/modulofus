@@ -325,8 +325,9 @@ impl Crusher {
             let effects: Vec<(u32, f64)> = o.effects.iter().map(|(e, v)| (*e, f64::from(*v))).collect();
             self.judge(shop, o.item, &effects, shop.resale(o.item))
         };
-        // Les personnages d'un même compte partagent leur banque : un exemplaire ne compte qu'une fois.
-        let mut seen = HashSet::new();
+        // Les personnages d'un même compte partagent leur banque : un exemplaire ne compte qu'une fois, et pas du tout si l'un
+        // d'eux le porte.
+        let mut seen: HashSet<u64> = self.saved.worn.values().flat_map(|(_, worn)| worn.iter().map(|o| o.uid)).collect();
         let free = self.saved.gear.values().flatten().filter(|o| !o.worn);
         let mut list: Vec<Crushed> = free.filter(|o| seen.insert(o.uid)).filter_map(judge).collect();
         let gain = |c: &Crushed| c.best as i64 - c.cost.unwrap_or(0) as i64;
@@ -441,6 +442,16 @@ mod tests {
         b.crusher.set_gear("Kiwi", vec![own(1, false), own(2, true)]).unwrap();
         b.crusher.set_gear("Prune", vec![own(1, false), own(3, false)]).unwrap();
         assert_eq!(b.crusher.owned(&b.shop).len(), 2, "le même exemplaire compte une fois, l'objet porté jamais");
+    }
+    #[test]
+    fn un_objet_equipe_ensuite_n_est_plus_propose() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        let own = |uid, worn| Own { uid, item: ring, effects: vec![(FORCE, 20)], worn };
+        // Kiwi l'a vu en banque, puis Prune le porte.
+        b.crusher.set_gear("Kiwi", vec![own(1, false), own(2, false)]).unwrap();
+        b.crusher.set_worn("Prune", &[own(1, true)], 5).unwrap();
+        assert_eq!(b.crusher.owned(&b.shop).len(), 1);
     }
     #[test]
     fn tenue_portee() {

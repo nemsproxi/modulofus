@@ -110,13 +110,13 @@ fn read(dir: &Path) -> Result<Option<Step>, HalfWritten> {
     }
     let conf: Conf = load(&dir.join(CONF)).ok_or(HalfWritten)?;
     let focus: HashMap<String, Option<u32>> = load(&dir.join(FOCUS)).ok_or(HalfWritten)?;
-    Ok(current(dir, conf, &focus))
+    let Some(profile) = conf.profiles.into_iter().find(|p| p.id == conf.profile_in_use) else { return Ok(None) };
+    let Some(id) = focus.get(&profile.id).copied().flatten() else { return Ok(None) };
+    let Some(path) = find(&dir.join("guides"), &format!("{id}.json"), DEPTH) else { return Ok(None) };
+    Ok(current(profile, id, load(&path).ok_or(HalfWritten)?))
 }
 
-fn current(dir: &Path, conf: Conf, focus: &HashMap<String, Option<u32>>) -> Option<Step> {
-    let profile = conf.profiles.into_iter().find(|p| p.id == conf.profile_in_use)?;
-    let id = (*focus.get(&profile.id)?)?;
-    let guide: Guide = load(&find(&dir.join("guides"), &format!("{id}.json"), DEPTH)?)?;
+fn current(profile: Profile, id: u32, guide: Guide) -> Option<Step> {
     let at = profile.progresses.iter().find(|p| p.id == id).map_or(0, |p| p.current_step);
     let step = guide.steps.get(at as usize)?;
     let mut spots = spots(&step.web_text);
@@ -244,6 +244,17 @@ mod tests {
             assert!(f.refresh() && f.step.is_none(), "{focus}");
             assert!(f.seen.is_some(), "les fichiers ne sont pas relus sans fin");
         }
+    }
+    #[test]
+    fn guide_en_cours_d_ecriture() {
+        let dir = folder();
+        let path = dir.path().join("guides/Quêtes/Astrub/42.json");
+        let guide = fs::read(&path).unwrap();
+        let mut f = Follower::new(dir.path().into());
+        fs::write(&path, &guide[..40]).unwrap();
+        assert!(!f.refresh() && f.step.is_none());
+        fs::write(&path, guide).unwrap();
+        assert!(f.refresh() && f.step.is_some(), "la lecture est retentée");
     }
     #[test]
     fn ganymede_absent() {

@@ -4,7 +4,9 @@
   let me = $state<number | null>(null)
   let target = $state<number | null>(null)
   let placing = $state<'me' | 'target'>('me')
-  let turn = $state<Turn>(0)
+  // Un quart de tour dans un sens en vaut trois dans l'autre.
+  let choice = $state('0')
+  let turn = $derived(parseInt(choice) as Turn)
   const cells = Array.from({ length: CELLS }, (_, c) => {
     const { x, y } = center(c)
     return `${x - 0.5},${y} ${x},${y - 0.25} ${x + 0.5},${y} ${x},${y + 0.25}`
@@ -21,8 +23,8 @@
 <div class="row">
   <label><input type="radio" value="me" bind:group={placing} /> Moi</label>
   <label class="grow"><input type="radio" value="target" bind:group={placing} /> Cible</label>
-  <select aria-label="Confusion" value={String(turn)} onchange={(e) => (turn = Number(e.currentTarget.value) as Turn)}>
-    <option value="0">sans confusion</option><option value="1">quart de tour horaire</option><option value="3">quart de tour antihoraire</option><option value="2">demi-tour</option>
+  <select aria-label="Confusion" bind:value={choice}>
+    <option value="0">sans confusion</option><option value="1">1 Pi/2 horaire</option><option value="2">2 Pi/2, demi-tour</option><option value="3">3 Pi/2 horaire</option><option value="3 anti">1 Pi/2 contre horaire</option><option value="1 anti">3 Pi/2 contre horaire</option>
   </select>
 </div>
 <svg viewBox="-0.05 -0.05 14.6 10.35" role="group" aria-label="Grille de combat">
@@ -37,7 +39,7 @@
   {#if turn}<p><span class="dot aim"></span> {shot === null ? 'Aucune case ne permet de toucher la cible avec cette confusion.' : 'Case à viser pour toucher la cible'}</p>{/if}
   <p><span class="dot mine"></span> {mine === null ? 'Ta symétrie autour de la cible sort de la grille' : 'Où tu arrives si tu es renvoyé autour de la cible'}</p>
   <p><span class="dot theirs"></span> {theirs === null ? 'Sa symétrie autour de toi sort de la grille' : 'Où la cible arrive si elle est renvoyée autour de toi'}</p>
-  <p class="mut">Pour le Comte Harebourg : la première case sert pendant l'Alternance, la seconde pendant la Mi-temps. Les murs ne sont pas connus. L'angle de la confusion se lit en jeu, sur ton personnage.</p>
+  <p class="mut">Pour le Comte Harebourg : regarde la case bleue pendant l'Alternance, la case orange pendant la Mi-temps. Les murs ne sont pas connus. L'angle de la confusion se lit en jeu, sur ton personnage : seuls les quarts de tour (Pi/2) sont gérés, pas les Pi/4.</p>
 {/if}
 
 <style>

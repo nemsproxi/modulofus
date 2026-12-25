@@ -68,7 +68,7 @@ fn main() {
     mill.set_worn("Kiwi-Bleu", &[worn(1, ring), worn(2, gelano)], now - hour).unwrap();
     let out = json!({
         "outfits": mill.outfits(&w),
-        "market_deals": { "deals": market.deals(&w, &mill, now), "splits": w.splits(now - 3600), "watched": market.len(now) },
+        "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },
         "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), now),
         "crush_owned": mill.owned(&w),
         "crush_ranking": mill.ranking(&w),

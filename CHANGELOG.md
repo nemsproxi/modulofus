@@ -3,13 +3,16 @@
 ## 0.1.15
 - Fiches de donjon : la mécanique du boss quand le jeu l'explique, et les quêtes liées, en un clic
 - Donjons, nouvel onglet Grille : place ton perso et la cible, et vois où mènent une symétrie ou un sort dévié par la confusion, comme chez le Comte Harebourg
+- Brisage : un objet équipé après coup, même par un autre personnage, n'est plus proposé
+- Bonnes affaires : tes ventes sont écartées même si elles sont lues après les annonces
+- Ganymède : un guide lu pendant son téléchargement est relu ensuite
 
 ## 0.1.14
 - Ganymède : l'étape affichée disparaît quand aucun guide n'est ouvert, au lieu de rester sur l'ancienne
 - Bonnes affaires : tes propres ventes ne sont plus proposées, même celles d'un autre personnage
 - Tour de jeu : la tenue est lue aussi sans ouvrir l'HDV quand le jeu l'envoie, avec sa date ; les sorts sans critique n'en font plus
 - Brisage : les gains sûrs passent d'abord, les pertes à la fin ; les objets portés et les doublons d'une banque partagée ne sont plus proposés
-- Donjons : ceux dont l'entrée demande un objet hors HDV sont enfin dans la rentabilité
+- Donjons : ceux dont l'entrée demande un objet au prix non suivi sont enfin dans la rentabilité
 
 ## 0.1.13
 - Corrige un arrêt possible de ModuloFus au démarrage dans la 0.1.12

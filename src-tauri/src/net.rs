@@ -270,13 +270,7 @@ impl Desk {
                 }
                 Ok(new)
             }
-            Event::Stalls { item, mut stalls } => {
-                // Ses propres ventes, tous comptes confondus. Les numéros diffèrent d'une liste à l'autre : seuls l'objet et le prix comptent.
-                for price in book.lock().open_prices(item) {
-                    if let Some(i) = stalls.iter().position(|s| s.price == price) {
-                        stalls.remove(i);
-                    }
-                }
+            Event::Stalls { item, stalls } => {
                 self.handle.state::<Stands>().lock().set(item, stalls, now);
                 Ok(true)
             }
