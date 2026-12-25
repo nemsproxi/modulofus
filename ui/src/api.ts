@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from '@tauri-apps/api/core'
 
-export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi' | 'loot' | 'session' | 'trades' | 'search' | 'screen' | 'network' | 'crush' | 'ideas' | 'dungeons' | 'quests' | 'harvest' | 'deals'
+export type ModuleId = 'windows' | 'craft' | 'jobs' | 'ganymede' | 'notes' | 'timers' | 'travel' | 'almanax' | 'archi' | 'loot' | 'session' | 'trades' | 'search' | 'screen' | 'network' | 'crush' | 'ideas' | 'dungeons' | 'quests' | 'harvest' | 'deals' | 'turn'
 export type MouseButton = 'left' | 'right' | 'middle' | 'x1' | 'x2'
 export type Trigger = { mouse: MouseButton } | { key: { vk: number; ctrl: boolean; alt: boolean; shift: boolean } }
 export type Action = 'next' | 'previous' | 'stopRepeat' | 'first' | 'back' | 'nextAlert' | 'search' | { account: string }
@@ -80,7 +80,7 @@ export function sample(): AppState {
       launcher: panel(true),
       panels: { windows: panel(true), craft: panel(false), jobs: panel(false), ganymede: panel(false), notes: panel(false), timers: panel(false),
         travel: panel(false), almanax: panel(false), archi: panel(false),
-        loot: panel(false), session: panel(false), trades: panel(false), search: panel(false), screen: panel(true), network: panel(false), crush: panel(false), ideas: panel(false), dungeons: panel(false), quests: panel(false), harvest: panel(false), deals: panel(false) },
+        loot: panel(false), session: panel(false), trades: panel(false), search: panel(false), screen: panel(true), network: panel(false), crush: panel(false), ideas: panel(false), dungeons: panel(false), quests: panel(false), harvest: panel(false), deals: panel(false), turn: panel(false) },
       bindings: [
         [{ mouse: 'x2' }, 'next'],
         [{ mouse: 'x1' }, 'previous'],

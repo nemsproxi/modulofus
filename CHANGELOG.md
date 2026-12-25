@@ -1,5 +1,9 @@
 # Versions de ModuloFus
 
+## 0.1.12
+- Nouveau module Tour de jeu : la suite de sorts qui frappe le plus avec tes PA, boosts compris, contre le boss choisi
+- Avec l'écoute réseau, ton équipement, tes panoplies et tes PA se remplissent tout seuls : il reste à choisir la classe, une fois
+
 ## 0.1.11
 - Ganymède : le guide et l'étape en cours s'affichent tout seuls, avec le trajet de chaque position en un clic
 - Au choix, le trajet se copie dès que tu changes d'étape, et le zaap conseillé par le guide est utilisé

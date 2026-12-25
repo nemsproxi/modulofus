@@ -29,6 +29,7 @@
       { id: 'harvest', name: 'Récolte' },
       { id: 'quests', name: 'Quêtes' },
       { id: 'dungeons', name: 'Donjons' },
+      { id: 'turn', name: 'Tour de jeu' },
       { id: 'loot', name: 'Butin' },
       { id: 'almanax', name: 'Almanax' },
       { id: 'archi', name: 'Archimonstres' },

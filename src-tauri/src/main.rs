@@ -102,6 +102,7 @@ fn main() {
             commands::diagnostic,
             crush::craft_ideas,
             crush::market_deals,
+            crush::outfits,
             crush::crush_owned,
             crush::crush_ranking,
             crush::crush_sheet,

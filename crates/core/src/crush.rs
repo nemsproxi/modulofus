@@ -41,6 +41,20 @@ pub struct Own {
     pub uid: u64,
     pub item: ItemId,
     pub effects: Vec<(u32, u32)>,
+    /// Porté par le personnage.
+    #[serde(default)]
+    pub worn: bool,
+}
+
+/// Ce que porte un personnage.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Outfit {
+    pub account: String,
+    /// Niveau du meilleur objet : le personnage a au moins celui-là.
+    pub level: u16,
+    pub items: Vec<ItemId>,
+    /// Total de chaque caractéristique.
+    pub effects: BTreeMap<u32, u64>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -95,6 +109,9 @@ struct Saved {
     coefs: BTreeMap<ItemId, Coef>,
     /// Équipements de chaque personnage.
     gear: BTreeMap<String, Vec<Own>>,
+    /// Ce que porte chaque personnage, même ce qui ne se brise pas.
+    #[serde(default)]
+    worn: BTreeMap<String, Vec<Own>>,
 }
 
 pub struct Crusher {
@@ -143,15 +160,33 @@ impl Crusher {
     }
 
     pub fn set_gear(&mut self, account: &str, gear: Vec<Own>) -> Result<(), String> {
+        let worn: Vec<Own> = gear.iter().filter(|o| o.worn).cloned().collect();
         let gear: Vec<Own> = gear.into_iter().filter(|o| self.breakable(o.item)).collect();
         if !account.is_empty() {
             self.saved.gear.remove("");
+            self.saved.worn.remove("");
         }
-        if self.saved.gear.get(account) == Some(&gear) {
+        let same = worn.is_empty() || self.saved.worn.get(account) == Some(&worn);
+        if !same {
+            self.saved.worn.insert(account.into(), worn);
+        }
+        if same && self.saved.gear.get(account) == Some(&gear) {
             return Ok(());
         }
         self.saved.gear.insert(account.into(), gear);
         self.save()
+    }
+
+    pub fn outfits(&self, shop: &Workshop) -> Vec<Outfit> {
+        let outfit = |(account, worn): (&String, &Vec<Own>)| {
+            let mut effects = BTreeMap::new();
+            for (effect, value) in worn.iter().flat_map(|o| &o.effects) {
+                *effects.entry(*effect).or_default() += u64::from(*value);
+            }
+            let level = worn.iter().filter_map(|o| shop.catalog.item(o.item)).map(|i| i.level).max().unwrap_or(1);
+            Outfit { account: account.clone(), level, items: worn.iter().map(|o| o.item).collect(), effects }
+        };
+        self.saved.worn.iter().map(outfit).collect()
     }
 
     /// Qualité d'un jet, d'après le poids de ses lignes : 1 pour un jet parfait, plus avec un exotique ou un over.
@@ -352,6 +387,21 @@ mod tests {
         }
     }
     #[test]
+    fn tenue_portee() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        let own = |uid, item, effects: &[(u32, u32)], worn| Own { uid, item, effects: effects.to_vec(), worn };
+        // Un trophée ne se brise pas, mais il compte.
+        let gear = vec![own(1, ring, &[(FORCE, 20)], true), own(2, 13_829, &[(FORCE, 60), (115, 6)], true), own(3, ring, &[(FORCE, 25)], false)];
+        b.crusher.set_gear("Kiwi", gear).unwrap();
+        let o = &b.crusher.outfits(&b.shop)[0];
+        assert_eq!((o.account.as_str(), o.items.len(), o.effects[&FORCE], o.effects[&115]), ("Kiwi", 2, 80, 6));
+        assert!(o.level >= 80);
+        // Un inventaire sans tenue, celui d'une banque par exemple, n'efface rien.
+        b.crusher.set_gear("Kiwi", vec![]).unwrap();
+        assert_eq!(b.crusher.outfits(&b.shop).len(), 1);
+    }
+    #[test]
     fn focus_seuil_et_gain() {
         let mut b = bench();
         let ring = b.id("Anneau Ouroboulos");
@@ -384,7 +434,7 @@ mod tests {
         let (ring, sand) = (b.id("Anneau Ouroboulos"), b.id("Sable Fin"));
         b.price("Rune Fo", 1, 100);
         b.price("Anneau Ouroboulos", 1, 1000);
-        let own = |uid, item, force| Own { uid, item, effects: vec![(FORCE, force), (99_999, 5)] };
+        let own = |uid, item, force| Own { uid, item, effects: vec![(FORCE, force), (99_999, 5)], worn: false };
         b.crusher.set_gear("", vec![own(9, ring, 1)]).unwrap();
         b.crusher.set_gear("Kiwi", vec![own(1, ring, 21), own(2, ring, 25), own(3, sand, 9)]).unwrap();
         let list = b.crusher.owned(&b.shop);

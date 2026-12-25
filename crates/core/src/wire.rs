@@ -353,6 +353,9 @@ pub struct Broken {
     pub runes: Vec<(ItemId, u64)>,
 }
 
+/// Emplacements de l'équipement, du collier au bouclier. Le sac vaut 63.
+const LAST_WORN: u64 = 15;
+
 /// Une caractéristique et sa valeur.
 fn effect(b: &[u8]) -> Option<(u32, u32)> {
     let e = Fields::read(b)?;
@@ -531,7 +534,10 @@ impl Talk {
     fn learn(&mut self, f: &Fields) -> Vec<Own> {
         let mut gear = Vec::new();
         for slot in f.bytes(1) {
-            let Some(item) = Fields::read(slot).and_then(|s| s.message(2)) else { continue };
+            let Some(slot) = Fields::read(slot) else { continue };
+            let Some(item) = slot.message(2) else { continue };
+            // Le premier emplacement vaut zéro, que le jeu n'envoie pas.
+            let worn = slot.int(1).unwrap_or(0) <= LAST_WORN;
             let (Some(uid), Some(_), Some(id)) = (item.int(4), item.int(5), item.int(6)) else { continue };
             let Ok(id) = ItemId::try_from(id) else { continue };
             if self.uids.len() > 50_000 {
@@ -540,7 +546,7 @@ impl Talk {
             self.uids.insert(uid, id);
             let effects: Vec<(u32, u32)> = item.bytes(2).filter_map(effect).collect();
             if !effects.is_empty() {
-                gear.push(Own { uid, item: id, effects });
+                gear.push(Own { uid, item: id, effects, worn });
             }
         }
         gear

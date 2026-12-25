@@ -19,6 +19,7 @@ Boîte à outils Windows pour Dofus 3. Chaque outil est un module qu'on active a
 | Récolte | où pousse chaque ressource, zones les plus fournies, circuit à suivre carte par carte |
 | Quêtes | étapes et positions de chaque quête, trajet en un clic, lien vers son guide |
 | Donjons | boss, résistances, clé, butin, succès, rentabilité, retrait PA/PM |
+| Tour de jeu | la suite de sorts qui frappe le plus, d'après ta tenue et le boss visé |
 | Butin | quels monstres donnent une ressource, ou où la récolter |
 | Almanax | offrande du jour et des six suivants, avec son coût |
 | Archimonstres | les 286 de l'éternelle moisson, cochés par personnage |

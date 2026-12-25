@@ -2,7 +2,7 @@
 
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
-use modulofus_core::crush::{Crushed, Crusher, Fusion};
+use modulofus_core::crush::{Crushed, Crusher, Fusion, Outfit};
 use modulofus_core::deals::{Deal, Market};
 use modulofus_core::workshop::{Idea, IdeaFilter, Split};
 use std::sync::{Mutex, MutexGuard};
@@ -85,4 +85,10 @@ pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: 
     let stands = stands.lock();
     let now = now();
     Ok(Deals { deals: stands.deals(&shop, &mill, now), splits: shop.splits(now - 86_400), watched: stands.len(now) })
+}
+/// Ce que porte chaque personnage, d'après le dernier inventaire reçu.
+#[tauri::command]
+pub async fn outfits(shop: State<'_, Shop>, mill: State<'_, Mill>) -> Reply<Vec<Outfit>> {
+    let shop = shop.lock();
+    Ok(mill.lock().outfits(&shop))
 }

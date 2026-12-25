@@ -30,6 +30,7 @@
     quests: () => import('./lib/QuestsModule.svelte'),
     harvest: () => import('./lib/HarvestModule.svelte'),
     deals: () => import('./lib/DealsModule.svelte'),
+    turn: () => import('./lib/TurnModule.svelte'),
     overlay: () => import('./lib/OverlayWindow.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }

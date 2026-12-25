@@ -56,7 +56,7 @@ fn main() {
     let pa = id(&w, "Rune Pa Fo");
     w.set_price(pa, 1, Some(420), now).unwrap();
     mill.set_coef(ring, Some(212.5), now - 2 * hour).unwrap();
-    let own = |uid, item, effects: &[(u32, u32)]| modulofus_core::crush::Own { uid, item, effects: effects.to_vec() };
+    let own = |uid, item, effects: &[(u32, u32)]| modulofus_core::crush::Own { uid, item, effects: effects.to_vec(), worn: true };
     mill.set_gear("Kiwi-Bleu", vec![own(1, ring, &[(125, 29), (118, 25), (117, 1)]), own(2, gelano, &[(111, 1), (128, 1)])]).unwrap();
     let mut market = modulofus_core::deals::Market::default();
     let stall = |price, force, vita| modulofus_core::wire::Stall { price, effects: vec![(118, force), (125, vita), (117, 1)] };
@@ -65,6 +65,7 @@ fn main() {
     w.set_price(iron, 100, Some(3454), now).unwrap();
     w.set_price(iron, 10, Some(480), now).unwrap();
     let out = json!({
+        "outfits": mill.outfits(&w),
         "market_deals": { "deals": market.deals(&w, &mill, now), "splits": w.splits(now - 3600), "watched": market.len(now) },
         "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), now),
         "crush_owned": mill.owned(&w),
