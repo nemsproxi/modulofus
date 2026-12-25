@@ -21,30 +21,37 @@
     <button role="tab" aria-selected={tab === 'deals'} onclick={() => (tab = 'deals')}>Équipements</button>
     <button role="tab" aria-selected={tab === 'splits'} onclick={() => (tab = 'splits')}>Lots à redécouper</button>
   </div>
-  {#if tab === 'deals'}
-    {#each found?.deals ?? [] as d, i (i)}
-      <div class="row"><span class="grow text"><CopyName name={d.item.name} /> <span class="mut">jet à {d.quality} %</span><br />
-          <span class="mut">{d.jets.slice(0, 4).join(', ')}</span><br />
-          <span class="mut">{d.reason === 'jets' ? 'À revendre' : 'À briser'} : {kamas(d.worth)}, vu {ago(d.at)}</span></span>
-        <span class="num right">{kamas(d.price)}<br /><span class="gain">+{kamas(d.gain)}</span></span></div>
+  <div class="list">
+    {#if tab === 'deals'}
+      {#each found?.deals ?? [] as d, i (i)}
+        <div class="deal">
+          <span class="grow"><CopyName name={d.item.name} /> <span class="mut">jet à {d.quality} %</span></span><b class="num gain">+{kamas(d.gain)}</b>
+          <span class="how">Achète à <b class="num">{kamas(d.price)}</b>, {d.reason === 'jets' ? 'revends' : 'brise pour'} <b class="num">{kamas(d.worth)}</b></span>
+          <span class="mut how">{d.jets.slice(0, 4).join(', ')}. Vu {ago(d.at)}</span>
+        </div>
+      {:else}
+        <p class="empty">{#if found?.watched}{`Rien à saisir dans ${plural(found.watched, 'équipement')} vu${found.watched > 1 ? 's' : ''} depuis 30 minutes.`}{:else}<b>Ouvre des équipements en HDV</b>Avec l'écoute réseau active, leurs annonces sont comparées toutes seules.{/if}</p>
+      {/each}
     {:else}
-      <p class="mut">{found?.watched ? `Rien à saisir dans ${plural(found.watched, 'équipement')} vu${found.watched > 1 ? 's' : ''} depuis 30 minutes.` : "Ouvre des équipements en HDV avec l'écoute réseau active : leurs annonces sont comparées toutes seules."}</p>
-    {/each}
-    {#if found?.deals.length}<p class="mut">Comparé aux annonces de jets au moins équivalents, après taxe. Les caractéristiques négatives ne comptent pas : regarde l'objet avant d'acheter.</p>{/if}
-  {:else}
-    {#each found?.splits ?? [] as s (s.item.id)}
-      <div class="row"><span class="grow text"><CopyName name={s.item.name} /><br />
-          <span class="mut">Achète 1 lot de {kamas(s.buy.lot)} à {kamas(s.buy.price)}</span><br />
-          <span class="mut">Revends {s.buy.lot / s.sell.lot} lots de {s.sell.lot} à {kamas(s.sell.price - 1)}, vu {ago(Math.min(s.buy.at, s.sell.at))}</span></span>
-        <span class="num gain">+{kamas(s.gain)}</span></div>
-    {:else}<p class="mut">Aucun lot à redécouper dans les prix vus depuis 24 heures.</p>{/each}
-  {/if}
+      {#each found?.splits ?? [] as s (s.item.id)}
+        <div class="deal">
+          <span class="grow"><CopyName name={s.item.name} /></span><b class="num gain">+{kamas(s.gain)}</b>
+          <span class="how">Achète 1 lot de {kamas(s.buy.lot)} à <b class="num">{kamas(s.buy.price)}</b></span>
+          <span class="how">Revends {s.buy.lot / s.sell.lot} lots de {s.sell.lot} à <b class="num">{kamas(s.sell.price - 1)}</b></span>
+          <span class="mut how">Vu {ago(Math.min(s.buy.at, s.sell.at))}</span>
+        </div>
+      {:else}<p class="empty"><b>Aucun lot à redécouper</b>Les prix vus depuis 24 heures sont comparés. Ouvre des ressources en HDV pour en ajouter.</p>{/each}
+    {/if}
+  </div>
+  {#if tab === 'deals' && found?.deals.length}<p class="mut">Après taxe, face aux annonces de jets au moins équivalents. Les malus ne comptent pas : regarde l'objet avant d'acheter.</p>{/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
 <style>
-  p { margin: 6px 0; }
-  .text { padding: 4px 0; }
-  .right { text-align: right; }
-  .gain { color: var(--ac); font-weight: 650; }
+  p { margin: 8px 0 0; }
+  .deal { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .deal:first-child { padding-top: 2px; }
+  .how { grid-column: 1 / -1; }
+  .how b { font-weight: 600; }
+  .gain { color: var(--ac); font-size: 17px; font-weight: 600; }
 </style>
