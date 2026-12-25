@@ -8,7 +8,7 @@ use crate::catalog::ItemId;
 use crate::files;
 use crate::workshop::{ItemView, Workshop};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const SHOWN: usize = 60;
@@ -50,6 +50,8 @@ pub struct Own {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Outfit {
     pub account: String,
+    /// Quand elle a été reçue.
+    pub at: i64,
     /// Niveau du meilleur objet : le personnage a au moins celui-là.
     pub level: u16,
     pub items: Vec<ItemId>,
@@ -110,8 +112,8 @@ struct Saved {
     /// Équipements de chaque personnage.
     gear: BTreeMap<String, Vec<Own>>,
     /// Ce que porte chaque personnage, même ce qui ne se brise pas.
-    #[serde(default)]
-    worn: BTreeMap<String, Vec<Own>>,
+    #[serde(default, rename = "tenues")]
+    worn: BTreeMap<String, (i64, Vec<Own>)>,
 }
 
 pub struct Crusher {
@@ -123,6 +125,15 @@ pub struct Crusher {
 
 fn weight(unit: f64, value: f64, level: u16) -> f64 {
     ((3.0 * unit * value * f64::from(level) / 200.0 + 1.0) * 100.0).round() / 100.0
+}
+
+/// Gains sûrs du plus grand au plus petit, puis coefficients inconnus, puis pertes sûres.
+fn order(gain: Option<i64>) -> (u8, i64) {
+    match gain {
+        Some(g) if g > 0 => (0, -g),
+        None => (1, 0),
+        Some(g) => (2, -g),
+    }
 }
 
 impl Crusher {
@@ -160,17 +171,11 @@ impl Crusher {
     }
 
     pub fn set_gear(&mut self, account: &str, gear: Vec<Own>) -> Result<(), String> {
-        let worn: Vec<Own> = gear.iter().filter(|o| o.worn).cloned().collect();
         let gear: Vec<Own> = gear.into_iter().filter(|o| self.breakable(o.item)).collect();
         if !account.is_empty() {
             self.saved.gear.remove("");
-            self.saved.worn.remove("");
         }
-        let same = worn.is_empty() || self.saved.worn.get(account) == Some(&worn);
-        if !same {
-            self.saved.worn.insert(account.into(), worn);
-        }
-        if same && self.saved.gear.get(account) == Some(&gear) {
+        if self.saved.gear.get(account) == Some(&gear) {
             return Ok(());
         }
         self.saved.gear.insert(account.into(), gear);
@@ -178,13 +183,13 @@ impl Crusher {
     }
 
     pub fn outfits(&self, shop: &Workshop) -> Vec<Outfit> {
-        let outfit = |(account, worn): (&String, &Vec<Own>)| {
+        let outfit = |(account, (at, worn)): (&String, &(i64, Vec<Own>))| {
             let mut effects = BTreeMap::new();
             for (effect, value) in worn.iter().flat_map(|o| &o.effects) {
                 *effects.entry(*effect).or_default() += u64::from(*value);
             }
             let level = worn.iter().filter_map(|o| shop.catalog.item(o.item)).map(|i| i.level).max().unwrap_or(1);
-            Outfit { account: account.clone(), level, items: worn.iter().map(|o| o.item).collect(), effects }
+            Outfit { account: account.clone(), at: *at, level, items: worn.iter().map(|o| o.item).collect(), effects }
         };
         self.saved.worn.iter().map(outfit).collect()
     }
@@ -212,9 +217,23 @@ impl Crusher {
         self.judge(shop, item, &effects, None).map(|c| c.best)
     }
 
+    /// Tenue d'un personnage. Une liste vide ne dit rien : elle n'efface pas la dernière connue.
+    pub fn set_worn(&mut self, account: &str, gear: &[Own], at: i64) -> Result<(), String> {
+        let worn: Vec<Own> = gear.iter().filter(|o| o.worn).cloned().collect();
+        if worn.is_empty() {
+            return Ok(());
+        }
+        if !account.is_empty() {
+            self.saved.worn.remove("");
+        }
+        self.saved.worn.insert(account.into(), (at, worn));
+        self.save()
+    }
+
     /// Objet qui vient d'être brisé.
-    pub fn forget(&mut self, uid: u64) {
+    pub fn forget(&mut self, uid: u64) -> Result<(), String> {
         self.saved.gear.values_mut().for_each(|g| g.retain(|o| o.uid != uid));
+        self.save()
     }
 
     /// Prix de vente d'une rune, taxe déduite, d'après l'offre la moins chère à l'unité.
@@ -293,9 +312,8 @@ impl Crusher {
     pub fn ranking(&self, shop: &Workshop) -> Vec<Crushed> {
         let mut list: Vec<Crushed> = self.items.keys().filter_map(|i| self.sheet(shop, *i)).filter(|c| c.break_even.is_some()).collect();
         list.sort_by(|a, b| {
-            let known = |c: &Crushed| c.profit.map(|p| -p).unwrap_or(i64::MAX);
             let need = |c: &Crushed| c.break_even.unwrap_or(f64::MAX);
-            known(a).cmp(&known(b)).then(need(a).total_cmp(&need(b))).then_with(|| a.item.name.cmp(&b.item.name))
+            order(a.profit).cmp(&order(b.profit)).then(need(a).total_cmp(&need(b))).then_with(|| a.item.name.cmp(&b.item.name))
         });
         list.truncate(SHOWN);
         list
@@ -307,9 +325,13 @@ impl Crusher {
             let effects: Vec<(u32, f64)> = o.effects.iter().map(|(e, v)| (*e, f64::from(*v))).collect();
             self.judge(shop, o.item, &effects, shop.resale(o.item))
         };
-        let mut list: Vec<Crushed> = self.saved.gear.values().flatten().filter_map(judge).collect();
+        // Les personnages d'un même compte partagent leur banque : un exemplaire ne compte qu'une fois.
+        let mut seen = HashSet::new();
+        let free = self.saved.gear.values().flatten().filter(|o| !o.worn);
+        let mut list: Vec<Crushed> = free.filter(|o| seen.insert(o.uid)).filter_map(judge).collect();
         let gain = |c: &Crushed| c.best as i64 - c.cost.unwrap_or(0) as i64;
-        list.sort_by(|a, b| gain(b).cmp(&gain(a)).then_with(|| a.item.name.cmp(&b.item.name)));
+        let known = |c: &Crushed| order(c.coef.map(|_| gain(c)));
+        list.sort_by(|a, b| known(a).cmp(&known(b)).then(gain(b).cmp(&gain(a))).then_with(|| a.item.name.cmp(&b.item.name)));
         list.truncate(SHOWN);
         list
     }
@@ -387,18 +409,52 @@ mod tests {
         }
     }
     #[test]
+    fn les_gains_surs_d_abord_et_les_pertes_a_la_fin() {
+        let mut b = bench();
+        let ids: Vec<ItemId> = b.crusher.items.keys().copied().collect();
+        for rune in ["Rune Fo", "Rune Vi", "Rune Ine", "Rune Cha", "Rune Age", "Rune Sa"] {
+            b.price(rune, 1, 100);
+        }
+        for id in &ids[..200] {
+            b.shop.set_price(*id, 1, Some(50_000_000), 1000).unwrap();
+            b.crusher.saved.coefs.insert(*id, Coef { value: 1.0, at: 0 });
+        }
+        for id in &ids[200..400] {
+            b.shop.set_price(*id, 1, Some(5000), 1000).unwrap();
+        }
+        let list = b.crusher.ranking(&b.shop);
+        assert!(list.iter().all(|c| c.profit.is_none_or(|p| p > 0)), "des pertes passent devant des objets à essayer");
+        assert!(list.iter().any(|c| c.coef.is_none()));
+        // Un gain connu passe avant ceux qui supposent 100 %.
+        let ring = b.id("Anneau Ouroboulos");
+        b.price("Anneau Ouroboulos", 1, 10);
+        b.crusher.saved.coefs.insert(ring, Coef { value: 100.0, at: 0 });
+        let gear = ids[200..400].iter().chain([&ring]).enumerate().map(|(i, id)| Own { uid: i as u64, item: *id, effects: vec![(FORCE, 90)], worn: false });
+        b.crusher.set_gear("Kiwi", gear.collect()).unwrap();
+        assert_eq!(b.crusher.owned(&b.shop)[0].item.id, ring);
+    }
+    #[test]
+    fn banque_partagee_et_objets_portes() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        let own = |uid, worn| Own { uid, item: ring, effects: vec![(FORCE, 20)], worn };
+        b.crusher.set_gear("Kiwi", vec![own(1, false), own(2, true)]).unwrap();
+        b.crusher.set_gear("Prune", vec![own(1, false), own(3, false)]).unwrap();
+        assert_eq!(b.crusher.owned(&b.shop).len(), 2, "le même exemplaire compte une fois, l'objet porté jamais");
+    }
+    #[test]
     fn tenue_portee() {
         let mut b = bench();
         let ring = b.id("Anneau Ouroboulos");
         let own = |uid, item, effects: &[(u32, u32)], worn| Own { uid, item, effects: effects.to_vec(), worn };
         // Un trophée ne se brise pas, mais il compte.
         let gear = vec![own(1, ring, &[(FORCE, 20)], true), own(2, 13_829, &[(FORCE, 60), (115, 6)], true), own(3, ring, &[(FORCE, 25)], false)];
-        b.crusher.set_gear("Kiwi", gear).unwrap();
+        b.crusher.set_worn("Kiwi", &gear, 50).unwrap();
         let o = &b.crusher.outfits(&b.shop)[0];
         assert_eq!((o.account.as_str(), o.items.len(), o.effects[&FORCE], o.effects[&115]), ("Kiwi", 2, 80, 6));
         assert!(o.level >= 80);
         // Un inventaire sans tenue, celui d'une banque par exemple, n'efface rien.
-        b.crusher.set_gear("Kiwi", vec![]).unwrap();
+        b.crusher.set_worn("Kiwi", &[], 60).unwrap();
         assert_eq!(b.crusher.outfits(&b.shop).len(), 1);
     }
     #[test]
@@ -441,7 +497,7 @@ mod tests {
         assert_eq!(list.len(), 2, "la ressource ne se brise pas, le compte inconnu est remplacé");
         assert_eq!((list[0].best, list[1].best), ((31.0 * 98.0) as u64, (26.2 * 98.0) as u64), "le meilleur jet d'abord");
         assert_eq!(list[0].cost, Some(980), "ce que donnerait sa vente");
-        b.crusher.forget(2);
+        b.crusher.forget(2).unwrap();
         assert_eq!(b.crusher.owned(&b.shop).len(), 1);
     }
     #[test]

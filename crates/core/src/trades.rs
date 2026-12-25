@@ -357,6 +357,11 @@ impl Trades {
         self.apply(TradeChange::Reprice { id, price, fee }, tax, now)
     }
 
+    /// Prix des ventes en cours de cet objet.
+    pub fn open_prices(&self, item: ItemId) -> Vec<u64> {
+        self.list.iter().filter(|t| t.state == State::Listed && t.item == item).map(|t| t.price).collect()
+    }
+
     pub fn removed(&mut self, uid: u64, now: i64) -> Result<(), String> {
         let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
         self.apply(TradeChange::Withdraw(id), 0, now)

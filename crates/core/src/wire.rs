@@ -316,7 +316,7 @@ pub struct Listing {
 pub enum Event {
     /// Vrais prix d'un objet ouvert à l'HDV, par lot. `None` : aucune offre.
     Offers { item: ItemId, offers: BTreeMap<u32, Option<u64>> },
-    /// Annonces d'un équipement ouvert à l'HDV, avec leurs jets. Celles du joueur n'y sont pas.
+    /// Annonces d'un équipement ouvert à l'HDV, avec leurs jets.
     Stalls { item: ItemId, stalls: Vec<Stall> },
     Average { item: ItemId, price: u64 },
     /// Prix moyens de tous les objets.
@@ -333,6 +333,8 @@ pub enum Event {
     Removed(u64),
     /// Équipements possédés, avec leurs jets.
     Gear(Vec<Own>),
+    /// Tenue du personnage, reçue sans le reste de son stock.
+    Worn(Vec<Own>),
     /// Objets brisés : ce qu'ils étaient, leur coefficient en pour cent, et les runes reçues.
     Crushed(Vec<Broken>),
     /// « Banque : + … Kamas (vente : …) ».
@@ -440,6 +442,10 @@ impl Talk {
             self.kamas = Some(kamas);
             return vec![Event::Stock { bag, bank }, Event::Gear(gear), Event::Kamas(kamas)];
         }
+        // Plusieurs emplacements occupés à la fois : c'est l'inventaire d'un personnage, pas un objet qui change.
+        if gear.iter().filter(|o| o.worn).count() >= 3 {
+            return [Event::Worn(gear)].into_iter().chain(self.money(name, &f)).collect();
+        }
         if let Some(event) = self.crushed(&f, catalog) {
             return vec![event];
         }
@@ -505,7 +511,7 @@ impl Talk {
         let mut events = vec![self.lowest(item)];
         let stall = |(offer, effects): (&u64, &Vec<(u32, u32)>)| {
             let price = *self.offers.get(offer)?.1.first().filter(|p| **p > 0)?;
-            (!self.own.contains(offer)).then(|| Stall { price, effects: effects.clone() })
+            Some(Stall { price, effects: effects.clone() })
         };
         if !self.jets.is_empty() {
             let mut stalls: Vec<Stall> = self.jets.iter().filter_map(stall).collect();
@@ -764,6 +770,21 @@ mod tests {
         assert_eq!(t.read(true, "x", &after, &c), [Event::Offers { item: iron(), offers: lots([68, 380, 3454, 29_637]) }]);
     }
     #[test]
+    fn tenue_recue_sans_l_hdv() {
+        let c = catalog();
+        let mut t = Talk::default();
+        let slot = |place: u64, uid: u64| {
+            let jet = b(2, &[n(2, 30), n(8, 118)].concat());
+            let item = b(2, &[jet, n(4, uid), n(5, 1), n(6, 2469)].concat());
+            // Le collier est à l'emplacement zéro, que le jeu n'écrit pas.
+            b(1, &if place > 0 { [n(1, place), item].concat() } else { item })
+        };
+        let all = [slot(0, 1), slot(2, 2), slot(3, 3), slot(63, 4)].concat();
+        let [Event::Worn(gear)] = &t.read(true, "x", &all, &c)[..] else { panic!() };
+        assert_eq!(gear.iter().map(|o| o.worn).collect::<Vec<_>>(), [true, true, true, false]);
+        assert!(t.read(true, "x", &slot(2, 9), &c).is_empty(), "un seul objet qui change");
+    }
+    #[test]
     fn annonces_d_equipement_avec_leurs_jets() {
         let c = catalog();
         let mut t = Talk::default();
@@ -777,8 +798,6 @@ mod tests {
         // Achetée par le joueur ou par un autre, l'annonce disparaît.
         let after = [l(1, &[0, 0, 0, 0]), n(3, 2469), n(4, 6), n(5, 9)].concat();
         assert_eq!(t.read(true, "x", &after, &c)[1..], [Event::Stalls { item: 2469, stalls: stalls[1..].to_vec() }]);
-        t.own = vec![5];
-        assert_eq!(t.read(true, "x", &sheet(&rows), &c)[1..], [Event::Stalls { item: 2469, stalls: stalls[..1].to_vec() }], "la sienne");
     }
     #[test]
     fn kamas_reconnus_ou_appris() {

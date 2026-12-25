@@ -36,7 +36,7 @@
     if (!text.trim()) { found = []; return }
     void backend.invoke<Item[]>('craft_search', { text, craftable: false }).then((r) => { if (text === query) found = (r ?? []).filter((i) => i.equipment) })
   })
-  function show(name: keyof typeof tabs) { tab = name; list = null }
+  function show(name: keyof typeof tabs) { if (name !== tab) { tab = name; list = null } }
   function open(id: number) { selected = id; sheet = null; query = ''; tab = 'sheet' }
   onTarget((id) => { if (id) open(Number(id)) })
   function coef(text: string) {

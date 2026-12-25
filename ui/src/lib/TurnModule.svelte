@@ -2,7 +2,7 @@
   import { type AppState, backend } from '../api'
   import { dungeons } from './dungeons'
   import Field from './Field.svelte'
-  import { kamas, parseCount, plural } from './format'
+  import { ago, kamas, parseCount, plural } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
   import { bestTurn, classes, damage, fromOutfit, type Outfit, spells, type Stats } from './turn'
@@ -62,7 +62,7 @@
   <div class="row"><span class="grow">Distance de la cible, 0 : peu importe</span><Field label="Distance de la cible" value={String(distance)} commit={(t) => { const n = parseCount(t, 0, 63); if (n === null) return false; saved.distance = n; save() }} /></div>
 
   {#if !breed}<p class="mut">Choisis la classe une seule fois par personnage.</p>
-  {:else if !turn.casts.length}<p class="mut">Aucun sort de dégâts possible à cette distance.</p>
+  {:else if !turn.casts.length}<p class="mut">{boss && Math.min(...boss.percent) >= 100 ? `${boss.name} est invulnérable tant que sa mécanique n'est pas faite. Choisis « sans résistance ».` : 'Aucun sort de dégâts possible à cette distance.'}</p>
   {:else}
     <h3>Meilleur tour, {turn.ap} PA</h3>
     {#each turn.casts as c, i (i)}
@@ -78,7 +78,7 @@
   <details><summary>Caractéristiques {outfit ? "d'après ta tenue" : 'à la main'}</summary>
     <div class="row"><span class="grow">Niveau</span><Field label="Niveau" value={String(level)} commit={(t) => { const n = parseCount(t, 1, 200); if (n === null) return false; saved.levels[account] = n; save() }} /></div>
     {#each names as [k, name] (k)}<div class="row"><span class="grow">{name}</span>{#if own[k] !== undefined}<span class="mut">corrigé</span>{/if}<Field label={name} value={String(value(k))} commit={(t) => setOwn(k, t)} /></div>{/each}
-    <p class="mut">{outfit ? 'Équipement et panoplies lus par l’écoute réseau, points et parchemin mis dans ton élément le plus fort.' : "Avec l'écoute réseau, ta tenue se remplit toute seule à la connexion."} Vide un champ pour revenir au calcul.</p>
+    <p class="mut">{outfit ? `Équipement et panoplies reçus ${outfit.at ? ago(outfit.at) : ''}, mis à jour à la connexion et à l'ouverture de l'HDV. Points et parchemin mis dans ton élément le plus fort.` : "Avec l'écoute réseau, ta tenue se remplit toute seule à la connexion."} Vide un champ pour revenir au calcul.</p>
   </details>
   <p class="mut">Sur une seule cible, critiques compris. * : ce sort frappe aussi sous condition, sans que ce soit compté. L'arme et les boosts complexes n'y sont pas.</p>
 </Frame>

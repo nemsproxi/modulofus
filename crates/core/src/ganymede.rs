@@ -85,9 +85,8 @@ impl Follower {
             return false;
         }
         match read(&self.dir) {
-            // Fichier en cours d'écriture : l'étape connue reste, et la lecture sera retentée.
-            None if self.dir.join(CONF).exists() => false,
-            step => {
+            Err(HalfWritten) => false,
+            Ok(step) => {
                 self.seen = now;
                 let changed = self.step != step;
                 self.step = step;
@@ -101,11 +100,22 @@ fn load<T: for<'a> Deserialize<'a>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-fn read(dir: &Path) -> Option<Step> {
-    let conf: Conf = load(&dir.join(CONF))?;
-    let focus: HashMap<String, u32> = load(&dir.join(FOCUS))?;
+/// Fichier en cours d'écriture : l'étape connue reste, et la lecture sera retentée.
+struct HalfWritten;
+
+/// `None` : aucun guide ouvert, ou Ganymède absent.
+fn read(dir: &Path) -> Result<Option<Step>, HalfWritten> {
+    if !dir.join(CONF).exists() || !dir.join(FOCUS).exists() {
+        return Ok(None);
+    }
+    let conf: Conf = load(&dir.join(CONF)).ok_or(HalfWritten)?;
+    let focus: HashMap<String, Option<u32>> = load(&dir.join(FOCUS)).ok_or(HalfWritten)?;
+    Ok(current(dir, conf, &focus))
+}
+
+fn current(dir: &Path, conf: Conf, focus: &HashMap<String, Option<u32>>) -> Option<Step> {
     let profile = conf.profiles.into_iter().find(|p| p.id == conf.profile_in_use)?;
-    let id = *focus.get(&profile.id)?;
+    let id = (*focus.get(&profile.id)?)?;
     let guide: Guide = load(&find(&dir.join("guides"), &format!("{id}.json"), DEPTH)?)?;
     let at = profile.progresses.iter().find(|p| p.id == id).map_or(0, |p| p.current_step);
     let step = guide.steps.get(at as usize)?;
@@ -217,6 +227,23 @@ mod tests {
         assert!(!f.refresh() && f.step.is_some());
         fs::write(dir.path().join(CONF), conf(0)).unwrap();
         assert!(f.refresh() && f.step.as_ref().unwrap().step == 1);
+    }
+    #[test]
+    fn sans_guide_ouvert_l_ancienne_etape_disparait() {
+        let dir = folder();
+        let mut f = Follower::new(dir.path().into());
+        assert!(f.refresh());
+        // L'autre profil n'a aucun guide ouvert, puis un guide supprimé, puis une valeur vide.
+        for focus in [r#"{"a":7}"#, r#"{"b":999}"#, r#"{"a":42,"b":null}"#] {
+            fs::write(dir.path().join(FOCUS), r#"{"b":42}"#).unwrap();
+            f.seen = None;
+            f.refresh();
+            assert!(f.step.is_some());
+            fs::write(dir.path().join(FOCUS), focus).unwrap();
+            f.seen = None;
+            assert!(f.refresh() && f.step.is_none(), "{focus}");
+            assert!(f.seen.is_some(), "les fichiers ne sont pas relus sans fin");
+        }
     }
     #[test]
     fn ganymede_absent() {

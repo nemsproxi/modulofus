@@ -17,6 +17,8 @@ type RawDungeon = [string, number, [number, number, string] | null, number, [num
 
 export const elements = ['Neutre', 'Terre', 'Feu', 'Eau', 'Air']
 export const items = data.items as Record<string, string>
+/** Objets d'entrée sans prix en HDV. */
+export const others = data.others as Record<string, string>
 const raw = data.monsters as unknown as Record<string, RawMonster>
 const monster = (id: number): Monster => {
   const [name, level, life, ap, mp, percent, flat, dodge, list] = raw[id]
@@ -42,10 +44,11 @@ export function bossLoot(d: Dungeon, worth: Worth, prospecting: number): { value
   }
   return { value: Math.round(value), unknown }
 }
-/** Clé et objets d'entrée d'un personnage. `null` : un prix manque. */
+/** Clé et objets d'entrée d'un personnage. `null` : un prix manque. Ceux qui n'ont pas de prix en HDV ne comptent pas. */
 export function entry(d: Dungeon, worth: Worth): number | null {
   let total = 0
   for (const [item, n] of d.keys) {
+    if (others[item]) continue
     const cost = worth.get(item)?.cost ?? null
     if (cost === null) return null
     total += cost * n

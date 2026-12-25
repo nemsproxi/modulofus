@@ -3,7 +3,7 @@
 
 Usage : python3 -I tools/monde.py VERSION DOSSIER [DOSSIER...]
 Fichiers de dofusdude/dofus3-main : fr, npcs, quests, quest_objectives, quest_steps, maps_information, subareas, areas,
-monsters, dungeons, achievements, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
+monsters, dungeons, items, achievements, MAPPED_ALMANAX. Fichiers de ledouxm/dofus-sqlite : waypointsdata, hintsdata, hintcategoriesdata,
 worldmapsdata, monsterminibossesdata, skillsdata, maps.sqlite.
 
 Aucune position n'est inventée : un PNJ sans position dans les fichiers est absent du résultat.
@@ -227,12 +227,15 @@ beasts = {i: fighter(m) + [loot(m)] for i, m in sorted(used_monsters.items())}
 for b in beasts.values():
     used_items |= set(b[8][::2])
 used_items |= {k for d in dungeons for k, _ in d[4]}
+names = {i["id"]: i["nameId"] for i in rows("items", "nameId")}
 write("donjons", {
     "version": version,
     # nom, niveau conseillé, [x, y, monde] de l'entrée, salles, [clé, quantité], boss, autres monstres, succès [nom, but]
     "dungeons": dungeons,
     "monsters": beasts,
     "items": {i: known[i] for i in sorted(used_items) if i in known},
+    # Objets d'entrée absents du catalogue des prix : ils s'obtiennent autrement qu'en HDV.
+    "others": {i: text(names[i]) for i in sorted(used_items) if i not in known and i in names},
 })
 print(f"  {len(dungeons)} donjons, {len(beasts)} monstres")
 

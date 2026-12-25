@@ -2,7 +2,7 @@
   import { backend, type AppState } from '../api'
   import { removed } from './combat'
   import CopyName, { copy, toast } from './CopyName.svelte'
-  import { bossLoot, type Dungeon, dungeons, elements, entry, items, rate, type Monster, type Worth } from './dungeons'
+  import { bossLoot, type Dungeon, dungeons, elements, entry, items, others, rate, type Monster, type Worth } from './dungeons'
   import Field from './Field.svelte'
   import { kamas, parseCount, percent, plural, signed } from './format'
   import Frame from './Frame.svelte'
@@ -82,8 +82,8 @@
         <button class="btn" onclick={() => openSite(guide(picked!.name))}>Chercher un guide</button>
       </div>
       {#each picked.keys as [id, n] (id)}
-        <div class="row"><span class="grow">{n > 1 ? `${n} × ` : ''}<CopyName name={items[id] ?? `Objet ${id}`} /></span>
-          <span class="num">{worth.get(id)?.cost == null ? 'prix ?' : kamas(worth.get(id)!.cost! * n)}</span></div>
+        <div class="row"><span class="grow">{n > 1 ? `${n} × ` : ''}<CopyName name={items[id] ?? others[id] ?? `Objet ${id}`} /></span>
+          <span class={['num', { mut: others[id] }]}>{others[id] ? 'hors HDV' : worth.get(id)?.cost == null ? 'prix ?' : kamas(worth.get(id)!.cost! * n)}</span></div>
       {/each}
       <h3>Boss</h3>
       {#each picked.bosses as m (m.id)}{@render fighter(m, true)}{/each}
@@ -101,7 +101,7 @@
     <div class="row"><span class="grow">Ta prospection</span><Field label="Ta prospection" value={String(mine.prospecting)} commit={(t) => set('prospecting', t, 2000)} /></div>
     {#each ranking as r (r.d.name)}
       <div class="row"><span class="grow text"><button class="link" onclick={() => open(r.d)}>{r.d.name}</button><br />
-          <span class="mut">niv. {r.d.level}, entrée {kamas(r.key!)}{r.loot.unknown ? `, ${plural(r.loot.unknown, 'objet')} sans prix` : ''}</span></span>
+          <span class="mut">niv. {r.d.level}, entrée {kamas(r.key!)}{r.d.keys.some(([id]) => others[id]) ? ' plus un objet hors HDV' : ''}{r.loot.unknown ? `, ${plural(r.loot.unknown, 'objet')} sans prix` : ''}</span></span>
         <span class={['num', { gain: r.gain > 0 }]}>{signed(r.gain)}</span></div>
     {:else}<p class="mut">Il manque les prix des butins de boss et des clés. Ils se relèvent quand tu ouvres l'HDV.</p>{/each}
     {#if ranking.length}<p class="mut">Butin moyen des boss, moins les clés, pour {plural(team, 'personnage')}. Les autres monstres s'ajoutent en plus.</p>{/if}

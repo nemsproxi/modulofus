@@ -270,7 +270,13 @@ impl Desk {
                 }
                 Ok(new)
             }
-            Event::Stalls { item, stalls } => {
+            Event::Stalls { item, mut stalls } => {
+                // Ses propres ventes, tous comptes confondus. Les numéros diffèrent d'une liste à l'autre : seuls l'objet et le prix comptent.
+                for price in book.lock().open_prices(item) {
+                    if let Some(i) = stalls.iter().position(|s| s.price == price) {
+                        stalls.remove(i);
+                    }
+                }
                 self.handle.state::<Stands>().lock().set(item, stalls, now);
                 Ok(true)
             }
@@ -292,13 +298,20 @@ impl Desk {
                 self.restock()
             }
             Event::Gear(gear) => {
-                self.handle.state::<Mill>().lock().set_gear(account, gear)?;
+                let mill = self.handle.state::<Mill>();
+                let mut mill = mill.lock();
+                mill.set_worn(account, &gear, now)?;
+                mill.set_gear(account, gear)?;
+                Ok(true)
+            }
+            Event::Worn(gear) => {
+                self.handle.state::<Mill>().lock().set_worn(account, &gear, now)?;
                 Ok(true)
             }
             Event::Crushed(list) => {
                 for broken in list {
                     let mill = self.handle.state::<Mill>();
-                    mill.lock().forget(broken.uid);
+                    mill.lock().forget(broken.uid)?;
                     let mut stocks = lock(&net.stocks);
                     for (rune, count) in &broken.runes {
                         stocks.add(account, *rune, *count as i64)?;

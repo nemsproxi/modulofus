@@ -18,7 +18,7 @@ export interface Stats {
   crit: number; critDamage: number; /** Dommages aux sorts, en %. */ spell: number
 }
 export interface Target { percent: number[]; flat: number[] }
-export interface Outfit { account: string; level: number; items: number[]; effects: Record<string, number> }
+export interface Outfit { account: string; at?: number; level: number; items: number[]; effects: Record<string, number> }
 
 type Grade = [number, number, number, number, number, number, number, number, Hit[], Hit[], number[], number]
 type Row = [number, string, number, Grade[]]
@@ -89,7 +89,8 @@ export function damage(spell: Spell, s: Stats, target?: Target): number {
     const element = e === 5 ? best : e
     return t + (one(element, low, extra) + one(element, high, extra)) / 2
   }, 0)
-  const crit = Math.min(1, Math.max(0, (spell.crit + s.crit) / 100))
+  // Un sort à 0 % n'a pas de coup critique, quel que soit celui du personnage.
+  const crit = spell.crit ? Math.min(1, Math.max(0, (spell.crit + s.crit) / 100)) : 0
   return spell.normal.length ? sum(spell.normal, 0) * (1 - crit) + sum(spell.critical, s.critDamage) * crit : 0
 }
 

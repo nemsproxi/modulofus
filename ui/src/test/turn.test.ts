@@ -21,6 +21,8 @@ test('dégâts : caractéristique, puissance, fixes, critiques et résistances',
   expect(damage(spell(1, {}), s)).toBe(60)
   expect(damage(spell(1, {}), s, { percent: [0, 50, 0, 0, 0], flat: [0, 10, 0, 0, 0] })).toBe(25)
   expect(damage(spell(1, { crit: 50, critical: [[1, 20, 20]] }), { ...s, critDamage: 10 })).toBe((60 + 120) / 2)
+  // Un sort sans critique n'en fait jamais.
+  expect(damage(spell(1, {}), { ...s, crit: 80, critDamage: 100 })).toBe(60)
   // Meilleur élément : ici la terre.
   expect(damage(spell(1, { normal: [[5, 10, 10]], critical: [[5, 10, 10]] }), s)).toBe(60)
 })

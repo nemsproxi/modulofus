@@ -1,5 +1,12 @@
 # Versions de ModuloFus
 
+## 0.1.14
+- Ganymède : l'étape affichée disparaît quand aucun guide n'est ouvert, au lieu de rester sur l'ancienne
+- Bonnes affaires : tes propres ventes ne sont plus proposées, même celles d'un autre personnage
+- Tour de jeu : la tenue est lue aussi sans ouvrir l'HDV quand le jeu l'envoie, avec sa date ; les sorts sans critique n'en font plus
+- Brisage : les gains sûrs passent d'abord, les pertes à la fin ; les objets portés et les doublons d'une banque partagée ne sont plus proposés
+- Donjons : ceux dont l'entrée demande un objet hors HDV sont enfin dans la rentabilité
+
 ## 0.1.13
 - Corrige un arrêt possible de ModuloFus au démarrage dans la 0.1.12
 - Récolte : les poissons sont là, avec les bancs de chaque zone et leurs circuits. Un banc partagé par plusieurs poissons n'est compté qu'une fois

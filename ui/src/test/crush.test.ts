@@ -45,3 +45,10 @@ test('rien encore : on explique comment ça se remplit', async () => {
   render(CrushModule, { state: sample() })
   expect(await screen.findByText(/Active Écoute réseau, puis ouvre l'HDV/)).toBeInTheDocument()
 })
+test('recliquer sur l’onglet ouvert ne vide pas la liste', async () => {
+  render(CrushModule, { state: sample() })
+  const tab = screen.getByRole('tab', { name: 'Mes objets' })
+  expect((await screen.findAllByRole('button', { name: /Anneau Ouroboulos/ })).length).toBeGreaterThan(0)
+  await user.click(tab)
+  expect(screen.getAllByRole('button', { name: /Anneau Ouroboulos/ }).length).toBeGreaterThan(0)
+})

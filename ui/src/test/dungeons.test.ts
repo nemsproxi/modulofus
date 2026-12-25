@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import { chance, removed } from '../lib/combat'
-import { bossLoot, dungeons, entry, items, type Worth } from '../lib/dungeons'
+import { bossLoot, dungeons, entry, items, others, type Worth } from '../lib/dungeons'
 import DungeonsModule from '../lib/DungeonsModule.svelte'
 import QuestsModule from '../lib/QuestsModule.svelte'
 
@@ -24,6 +24,7 @@ test('données : boss, clé, résistances et noms', () => {
   expect(dungeons.length).toBeGreaterThan(130)
   expect(royal.bosses[0]).toMatchObject({ name: 'Bouftou Royal', life: 610, percent: [35, 20, 20, 25, 5] })
   for (const d of dungeons) {
+    for (const [id] of d.keys) expect(items[id] ?? others[id], `${d.name} ${id}`).toBeTruthy()
     expect(d.bosses.length, d.name).toBeGreaterThan(0)
     for (const [, goal] of d.wins) expect(goal).not.toContain('[challenge')
     for (const [id] of d.bosses.flatMap((b) => b.loot)) expect(items[id], `${d.name} ${id}`).toBeTruthy()
@@ -42,6 +43,8 @@ test('butin et clé', () => {
   expect(bossLoot(royal, worth, 100)).toEqual({ value: 530, unknown: 2 })
   expect(bossLoot(royal, worth, 400).value).toBe(1000)
   expect([entry(royal, worth), entry(royal, new Map())]).toEqual([700, null])
+  // La clé de ce donjon ne se vend pas : il reste chiffrable.
+  expect(entry(dungeons.find((d) => d.name === 'Donjon des Larves')!, new Map())).toBe(0)
 })
 test('fiche : trajet, clé, faiblesse et guide', async () => {
   render(DungeonsModule, { state: sample() })
