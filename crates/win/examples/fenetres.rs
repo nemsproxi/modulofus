@@ -1,0 +1,26 @@
+//! Liste les fenêtres de ModuloFus et leur place, pour le lancement de contrôle avant chaque publication.
+//! Une fenêtre ne se montre qu'une fois sa page chargée et sa hauteur calculée : la voir prouve que son module marche.
+//! `cargo run -p modulofus-win --example fenetres -- 23` échoue s'il y en a moins de 23.
+
+#[cfg(windows)]
+fn main() {
+    use modulofus_win::{game, snap};
+    let least: usize = std::env::args().nth(1).and_then(|n| n.parse().ok()).unwrap_or(1);
+    let screens = game::screens();
+    println!("écrans {screens:?}");
+    let windows = game::list(|p| p.eq_ignore_ascii_case("modulofus.exe"));
+    let mut seen = 0;
+    for w in &windows {
+        let Some(r) = snap::rect(w.id) else { continue };
+        let below = screens.first().is_some_and(|s| r.y + r.h > s.y + s.h);
+        println!("{} {}x{} en {},{}{}", w.title, r.w, r.h, r.x, r.y, if below { " dépasse en bas" } else { "" });
+        seen += usize::from(r.w > 100 && r.h > 60);
+    }
+    println!("{seen} fenêtres");
+    if seen < least {
+        std::process::exit(1);
+    }
+}
+
+#[cfg(not(windows))]
+fn main() {}

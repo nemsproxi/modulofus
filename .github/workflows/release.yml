@@ -56,14 +56,10 @@ jobs:
           cargo run -q -p modulofus-core --example tout_ouvert > "$folder/settings.json"
           target/release/modulofus.exe &
           sleep 40
-          powershell -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; \$b=New-Object Drawing.Bitmap \$s.Width,\$s.Height; [Drawing.Graphics]::FromImage(\$b).CopyFromScreen(0,0,0,0,\$b.Size); \$b.Save('ecran.png')" || true
+          cargo run -q -p modulofus-win --example fenetres -- 1
           if test -s "$folder/erreurs.txt"; then cat "$folder/erreurs.txt"; exit 1; fi
           tasklist //FI "IMAGENAME eq modulofus.exe" | grep -i modulofus.exe
           taskkill //F //IM modulofus.exe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        continue-on-error: true
-        with: { name: ecran, path: ecran.png, retention-days: 5, if-no-files-found: ignore }
       - name: Publier
         env:
           GH_TOKEN: ${{ github.token }}
