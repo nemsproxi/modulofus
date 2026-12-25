@@ -7,11 +7,17 @@
   let error = $state<{ name: string; text: string } | null>(null)
   let note = $state('')
 
+  /** Comptes ouverts, puis ceux qui ont un raccourci sans être ouverts. */
+  let names = $derived([...new Set([
+    ...app.accounts.flatMap((a) => a.name ?? []),
+    ...app.settings.bindings.flatMap(([, a]) => (typeof a === 'object' ? a.account : [])),
+  ])])
+  let active = $derived(app.settings.panels.windows.enabled)
   let rows = $derived<{ name: string; action: Action }[]>([
     { name: 'Fenêtre suivante', action: 'next' },
     { name: 'Fenêtre précédente', action: 'previous' },
     { name: 'Couper le même clic', action: 'stopRepeat' },
-    ...app.accounts.flatMap((a) => (a.name ? [{ name: a.name, action: { account: a.name } as Action }] : [])),
+    ...names.map((account) => ({ name: account, action: { account } as Action })),
   ])
   const methods: { id: ClickMethod; name: string; help: string }[] = [
     { id: 'background', name: 'En arrière-plan', help: "Rapide, mais Dofus peut l'ignorer" },
@@ -57,6 +63,7 @@
 </script>
 
 <h2>Raccourcis</h2>
+{#if !active}<p class="mut">Active « Fenêtres & souris » pour changer les raccourcis.</p>{/if}
 {#each rows as { name, action } (name)}
   {let trigger = $derived(current(action))}
   <div class="row">
@@ -64,7 +71,7 @@
     {#if waiting === name}
       <span class="mut">Appuie sur un bouton ou une touche</span>
     {:else}
-      <button class="key" aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
+      <button class="key" disabled={!active} aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
         {trigger ? triggerName(trigger) : 'aucun'}
       </button>
       {#if trigger}<button class="mut link" aria-label={`Retirer : ${name}`} title="Retirer" onclick={() => remove(action)}>✕</button>{/if}

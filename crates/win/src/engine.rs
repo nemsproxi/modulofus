@@ -10,7 +10,8 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
-use std::{thread, time::Duration};
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// Ce que le moteur annonce à l'interface.
 pub trait Ui: Send + Sync + 'static {
@@ -19,6 +20,10 @@ pub trait Ui: Send + Sync + 'static {
 }
 
 const ESCAPE: u16 = 0x1B;
+/// Un clic resté trop longtemps en attente n'est plus répété.
+const TOO_LATE: Duration = Duration::from_millis(700);
+
+const LEFT: Trigger = Trigger::Mouse(MouseButton::Left);
 
 struct Inner {
     settings: Settings,
@@ -37,7 +42,7 @@ struct Inner {
 
 enum Job {
     Run(Action),
-    Repeat { source: WindowId, x: i32, y: i32 },
+    Repeat { source: WindowId, x: i32, y: i32, since: Instant },
 }
 
 pub struct App {
@@ -46,7 +51,11 @@ pub struct App {
     self_elevated: bool,
     inner: Mutex<Inner>,
     hooks: Mutex<Option<Hooks>>,
-    jobs: mpsc::SyncSender<Job>,
+    jobs: mpsc::Sender<Job>,
+    /// Les autres fenêtres passent devant une à une : les clics du joueur ne sont pas répétés pendant ce temps.
+    busy: AtomicBool,
+    /// Faux si le fichier de réglages n'a pas pu être lu : on ne l'écrase pas.
+    writable: bool,
     /// Vrai quand la répétition est coupée : arrête aussi celle en cours.
     stop: AtomicBool,
 }
@@ -78,9 +87,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl App {
     pub fn start(ui: impl Ui, path: PathBuf) -> Arc<Self> {
-        let (settings, warning) = settings::load(&path);
+        let loaded = settings::open(&path);
+        let (settings, warning) = (loaded.value.unwrap_or_default(), loaded.warning);
         let router = Router::new(settings.bindings.clone()).expect("raccourcis vérifiés au chargement");
-        let (jobs, todo) = mpsc::sync_channel(5);
+        let (jobs, todo) = mpsc::channel();
         let app = Arc::new(Self {
             ui: Box::new(ui),
             path,
@@ -99,6 +109,8 @@ impl App {
             }),
             hooks: Mutex::new(None),
             jobs,
+            busy: AtomicBool::new(false),
+            writable: loaded.writable,
             stop: AtomicBool::new(true),
         });
         let worker = app.clone();
@@ -167,7 +179,7 @@ impl App {
     pub fn save(&self) {
         let settings = {
             let mut inner = lock(&self.inner);
-            if !std::mem::take(&mut inner.dirty) {
+            if !std::mem::take(&mut inner.dirty) || !self.writable {
                 return;
             }
             inner.settings.clone()
@@ -176,6 +188,11 @@ impl App {
             lock(&self.inner).warning = Some(format!("Les réglages n'ont pas pu être enregistrés : {e}"));
             self.emit();
         }
+    }
+
+    pub fn warn(&self, text: String) {
+        lock(&self.inner).warning = Some(text);
+        self.emit();
     }
 
     pub fn dismiss_warning(&self) {
@@ -194,7 +211,8 @@ impl App {
                 .map(|w| GameWindow { id: w.id, title: w.title.clone(), minimized: w.minimized })
                 .collect();
             let accounts = sort_accounts(open, &inner.settings.order);
-            let active = front.or(inner.active).filter(|id| accounts.iter().any(|a| a.id == *id));
+            let front = if self.busy.load(Ordering::Relaxed) { inner.active } else { front.or(inner.active) };
+            let active = front.filter(|id| accounts.iter().any(|a| a.id == *id));
             let sizes = |list: &[game::Window]| list.iter().map(|w| (w.id, w.w, w.h)).collect::<Vec<_>>();
             let changed =
                 accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
@@ -231,8 +249,15 @@ impl App {
 
     /// Appelé par Windows à chaque clic ou touche : doit répondre tout de suite.
     pub fn on_input(&self, event: &InputEvent) -> bool {
-        let front = game::foreground();
         let mut inner = lock(&self.inner);
+        // Lue sous le verrou, comme dans `refresh`, et retenue : le joueur vient peut-être de changer de fenêtre.
+        let front = game::foreground();
+        if let Some(id) = front.filter(|id| inner.accounts.iter().any(|a| a.id == *id)) {
+            if !self.busy.load(Ordering::Relaxed) {
+                inner.active = Some(id);
+                inner.last = Some(id);
+            }
+        }
         if let Some(swallowed) = capture(&mut inner, event) {
             return swallowed;
         }
@@ -241,6 +266,11 @@ impl App {
             Some(id) if inner.accounts.iter().any(|a| a.id == id) => Foreground::Dofus(id),
             Some(id) if game::is_own(id) => Foreground::ModuloFus,
             _ => Foreground::Other,
+        };
+        // Une fenêtre passée devant pour une répétition n'est pas un choix du joueur.
+        let foreground = match foreground {
+            Foreground::Dofus(_) if self.busy.load(Ordering::Relaxed) && event.trigger == LEFT => Foreground::Other,
+            other => other,
         };
         let decision = inner.router.route(event, foreground);
         drop(inner);
@@ -251,12 +281,11 @@ impl App {
                 if action == Action::StopRepeat {
                     self.stop.store(true, Ordering::Relaxed);
                 }
-                let _ = self.jobs.try_send(Job::Run(action));
+                let _ = self.jobs.send(Job::Run(action));
                 true
             }
             Decision::Repeat { source, x, y } => {
-                // File pleine : le clic est abandonné plutôt que rejoué trop tard.
-                let _ = self.jobs.try_send(Job::Repeat { source, x, y });
+                let _ = self.jobs.send(Job::Repeat { source, x, y, since: Instant::now() });
                 false
             }
         }
@@ -267,7 +296,8 @@ impl App {
             Job::Run(Action::StopRepeat) => self.repeat_changed(),
             Job::Run(action) => {
                 let target = {
-                    let inner = lock(&self.inner);
+                    let mut inner = lock(&self.inner);
+                    inner.accounts.retain(|a| game::exists(a.id));
                     match &action {
                         Action::Account(name) => {
                             inner.accounts.iter().find(|a| a.name.as_ref() == Some(name)).map(|a| a.id)
@@ -279,13 +309,16 @@ impl App {
                     self.activate(id);
                 }
             }
-            Job::Repeat { source, x, y } => {
+            Job::Repeat { since, .. } if since.elapsed() > TOO_LATE => {}
+            Job::Repeat { source, x, y, .. } => {
                 let (method, list) = {
                     let inner = lock(&self.inner);
                     let s = &inner.settings;
                     (s.click_method, targets(source, &inner.accounts, &s.repeat_unchecked))
                 };
+                self.busy.store(method == ClickMethod::Foreground, Ordering::Relaxed);
                 click::repeat(method, source, x, y, &list, &self.stop);
+                self.busy.store(false, Ordering::Relaxed);
             }
         }
     }

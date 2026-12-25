@@ -1,0 +1,27 @@
+const integer = new Intl.NumberFormat('fr-FR')
+export const kamas = (n: number) => integer.format(n)
+export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + integer.format(Math.abs(n))
+export const plural = (n: number, word: string) => `${kamas(n)} ${word}${n > 1 ? 's' : ''}`
+
+/** Prix tapé par le joueur. `null` : champ vide. `undefined` : illisible. */
+export function parsePrice(text: string): number | null | undefined {
+  const t = text.toLowerCase().replace(/\s/g, '')
+  if (!t) return null
+  // 1.200 ou 1.200.000 : séparateurs de milliers
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replaceAll('.', ''))
+  const m = /^(\d+(?:[.,]\d+)?)([km]?)$/.exec(t)
+  if (!m) return undefined
+  const value = Number(m[1].replace(',', '.')) * { '': 1, k: 1e3, m: 1e6 }[m[2] as '' | 'k' | 'm']
+  const whole = Math.round(value)
+  return whole > 0 && Math.abs(value - whole) < 1e-6 ? whole : undefined
+}
+
+export function ago(at: number, now = Date.now() / 1000): string {
+  const s = Math.max(0, now - at)
+  if (s < 60) return "à l'instant"
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`
+  if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`
+  return `il y a ${Math.floor(s / 86400)} j`
+}
+
+export const lots = (list: [number, number][]) => list.map(([size, n]) => `${kamas(n)} × ${kamas(size)}`).join(', ')

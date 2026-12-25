@@ -75,7 +75,7 @@ impl Catalog {
             (id, Item { id, name, level, kind: raw.kinds[kind].clone(), icon, equipment: equipment == 1, folded })
         });
         let recipes = raw.recipes.into_iter().map(|(item, job, level, ratio, list)| {
-            let ingredients = list.chunks_exact(2).map(|p| (p[0], u64::from(p[1]))).collect();
+            let ingredients = list.as_chunks::<2>().0.iter().map(|&[id, n]| (id, u64::from(n))).collect();
             (item, Recipe { item, job, level, xp_ratio: u32::try_from(ratio).ok(), ingredients })
         });
         Self { version: raw.version, jobs: raw.jobs, items: items.collect(), recipes: recipes.collect() }

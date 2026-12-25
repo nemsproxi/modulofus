@@ -162,7 +162,9 @@ pub fn activate(id: WindowId) -> bool {
         let current = GetCurrentThreadId();
         let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let attached = front != 0 && front != current && AttachThreadInput(current, front, true).as_bool();
-        let _ = BringWindowToTop(target);
+        // Sans attendre la fenêtre, qui peut être occupée à charger.
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS;
+        let _ = SetWindowPos(target, Some(HWND_TOP), 0, 0, 0, 0, flags);
         let ok = SetForegroundWindow(target).as_bool();
         if attached {
             let _ = AttachThreadInput(current, front, false);
@@ -175,6 +177,12 @@ pub fn activate(id: WindowId) -> bool {
             }
         })
     }
+}
+
+/// Message d'erreur de Windows, pour les cas où l'interface ne peut pas s'afficher.
+pub fn alert(text: &str) {
+    let text = windows::core::HSTRING::from(text);
+    unsafe { MessageBoxW(None, &text, windows::core::w!("ModuloFus"), MB_OK | MB_ICONERROR) };
 }
 
 unsafe extern "system" fn collect_screen(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {

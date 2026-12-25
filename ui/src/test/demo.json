@@ -1,0 +1,1366 @@
+{
+  "craft_history": [
+    {
+      "at": 1797768000,
+      "item": 18424,
+      "lot": 1,
+      "price": 39000,
+      "source": "manual"
+    },
+    {
+      "at": 1797854400,
+      "item": 18424,
+      "lot": 1,
+      "price": 40500,
+      "source": "manual"
+    },
+    {
+      "at": 1797940800,
+      "item": 18424,
+      "lot": 1,
+      "price": 38000,
+      "source": "manual"
+    },
+    {
+      "at": 1798027200,
+      "item": 18424,
+      "lot": 1,
+      "price": 44000,
+      "source": "manual"
+    },
+    {
+      "at": 1798113600,
+      "item": 18424,
+      "lot": 1,
+      "price": 43000,
+      "source": "manual"
+    },
+    {
+      "at": 1798200000,
+      "item": 18424,
+      "lot": 1,
+      "price": 41500,
+      "source": "manual"
+    },
+    {
+      "at": 1798200000,
+      "item": 18424,
+      "lot": 1,
+      "price": 41500,
+      "source": "manual"
+    }
+  ],
+  "craft_prefs": {
+    "basket": {
+      "18424": 2
+    },
+    "followed": [
+      18424,
+      2469
+    ],
+    "job": {
+      "cap": 30,
+      "from": 80,
+      "job": 16,
+      "resale": true,
+      "to": 84
+    },
+    "jobLevels": {},
+    "oldAfter": 24,
+    "onlyMyJobs": false,
+    "server": "",
+    "stock": {
+      "18368": 5
+    },
+    "tax": 200,
+    "yields": {}
+  },
+  "craft_ranking": [
+    {
+      "average": null,
+      "craft": {
+        "craft": true,
+        "estimated": false,
+        "lots": [],
+        "missing": 0,
+        "old": true,
+        "oldest": 1797940800,
+        "total": 23960
+      },
+      "craftable": true,
+      "decision": "craft",
+      "feasible": true,
+      "followed": true,
+      "inBasket": 2,
+      "ingredients": [
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [
+              [
+                1,
+                11
+              ]
+            ],
+            "missing": 0,
+            "old": false,
+            "oldest": 1798200000,
+            "total": 9020
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 59653,
+            "id": 18368,
+            "kind": "Peau",
+            "level": 80,
+            "name": "Écailles d'Ouroboulos"
+          },
+          "quantity": 11
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [
+              [
+                1,
+                2
+              ]
+            ],
+            "missing": 0,
+            "old": false,
+            "oldest": 1798200000,
+            "total": 2900
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 15947,
+            "id": 18367,
+            "kind": "Ressource diverse",
+            "level": 80,
+            "name": "Boule de Boulépique"
+          },
+          "quantity": 2
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [
+              [
+                1,
+                3
+              ]
+            ],
+            "missing": 0,
+            "old": true,
+            "oldest": 1797940800,
+            "total": 180
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 48691,
+            "id": 18366,
+            "kind": "Poudre",
+            "level": 80,
+            "name": "Sable Fin"
+          },
+          "quantity": 3
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [
+              [
+                1,
+                5
+              ]
+            ],
+            "missing": 0,
+            "old": false,
+            "oldest": 1798200000,
+            "total": 11500
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 107738,
+            "id": 18371,
+            "kind": "Carapace",
+            "level": 80,
+            "name": "Carapace du Mantiscore"
+          },
+          "quantity": 5
+        },
+        {
+          "cost": {
+            "craft": true,
+            "estimated": false,
+            "lots": [],
+            "missing": 0,
+            "old": false,
+            "oldest": 1798200000,
+            "total": 360
+          },
+          "item": {
+            "craftable": true,
+            "equipment": false,
+            "icon": 26018,
+            "id": 2543,
+            "kind": "Substrat",
+            "level": 80,
+            "name": "Substrat de Fascine"
+          },
+          "quantity": 2
+        }
+      ],
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9321,
+        "id": 18424,
+        "kind": "Anneau",
+        "level": 80,
+        "name": "Anneau Ouroboulos"
+      },
+      "job": "Bijoutier",
+      "makes": 1,
+      "margin": 6974,
+      "offers": [
+        {
+          "at": 1798200000,
+          "lot": 1,
+          "price": 41500
+        }
+      ],
+      "price": {
+        "at": 1798200000,
+        "lot": 1,
+        "price": 41500
+      },
+      "priceEstimated": false,
+      "priceOld": false,
+      "profit": 16710,
+      "saving": 17540,
+      "toVerify": []
+    },
+    {
+      "average": null,
+      "craft": {
+        "craft": true,
+        "estimated": false,
+        "lots": [],
+        "missing": 8,
+        "old": false,
+        "oldest": null,
+        "total": 0
+      },
+      "craftable": true,
+      "decision": "incomplete",
+      "feasible": true,
+      "followed": true,
+      "inBasket": 0,
+      "ingredients": [
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110042,
+            "id": 757,
+            "kind": "Gelée",
+            "level": 54,
+            "name": "Gelée Bleuet"
+          },
+          "quantity": 50
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110040,
+            "id": 368,
+            "kind": "Gelée",
+            "level": 58,
+            "name": "Gelée à la Fraise"
+          },
+          "quantity": 50
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110041,
+            "id": 369,
+            "kind": "Gelée",
+            "level": 56,
+            "name": "Gelée à la Menthe"
+          },
+          "quantity": 50
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110490,
+            "id": 2436,
+            "kind": "Gelée",
+            "level": 60,
+            "name": "Gelée Citron"
+          },
+          "quantity": 20
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110491,
+            "id": 2437,
+            "kind": "Gelée",
+            "level": 60,
+            "name": "Gelée Citron Royale"
+          },
+          "quantity": 2
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110409,
+            "id": 2242,
+            "kind": "Gelée",
+            "level": 60,
+            "name": "Gelée Fraise Royale"
+          },
+          "quantity": 2
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110407,
+            "id": 370,
+            "kind": "Gelée",
+            "level": 60,
+            "name": "Gelée Bleuet Royale"
+          },
+          "quantity": 2
+        },
+        {
+          "cost": {
+            "craft": false,
+            "estimated": false,
+            "lots": [],
+            "missing": 1,
+            "old": false,
+            "oldest": null,
+            "total": 0
+          },
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 110408,
+            "id": 2241,
+            "kind": "Gelée",
+            "level": 60,
+            "name": "Gelée Menthe Royale"
+          },
+          "quantity": 2
+        }
+      ],
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9047,
+        "id": 2469,
+        "kind": "Anneau",
+        "level": 60,
+        "name": "Gelano"
+      },
+      "job": "Bijoutier",
+      "makes": 1,
+      "margin": null,
+      "offers": [],
+      "price": null,
+      "priceEstimated": false,
+      "priceOld": false,
+      "profit": null,
+      "saving": null,
+      "toVerify": []
+    }
+  ],
+  "craft_search": [
+    {
+      "craftable": true,
+      "equipment": true,
+      "icon": 17374,
+      "id": 18423,
+      "kind": "Cape",
+      "level": 78,
+      "name": "Cape Ouroboulos"
+    },
+    {
+      "craftable": true,
+      "equipment": true,
+      "icon": 9321,
+      "id": 18424,
+      "kind": "Anneau",
+      "level": 80,
+      "name": "Anneau Ouroboulos"
+    },
+    {
+      "craftable": true,
+      "equipment": true,
+      "icon": 11317,
+      "id": 18425,
+      "kind": "Bottes",
+      "level": 83,
+      "name": "Bottes Ouroboulos"
+    }
+  ],
+  "craft_sheet": {
+    "average": null,
+    "craft": {
+      "craft": true,
+      "estimated": false,
+      "lots": [],
+      "missing": 0,
+      "old": true,
+      "oldest": 1797940800,
+      "total": 23960
+    },
+    "craftable": true,
+    "decision": "craft",
+    "feasible": true,
+    "followed": true,
+    "inBasket": 2,
+    "ingredients": [
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              11
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 9020
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 59653,
+          "id": 18368,
+          "kind": "Peau",
+          "level": 80,
+          "name": "Écailles d'Ouroboulos"
+        },
+        "quantity": 11
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              2
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 2900
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 15947,
+          "id": 18367,
+          "kind": "Ressource diverse",
+          "level": 80,
+          "name": "Boule de Boulépique"
+        },
+        "quantity": 2
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              3
+            ]
+          ],
+          "missing": 0,
+          "old": true,
+          "oldest": 1797940800,
+          "total": 180
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 48691,
+          "id": 18366,
+          "kind": "Poudre",
+          "level": 80,
+          "name": "Sable Fin"
+        },
+        "quantity": 3
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              5
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 11500
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 107738,
+          "id": 18371,
+          "kind": "Carapace",
+          "level": 80,
+          "name": "Carapace du Mantiscore"
+        },
+        "quantity": 5
+      },
+      {
+        "cost": {
+          "craft": true,
+          "estimated": false,
+          "lots": [],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 360
+        },
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 26018,
+          "id": 2543,
+          "kind": "Substrat",
+          "level": 80,
+          "name": "Substrat de Fascine"
+        },
+        "quantity": 2
+      }
+    ],
+    "item": {
+      "craftable": true,
+      "equipment": true,
+      "icon": 9321,
+      "id": 18424,
+      "kind": "Anneau",
+      "level": 80,
+      "name": "Anneau Ouroboulos"
+    },
+    "job": "Bijoutier",
+    "makes": 1,
+    "margin": 6974,
+    "offers": [
+      {
+        "at": 1798200000,
+        "lot": 1,
+        "price": 41500
+      }
+    ],
+    "price": {
+      "at": 1798200000,
+      "lot": 1,
+      "price": 41500
+    },
+    "priceEstimated": false,
+    "priceOld": false,
+    "profit": 16710,
+    "saving": 17540,
+    "toVerify": []
+  },
+  "craft_shopping": {
+    "basket": [
+      {
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "quantity": 2
+      }
+    ],
+    "buy": [
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              4
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 360
+        },
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 95006,
+          "id": 16493,
+          "kind": "Planche",
+          "level": 80,
+          "name": "Planche à Repasser"
+        },
+        "quantity": 4
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              4
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 360
+        },
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 12002,
+          "id": 7652,
+          "kind": "Préparation",
+          "level": 30,
+          "name": "Potion de Souvenir"
+        },
+        "quantity": 4
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              10
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 23000
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 107738,
+          "id": 18371,
+          "kind": "Carapace",
+          "level": 80,
+          "name": "Carapace du Mantiscore"
+        },
+        "quantity": 10
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              6
+            ]
+          ],
+          "missing": 0,
+          "old": true,
+          "oldest": 1797940800,
+          "total": 360
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 48691,
+          "id": 18366,
+          "kind": "Poudre",
+          "level": 80,
+          "name": "Sable Fin"
+        },
+        "quantity": 6
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              4
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 5800
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 15947,
+          "id": 18367,
+          "kind": "Ressource diverse",
+          "level": 80,
+          "name": "Boule de Boulépique"
+        },
+        "quantity": 4
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [
+            [
+              1,
+              17
+            ]
+          ],
+          "missing": 0,
+          "old": false,
+          "oldest": 1798200000,
+          "total": 13940
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 59653,
+          "id": 18368,
+          "kind": "Peau",
+          "level": 80,
+          "name": "Écailles d'Ouroboulos"
+        },
+        "quantity": 17
+      }
+    ],
+    "craft": [
+      {
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 26018,
+          "id": 2543,
+          "kind": "Substrat",
+          "level": 80,
+          "name": "Substrat de Fascine"
+        },
+        "quantity": 4
+      },
+      {
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "quantity": 2
+      }
+    ],
+    "estimated": false,
+    "missing": 0,
+    "old": true,
+    "stock": {
+      "18368": 5
+    },
+    "total": 43820
+  },
+  "incomplete": {
+    "average": null,
+    "craft": {
+      "craft": true,
+      "estimated": false,
+      "lots": [],
+      "missing": 8,
+      "old": false,
+      "oldest": null,
+      "total": 0
+    },
+    "craftable": true,
+    "decision": "incomplete",
+    "feasible": true,
+    "followed": true,
+    "inBasket": 0,
+    "ingredients": [
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110042,
+          "id": 757,
+          "kind": "Gelée",
+          "level": 54,
+          "name": "Gelée Bleuet"
+        },
+        "quantity": 50
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110040,
+          "id": 368,
+          "kind": "Gelée",
+          "level": 58,
+          "name": "Gelée à la Fraise"
+        },
+        "quantity": 50
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110041,
+          "id": 369,
+          "kind": "Gelée",
+          "level": 56,
+          "name": "Gelée à la Menthe"
+        },
+        "quantity": 50
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110490,
+          "id": 2436,
+          "kind": "Gelée",
+          "level": 60,
+          "name": "Gelée Citron"
+        },
+        "quantity": 20
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110491,
+          "id": 2437,
+          "kind": "Gelée",
+          "level": 60,
+          "name": "Gelée Citron Royale"
+        },
+        "quantity": 2
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110409,
+          "id": 2242,
+          "kind": "Gelée",
+          "level": 60,
+          "name": "Gelée Fraise Royale"
+        },
+        "quantity": 2
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110407,
+          "id": 370,
+          "kind": "Gelée",
+          "level": 60,
+          "name": "Gelée Bleuet Royale"
+        },
+        "quantity": 2
+      },
+      {
+        "cost": {
+          "craft": false,
+          "estimated": false,
+          "lots": [],
+          "missing": 1,
+          "old": false,
+          "oldest": null,
+          "total": 0
+        },
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 110408,
+          "id": 2241,
+          "kind": "Gelée",
+          "level": 60,
+          "name": "Gelée Menthe Royale"
+        },
+        "quantity": 2
+      }
+    ],
+    "item": {
+      "craftable": true,
+      "equipment": true,
+      "icon": 9047,
+      "id": 2469,
+      "kind": "Anneau",
+      "level": 60,
+      "name": "Gelano"
+    },
+    "job": "Bijoutier",
+    "makes": 1,
+    "margin": null,
+    "offers": [],
+    "price": null,
+    "priceEstimated": false,
+    "priceOld": false,
+    "profit": null,
+    "saving": null,
+    "toVerify": []
+  },
+  "job_plan": {
+    "cost": 119700,
+    "estimated": false,
+    "goal": {
+      "cap": 30,
+      "from": 80,
+      "job": 16,
+      "resale": true,
+      "to": 84
+    },
+    "incomplete": 365,
+    "jobs": [
+      [
+        26,
+        "Alchimiste"
+      ],
+      [
+        1,
+        "Base"
+      ],
+      [
+        16,
+        "Bijoutier"
+      ],
+      [
+        65,
+        "Bricoleur"
+      ],
+      [
+        2,
+        "Bûcheron"
+      ],
+      [
+        41,
+        "Chasseur"
+      ],
+      [
+        15,
+        "Cordonnier"
+      ],
+      [
+        79,
+        "Éleveur"
+      ],
+      [
+        60,
+        "Façonneur"
+      ],
+      [
+        11,
+        "Forgeron"
+      ],
+      [
+        24,
+        "Mineur"
+      ],
+      [
+        28,
+        "Paysan"
+      ],
+      [
+        36,
+        "Pêcheur"
+      ],
+      [
+        13,
+        "Sculpteur"
+      ],
+      [
+        27,
+        "Tailleur"
+      ]
+    ],
+    "old": true,
+    "reached": 84,
+    "resale": 203350,
+    "steps": [
+      {
+        "count": 5,
+        "from": 80,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "to": 84
+      }
+    ],
+    "toCheck": [
+      {
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 40658,
+          "id": 746,
+          "kind": "Alliage",
+          "level": 40,
+          "name": "Ébonite"
+        },
+        "recipes": 46
+      },
+      {
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 12729,
+          "id": 12745,
+          "kind": "Substrat",
+          "level": 40,
+          "name": "Substrat de Bocage"
+        },
+        "recipes": 33
+      },
+      {
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 26017,
+          "id": 2540,
+          "kind": "Substrat",
+          "level": 60,
+          "name": "Substrat de Futaie"
+        },
+        "recipes": 27
+      },
+      {
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 40659,
+          "id": 748,
+          "kind": "Alliage",
+          "level": 60,
+          "name": "Magnésite"
+        },
+        "recipes": 21
+      },
+      {
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 15290,
+          "id": 12737,
+          "kind": "Galet",
+          "level": 50,
+          "name": "Galet cramoisi"
+        },
+        "recipes": 15
+      },
+      {
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 40487,
+          "id": 749,
+          "kind": "Alliage",
+          "level": 80,
+          "name": "Bakélélite"
+        },
+        "recipes": 14
+      },
+      {
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 47011,
+          "id": 8738,
+          "kind": "Os",
+          "level": 50,
+          "name": "Sacrum magistral"
+        },
+        "recipes": 14
+      },
+      {
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 15445,
+          "id": 2294,
+          "kind": "Ressource diverse",
+          "level": 38,
+          "name": "Viscères de Scarafeuille"
+        },
+        "recipes": 13
+      },
+      {
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 15568,
+          "id": 2558,
+          "kind": "Ressource diverse",
+          "level": 44,
+          "name": "Blop mort"
+        },
+        "recipes": 12
+      },
+      {
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 36013,
+          "id": 9388,
+          "kind": "Plante",
+          "level": 60,
+          "name": "Feuille de Blop Royal"
+        },
+        "recipes": 12
+      },
+      {
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 104213,
+          "id": 1456,
+          "kind": "Aile",
+          "level": 38,
+          "name": "Ailes de Scarafeuille Blanc"
+        },
+        "recipes": 11
+      },
+      {
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 47696,
+          "id": 13096,
+          "kind": "Os",
+          "level": 40,
+          "name": "Fémur du Chafer Rōnin"
+        },
+        "recipes": 11
+      }
+    ]
+  },
+  "now": 1798200000,
+  "resource": {
+    "average": null,
+    "craft": {
+      "craft": false,
+      "estimated": false,
+      "lots": [
+        [
+          1,
+          1
+        ]
+      ],
+      "missing": 0,
+      "old": false,
+      "oldest": 1798200000,
+      "total": 820
+    },
+    "craftable": false,
+    "decision": "buy",
+    "feasible": true,
+    "followed": false,
+    "inBasket": 0,
+    "ingredients": [],
+    "item": {
+      "craftable": false,
+      "equipment": false,
+      "icon": 59653,
+      "id": 18368,
+      "kind": "Peau",
+      "level": 80,
+      "name": "Écailles d'Ouroboulos"
+    },
+    "job": "",
+    "makes": 1,
+    "margin": null,
+    "offers": [
+      {
+        "at": 1798200000,
+        "lot": 1,
+        "price": 820
+      }
+    ],
+    "price": {
+      "at": 1798200000,
+      "lot": 1,
+      "price": 820
+    },
+    "priceEstimated": false,
+    "priceOld": false,
+    "profit": null,
+    "saving": null,
+    "toVerify": []
+  }
+}

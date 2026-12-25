@@ -6,14 +6,33 @@ mod commands;
 mod panels;
 #[cfg(windows)]
 mod tray;
+#[cfg(windows)]
+mod workshop;
 
 #[cfg(not(windows))]
 fn main() {
     eprintln!("ModuloFus fonctionne seulement sous Windows.");
 }
 
+/// Note l'erreur dans `%APPDATA%\\fr.modulofus.app\\erreurs.txt` et l'affiche, même sans interface.
+#[cfg(windows)]
+pub fn report(text: &str) {
+    use std::io::Write;
+    let mut place = String::new();
+    if let Some(folder) = std::env::var_os("APPDATA").map(|d| std::path::Path::new(&d).join("fr.modulofus.app")) {
+        let _ = std::fs::create_dir_all(&folder);
+        let path = folder.join("erreurs.txt");
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
+        if file.and_then(|mut f| writeln!(f, "{text}")).is_ok() {
+            place = format!("\n\nNoté dans : {}", path.display());
+        }
+    }
+    modulofus_win::game::alert(&format!("{text}{place}"));
+}
+
 #[cfg(windows)]
 fn main() {
+    std::panic::set_hook(Box::new(|info| report(&format!("ModuloFus a rencontré une erreur : {info}"))));
     use modulofus_win::engine::{App, AppState, Ui};
     use std::sync::Arc;
     use tauri::{AppHandle, Emitter, Manager};
@@ -53,11 +72,28 @@ fn main() {
             commands::import_settings,
             commands::dismiss_warning,
             commands::diagnostic,
+            workshop::craft_prefs,
+            workshop::craft_set_prefs,
+            workshop::craft_search,
+            workshop::craft_sheet,
+            workshop::craft_history,
+            workshop::craft_set_price,
+            workshop::craft_ranking,
+            workshop::craft_follow,
+            workshop::craft_shopping,
+            workshop::craft_set_basket,
+            workshop::craft_set_stock,
+            workshop::job_plan,
         ])
         .setup(|tauri_app| {
             let handle = tauri_app.handle().clone();
-            let path = handle.path().app_config_dir()?.join("settings.json");
-            let app = App::start(Windows(handle.clone()), path);
+            let folder = handle.path().app_config_dir()?;
+            let app = App::start(Windows(handle.clone()), folder.join("settings.json"));
+            let (shop, warning) = modulofus_core::workshop::Workshop::open(&folder);
+            tauri_app.manage(workshop::Shop(std::sync::Mutex::new(shop)));
+            if let Some(warning) = warning {
+                app.warn(warning);
+            }
             tauri_app.manage(app.clone());
             tray::create(&handle, &app)?;
             panels::apply_all(&handle, &app);
@@ -68,7 +104,10 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("ModuloFus n'a pas pu démarrer")
+        .unwrap_or_else(|e| {
+            report(&format!("ModuloFus n'a pas pu démarrer : {e}"));
+            std::process::exit(1);
+        })
         .run(|handle, event| match event {
             // Toutes les fenêtres masquées : l'appli reste près de l'horloge.
             tauri::RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),

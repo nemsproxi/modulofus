@@ -40,7 +40,7 @@
           {/if}
           <button class="grow link" onclick={() => backend.invoke('activate', { id: a.id })}>{a.name ?? 'Non connecté'}</button>
           {#if a.minimized}<span class="mut">réduite</span>{/if}
-          {#if app.repeat && a.name}
+          {#if a.name}
             <input type="checkbox" aria-label={`Répéter sur ${a.name}`} title={`Répéter sur ${a.name}`} checked={a.checked}
               onchange={(e) => backend.invoke('set_checked', { name: a.name, on: e.currentTarget.checked })} />
           {/if}
