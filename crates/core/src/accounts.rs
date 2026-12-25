@@ -17,6 +17,18 @@ pub struct Account {
     pub minimized: bool,
 }
 
+/// Dofus 3 seulement, d'après le nom du programme.
+pub fn is_dofus(process: &str) -> bool {
+    let name = process.to_lowercase();
+    name.starts_with("dofus") && !name.contains("retro") && !name.contains("touch")
+}
+
+/// Nouvel ordre des comptes connectés, suivi des personnages absents pour ne pas les oublier.
+pub fn merge_order(old: &[String], names: Vec<String>) -> Vec<String> {
+    let absent: Vec<String> = old.iter().filter(|n| !names.contains(n)).cloned().collect();
+    names.into_iter().chain(absent).collect()
+}
+
 /// Le titre commence par le nom du personnage, ou par « Dofus » avant la connexion.
 pub fn character_name(title: &str) -> Option<String> {
     let name = title.split(" - ").next().unwrap_or_default().trim();
@@ -95,6 +107,18 @@ mod tests {
         let a = sort_accounts(vec![w(8, "Dofus"), w(5, "Dofus")], &[]);
         assert_eq!(ids(&a), [5, 8]);
         assert_eq!(step(&a, Some(5), None, true), Some(8));
+    }
+    #[test]
+    fn reconnait_le_programme() {
+        assert!(is_dofus("Dofus.exe") && is_dofus("dofus-beta.exe"));
+        for other in ["Dofus Retro.exe", "DofusTouch.exe", "Ankama Launcher.exe", "modulofus.exe"] {
+            assert!(!is_dofus(other), "{other}");
+        }
+    }
+    #[test]
+    fn l_ordre_garde_les_absents() {
+        let old = ["A".to_string(), "B".into(), "C".into()];
+        assert_eq!(merge_order(&old, vec!["C".into(), "A".into()]), ["C", "A", "B"]);
     }
     #[test]
     fn aucun_compte() {

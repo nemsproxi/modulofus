@@ -1,0 +1,186 @@
+//! Fenêtres de ModuloFus : la principale et une par module.
+
+use crate::state::App;
+use modulofus_core::geometry::{bring_back, Rect};
+use modulofus_core::settings::{ModuleId, PanelState, Settings};
+use modulofus_win::{game, snap};
+use std::sync::Arc;
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+
+pub const LAUNCHER: &str = "launcher";
+const MAX_HEIGHT: f64 = 680.0;
+
+pub fn label(id: ModuleId) -> &'static str {
+    match id {
+        ModuleId::Windows => "windows",
+        ModuleId::Craft => "craft",
+        ModuleId::Jobs => "jobs",
+        ModuleId::Ganymede => "ganymede",
+    }
+}
+
+fn module(label: &str) -> Option<ModuleId> {
+    ModuleId::ALL.into_iter().find(|id| self::label(*id) == label)
+}
+
+fn panel<'a>(s: &'a mut Settings, label: &str) -> Option<&'a mut PanelState> {
+    match module(label) {
+        Some(id) => s.panels.get_mut(&id),
+        None => (label == LAUNCHER).then_some(&mut s.launcher),
+    }
+}
+
+fn width(label: &str) -> f64 {
+    match label {
+        LAUNCHER => 256.0,
+        "windows" => 280.0,
+        _ => 340.0,
+    }
+}
+
+/// Place de départ, à côté de la fenêtre principale.
+fn first_place(label: &str, scale: f64) -> (i32, i32) {
+    let main = game::screens().first().copied().unwrap_or(Rect { x: 0, y: 0, w: 1280, h: 720 });
+    let px = |v: f64| (v * scale).round() as i32;
+    let x = if label == LAUNCHER { 16.0 } else { 16.0 + width(LAUNCHER) };
+    (main.x + px(x), main.y + px(16.0))
+}
+
+/// Ouvre la fenêtre, ou l'affiche si elle existe déjà.
+pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()> {
+    if let Some(window) = handle.get_webview_window(label) {
+        return window.show();
+    }
+    let mut settings = app.settings();
+    let Some(state) = panel(&mut settings, label).cloned() else { return Ok(()) };
+    let window = WebviewWindowBuilder::new(handle, label, WebviewUrl::default())
+        .title("ModuloFus")
+        .inner_size(width(label), 200.0)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .skip_taskbar(label != LAUNCHER)
+        .always_on_top(state.pinned)
+        .visible(false)
+        .build()?;
+    let (x, y) = match state.rect {
+        Some(r) => {
+            let r = bring_back(r, &game::screens());
+            (r.x, r.y)
+        }
+        None => first_place(label, window.scale_factor()?),
+    };
+    window.set_position(PhysicalPosition::new(x, y))?;
+    let id = window.hwnd()?.0 as isize;
+    let leader = label == LAUNCHER;
+    window.run_on_main_thread(move || snap::attach(id, leader))?;
+    let (app, name) = (app.clone(), label.to_string());
+    let own = window.clone();
+    window.on_window_event(move |event| match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            // Windows place une fenêtre réduite en (-32000, -32000) : on ne retient pas cet endroit.
+            if own.is_visible().unwrap_or(false) && !own.is_minimized().unwrap_or(true) {
+                if let Some(rect) = snap::rect(id) {
+                    app.remember(|s| {
+                        if let Some(p) = panel(s, &name) {
+                            p.rect = Some(rect);
+                        }
+                    });
+                }
+            }
+        }
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            hide(&own, &app);
+        }
+        _ => {}
+    });
+    window.show()
+}
+
+/// La croix masque la fenêtre : le module continue.
+pub fn hide(window: &WebviewWindow, app: &Arc<App>) {
+    let _ = window.hide();
+    if module(window.label()).is_some() {
+        app.change(|s| {
+            if let Some(p) = panel(s, window.label()) {
+                p.visible = false;
+            }
+        });
+    }
+}
+
+pub fn show_module(handle: &AppHandle, app: &Arc<App>, id: ModuleId) {
+    app.change(|s| {
+        if let Some(p) = s.panels.get_mut(&id) {
+            p.visible = true;
+        }
+    });
+    let _ = show(handle, app, label(id));
+}
+
+pub fn set_enabled(handle: &AppHandle, app: &Arc<App>, id: ModuleId, on: bool) {
+    app.change(|s| {
+        if let Some(p) = s.panels.get_mut(&id) {
+            p.enabled = on;
+            p.visible = true;
+        }
+    });
+    app.update_hooks();
+    if on {
+        let _ = show(handle, app, label(id));
+    } else if let Some(window) = handle.get_webview_window(label(id)) {
+        let _ = window.destroy();
+    }
+}
+
+pub fn set_pinned(handle: &AppHandle, app: &Arc<App>, label: &str, on: bool) {
+    app.change(|s| {
+        if let Some(p) = panel(s, label) {
+            p.pinned = on;
+        }
+    });
+    if let Some(window) = handle.get_webview_window(label) {
+        let _ = window.set_always_on_top(on);
+    }
+}
+
+/// Ajuste la hauteur au contenu.
+pub fn fit(window: &WebviewWindow, height: f64) {
+    let _ = window.set_size(LogicalSize::new(width(window.label()), height.clamp(40.0, MAX_HEIGHT)));
+}
+
+/// Met toutes les fenêtres en accord avec les réglages, au lancement et après un import.
+pub fn apply_all(handle: &AppHandle, app: &Arc<App>) {
+    let _ = show(handle, app, LAUNCHER);
+    for (id, state) in app.settings().panels {
+        let existing = handle.get_webview_window(label(id));
+        if state.enabled && state.visible {
+            let _ = show(handle, app, label(id));
+        } else if let Some(window) = existing {
+            let _ = window.destroy();
+        }
+    }
+    for (label, window) in handle.webview_windows() {
+        if let Some(p) = panel(&mut app.settings(), &label) {
+            let _ = window.set_always_on_top(p.pinned);
+            if let Some(r) = p.rect {
+                let r = bring_back(r, &game::screens());
+                let _ = window.set_position(PhysicalPosition::new(r.x, r.y));
+            }
+        }
+    }
+}
+
+/// Un écran a été débranché ou changé : aucune fenêtre ne doit rester hors de vue.
+pub fn rescue(handle: &AppHandle) {
+    let screens = game::screens();
+    for window in handle.webview_windows().into_values() {
+        let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { continue };
+        let back = bring_back(rect, &screens);
+        if back != rect && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true) {
+            let _ = window.set_position(PhysicalPosition::new(back.x, back.y));
+        }
+    }
+}
