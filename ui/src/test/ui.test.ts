@@ -35,7 +35,7 @@ test("le nom d'un module rouvre sa fenêtre", async () => {
 })
 test('chaque module a son interrupteur', () => {
   show(Launcher)
-  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Prix & craft', 'Métiers', 'Ganymède', 'Pense-bête', 'Minuteurs'])
+  expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Fenêtres & souris', 'Prix & craft', 'Métiers', 'Ganymède', 'Déplacements', 'Almanax', 'Archimonstres', 'Pense-bête', 'Minuteurs'])
 })
 test('la croix masque sans couper le module', async () => {
   show(WindowsModule)

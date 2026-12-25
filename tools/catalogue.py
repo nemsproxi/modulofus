@@ -2,7 +2,7 @@
 """Fabrique crates/core/data/catalogue.json à partir des fichiers de dofusdude (dofus3-main).
 
 Usage : python3 -I tools/catalogue.py VERSION DOSSIER
-DOSSIER contient MAPPED_ITEMS.json, items.json, recipes.json, jobs.json et fr.json de cette version.
+DOSSIER contient MAPPED_ITEMS.json, MAPPED_ALMANAX.json, items.json, recipes.json, jobs.json et fr.json de cette version.
 """
 import json
 import sys
@@ -26,6 +26,8 @@ french = load("fr.json")
 french = french.get("entries", french)
 
 used = {r["resultId"] for r in recipes} | {i for r in recipes for i in r["ingredientIds"]["Array"]}
+# Les offrandes de l'Almanax ont aussi un prix à suivre.
+used |= {a["offering"]["itemId"] for a in load("MAPPED_ALMANAX.json")} & mapped.keys()
 kinds = sorted({mapped[i]["type"]["name"]["fr"] for i in used})
 out = {
     "version": version,

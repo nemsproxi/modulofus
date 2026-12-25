@@ -11,6 +11,9 @@
     { id: 'craft', name: 'Prix & craft' },
     { id: 'jobs', name: 'Métiers' },
     { id: 'ganymede', name: 'Ganymède' },
+    { id: 'travel', name: 'Déplacements' },
+    { id: 'almanax', name: 'Almanax' },
+    { id: 'archi', name: 'Archimonstres' },
     { id: 'notes', name: 'Pense-bête' },
     { id: 'timers', name: 'Minuteurs' },
   ]

@@ -34,7 +34,7 @@ h3 { font-size: 13px; font-weight: 650; color: var(--mut); margin: 12px 0 2px; }
 .price.none { color: var(--warn); border-color: var(--warn); }
 .price.old { border-bottom-style: dashed; border-color: var(--warn); }
 .sum { display: flex; justify-content: space-between; margin: 6px 0; font-size: 16px; }
-.toast { position: sticky; bottom: 0; margin: 8px 0 0; padding: 6px 10px; background: #eef0e2; color: #20251f; border-radius: 4px; font-weight: 600; }
+.toast { z-index: 1; position: sticky; bottom: 0; margin: 8px 0 0; padding: 6px 10px; background: #eef0e2; color: #20251f; border-radius: 4px; font-weight: 600; }
 .tabs { display: flex; gap: 14px; margin-bottom: 8px; border-bottom: 1px solid var(--edge); }
 .tabs button { padding: 6px 0; color: var(--mut); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs button[aria-selected='true'] { color: var(--ink); border-color: var(--ac); }

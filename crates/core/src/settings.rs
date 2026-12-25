@@ -16,16 +16,22 @@ pub enum ModuleId {
     Ganymede,
     Notes,
     Timers,
+    Travel,
+    Almanax,
+    Archi,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 6] = [
+    pub const ALL: [ModuleId; 9] = [
         ModuleId::Windows,
         ModuleId::Craft,
         ModuleId::Jobs,
         ModuleId::Ganymede,
         ModuleId::Notes,
         ModuleId::Timers,
+        ModuleId::Travel,
+        ModuleId::Almanax,
+        ModuleId::Archi,
     ];
 }
 

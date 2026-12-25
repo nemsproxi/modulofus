@@ -48,6 +48,20 @@ fn main() {
         "craft_shopping": w.shopping(now),
         "job_plan": w.job(now),
         "craft_jobs": w.jobs(),
+        "craft_costs": w.costs(&[(scale, 4), (gelano, 1), (sub, 2), (ring, 1), (scale, 9), (scale, 1), (scale, 2)], now),
+        "desk_get": {
+            "notes": "Rendez-vous guilde 21 h",
+            "tasks": [
+                { "id": 1, "text": "Almanax", "repeat": "daily", "doneOn": null },
+                { "id": 2, "text": "Avis de recherche", "repeat": "weekly", "doneOn": null },
+            ],
+            "timers": [
+                { "id": 3, "text": "Enclos", "seconds": 5400, "endsAt": 4_102_444_800i64, "rang": false },
+                { "id": 4, "text": "Four", "seconds": 600, "endsAt": null, "rang": true },
+            ],
+            "favorites": [],
+            "captures": { "Kiwi-Bleu": [2354, 2312] },
+        },
     });
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();

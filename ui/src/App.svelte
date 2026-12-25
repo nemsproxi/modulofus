@@ -1,20 +1,29 @@
 <script lang="ts">
   import { listen } from '@tauri-apps/api/event'
-  import { onMount } from 'svelte'
+  import { onMount, type Component } from 'svelte'
   import { backend, inTauri, sample, type AppState } from './api'
-  import CraftModule from './lib/CraftModule.svelte'
-  import GanymedeModule from './lib/GanymedeModule.svelte'
-  import JobsModule from './lib/JobsModule.svelte'
-  import Launcher from './lib/Launcher.svelte'
-  import NotesModule from './lib/NotesModule.svelte'
-  import TimersModule from './lib/TimersModule.svelte'
-  import WindowsModule from './lib/WindowsModule.svelte'
 
   let { label }: { label: string } = $props()
   let app = $state.raw<AppState | null>(null)
   let page: HTMLElement
 
+  /** Chaque fenêtre ne charge que son module. */
+  const modules: Record<string, () => Promise<{ default: Component<{ state: AppState }> }>> = {
+    launcher: () => import('./lib/Launcher.svelte'),
+    windows: () => import('./lib/WindowsModule.svelte'),
+    craft: () => import('./lib/CraftModule.svelte'),
+    jobs: () => import('./lib/JobsModule.svelte'),
+    ganymede: () => import('./lib/GanymedeModule.svelte'),
+    travel: () => import('./lib/TravelModule.svelte'),
+    almanax: () => import('./lib/AlmanaxModule.svelte'),
+    archi: () => import('./lib/ArchiModule.svelte'),
+    notes: () => import('./lib/NotesModule.svelte'),
+    timers: () => import('./lib/TimersModule.svelte'),
+  }
+  let View = $state.raw<Component<{ state: AppState }> | null>(null)
+
   onMount(() => {
+    void (modules[label] ?? modules.launcher)().then((m) => (View = m.default))
     // Aperçu dans un navigateur : de vraies vues enregistrées remplacent le moteur.
     if (!inTauri) {
       if (import.meta.env.DEV) {
@@ -35,13 +44,5 @@
 
 <svelte:window oncontextmenu={(e) => e.preventDefault()} />
 <div bind:this={page}>
-  {#if app}
-    {#if label === 'windows'}<WindowsModule state={app} />
-    {:else if label === 'craft'}<CraftModule state={app} />
-    {:else if label === 'jobs'}<JobsModule state={app} />
-    {:else if label === 'ganymede'}<GanymedeModule state={app} />
-    {:else if label === 'notes'}<NotesModule state={app} />
-    {:else if label === 'timers'}<TimersModule state={app} />
-    {:else}<Launcher state={app} />{/if}
-  {/if}
+  {#if app && View}<View state={app} />{/if}
 </div>
