@@ -3,6 +3,10 @@
 ## 0.1.24
 - 12 fenêtres au lieu de 16. Recherche réunit la recherche, tes lieux et les quêtes. Où trouver réunit la récolte et le butin. Métiers devient un onglet de Bons plans, et Ganymède retrouve sa petite fenêtre
 - Recherche : sans rien taper, tes lieux et tes favoris sont là, prêts à copier
+- Prix à mettre : le prix copié disparaît dès que tu changes d'objet, de quantité ou de personnage. Tu ne peux plus coller par erreur celui d'avant
+- Stock plus juste : plusieurs objets brisés d'un coup, lots repris de l'HDV ou mis en vente depuis la banque
+- Plusieurs lots repris à la suite ne sont plus comptés comme vendus
+- Changer de personnage sans relancer Dofus ne mélange plus leurs prix et leur stock
 - Butin : 202 objets de plus, dont les consommables
 - Retirés : Tour de jeu, Archimonstres, et les onglets Grille et Retrait PA/PM des donjons. Si tu avais coché des archimonstres, la liste est enregistrée dans tes Documents, dans « ModuloFus - Archimonstres.txt »
 
