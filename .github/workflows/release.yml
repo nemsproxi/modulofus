@@ -56,7 +56,7 @@ jobs:
           cargo run -q -p modulofus-core --example tout_ouvert > "$folder/settings.json"
           target/release/modulofus.exe &
           sleep 40
-          cargo run -q -p modulofus-win --example fenetres -- 25
+          cargo run -q -p modulofus-win --example fenetres -- 26
           if test -s "$folder/erreurs.txt"; then cat "$folder/erreurs.txt"; exit 1; fi
           tasklist //FI "IMAGENAME eq modulofus.exe" | grep -i modulofus.exe
           taskkill //F //IM modulofus.exe
@@ -94,7 +94,7 @@ jobs:
         run: |
           for i in $(seq 18); do
             said=$(curl -sS "$SERVER/v1/version" || true)
-            if [ "$(jq -r .version <<< "$said")" = "$VERSION" ] && curl -sSf -o recu.exe "$SERVER/dl/$VERSION" && [ "$(sha256sum recu.exe | cut -d' ' -f1)" = "$(jq -r .sha256 <<< "$said")" ]; then
+            if [ "$(jq -r .version <<< "$said")" = "$VERSION" ] && curl -sSf -A ModuloFus -o recu.exe "$SERVER/dl/$VERSION" && [ "$(sha256sum recu.exe | cut -d' ' -f1)" = "$(jq -r .sha256 <<< "$said")" ]; then
               echo "En ligne et vérifiée : $VERSION"; exit 0
             fi
             sleep 10

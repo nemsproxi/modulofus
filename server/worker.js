@@ -132,7 +132,8 @@ async function latest(env) {
   return known?.length ? reply(known[0]) : refuse(404, 'aucune version')
 }
 
-async function download(name, env) {
+async function download(name, request, url, env) {
+  if (!(await allowed(name, request, url, env))) return new Response(null, { status: 302, headers: { location: '/latest', 'cache-control': 'no-store' } })
   // Une version pas encore annoncée n'est pas cherchée : son absence resterait en mémoire une heure.
   const known = await env.FILES.get('versions', { type: 'json', cacheTtl: 30 })
   if (!known?.some((v) => v.version === name)) return refuse(404, 'version introuvable')
@@ -140,7 +141,74 @@ async function download(name, env) {
   if (!file) return refuse(404, 'version introuvable')
   return new Response(file, { headers: {
     'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="ModuloFus_${name}_x64-setup.exe"`,
-    'cache-control': 'public, max-age=86400, immutable', 'x-content-type-options': 'nosniff',
+    'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
+  } })
+}
+
+const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
+const hash = async (text) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+/** Même durée que la réponse soit bonne ou non. */
+async function same(a, b) {
+  const [x, y] = [await hash(a), await hash(b)]
+  return x.reduce((odd, byte, i) => odd | (byte ^ y[i]), 0) === 0
+}
+
+/** Lien de téléchargement valable dix minutes, pour cette version seulement. */
+async function sign(name, until, env) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SALT), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const mark = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`dl|${name}|${until}`))
+  return [...new Uint8Array(mark)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Reçoit le mot de passe : ouvre le téléchargement, ou rend la page avec une explication. */
+async function unlock(request, env) {
+  if (!(await free('mot', request, env))) return page(env, 'Trop d’essais. Attends une minute.')
+  if (Number(request.headers.get('content-length') ?? 1001) > 1000) return refuse(413, 'trop long')
+  const word = (new URLSearchParams(await request.text()).get('mot') ?? '').trim()
+  if (!env.PASSWORD || !word || !(await same(word, env.PASSWORD))) return page(env, 'Raté. Demande le mot de passe à la personne qui t’a envoyé ce lien.')
+  const known = await env.FILES.get('versions', { type: 'json', cacheTtl: 30 })
+  if (!known?.length) return page(env, '')
+  const until = now() + 600
+  return new Response(null, { status: 303, headers: { location: `/dl/${known[0].version}?jusqua=${until}&cle=${await sign(known[0].version, until, env)}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
+}
+
+/** Un lien donné par `unlock`, ou une appli déjà installée qui se met à jour. */
+async function allowed(name, request, url, env) {
+  const until = Number(url.searchParams.get('jusqua'))
+  if (whole(until, now(), now() + 600) && (await same(url.searchParams.get('cle') ?? '', await sign(name, until, env)))) return true
+  return request.headers.get('user-agent') === 'ModuloFus'
+}
+
+/** Page à envoyer aux copains : toujours la dernière version, contre le mot de passe. */
+async function page(env, answer) {
+  const known = (await env.FILES.get('versions', { type: 'json', cacheTtl: 30 })) ?? []
+  const last = known[0]
+  const news = last ? last.notes.split('\n').map((l) => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean) : []
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModuloFus</title><meta name="description" content="Boîte à outils Windows pour Dofus 3"><meta name="robots" content="noindex">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px 20px;background:#141a16;color:#e9eee6;font:16px/1.55 system-ui,"Segoe UI",sans-serif}
+main{width:100%;max-width:520px}h1{margin:0;font-size:34px;letter-spacing:-.02em}h2{margin:32px 0 6px;font-size:16px}p{margin:6px 0}
+.mut,li{color:#a7b3a5}ul,ol{margin:0;padding-left:20px}li{margin:4px 0}
+.ask{margin:24px 0 10px;padding:18px 20px 20px;border-radius:8px;background:#c1e02b;color:#141a16;animation:in .25s ease-out}
+.ask label{display:block;margin-bottom:10px;font-size:19px;font-weight:700}.ask div{display:flex;gap:8px;flex-wrap:wrap}
+input,button{font:inherit;border:0;border-radius:6px;padding:11px 14px}input{flex:1;min-width:160px;background:#f7fae9;color:#141a16}
+button{background:#141a16;color:#e9eee6;font-weight:650;cursor:pointer;transition:transform .15s}button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid #141a16;outline-offset:2px}.ask p{margin:12px 0 0;font-weight:600}.no{animation:no .35s}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}@keyframes no{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<h1>ModuloFus</h1><p class="mut">Boîte à outils Windows pour Dofus 3 : prix, craft, récolte, donjons, quêtes, multicompte.</p>
+${last ? `<form class="ask${answer ? ' no' : ''}" action="/latest" method="post"><label for="mot">Quel est le mot magique ?</label><div><input id="mot" name="mot" type="password" autocomplete="off" autofocus required maxlength="100"><button>Télécharger</button></div>${answer ? `<p role="alert">${escape(answer)}</p>` : ''}</form><p class="mut">Version ${escape(last.version)}, Windows 10 ou 11, ${(last.size / 1048576).toFixed(1).replace('.', ',')} Mo. Les mises à jour se font ensuite toutes seules.</p>` : '<p>Aucune version pour l’instant.</p>'}
+<h2>À l’installation</h2><ol><li>Windows affiche « Windows a protégé votre ordinateur » : l’appli n’est pas signée.</li><li>Clique sur « Informations complémentaires », puis « Exécuter quand même ».</li></ol>
+${news.length ? `<h2>Nouveautés</h2><ul>${news.map((n) => `<li>${escape(n)}</li>`).join('')}</ul>` : ''}
+<h2>À savoir</h2><p class="mut">ModuloFus n’est pas lié à Ankama. L’écoute réseau, le clic partout et les prix de vente automatiques peuvent être vus comme des infractions et faire bannir un compte. À toi de choisir ce que tu actives.</p>
+</main></body></html>`
+  return new Response(html, { headers: {
+    'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   } })
 }
 
@@ -159,8 +227,10 @@ export default {
       if (route === 'GET /v1/prices') return await readPrices(request, url, env)
       if (route === 'GET /v1/version') return await latest(env)
       if (route === 'PUT /v1/version') return await publish(request, url, env, githubKeys)
+      if (route === 'GET /' || route === 'GET /latest') return await page(env, '')
+      if (route === 'POST /latest') return await unlock(request, env)
       const file = /^GET \/dl\/(\d+\.\d+\.\d+)$/.exec(route)
-      if (file) return await download(file[1], env)
+      if (file) return await download(file[1], request, url, env)
       return refuse(404, 'rien ici')
     } catch (error) {
       console.error(JSON.stringify({ route, error: String(error) }))

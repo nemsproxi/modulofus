@@ -674,6 +674,11 @@ impl Workshop {
         self.journal.set_shared(offers);
     }
 
+    /// Dernier prix reçu du jeu pour ce lot, sur le marché suivi. Jamais celui d'un autre joueur.
+    pub fn received(&self, item: ItemId, lot: u32) -> Option<u64> {
+        self.journal.history(item).iter().rev().find(|r| r.lot == lot && r.source == Source::Network)?.price
+    }
+
     /// Prix exacts reçus par le jeu.
     pub fn exact(&mut self, item: ItemId, offers: &BTreeMap<u32, Option<u64>>, average: Option<u64>, now: i64) -> Result<bool, String> {
         let gear = self.catalog.item(item).is_some_and(|i| i.equipment);

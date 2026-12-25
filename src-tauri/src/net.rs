@@ -79,6 +79,10 @@ impl Net {
     pub fn knows(&self, item: ItemId) -> bool {
         lock(&self.heard).offers.get(&item).is_some_and(|at| now() - at < 600)
     }
+    /// Offres de cet objet reçues depuis `since`.
+    pub fn heard_since(&self, item: ItemId, since: i64) -> bool {
+        lock(&self.heard).offers.get(&item).is_some_and(|at| *at >= since)
+    }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
     pub fn has_stock(&self) -> bool {
         !lock(&self.stocks).is_empty()

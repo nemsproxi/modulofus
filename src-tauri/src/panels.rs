@@ -11,6 +11,8 @@ pub const LAUNCHER: &str = "launcher";
 const HUNT: &str = "hunt";
 const HUNT_PAGE: &str = "https://dofusdb.fr/fr/tools/treasure-hunt";
 const HUNT_HEIGHT: f64 = 700.0;
+/// Retire de la page ce qui recouvre l'outil. Aucun consentement n'est donné à la place du joueur.
+const HUNT_CLEAN: &str = include_str!("chasse.js");
 const MAX_HEIGHT: f64 = 760.0;
 
 pub fn label(id: ModuleId) -> &'static str {
@@ -39,6 +41,7 @@ pub fn label(id: ModuleId) -> &'static str {
         ModuleId::Turn => "turn",
         ModuleId::Hunt => HUNT,
         ModuleId::Share => "share",
+        ModuleId::Sell => "sell",
     }
 }
 
@@ -90,6 +93,7 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
             .title("Chasse au trésor, DofusDB")
             .inner_size(width(label), HUNT_HEIGHT)
             .min_inner_size(300.0, 240.0)
+            .initialization_script(HUNT_CLEAN)
             .on_navigation(|url| url.scheme() == "https" && matches!(url.host_str(), Some("dofusdb.fr" | "www.dofusdb.fr")))
     } else {
         WebviewWindowBuilder::new(handle, label, WebviewUrl::default())

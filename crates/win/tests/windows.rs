@@ -273,3 +273,40 @@ fn copie_un_texte_sans_fenetre_active() {
     modulofus_win::clipboard::copy("/travel 5,-18 é").unwrap();
     assert_eq!(modulofus_win::clipboard::read().as_deref(), Some("/travel 5,-18 é"));
 }
+
+#[test]
+fn remplace_le_prix_dans_un_vrai_champ() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let _g = start();
+    unsafe {
+        let style = WS_VISIBLE | WS_POPUP;
+        let field = CreateWindowExW(WS_EX_TOPMOST, w!("EDIT"), w!("7 970"), style, 40, 40, 200, 40, None, None, None, None).unwrap();
+        let text = || {
+            let mut buffer = [0u16; 32];
+            let n = GetWindowTextW(field, &mut buffer);
+            String::from_utf16_lossy(&buffer[..n as usize])
+        };
+        let pump = || {
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+        };
+        let _ = SetForegroundWindow(field);
+        let _ = SetFocus(Some(field));
+        pump();
+        let typing = std::thread::spawn(|| modulofus_win::act::replace_with(7874));
+        for _ in 0..300 {
+            pump();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            if typing.is_finished() && text() == "7874" {
+                break;
+            }
+        }
+        let seen = text();
+        let _ = DestroyWindow(field);
+        assert_eq!(seen, "7874");
+    }
+}

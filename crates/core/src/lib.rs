@@ -18,4 +18,5 @@ pub mod crush;
 pub mod desk;
 pub mod deals;
 pub mod shared;
+pub mod sell;
 pub mod ganymede;

@@ -1,6 +1,7 @@
 //! Seule partie de ModuloFus qui appelle Windows.
 #![cfg(windows)]
 
+pub mod act;
 pub mod alerts;
 pub mod click;
 pub mod clipboard;

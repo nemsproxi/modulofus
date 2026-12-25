@@ -17,6 +17,8 @@ mod panels;
 #[cfg(windows)]
 mod screen;
 #[cfg(windows)]
+mod sell;
+#[cfg(windows)]
 mod share;
 #[cfg(windows)]
 mod tray;
@@ -127,6 +129,9 @@ fn main() {
             trades::trades_read,
             ganymede::ganymede_step,
             ganymede::copy_text,
+            sell::sell_status,
+            sell::sell_start,
+            sell::sell_stop,
             share::share_status,
             share::share_set,
             share::share_home,
@@ -171,6 +176,7 @@ fn main() {
             tauri_app.manage(net::Net::new(&folder));
             tauri_app.manage(screen::Watch::default());
             tauri_app.manage(share::Sharing::new(&folder));
+            tauri_app.manage(sell::Selling::default());
             tauri_app.manage(ganymede::Guide::new());
             tauri_app.manage(app.clone());
             // Tout ce qui précède doit être prêt avant le premier fil et la première fenêtre : un état demandé trop tôt

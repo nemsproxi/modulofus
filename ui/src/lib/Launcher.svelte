@@ -22,6 +22,7 @@
       { id: 'share', name: 'Prix partagés' },
       { id: 'jobs', name: 'Métiers' },
       { id: 'trades', name: 'Achats & ventes' },
+      { id: 'sell', name: 'Prix de vente' },
       { id: 'crush', name: 'Brisage' },
       { id: 'session', name: 'Session' },
     ] },

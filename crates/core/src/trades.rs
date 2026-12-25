@@ -357,6 +357,11 @@ impl Trades {
         self.apply(TradeChange::Reprice { id, price, fee }, tax, now)
     }
 
+    /// Ventes en cours : objet, taille de lot et prix.
+    pub fn open_lots(&self) -> Vec<(ItemId, u64, u64)> {
+        self.list.iter().filter(|t| t.state == State::Listed).map(|t| (t.item, t.quantity, t.price)).collect()
+    }
+
     /// Ventes en cours : objet et prix.
     pub fn open_sales(&self) -> Vec<(ItemId, u64)> {
         self.list.iter().filter(|t| t.state == State::Listed).map(|t| (t.item, t.price)).collect()

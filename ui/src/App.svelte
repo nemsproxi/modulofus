@@ -32,6 +32,7 @@
     deals: () => import('./lib/DealsModule.svelte'),
     turn: () => import('./lib/TurnModule.svelte'),
     share: () => import('./lib/ShareModule.svelte'),
+    sell: () => import('./lib/SellModule.svelte'),
     overlay: () => import('./lib/OverlayWindow.svelte'),
     timers: () => import('./lib/TimersModule.svelte'),
   }
