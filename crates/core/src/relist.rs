@@ -152,7 +152,7 @@ mod tests {
         // Le moins cher est un autre de ses lots, ou l'était quand il a été vu.
         b.sell(3, iron, 100, 4700, 5400);
         assert!(b.review().lines.is_empty());
-        b.book.sold(iron, 100, 4700, NOW - 60).unwrap();
+        b.book.sold("Kiwi-Bleu", iron, 100, 4700, NOW - 60).unwrap();
         assert!(b.review().lines.is_empty());
         b.see(iron, 100, 2000, Some(50), 30);
         let r = b.review();

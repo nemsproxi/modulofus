@@ -43,6 +43,10 @@ test('réglages : couper la copie, changer le minimum', async () => {
   await user.type(field, '85{Enter}')
   expect(invoke).toHaveBeenCalledWith('set_price_floor', { percent: 85 })
 })
+test('rien de copié : il dit quoi faire', async () => {
+  show()
+  expect(await screen.findByText("Clique sur un objet dans l'onglet Vente")).toBeInTheDocument()
+})
 test('sans l’écoute réseau, il le dit', () => {
   show(false)
   expect(plain()).toContain('Écoute réseau dans les réglages')
