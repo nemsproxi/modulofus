@@ -14,10 +14,19 @@ pub enum ModuleId {
     Craft,
     Jobs,
     Ganymede,
+    Notes,
+    Timers,
 }
 
 impl ModuleId {
-    pub const ALL: [ModuleId; 4] = [ModuleId::Windows, ModuleId::Craft, ModuleId::Jobs, ModuleId::Ganymede];
+    pub const ALL: [ModuleId; 6] = [
+        ModuleId::Windows,
+        ModuleId::Craft,
+        ModuleId::Jobs,
+        ModuleId::Ganymede,
+        ModuleId::Notes,
+        ModuleId::Timers,
+    ];
 }
 
 /// Manière de refaire un clic dans les autres fenêtres.
@@ -147,7 +156,7 @@ mod tests {
         assert!(s.panels[&ModuleId::Windows].enabled && s.panels[&ModuleId::Windows].visible);
         assert!(!s.panels[&ModuleId::Craft].enabled);
         assert!(s.panels.values().all(|p| p.pinned) && s.launcher.pinned);
-        assert_eq!(s.panels.len(), 4);
+        assert_eq!(s.panels.len(), ModuleId::ALL.len());
         assert!(s.bindings.contains(&(Trigger::Mouse(MouseButton::X2), Action::Next)));
         assert!(s.bindings.contains(&(Trigger::Mouse(MouseButton::X1), Action::Previous)));
         assert!(s.bindings.contains(&(Trigger::Key { vk: 0x77, ctrl: false, alt: false, shift: false }, Action::StopRepeat)));

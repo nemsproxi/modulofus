@@ -36,6 +36,8 @@ struct Inner {
     /// Dernier compte affiché, point de départ quand Dofus n'est pas devant.
     last: Option<WindowId>,
     warning: Option<String>,
+    /// Minuteurs terminés, à montrer dans toutes les fenêtres.
+    alarms: Vec<String>,
     /// Le compte actif a changé sans que l'interface soit prévenue.
     stale: bool,
     /// Fenêtre de Ganymède, si elle est ouverte et que son module est actif.
@@ -85,6 +87,7 @@ pub struct AppState {
     pub needs_admin: bool,
     pub warning: Option<String>,
     pub companion_open: bool,
+    pub alarms: Vec<String>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -110,6 +113,7 @@ impl App {
                 active: None,
                 last: None,
                 warning,
+                alarms: Vec::new(),
                 stale: false,
                 guest: None,
                 capture: None,
@@ -161,6 +165,7 @@ impl App {
             needs_admin: !self.self_elevated && inner.windows.iter().any(|w| w.elevated == Some(true)),
             warning: inner.warning.clone(),
             companion_open: inner.guest.is_some(),
+            alarms: inner.alarms.clone(),
         }
     }
 
@@ -209,6 +214,18 @@ impl App {
                 None => Some(text),
             };
         }
+        self.emit();
+    }
+
+    /// Annonce des minuteurs terminés, sans prendre la main sur le jeu.
+    pub fn alarm(&self, names: Vec<String>) {
+        lock(&self.inner).alarms.extend(names);
+        game::beep();
+        self.emit();
+    }
+
+    pub fn dismiss_alarms(&self) {
+        lock(&self.inner).alarms.clear();
         self.emit();
     }
 

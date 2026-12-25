@@ -1,0 +1,36 @@
+export interface Task { id: number; text: string; repeat: 'never' | 'daily' | 'weekly'; doneOn: string | null }
+export interface Timer { id: number; text: string; seconds: number; endsAt: number | null; rang: boolean }
+export interface Desk { notes: string; tasks: Task[]; timers: Timer[] }
+
+/** Jour local, « 2026-12-25 ». */
+export const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Une tâche quotidienne se décoche à minuit, une hebdomadaire le lundi. */
+export function isDone(task: Task, now = new Date()): boolean {
+  if (!task.doneOn) return false
+  if (task.repeat === 'never') return true
+  if (task.repeat === 'daily') return task.doneOn === day(now)
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+  return task.doneOn >= day(monday)
+}
+
+/** « 45 » (minutes), « 1h30 », « 10 min », « 90s ». `null` : illisible. */
+export function parseDuration(text: string): number | null {
+  const t = text.toLowerCase().replace(/\s/g, '')
+  if (/^\d+$/.test(t)) return Number(t) * 60 || null
+  const m = /^(?:(\d+)h)?(?:(\d+)(?:min|mn|m)?)?(?:(\d+)s)?$/.exec(t)
+  if (!t || !m) return null
+  // « 90s » : le nombre avant « s » n'est pas des minutes.
+  const only = /^(\d+)s$/.exec(t)
+  if (only) return Number(only[1]) || null
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) || null
+}
+
+/** Temps restant. */
+export function left(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds))
+  const [d, h, m] = [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60)]
+  if (d) return `${d} j ${h} h`
+  const two = (n: number) => String(n).padStart(2, '0')
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`
+}

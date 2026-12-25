@@ -15,6 +15,8 @@ pub fn label(id: ModuleId) -> &'static str {
         ModuleId::Craft => "craft",
         ModuleId::Jobs => "jobs",
         ModuleId::Ganymede => "ganymede",
+        ModuleId::Notes => "notes",
+        ModuleId::Timers => "timers",
     }
 }
 
@@ -32,7 +34,7 @@ fn panel<'a>(s: &'a mut Settings, label: &str) -> Option<&'a mut PanelState> {
 fn width(label: &str) -> f64 {
     match label {
         LAUNCHER => 256.0,
-        "windows" | "ganymede" => 280.0,
+        "windows" | "ganymede" | "timers" => 280.0,
         _ => 340.0,
     }
 }

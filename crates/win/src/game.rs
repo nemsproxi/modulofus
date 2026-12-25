@@ -190,6 +190,13 @@ pub fn activate(id: WindowId) -> bool {
     }
 }
 
+/// Son d'alerte de Windows.
+pub fn beep() {
+    unsafe {
+        let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+    }
+}
+
 /// Message d'erreur de Windows, pour les cas où l'interface ne peut pas s'afficher.
 pub fn alert(text: &str) {
     let text = windows::core::HSTRING::from(text);

@@ -10,3 +10,4 @@ pub mod cost;
 pub mod jobs;
 pub mod workshop;
 pub mod files;
+pub mod desk;
