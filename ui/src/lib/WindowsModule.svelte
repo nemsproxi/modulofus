@@ -48,10 +48,14 @@
         {#if app.repeat && !a.sameShape}<p class="warn">Taille différente, le clic peut tomber à côté</p>{/if}
       </div>
     {:else}
-      <p class="mut">Aucune fenêtre Dofus ouverte</p>
+      <p class="mut">Aucune fenêtre choisie</p>
     {/each}
   </div>
   <div class="row top">
+    <span class={['grow', app.newWindows ? 'warn' : 'mut']}>{app.newWindows ? `${app.newWindows} nouvelle${app.newWindows > 1 ? 's' : ''} fenêtre${app.newWindows > 1 ? 's' : ''} Dofus` : ''}</span>
+    <button class="btn" onclick={() => backend.invoke('start_choice')}>Choisir mes fenêtres</button>
+  </div>
+  <div class="row">
     <span class="grow">Même clic partout</span>
     <Switch label="Même clic partout" on={app.repeat} change={(on) => backend.invoke('set_repeat', { on })} />
   </div>

@@ -31,7 +31,16 @@ struct Bench {
     dir: tempfile::TempDir,
 }
 
+/// Moteur dont l'utilisateur a déjà choisi toutes les fenêtres proposées.
 fn bench() -> Bench {
+    let b = fresh();
+    if wait_for(|| !b.app.view().candidates.is_empty()) {
+        b.app.choose_windows(b.app.view().candidates.iter().map(|c| c.id).collect());
+    }
+    b
+}
+
+fn fresh() -> Bench {
     let (dir, repeats) = (tempfile::tempdir().unwrap(), Arc::new(Mutex::new(Vec::new())));
     let states = Arc::new(Mutex::new(Vec::new()));
     let app = App::start(Log(repeats.clone(), states.clone()), dir.path().join("settings.json"));
@@ -63,9 +72,9 @@ const F8: Trigger = Trigger::Key { vk: 0x77, ctrl: false, alt: false, shift: fal
 
 fn accounts() -> (TestWindow, TestWindow, TestWindow) {
     (
-        TestWindow::new("Kiwi - Iop - 3", 0, 0, 200, 200),
-        TestWindow::new("Prune - Cra - 3", 220, 0, 200, 200),
-        TestWindow::new("Mangue - Eni - 3", 440, 0, 200, 200),
+        TestWindow::new("Kiwi - Iop - 3.8.4.9", 0, 0, 200, 200),
+        TestWindow::new("Prune - Cra - 3.8.4.9", 220, 0, 200, 200),
+        TestWindow::new("Mangue - Eni - 3.8.4.9", 440, 0, 200, 200),
     )
 }
 fn some(names: &[&str]) -> Vec<Option<String>> {
@@ -88,6 +97,35 @@ fn passe_d_un_compte_a_l_autre_dans_l_ordre_choisi() {
     assert!(wait_for(|| b.names().len() == 2));
     b.press(X2, 5, 5);
     assert!(wait_for(|| game::foreground() == Some(mangue.0)));
+}
+
+#[test]
+fn choix_des_fenetres_au_lancement() {
+    let _g = start();
+    let (kiwi, prune, _mangue) = accounts();
+    let other = TestWindow::new("Documentation Python 3.12", 0, 300, 200, 100);
+    let _hidden = TestWindow::new("Sans version", 300, 300, 200, 100);
+    let b = fresh();
+    assert!(wait_for(|| b.app.view().candidates.len() == 4));
+    let view = b.app.view();
+    assert!(view.choosing && view.accounts.is_empty(), "rien n'est suivi avant le choix");
+    let suggested = |id| view.candidates.iter().find(|c| c.id == id).unwrap().suggested;
+    assert!(suggested(kiwi.0));
+    assert!(view.candidates.iter().any(|c| c.id == other.0), "proposée, à décocher");
+    b.app.choose_windows(vec![kiwi.0]);
+    assert_eq!(b.names(), some(&["Kiwi"]));
+    assert!(!b.app.view().choosing);
+    assert_eq!(b.app.settings().remembered, ["Kiwi"]);
+    // Une fenêtre ouverte ensuite est annoncée, jamais ajoutée d'office.
+    let late = TestWindow::new("Fraise - Sram - 3.8.4.9", 440, 300, 200, 100);
+    assert!(wait_for(|| b.app.view().new_windows == 1));
+    assert_eq!(b.names(), some(&["Kiwi"]));
+    b.app.start_choice();
+    assert!(b.app.view().choosing);
+    assert!(b.app.view().candidates.iter().any(|c| c.id == kiwi.0 && c.suggested));
+    b.app.choose_windows(vec![kiwi.0, prune.0, late.0]);
+    assert_eq!(b.names().len(), 3);
+    assert_eq!(b.app.view().new_windows, 0);
 }
 
 #[test]
@@ -197,7 +235,7 @@ fn f8_annonce_meme_quand_la_file_est_pleine() {
 #[test]
 fn module_coupe_plus_de_repetition() {
     let _g = start();
-    let b = bench();
+    let b = fresh();
     b.app.set_repeat(true);
     assert!(b.app.view().repeat);
     b.app.change(|s| s.panels.get_mut(&ModuleId::Windows).unwrap().enabled = false);
@@ -210,7 +248,7 @@ fn module_coupe_plus_de_repetition() {
 #[test]
 fn saisie_d_un_raccourci() {
     let _g = start();
-    let b = bench();
+    let b = fresh();
     let app = b.app.clone();
     let wait = thread::spawn(move || app.capture_trigger());
     assert!(wait_for(|| b.press(Trigger::Mouse(MouseButton::Middle), 0, 0)));
@@ -226,7 +264,7 @@ fn saisie_d_un_raccourci() {
 #[test]
 fn enregistre_et_reprend_des_reglages() {
     let _g = start();
-    let b = bench();
+    let b = fresh();
     let file = b.dir.path().join("settings.json");
     let before = b.app.settings();
     b.app.set_checked("Prune".into(), false);

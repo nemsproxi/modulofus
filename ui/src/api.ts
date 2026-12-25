@@ -18,9 +18,11 @@ export interface Settings {
 export interface Account {
   id: number; name: string | null; minimized: boolean; active: boolean; checked: boolean; sameShape: boolean
 }
+export interface Candidate { id: number; title: string; name: string | null; process: string; suggested: boolean }
 export interface AppState {
   settings: Settings; accounts: Account[]; repeat: boolean; needsAdmin: boolean; warning: string | null
   companionOpen: boolean
+  choosing: boolean; candidates: Candidate[]; newWindows: number
   alarms: string[]
 }
 
@@ -73,6 +75,6 @@ export function sample(): AppState {
       order: [], repeat_unchecked: [], click_method: 'background', companion: { pinned: true },
     },
     accounts: [account(1, 'Kiwi-Bleu', { active: true }), account(2, 'Prune'), account(3, null)],
-    repeat: false, needsAdmin: false, warning: null, companionOpen: false, alarms: [],
+    repeat: false, needsAdmin: false, warning: null, companionOpen: false, choosing: false, candidates: [], newWindows: 0, alarms: [],
   }
 }

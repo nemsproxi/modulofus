@@ -74,6 +74,8 @@ pub struct Settings {
     pub panels: BTreeMap<ModuleId, PanelState>,
     pub bindings: Vec<(Trigger, Action)>,
     pub order: Vec<String>,
+    /// Personnages déjà choisis, cochés d'avance au lancement.
+    pub remembered: Vec<String>,
     pub repeat_unchecked: Vec<String>,
     pub click_method: ClickMethod,
     pub companion: Companion,
@@ -108,6 +110,7 @@ impl Default for Settings {
                 (Trigger::Key { vk: 0x77, ctrl: false, alt: false, shift: false }, Action::StopRepeat),
             ],
             order: Vec::new(),
+            remembered: Vec::new(),
             repeat_unchecked: Vec::new(),
             click_method: ClickMethod::default(),
             companion: Companion::default(),

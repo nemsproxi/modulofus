@@ -60,6 +60,23 @@ pub async fn activate(app: Shared<'_>, id: WindowId) -> Reply {
     Ok(())
 }
 #[tauri::command]
+pub async fn choose_windows(app: Shared<'_>, ids: Vec<WindowId>) -> Reply {
+    app.choose_windows(ids);
+    Ok(())
+}
+#[tauri::command]
+pub async fn start_choice(handle: AppHandle, app: Shared<'_>) -> Reply {
+    app.start_choice();
+    // Le choix se fait dans la fenêtre principale.
+    crate::tray::open_launcher(&handle, &app);
+    Ok(())
+}
+#[tauri::command]
+pub async fn skip_choice(app: Shared<'_>) -> Reply {
+    app.skip_choice();
+    Ok(())
+}
+#[tauri::command]
 pub async fn set_order(app: Shared<'_>, names: Vec<String>) -> Reply {
     app.set_order(names);
     Ok(())

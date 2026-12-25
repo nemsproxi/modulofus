@@ -2,7 +2,8 @@
 //! Il ignore tout de l'interface, qui est prévenue par le trait `Ui`.
 
 use crate::{click, companion, game, hook::Hooks, snap};
-use modulofus_core::accounts::{is_dofus, merge_order, sort_accounts, step, Account, GameWindow, WindowId};
+use modulofus_core::accounts::{
+    character_name, has_game_version, is_dofus, merge_order, remember_choice, Choice, sort_accounts, step, Account, GameWindow, WindowId};
 use modulofus_core::geometry::bring_back;
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
 use modulofus_core::repeat::{same_shape, targets, Client};
@@ -30,7 +31,13 @@ struct Inner {
     settings: Settings,
     dirty: bool,
     router: Router,
+    /// Fenêtres dont le titre contient une version « 3.x ».
     windows: Vec<game::Window>,
+    choice: Choice,
+    /// Le joueur est en train de choisir ses fenêtres. Vrai au lancement.
+    choosing: bool,
+    /// Aucun choix n'a encore été fait depuis le lancement.
+    first_choice: bool,
     accounts: Vec<Account>,
     active: Option<WindowId>,
     /// Dernier compte affiché, point de départ quand Dofus n'est pas devant.
@@ -56,6 +63,8 @@ pub struct App {
     ui: Box<dyn Ui>,
     path: PathBuf,
     self_elevated: bool,
+    /// Seulement pour les tests, dont les fausses fenêtres Dofus appartiennent au même programme.
+    own_windows: bool,
     inner: Mutex<Inner>,
     hooks: Mutex<Option<Hooks>>,
     jobs: mpsc::Sender<Job>,
@@ -78,6 +87,18 @@ pub struct AccountView {
     pub same_shape: bool,
 }
 
+/// Fenêtre proposée au joueur.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CandidateView {
+    pub id: WindowId,
+    pub title: String,
+    pub name: Option<String>,
+    pub process: String,
+    /// À cocher d'avance.
+    pub suggested: bool,
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AppState {
@@ -87,6 +108,11 @@ pub struct AppState {
     pub needs_admin: bool,
     pub warning: Option<String>,
     pub companion_open: bool,
+    pub choosing: bool,
+    /// Vide si aucun choix n'est en cours.
+    pub candidates: Vec<CandidateView>,
+    /// Fenêtres ouvertes depuis le choix, ni suivies ni refusées.
+    pub new_windows: usize,
     pub alarms: Vec<String>,
 }
 
@@ -104,11 +130,15 @@ impl App {
             ui: Box::new(ui),
             path,
             self_elevated: game::self_elevated(),
+            own_windows: std::env::current_exe().is_ok_and(|p| p.file_name().is_some_and(|n| is_dofus(&n.to_string_lossy()))),
             inner: Mutex::new(Inner {
                 settings,
                 dirty: false,
                 router,
                 windows: Vec::new(),
+                choice: Choice::default(),
+                choosing: true,
+                first_choice: true,
                 accounts: Vec::new(),
                 active: None,
                 last: None,
@@ -162,9 +192,13 @@ impl App {
             accounts: accounts.collect(),
             settings: inner.settings.clone(),
             repeat: inner.router.repeat(),
-            needs_admin: !self.self_elevated && inner.windows.iter().any(|w| w.elevated == Some(true)),
+            needs_admin: !self.self_elevated
+                && inner.windows.iter().any(|w| w.elevated == Some(true) && inner.accounts.iter().any(|a| a.id == w.id)),
             warning: inner.warning.clone(),
             companion_open: inner.guest.is_some(),
+            choosing: inner.choosing,
+            candidates: if inner.choosing { candidates(&inner) } else { Vec::new() },
+            new_windows: if inner.choosing { 0 } else { new_windows(&inner) },
             alarms: inner.alarms.clone(),
         }
     }
@@ -246,20 +280,25 @@ impl App {
     }
 
     fn refresh(&self) {
-        let windows = game::list(is_dofus);
+        let mut windows = game::titled(has_game_version);
+        windows.retain(|w| !game::is_own(w.id) || self.own_windows);
         let changed = {
             let mut inner = lock(&self.inner);
             // Lue sous le verrou : une valeur plus ancienne effacerait un changement de compte en cours.
             let front = game::foreground();
-            let open = windows
-                .iter()
-                .map(|w| GameWindow { id: w.id, title: w.title.clone(), minimized: w.minimized })
-                .collect();
+            let titles = |list: &[game::Window]| list.iter().map(|w| (w.id, w.title.clone())).collect::<Vec<_>>();
+            let listed = titles(&windows) != titles(&inner.windows);
+            let mut open = to_core(&windows);
+            inner.choice.forget_closed(&open);
+            // Tant que le joueur n'a pas choisi, rien n'est suivi.
+            let (choice, known) = (&inner.choice, &inner.settings.remembered);
+            open.retain(|w| choice.follows(w, known) && !inner.first_choice);
             let accounts = sort_accounts(open, &inner.settings.order);
             let front = if self.busy.load(Ordering::Relaxed) { inner.active } else { front.or(inner.active) };
             let active = front.filter(|id| accounts.iter().any(|a| a.id == *id));
             let sizes = |list: &[game::Window]| list.iter().map(|w| (w.id, w.w, w.h)).collect::<Vec<_>>();
             let changed = std::mem::take(&mut inner.stale)
+                || listed
                 || accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
             inner.last = active.or(inner.last);
             inner.active = active;
@@ -490,6 +529,39 @@ impl App {
         Ok(())
     }
 
+    // --- Choix des fenêtres ---
+
+    /// Le joueur a coché ses fenêtres.
+    pub fn choose_windows(&self, ids: Vec<WindowId>) {
+        {
+            let mut inner = lock(&self.inner);
+            let open = to_core(&inner.windows);
+            inner.settings.remembered = remember_choice(&inner.settings.remembered, &open, &ids);
+            inner.dirty = true;
+            inner.choice = Choice { chosen: ids, seen: open.iter().map(|w| w.id).collect() };
+            inner.first_choice = false;
+            inner.choosing = false;
+        }
+        self.refresh();
+        self.emit();
+    }
+
+    pub fn start_choice(&self) {
+        lock(&self.inner).choosing = true;
+        self.emit();
+    }
+
+    /// Sans choisir : au lancement, les personnages de la dernière fois sont repris.
+    pub fn skip_choice(&self) {
+        {
+            let mut inner = lock(&self.inner);
+            inner.first_choice = false;
+            inner.choosing = false;
+        }
+        self.refresh();
+        self.emit();
+    }
+
     // --- Comptes et réglages ---
 
     pub fn set_order(&self, names: Vec<String>) {
@@ -534,7 +606,11 @@ impl App {
             game::screens(),
         );
         drop(inner);
-        for w in game::list(|p| p.to_lowercase().contains("dofus") || p.to_lowercase().contains("ganymede")) {
+        let useful = |w: &game::Window| {
+            let p = w.process.to_lowercase();
+            p.contains("dofus") || p.contains("ganymede") || has_game_version(&w.title)
+        };
+        for w in game::list(|_| true).into_iter().filter(useful) {
             out += &format!(
                 "{} | {} | {} | {}x{} | réduite : {} | administrateur : {:?}\n",
                 w.process, w.title, w.class, w.w, w.h, w.minimized, w.elevated
@@ -542,6 +618,38 @@ impl App {
         }
         out
     }
+}
+
+fn to_core(windows: &[game::Window]) -> Vec<GameWindow> {
+    windows.iter().map(|w| GameWindow { id: w.id, title: w.title.clone(), minimized: w.minimized }).collect()
+}
+
+fn candidates(inner: &Inner) -> Vec<CandidateView> {
+    let view = |w: &game::Window| {
+        let name = character_name(&w.title);
+        let known = name.as_ref().is_some_and(|n| inner.settings.remembered.contains(n));
+        let suggested = if inner.choice.seen.contains(&w.id) {
+            inner.choice.chosen.contains(&w.id)
+        } else {
+            known || is_dofus(&w.process)
+        };
+        CandidateView { id: w.id, title: w.title.clone(), name, process: w.process.clone(), suggested }
+    };
+    let mut list: Vec<CandidateView> = inner.windows.iter().map(view).collect();
+    list.sort_by_key(|c| (!c.suggested, c.title.to_lowercase(), c.id));
+    list
+}
+
+/// Une page web dont le titre contient « 3.12 » n'est pas annoncée : il faut le programme d'une fenêtre déjà choisie.
+fn new_windows(inner: &Inner) -> usize {
+    let chosen = |w: &&game::Window| inner.choice.chosen.contains(&w.id);
+    let games: Vec<&str> = inner.windows.iter().filter(chosen).map(|w| w.process.as_str()).collect();
+    let open = to_core(&inner.windows);
+    let new = |(w, core): &(&game::Window, &GameWindow)| {
+        let game = is_dofus(&w.process) || games.contains(&w.process.as_str());
+        game && inner.choice.is_new(core, &inner.settings.remembered)
+    };
+    inner.windows.iter().zip(&open).filter(new).count()
 }
 
 /// Saisie d'un raccourci en cours. `None` : l'événement suit son chemin normal.

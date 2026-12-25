@@ -57,7 +57,7 @@ Une boîte à outils Windows pour Dofus 3, pour un seul joueur en multicompte. C
 
 ## Étape 1 : Fenêtres & souris
 
-- Détecte les fenêtres Dofus 3 ouvertes et affiche le nom du personnage, lu dans le titre. Le format exact du titre et le nom du programme sont à relever sur le PC de l'utilisateur.
+- Au lancement, propose les fenêtres dont le titre contient une version « 3.x » ; le joueur coche celles de ses personnages (décidé). Elles sont cochées d'avance la fois suivante. Une fenêtre ouverte ensuite est annoncée. Le nom du personnage est lu dans le titre. Le format exact du titre et le nom du programme sont à relever sur le PC de l'utilisateur.
 - L'ordre des comptes se change par glisser-déposer et reste mémorisé par personnage.
 - Actions réglables sur un bouton de souris ou une touche : fenêtre suivante, précédente, ou un compte précis. Par défaut, bouton latéral 5 pour suivante et 4 pour précédente (proposé).
 - Un bouton attribué est capté seulement si Dofus ou ModuloFus est au premier plan. Ailleurs, il garde son rôle normal.
