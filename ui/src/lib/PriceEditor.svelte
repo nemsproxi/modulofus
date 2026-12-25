@@ -47,7 +47,7 @@
       <div class="row">
         <span class="grow">{label}</span>
         {#if known}<button class="mut link" aria-label={`Toujours ce prix : ${label}`} title="Toujours ce prix : cliquer pour le confirmer"
-          onclick={() => record(lot, known.price)}>{ago(known.at)}</button>{/if}
+          onclick={() => record(lot, known.price)}>{ago(known.at)}{known.shared ? ', autre joueur' : ''}</button>{/if}
         {#if known && lot > 0 && known.price > 1}<button class="mut link" aria-label={`Copier 1 kama de moins : ${label}`} title="Copier 1 kama de moins" onclick={() => copy(String(known.price - 1))}>−1</button>{/if}
         <span class="wide"><Field {label} small={false} mode="decimal" placeholder={lot === 0 ? 'inconnu' : 'aucune offre'} value={known ? kamas(known.price) : ''}
           commit={(text) => save(lot, text)} /></span>

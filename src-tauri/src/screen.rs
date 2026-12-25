@@ -166,9 +166,10 @@ impl Watcher {
     }
 
     /// Enregistre des prix sûrs et prévient les fenêtres s'il y a du nouveau.
-    fn keep(&self, list: &[Seen]) {
+    /// `account` : le personnage dont la fenêtre a été photographiée, pas celui qui est devant maintenant.
+    fn keep(&self, account: &str, list: &[Seen]) {
         let shop = self.handle.state::<Shop>();
-        let world = self.app.front_account().map_or(0, |(_, name)| self.handle.state::<Sharing>().home(&name));
+        let world = self.handle.state::<Sharing>().home(account);
         let (mut new, mut recent) = (false, Vec::new());
         let result = {
             let mut shop = shop.lock();
@@ -226,7 +227,7 @@ impl Hover {
                 thread::sleep(Duration::from_millis(500));
                 continue;
             }
-            let (Some((id, _)), Some(at)) = (self.watcher.account(), reader::cursor()) else {
+            let (Some((id, name)), Some(at)) = (self.watcher.account(), reader::cursor()) else {
                 self.hide();
                 continue;
             };
@@ -239,18 +240,18 @@ impl Hover {
             } else if tries < 4 {
                 // L'infobulle peut mettre un moment à apparaître : quelques essais, puis plus rien tant que rien ne bouge.
                 if since.elapsed() > STILL * (1 + 3 * tries) {
-                    tries = if self.look(id, at, true) { 4 } else { tries + 1 };
+                    tries = if self.look((id, &name), at, true) { 4 } else { tries + 1 };
                 }
             } else if self.shown.is_some() && since.elapsed() > Duration::from_millis(1500) {
                 // Souris immobile : l'infobulle est peut-être refermée.
                 since = Instant::now();
-                self.look(id, at, false);
+                self.look((id, &name), at, false);
             }
         }
     }
 
     /// Lit l'infobulle sous la souris. Vrai quand son prix est sûr. `first` : pas une simple vérification.
-    fn look(&mut self, id: WindowId, at: (i32, i32), first: bool) -> bool {
+    fn look(&mut self, (id, account): (WindowId, &str), at: (i32, i32), first: bool) -> bool {
         let Some(shot) = self.watcher.capture(id, Some((at.0, at.1, 620, 560))) else { return false };
         let lines = self.watcher.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), 2.0);
         let text = lines.iter().map(|l: &Line| sentence(std::slice::from_ref(l))).collect::<Vec<_>>().join("\n");
@@ -273,7 +274,7 @@ impl Hover {
         let area = (found.x - 6.0 * found.h, found.y - 2.0 * found.h, 46.0 * found.h, 60.0 * found.h);
         let sure = agree(std::slice::from_ref(&found), &self.watcher.read(&shot, area, 2.6));
         if let Some(sure) = sure.first() {
-            self.watcher.keep(std::slice::from_ref(sure));
+            self.watcher.keep(account, std::slice::from_ref(sure));
             let _ = self.watcher.handle.emit("seen", sure.item);
         }
         if self.watcher.app.settings().glance {
@@ -339,23 +340,23 @@ impl Scan {
         // En dessous de 1200 pixels de haut, le texte du jeu est trop petit pour être lu tel quel.
         let scale = if shot.image.h < 1200 { 1.5 } else { 1.0 };
         let lines = self.watcher.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), scale);
-        let market = self.market(id, &shot, &lines);
-        self.list(&shot, &lines);
+        let market = self.market(id, account, &shot, &lines);
+        self.list(account, &shot, &lines);
         self.chat(id, account, &shot, &lines) || market
     }
 
     /// Liste de l'HDV : le prix moyen de chaque ligne visible.
-    fn list(&self, shot: &reader::Shot, lines: &[Line]) {
+    fn list(&self, account: &str, shot: &reader::Shot, lines: &[Line]) {
         let Some(area) = list_area(lines) else { return };
         let [first, second] = [1.8, 2.5].map(|scale| self.watcher.read(shot, area, scale));
         let mut sure = agree(&first, &second);
         sure.retain(|s| s.kind == Kind::List && s.average.is_some());
         if !sure.is_empty() {
-            self.watcher.keep(&sure);
+            self.watcher.keep(account, &sure);
         }
     }
 
-    fn market(&mut self, id: WindowId, shot: &reader::Shot, lines: &[Line]) -> bool {
+    fn market(&mut self, id: WindowId, account: &str, shot: &reader::Shot, lines: &[Line]) -> bool {
         let read = market_area(lines).and_then(|area| {
             let [first, second] = [2.0, 2.7].map(|scale| self.watcher.read(shot, area, scale));
             agree(&first, &second).into_iter().find(|s| s.kind == Kind::Market)
@@ -372,7 +373,7 @@ impl Scan {
             let net = self.watcher.handle.state::<Net>();
             if !net.knows(sure.item) {
                 let owned = sure.owned.filter(|_| !net.has_stock());
-                self.watcher.keep(&[Seen { owned, ..sure.clone() }]);
+                self.watcher.keep(account, &[Seen { owned, ..sure.clone() }]);
             }
             if self.last_market.replace(sure.item) != Some(sure.item) {
                 let _ = self.watcher.handle.emit("seen", sure.item);

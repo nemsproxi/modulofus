@@ -1,5 +1,6 @@
 // Serveur de ModuloFus : prix de l'HDV partagés entre joueurs, et téléchargement des mises à jour.
-// Il ne garde ni adresse IP, ni pseudo, ni kamas : seulement un numéro anonyme par installation.
+// Il ne garde ni adresse IP, ni pseudo, ni kamas. Chaque prix porte une empreinte qui change chaque jour et d'un serveur de
+// jeu à l'autre : elle sert à compter les joueurs, pas à les suivre.
 
 const LOTS = [1, 10, 100, 1000]
 /** Serveurs de Dofus 3. */
@@ -13,7 +14,10 @@ const KEPT = 2 * DAY
 const MAX_PRICE = 100_000_000_000
 const MAX_INSTALLER = 24 * 1024 * 1024
 const VERSIONS_KEPT = 3
+/** Les heures sont arrondies : la seconde exacte n'apprend rien d'utile sur un prix. */
+const GRAIN = 300
 const REPO = 'nemsproxi/modulofus'
+const REPO_ID = '1511697073'
 const ISSUER = 'https://token.actions.githubusercontent.com'
 const AUDIENCE = 'modulofus'
 
@@ -24,32 +28,46 @@ const whole = (n, low, high) => Number.isSafeInteger(n) && n >= low && n <= high
 const version = (text) => (/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(text ?? '') ? text.split('.').map(Number) : null)
 const newer = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false }
 
+/** L'adresse ne sert qu'à freiner les abus et à calculer l'empreinte du jour : elle n'est ni écrite ni gardée. */
+const address = (request) => request.headers.get('cf-connecting-ip') ?? 'inconnu'
+const free = async (kind, request, env) => (await env.LIMIT.limit({ key: `${kind}|${address(request)}` })).success
+
+/** Une voix par adresse, par jour et par serveur de jeu : inventer des joueurs ne sert à rien. */
+async function voice(request, world, time, env) {
+  if (!env.SALT) throw new Error('SALT manque')
+  const text = [env.SALT, Math.floor(time / DAY), world, address(request)].join('|')
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(digest)].slice(0, 6).map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 async function sendPrices(request, env) {
-  // L'adresse ne sert qu'à compter les envois de la minute : elle n'est ni écrite ni gardée.
-  const { success } = await env.LIMIT.limit({ key: request.headers.get('cf-connecting-ip') ?? 'inconnu' })
-  if (!success) return refuse(429, 'trop d’envois')
+  if (!(await free('envoi', request, env))) return refuse(429, 'trop d’envois')
+  // Une page web ne peut pas envoyer ce type depuis le navigateur d'un visiteur.
+  if (!request.headers.get('content-type')?.startsWith('application/json')) return refuse(415, 'JSON attendu')
   if (Number(request.headers.get('content-length') ?? MOST_BODY + 1) > MOST_BODY) return refuse(413, 'envoi trop gros')
   const body = await request.json().catch(() => null)
-  const { world, sender, prices } = body ?? {}
-  if (!WORLDS.includes(world) || !/^[0-9a-f]{32}$/.test(sender ?? '') || !Array.isArray(prices) || !prices.length || prices.length > MOST_SENT) return refuse(400, 'envoi illisible')
+  const { world, prices } = body ?? {}
+  if (!WORLDS.includes(world) || !Array.isArray(prices) || !prices.length || prices.length > MOST_SENT) return refuse(400, 'envoi illisible')
   const time = now()
   const rows = []
   for (const line of prices) {
     const [item, lot, price, at] = Array.isArray(line) ? line : []
-    if (!whole(item, 1, 1_000_000) || !LOTS.includes(lot) || !whole(price, 1, MAX_PRICE) || !whole(at, 1, time + 300)) return refuse(400, 'prix illisible')
-    if (at > time - DAY) rows.push([item, lot, price, Math.min(at, time)])
+    if (!whole(item, 1, 1_000_000) || !LOTS.includes(lot) || !whole(price, 1, MAX_PRICE) || !whole(at, 1, 1e11)) return refuse(400, 'prix illisible')
+    // Un PC à l'heure fausse ne bloque pas les autres prix de l'envoi.
+    if (at > time - DAY && at <= time + GRAIN) rows.push([item, lot, price, Math.floor(Math.min(at, time) / GRAIN) * GRAIN])
   }
-  if (!rows.length) return reply({ kept: 0 })
-  // Rendu public, le numéro d'envoi permettrait d'écrire à la place d'un autre : seule son empreinte est gardée.
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sender))
-  const who = [...new Uint8Array(digest)].slice(0, 6).map((b) => b.toString(16).padStart(2, '0')).join('')
-  const put = env.DB.prepare(`INSERT INTO prices (world, item, lot, sender, price, received, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-    ON CONFLICT DO UPDATE SET price = excluded.price, received = excluded.received, at = excluded.at WHERE excluded.at > prices.at`)
-  await env.DB.batch(rows.map(([item, lot, price, at]) => put.bind(world, item, lot, who, price, time, at)))
-  return reply({ kept: rows.length })
+  const who = await voice(request, world, time, env)
+  if (rows.length) {
+    const put = env.DB.prepare(`INSERT INTO prices (world, item, lot, sender, price, received, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      ON CONFLICT DO UPDATE SET price = excluded.price, received = excluded.received, at = excluded.at WHERE excluded.at >= prices.at`)
+    await env.DB.batch(rows.map(([item, lot, price, at]) => put.bind(world, item, lot, who, price, time, at)))
+  }
+  // Rendue à l'appli pour qu'elle reconnaisse ses propres prix.
+  return reply({ kept: rows.length, who })
 }
 
-async function readPrices(url, env) {
+async function readPrices(request, url, env) {
+  if (!(await free('lecture', request, env))) return refuse(429, 'trop de lectures')
   const world = Number(url.searchParams.get('world'))
   const since = Number(url.searchParams.get('since') ?? 0)
   if (!WORLDS.includes(world) || !whole(since, 0, 1e11)) return refuse(400, 'demande illisible')
@@ -84,7 +102,7 @@ async function fromRelease(token, keys, time = now()) {
     if (!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, bytes(signature), new TextEncoder().encode(`${head}.${body}`)))) return false
     const claims = decode(body)
     return claims.iss === ISSUER && claims.aud === AUDIENCE && claims.exp > time && (claims.nbf ?? 0) <= time + 60
-      && claims.repository?.toLowerCase() === REPO && claims.ref === 'refs/heads/main'
+      && claims.repository?.toLowerCase() === REPO && claims.repository_id === REPO_ID && claims.ref === 'refs/heads/main'
       && claims.job_workflow_ref?.toLowerCase() === `${REPO}/.github/workflows/release.yml@refs/heads/main`
   } catch {
     return false
@@ -115,6 +133,9 @@ async function latest(env) {
 }
 
 async function download(name, env) {
+  // Une version pas encore annoncée n'est pas cherchée : son absence resterait en mémoire une heure.
+  const known = await env.FILES.get('versions', { type: 'json', cacheTtl: 30 })
+  if (!known?.some((v) => v.version === name)) return refuse(404, 'version introuvable')
   const file = await env.FILES.get(`file:${name}`, { type: 'stream', cacheTtl: 3600 })
   if (!file) return refuse(404, 'version introuvable')
   return new Response(file, { headers: {
@@ -135,7 +156,7 @@ export default {
     const route = `${request.method} ${url.pathname}`
     try {
       if (route === 'POST /v1/prices') return await sendPrices(request, env)
-      if (route === 'GET /v1/prices') return await readPrices(url, env)
+      if (route === 'GET /v1/prices') return await readPrices(request, url, env)
       if (route === 'GET /v1/version') return await latest(env)
       if (route === 'PUT /v1/version') return await publish(request, url, env, githubKeys)
       const file = /^GET \/dl\/(\d+\.\d+\.\d+)$/.exec(route)

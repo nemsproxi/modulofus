@@ -60,12 +60,12 @@ fn main() {
     mill.set_gear("Kiwi-Bleu", vec![own(1, ring, &[(125, 29), (118, 25), (117, 1)]), own(2, gelano, &[(111, 1), (128, 1)])]).unwrap();
     let mut market = modulofus_core::deals::Market::default();
     let stall = |price, force, vita| modulofus_core::wire::Stall { price, effects: vec![(118, force), (125, vita), (117, 1)] };
-    market.set(ring, vec![stall(29_500, 25, 28), stall(41_500, 25, 27), stall(43_000, 24, 30), stall(47_000, 25, 30)], now - 60);
+    market.set(0, ring, vec![stall(29_500, 25, 28), stall(41_500, 25, 27), stall(43_000, 24, 30), stall(47_000, 25, 30)], now - 60);
     let iron = id(&w, "Fer");
     w.set_price(iron, 100, Some(3454), now).unwrap();
     w.set_price(iron, 10, Some(480), now).unwrap();
     let worn = |uid, item| modulofus_core::crush::Own { uid, item, effects: vec![(125, 29), (118, 25), (117, 1)], worn: true };
-    mill.set_worn("Kiwi-Bleu", &[worn(1, ring), worn(2, gelano)], now - hour).unwrap();
+    mill.set_worn("Kiwi-Bleu", &[worn(11, ring), worn(12, gelano)], now - hour).unwrap();
     let out = json!({
         "outfits": mill.outfits(&w),
         "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },

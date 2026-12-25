@@ -1,6 +1,7 @@
 /** Mêmes formes que `crates/core/src/workshop.rs`. `ui/src/test/demo.json` en contient de vrais exemples. */
 export interface Item { id: number; name: string; level: number; kind: string; icon: number; equipment: boolean; craftable: boolean }
-export interface Offer { lot: number; price: number; at: number }
+/** `shared` : vue par un autre joueur. */
+export interface Offer { lot: number; price: number; at: number; shared: boolean }
 export interface Cost {
   total: number; craft: boolean; estimated: boolean; missing: number; old: boolean; oldest: number | null; lots: [number, number][]
   surplus: number; suspicious: boolean; uncompared: boolean; blocked: boolean

@@ -2,6 +2,7 @@
 
 use crate::catalog::ItemId;
 use crate::crush::Crusher;
+use crate::prices::World;
 use crate::wire::Stall;
 use crate::workshop::{ItemView, Workshop};
 use serde::Serialize;
@@ -43,18 +44,18 @@ pub struct Deal {
 
 /// Annonces des équipements ouverts dernièrement.
 #[derive(Default)]
-pub struct Market(HashMap<ItemId, (i64, Vec<Stall>)>);
+pub struct Market(HashMap<(World, ItemId), (i64, Vec<Stall>)>);
 
 impl Market {
-    pub fn set(&mut self, item: ItemId, stalls: Vec<Stall>, now: i64) {
+    pub fn set(&mut self, world: World, item: ItemId, stalls: Vec<Stall>, now: i64) {
         self.0.retain(|_, (at, _)| now - *at < FRESH);
-        self.0.insert(item, (now, stalls));
+        self.0.insert((world, item), (now, stalls));
     }
 
     /// `own` : ventes en cours du joueur, objet et prix. Les numéros diffèrent d'une liste à l'autre : seuls ces deux-là comptent.
     pub fn deals(&self, shop: &Workshop, crusher: &Crusher, own: &[(ItemId, u64)], now: i64) -> Vec<Deal> {
         let mut list = Vec::new();
-        for (item, (at, stalls)) in self.0.iter().filter(|(_, (at, _))| now - at < FRESH) {
+        for ((_, item), (at, stalls)) in self.0.iter().filter(|((world, _), (at, _))| *world == shop.market() && now - at < FRESH) {
             let Some(view) = shop.view_id(*item) else { continue };
             let mut own: Vec<u64> = own.iter().filter(|o| o.0 == *item).map(|o| o.1).collect();
             let mut mine = |price: u64| own.iter().position(|p| *p == price).map(|i| own.swap_remove(i)).is_some();
@@ -119,7 +120,7 @@ mod tests {
     fn moins_cher_que_des_jets_equivalents() {
         let (_dir, shop, crusher, ring) = bench();
         let mut market = Market::default();
-        market.set(ring, vec![stall(5000, 25), stall(9000, 1), stall(10_000, 25), stall(12_000, 25)], 100);
+        market.set(0, ring, vec![stall(5000, 25), stall(9000, 1), stall(10_000, 25), stall(12_000, 25)], 100);
         let deals = market.deals(&shop, &crusher, &[], 200);
         assert_eq!(deals.len(), 1, "{deals:?}");
         let d = &deals[0];
@@ -131,21 +132,21 @@ mod tests {
     fn ses_propres_ventes_sont_ecartees_meme_connues_apres_coup() {
         let (_dir, shop, crusher, ring) = bench();
         let mut market = Market::default();
-        market.set(ring, vec![stall(5000, 25), stall(10_000, 25), stall(12_000, 25)], 100);
+        market.set(0, ring, vec![stall(5000, 25), stall(10_000, 25), stall(12_000, 25)], 100);
         assert_eq!(market.deals(&shop, &crusher, &[(ring + 1, 5000)], 200).len(), 1);
         assert!(market.deals(&shop, &crusher, &[(ring, 5000)], 200).is_empty());
         // Un autre joueur vend au même prix : son annonce reste.
-        market.set(ring, vec![stall(5000, 25), stall(5000, 25), stall(10_000, 25), stall(12_000, 25)], 100);
+        market.set(0, ring, vec![stall(5000, 25), stall(5000, 25), stall(10_000, 25), stall(12_000, 25)], 100);
         assert_eq!(market.deals(&shop, &crusher, &[(ring, 5000)], 200).len(), 1);
     }
     #[test]
     fn une_seule_annonce_hors_de_prix_ne_suffit_pas() {
         let (_dir, shop, crusher, ring) = bench();
         let mut market = Market::default();
-        market.set(ring, vec![stall(5000, 25), stall(900_000, 25)], 100);
+        market.set(0, ring, vec![stall(5000, 25), stall(900_000, 25)], 100);
         assert!(market.deals(&shop, &crusher, &[], 200).is_empty());
         // Une différence de prix qui couvre à peine la taxe non plus.
-        market.set(ring, vec![stall(5000, 25), stall(5400, 25), stall(5500, 25)], 100);
+        market.set(0, ring, vec![stall(5000, 25), stall(5400, 25), stall(5500, 25)], 100);
         assert!(market.deals(&shop, &crusher, &[], 200).is_empty());
     }
     #[test]
@@ -154,7 +155,7 @@ mod tests {
         let rune = shop.catalog.named("Rune Fo").unwrap().id;
         shop.set_price(rune, 1, Some(1000), 100).unwrap();
         let mut market = Market::default();
-        market.set(ring, vec![stall(5000, 25)], 100);
+        market.set(0, ring, vec![stall(5000, 25)], 100);
         assert!(market.deals(&shop, &crusher, &[], 200).is_empty(), "coefficient inconnu");
         crusher.set_coef(ring, Some(100.0), 100).unwrap();
         let deals = market.deals(&shop, &crusher, &[], 200);

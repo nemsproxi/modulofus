@@ -62,7 +62,7 @@
     <div class="row" data-testid="total"><b class="grow">Coût du craft</b>
       <b class="num">{s.craft.missing ? 'incomplet' : `${s.craft.estimated ? '≈ ' : ''}${kamas(s.craft.total)}`}</b></div>
   {/if}
-  <div class="row"><span class="grow">Prix HDV</span>
+  <div class="row"><span class="grow">Prix HDV{#if s.price?.shared}<span class="mut">, vu par un autre joueur</span>{/if}</span>
     <button class={['price', { none: !s.price, old: s.priceOld || s.priceSuspicious }]} aria-label={`Prix de ${s.item.name}`} aria-expanded={editing === s.item.id}
       onclick={() => edit(s!.item.id)}>{s.price ? `${s.priceEstimated ? '≈ ' : ''}${kamas(s.price.price)}` : 'prix ?'}</button></div>
   {let lowest = $derived(s.offers.find((o) => o.lot === 1)?.price ?? 0)}

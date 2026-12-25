@@ -4,7 +4,7 @@ use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
 use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
-use crate::prices::{AVERAGE, Journal, LOTS, Offer, Reading, Source, World};
+use crate::prices::{AVERAGE, Journal, LOTS, Offer, Reading, Source, World, ELSEWHERE};
 use crate::screen::Seen;
 #[cfg(test)]
 use crate::screen::Kind;
@@ -651,7 +651,7 @@ impl Workshop {
     /// À appeler avant `observe`, `exact` ou `averages` : le serveur de jeu du personnage. `looking` : le joueur regarde ce
     /// marché, et tous les calculs passent sur lui.
     pub fn from(&mut self, world: World, looking: bool) -> &mut Self {
-        self.seen_in = world;
+        self.seen_in = if world == 0 && self.prefs.world != 0 { ELSEWHERE } else { world };
         if looking && world != 0 && world != self.prefs.world {
             self.change(|p| p.world = world);
             self.journal.set_world(world);
@@ -693,7 +693,7 @@ impl Workshop {
 
     /// Prix moyens de tous les objets. Refusés s'ils n'ont rien à voir avec ceux déjà relevés : c'était une autre liste.
     pub fn averages(&mut self, list: &[(ItemId, u64)], now: i64) -> Result<bool, String> {
-        if self.seen_in != 0 && self.prefs.world != 0 && self.seen_in != self.prefs.world {
+        if self.seen_in == ELSEWHERE {
             return Ok(false);
         }
         let known = |id: ItemId| self.journal.average(id).or_else(|| self.journal.offers(id).into_iter().find(|o| o.lot == 1));
@@ -1608,6 +1608,8 @@ mod tests {
         assert_eq!((b.w.market(), b.w.cheapest(sand)), (295, Some(600.0)));
         // Reçu en arrière-plan pour un perso d'ailleurs, ou d'un perso sans serveur : le marché suivi ne change pas.
         see(&mut b.w, 352, false, 61, 300);
+        assert_eq!((b.w.market(), b.w.cheapest(sand)), (295, Some(600.0)));
+        see(&mut b.w, 0, true, 5, 350);
         assert_eq!((b.w.market(), b.w.cheapest(sand)), (295, Some(600.0)));
         see(&mut b.w, 352, true, 62, 4000);
         assert_eq!((b.w.market(), b.w.cheapest(sand)), (352, Some(62.0)));

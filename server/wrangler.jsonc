@@ -3,8 +3,10 @@
   "name": "partage",
   "main": "worker.js",
   "compatibility_date": "2026-12-25",
-  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // Les journaux de requêtes contiendraient les adresses des joueurs : seules les erreurs sont notées.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
   "triggers": { "crons": ["17 4 * * *"] },
+  // SALT, un secret au hasard, est à ajouter à la main.
   "d1_databases": [{ "binding": "DB", "database_name": "prix", "database_id": "local" }],
   "kv_namespaces": [{ "binding": "FILES", "id": "local" }],
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1", "simple": { "limit": 20, "period": 60 } }]

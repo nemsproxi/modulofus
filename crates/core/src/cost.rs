@@ -302,7 +302,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn offers(list: &[(u32, u64)]) -> Vec<Offer> {
-        list.iter().map(|&(lot, price)| Offer { lot, price, at: 0 }).collect()
+        list.iter().map(|&(lot, price)| Offer { lot, price, at: 0, shared: false }).collect()
     }
     fn total(list: &[(u32, u64)], need: u64) -> Option<(u64, u64)> {
         buy(&offers(list), need).map(|p| (p.total, p.quantity))

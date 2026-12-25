@@ -1,5 +1,11 @@
 # Versions de ModuloFus
 
+## 0.1.21
+- Prix partagés plus sûrs : une seule voix par joueur, les vieux prix ne passent plus pour récents, et un prix venu d'un autre joueur est signalé
+- L'empreinte envoyée avec les prix change chaque jour et ne permet pas de suivre quelqu'un
+- Les prix lus à l'écran vont toujours au serveur du bon personnage, même si tu changes de fenêtre à ce moment-là
+- Un personnage sans serveur choisi n'influence plus les prix des autres, et chaque serveur garde ses prix moyens
+
 ## 0.1.20
 - Nouveau module Prix partagés : les prix d'HDV vus par les joueurs de ton serveur complètent les tiens. Coupé d'office, et sans jamais envoyer ton pseudo, tes kamas ni tes ventes
 - Chaque personnage a son serveur de jeu : les prix de deux serveurs ne se mélangent plus, et les calculs suivent l'HDV que tu regardes

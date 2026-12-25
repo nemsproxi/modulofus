@@ -42,7 +42,7 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 3. À chaque lancement, coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Celles de la dernière fois sont cochées d'avance.
 4. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
-ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu actives **Prix partagés**, il envoie les prix que tu vois en HDV (objet, lot, prix, heure, serveur de jeu) avec un numéro anonyme : jamais ton pseudo, tes kamas, ton stock ni tes ventes. Il va sur Internet seulement pour ses mises à jour et les prix partagés (partage.modulofus.workers.dev), la chasse au trésor (dofusdb.fr, si tu l'ouvres), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
+ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu actives **Prix partagés**, il envoie les prix que tu vois en HDV (objet, lot, prix, heure, serveur de jeu) avec une empreinte anonyme qui change chaque jour : jamais ton pseudo, tes kamas, ton stock ni tes ventes. Il va sur Internet seulement pour ses mises à jour et les prix partagés (partage.modulofus.workers.dev), la chasse au trésor (dofusdb.fr, si tu l'ouvres), les images des objets (dofusdu.de) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
 
 ## Mises à jour
 

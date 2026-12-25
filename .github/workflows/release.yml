@@ -5,9 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
-  # Signature qui prouve au serveur de téléchargement que l'installeur vient d'ici.
-  id-token: write
+  contents: read
 concurrency: release
 jobs:
   version:
@@ -16,7 +14,7 @@ jobs:
       number: ${{ steps.read.outputs.number }}
       new: ${{ steps.read.outputs.new }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: read
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,10 +30,10 @@ jobs:
     defaults:
       run: { shell: bash }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: npm }
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -62,18 +60,47 @@ jobs:
           if test -s "$folder/erreurs.txt"; then cat "$folder/erreurs.txt"; exit 1; fi
           tasklist //FI "IMAGENAME eq modulofus.exe" | grep -i modulofus.exe
           taskkill //F //IM modulofus.exe
-      - name: Publier
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.number }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: installeur, path: target/release/bundle/nsis/*.exe, if-no-files-found: error, retention-days: 3 }
+  # À part : seul ce travail peut publier, et aucun outil téléchargé pour la fabrication n'y tourne.
+  publish:
+    needs: [version, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Signature qui prouve au serveur de téléchargement que l'installeur vient d'ici.
+      id-token: write
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+      SERVER: https://partage.modulofus.workers.dev
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: installeur }
+      - name: Envoyer sur le serveur
         run: |
+          file="ModuloFus_${VERSION}_x64-setup.exe"
           awk -v title="## $VERSION" '{sub(/\r$/, "")} $0 == title {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
           test -s notes.md
-          file="target/release/bundle/nsis/ModuloFus_${VERSION}_x64-setup.exe"
           sha=$(sha256sum "$file" | cut -d' ' -f1)
           notes=$(node -p "encodeURIComponent(require('fs').readFileSync('notes.md', 'utf8').trim())")
-          token=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=modulofus" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).value")
+          token=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=modulofus" | jq -r .value)
           echo "::add-mask::$token"
-          curl -sS --fail-with-body -X PUT "https://partage.modulofus.workers.dev/v1/version?version=$VERSION&sha256=$sha" -H "Authorization: Bearer $token" -H "X-Notes: $notes" -H "Content-Type: application/octet-stream" --data-binary "@$file"
-          cargo run -q -p modulofus-update --example verifier -- "$VERSION"
-          gh release create "v$VERSION" "$file" --title "ModuloFus $VERSION" --notes-file notes.md --target "$GITHUB_SHA"
+          code=$(curl -sS -o reponse.json -w '%{http_code}' -X PUT "$SERVER/v1/version?version=$VERSION&sha256=$sha" -H "Authorization: Bearer $token" -H "X-Notes: $notes" -H "Content-Type: application/octet-stream" --data-binary "@$file")
+          cat reponse.json
+          # 409 : un essai précédent l'a déjà envoyée. La vérification qui suit dit si elle est bonne.
+          test "$code" = 200 || test "$code" = 409
+      - name: La retélécharger comme le fait l'appli
+        run: |
+          for i in $(seq 18); do
+            said=$(curl -sS "$SERVER/v1/version" || true)
+            if [ "$(jq -r .version <<< "$said")" = "$VERSION" ] && curl -sSf -o recu.exe "$SERVER/dl/$VERSION" && [ "$(sha256sum recu.exe | cut -d' ' -f1)" = "$(jq -r .sha256 <<< "$said")" ]; then
+              echo "En ligne et vérifiée : $VERSION"; exit 0
+            fi
+            sleep 10
+          done
+          echo "$said"; exit 1
+      - name: Garder une copie sur GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mv recu.exe "ModuloFus_${VERSION}_x64-setup.exe" && gh release create "v$VERSION" "ModuloFus_${VERSION}_x64-setup.exe" --title "ModuloFus $VERSION" --notes-file notes.md --target "$GITHUB_SHA"

@@ -10,7 +10,7 @@ const jwk = { ...(await crypto.subtle.exportKey('jwk', good.publicKey)), kid: 'g
 const b64 = (data) => Buffer.from(typeof data === 'string' ? data : new Uint8Array(data)).toString('base64url')
 const second = () => Math.floor(Date.now() / 1000)
 async function token(changes = {}, pair = good, head = { alg: 'RS256', kid: 'github' }) {
-  const claims = { iss: 'https://token.actions.githubusercontent.com', aud: 'modulofus', exp: second() + 300, repository: 'Nemsproxi/modulofus', ref: 'refs/heads/main', job_workflow_ref: 'Nemsproxi/modulofus/.github/workflows/release.yml@refs/heads/main', ...changes }
+  const claims = { iss: 'https://token.actions.githubusercontent.com', aud: 'modulofus', exp: second() + 300, repository: 'Nemsproxi/modulofus', repository_id: '1511697073', ref: 'refs/heads/main', job_workflow_ref: 'Nemsproxi/modulofus/.github/workflows/release.yml@refs/heads/main', ...changes }
   const text = `${b64(JSON.stringify(head))}.${b64(JSON.stringify(claims))}`
   return `${text}.${b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(text)))}`
 }
@@ -18,7 +18,7 @@ async function token(changes = {}, pair = good, head = { alg: 'RS256', kid: 'git
 let mf
 before(async () => {
   mf = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: read('worker.js'), compatibilityDate: '2026-12-01', d1Databases: ['DB'], kvNamespaces: ['FILES'],
+    modules: true, script: read('worker.js'), compatibilityDate: '2026-12-01', d1Databases: ['DB'], kvNamespaces: ['FILES'], bindings: { SALT: 'sel' },
     ratelimits: { LIMIT: { namespace_id: '1', simple: { limit: 20, period: 60 } } },
     outboundService: () => Response.json({ keys: [jwk] }),
   }))
@@ -28,42 +28,53 @@ before(async () => {
 after(() => mf.dispose())
 
 let address = 0
-const post = (body, ip = `10.0.0.${++address}`) => {
+const post = (body, ip = `10.0.0.${++address}`, type = 'application/json') => {
   const text = typeof body === 'string' ? body : JSON.stringify(body)
-  return mf.dispatchFetch('http://x/v1/prices', { method: 'POST', body: text, headers: { 'cf-connecting-ip': ip, 'content-length': String(Buffer.byteLength(text)) } })
+  return mf.dispatchFetch('http://x/v1/prices', { method: 'POST', body: text, headers: { 'cf-connecting-ip': ip, 'content-type': type, 'content-length': String(Buffer.byteLength(text)) } })
 }
-const prices = async (world, since = 0) => (await mf.dispatchFetch(`http://x/v1/prices?world=${world}&since=${since}`)).json()
-const [ann, bob] = ['a'.repeat(32), 'b'.repeat(32)]
+const prices = async (world, since = 0) => (await mf.dispatchFetch(`http://x/v1/prices?world=${world}&since=${since}`, { headers: { 'cf-connecting-ip': `10.1.0.${++address}` } })).json()
+const [ann, bob] = ['1.1.1.1', '2.2.2.2']
 
-test('un prix envoyé revient, une fois par joueur, sans le numéro d’envoi', async () => {
-  const at = second() - 60
-  assert.equal((await post({ world: 291, sender: ann, prices: [[312, 100, 3454, at]] })).status, 200)
-  await post({ world: 291, sender: bob, prices: [[312, 100, 3300, at]] })
-  await post({ world: 291, sender: ann, prices: [[312, 100, 3400, at + 10]] })
+test('un prix envoyé revient, une fois par joueur, sans rien qui le désigne', async () => {
+  const at = second() - 1000
+  const first = await (await post({ world: 291, prices: [[312, 100, 3454, at]] }, ann)).json()
+  assert.equal(first.kept, 1)
+  await post({ world: 291, prices: [[312, 100, 3300, at]] }, bob)
+  await post({ world: 291, prices: [[312, 100, 3400, at + 400]] }, ann)
   // Plus ancien que celui déjà connu : ignoré.
-  await post({ world: 291, sender: ann, prices: [[312, 100, 9999, at - 50]] })
+  await post({ world: 291, prices: [[312, 100, 9999, at - 900]] }, ann)
   const got = await prices(291)
   assert.deepEqual(got.prices.map((p) => p[2]).sort(), [3300, 3400])
-  assert.ok(!JSON.stringify(got).includes(ann) && got.prices.every((p) => /^[0-9a-f]{12}$/.test(p[4])))
+  assert.ok(got.prices.some((p) => p[4] === first.who) && got.prices.every((p) => /^[0-9a-f]{12}$/.test(p[4]) && p[3] % 300 === 0))
   assert.deepEqual((await prices(292)).prices, [], 'chaque serveur de jeu a ses prix')
+  assert.notEqual((await (await post({ world: 292, prices: [[1, 1, 5, at]] }, ann)).json()).who, first.who, 'introuvable d’un serveur à l’autre')
   assert.ok(got.next <= second() && got.next > second() - 20)
+})
+test('inventer des joueurs depuis une même adresse ne donne qu’une voix', async () => {
+  for (const sender of ['a', 'b', 'c']) await post({ world: 293, sender: sender.repeat(32), prices: [[7, 1, 4900, second()]] }, '6.6.6.6')
+  assert.equal((await prices(293)).prices.length, 1)
 })
 test('les envois anormaux sont refusés', async () => {
   const at = second()
   const line = [312, 1, 68, at]
-  for (const body of ['{', {}, { world: 1, sender: ann, prices: [line] }, { world: 291, sender: 'x', prices: [line] }, { world: 291, sender: ann, prices: [] },
-    { world: 291, sender: ann, prices: Array(101).fill(line) }, ...[[312, 5, 68, at], [312, 1, 0, at], [312, 1, -5, at], [312, 1, 1.5, at], [0, 1, 5, at], ['312', 1, 5, at], [312, 1, 5, at + 9999], null, "1'; DROP TABLE prices"].map((l) => ({ world: 291, sender: ann, prices: [l] }))]) {
+  for (const body of ['{', {}, { world: 1, prices: [line] }, { world: 291, prices: [] },
+    { world: 291, prices: Array(101).fill(line) }, ...[[312, 5, 68, at], [312, 1, 0, at], [312, 1, -5, at], [312, 1, 1.5, at], [0, 1, 5, at], ['312', 1, 5, at], null, "1'; DROP TABLE prices"].map((l) => ({ world: 291, prices: [l] }))]) {
     assert.equal((await post(body)).status, 400, JSON.stringify(body).slice(0, 80))
   }
   assert.equal((await post('x'.repeat(30_000))).status, 413)
-  assert.equal((await (await post({ world: 291, sender: ann, prices: [[999, 1, 5, at - 90_000]] })).json()).kept, 0, 'trop vieux')
+  assert.equal((await post({ world: 291, prices: [line] }, undefined, 'text/plain')).status, 415, 'une page web')
+  // Trop vieux, ou d'un PC à l'heure fausse : le reste de l'envoi compte.
+  assert.equal((await (await post({ world: 291, prices: [[999, 1, 5, at - 90_000], [999, 1, 5, at + 9999], [998, 1, 5, at]] })).json()).kept, 1)
   assert.equal((await mf.dispatchFetch('http://x/v1/prices?world=291&since=abc')).status, 400)
 })
 test('une même adresse est freinée', async () => {
-  const send = () => post({ world: 295, sender: ann, prices: [[1, 1, 5, second()]] }, '9.9.9.9')
+  const send = () => post({ world: 295, prices: [[1, 1, 5, second()]] }, '9.9.9.9')
   const codes = []
   for (let i = 0; i < 22; i++) codes.push((await send()).status)
   assert.deepEqual([codes[0], codes.at(-1)], [200, 429])
+  const reads = []
+  for (let i = 0; i < 22; i++) reads.push((await mf.dispatchFetch('http://x/v1/prices?world=295', { headers: { 'cf-connecting-ip': '9.9.9.9' } })).status)
+  assert.deepEqual([reads[0], reads.at(-1)], [200, 429])
 })
 test('beaucoup de prix : lus par morceaux, sans perte', async () => {
   const db = await mf.getD1Database('DB')
@@ -90,7 +101,7 @@ const publish = (name, bearer, sha = 'c'.repeat(64)) => mf.dispatchFetch(`http:/
 test('une version ne peut venir que de la publication du dépôt', async () => {
   assert.equal((await mf.dispatchFetch('http://x/v1/version')).status, 404)
   const refused = [
-    '', 'a.b.c', await token({}, bad), await token({ repository: 'autre/modulofus' }), await token({ ref: 'refs/heads/essai' }),
+    '', 'a.b.c', await token({}, bad), await token({ repository: 'autre/modulofus' }), await token({ repository_id: '2' }), await token({ ref: 'refs/heads/essai' }),
     await token({ exp: second() - 1 }), await token({ aud: 'autre' }), await token({ iss: 'https://autre' }),
     await token({ job_workflow_ref: 'Nemsproxi/modulofus/.github/workflows/autre.yml@refs/heads/main' }),
     await token({}, good, { alg: 'none', kid: 'github' }), await token({}, good, { alg: 'RS256', kid: 'inconnu' }),

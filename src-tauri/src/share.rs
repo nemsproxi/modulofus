@@ -1,6 +1,7 @@
 //! Module Prix partagés : envoie ses relevés d'HDV et reçoit ceux des autres joueurs. Le tri est dans `modulofus_core::shared`.
 
 use crate::workshop::{now, Shop};
+use modulofus_core::prices::Reading;
 use modulofus_core::settings::ModuleId;
 use modulofus_core::shared::{Shared, Summary};
 use modulofus_update::share;
@@ -113,23 +114,16 @@ pub fn watch(handle: AppHandle) {
 /// Vrai si le partage est actif. Aucun verrou n'est gardé pendant les échanges.
 fn exchange(handle: &AppHandle) -> Result<bool, String> {
     let sharing = handle.state::<Sharing>();
-    let (sender, rooms) = lock(&sharing.shared).active();
+    let rooms = lock(&sharing.shared).active();
     if rooms.is_empty() {
         return Ok(false);
     }
     let readings = handle.state::<Shop>().lock().readings();
+    // Un envoi refusé n'empêche pas de recevoir.
+    let mut failed = None;
     for (world, mut since) in rooms {
-        let list = lock(&sharing.shared).to_send(world, &readings, now());
-        let mut parts = list.chunks(share::MOST).take(TURNS).peekable();
-        while let Some(part) = parts.next() {
-            // Coupé entre-temps, ou plus personne sur ce serveur : rien d'autre ne part.
-            if !lock(&sharing.shared).active().1.iter().any(|(w, _)| *w == world) {
-                return Ok(true);
-            }
-            share::send(world, &sender, part)?;
-            // La seconde du dernier prix peut continuer dans l'envoi suivant.
-            let until = part[part.len() - 1].3 - i64::from(parts.peek().is_some());
-            lock(&sharing.shared).sent(world, until)?;
+        if let Err(e) = post(&sharing, world, &readings) {
+            failed = Some(e);
         }
         for _ in 0..TURNS {
             let page = share::read(world, since)?;
@@ -140,5 +134,21 @@ fn exchange(handle: &AppHandle) -> Result<bool, String> {
             }
         }
     }
-    Ok(true)
+    failed.map_or(Ok(true), Err)
+}
+
+fn post(sharing: &Sharing, world: u16, readings: &[Reading]) -> Result<(), String> {
+    let list = lock(&sharing.shared).to_send(world, readings, now());
+    let mut parts = list.chunks(share::MOST).take(TURNS).peekable();
+    while let Some(part) = parts.next() {
+        // Coupé entre-temps, ou plus personne sur ce serveur : rien d'autre ne part.
+        if !lock(&sharing.shared).active().iter().any(|(w, _)| *w == world) {
+            break;
+        }
+        let who = share::send(world, part)?;
+        // La seconde du dernier prix peut continuer dans l'envoi suivant.
+        let until = part[part.len() - 1].3 - i64::from(parts.peek().is_some());
+        lock(&sharing.shared).sent(world, until, &who)?;
+    }
+    Ok(())
 }

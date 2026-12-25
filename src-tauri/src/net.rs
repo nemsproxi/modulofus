@@ -265,16 +265,7 @@ impl Desk {
                     return Ok(false);
                 }
                 let before = lock(&net.heard).offers.insert(item, now);
-                let new = {
-                    let mut shop = shop.lock();
-                    let before = shop.market();
-                    let new = shop.from(world, true).exact(item, &offers, None, now)?;
-                    if shop.market() != before {
-                        // Les annonces suivies venaient d'un autre serveur de jeu.
-                        *self.handle.state::<Stands>().lock() = Default::default();
-                    }
-                    new
-                };
+                let new = shop.lock().from(world, true).exact(item, &offers, None, now)?;
                 if new || before.is_none_or(|at| now - at > 5) {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));
                     let _ = self.handle.emit("seen", item);
@@ -282,7 +273,11 @@ impl Desk {
                 Ok(new)
             }
             Event::Stalls { item, stalls } => {
-                self.handle.state::<Stands>().lock().set(item, stalls, now);
+                let market = shop.lock().from(world, true).market();
+                // Un personnage sans serveur choisi n'a pas de marché connu.
+                if world == market {
+                    self.handle.state::<Stands>().lock().set(market, item, stalls, now);
+                }
                 Ok(true)
             }
             Event::Average { item, price } => {

@@ -5,13 +5,16 @@ use crate::files;
 use crate::prices::{Offer, Reading, Source, World, LOTS};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::{Path, PathBuf};
 
 /// Un prix vu il y a plus d'un jour ne dit plus rien du marché.
 const FRESH: i64 = 86_400;
 /// Les prix d'un joueur seul comptent, à partir de trois joueurs c'est le prix du milieu.
 const CROWD: usize = 3;
+/// Seuls les prix proches du plus récent sont comparés : un marché bouge dans la journée.
+const CLOSE: i64 = 3 * 3600;
+/// Ses propres empreintes à retenir : une par jour.
+const MINE: usize = 3;
 
 /// Objet, lot, prix, heure.
 pub type Line = (ItemId, u32, u64, i64);
@@ -26,6 +29,8 @@ struct Room {
     sent: i64,
     /// Où reprendre la lecture.
     since: i64,
+    /// Empreintes données par le serveur à ses propres envois.
+    mine: Vec<String>,
     /// Objet, lot, joueur, prix, heure.
     rows: Vec<(ItemId, u32, String, u64, i64)>,
     #[serde(skip)]
@@ -36,8 +41,6 @@ struct Room {
 #[serde(default)]
 struct Saved {
     on: bool,
-    /// Numéro anonyme de cette installation, connu du seul serveur de partage.
-    sender: String,
     /// Serveur de jeu de chaque personnage, choisi par le joueur. Ces noms restent sur ce PC.
     homes: BTreeMap<String, World>,
     rooms: BTreeMap<World, Room>,
@@ -61,16 +64,6 @@ pub struct Summary {
     pub on: bool,
     pub homes: BTreeMap<String, World>,
     pub rooms: Vec<RoomView>,
-}
-
-fn anonymous() -> String {
-    // Chaque état est semé par le système.
-    let part = |i| {
-        let mut h = RandomState::new().build_hasher();
-        h.write_u8(i);
-        format!("{:016x}", h.finish())
-    };
-    (0..2).map(part).collect()
 }
 
 impl Shared {
@@ -99,9 +92,6 @@ impl Shared {
         if on && !self.saved.on {
             self.saved.rooms.values_mut().for_each(|r| r.sent = now);
         }
-        if on && self.saved.sender.len() != 32 {
-            self.saved.sender = anonymous();
-        }
         self.saved.on = on;
         self.save()
     }
@@ -123,10 +113,9 @@ impl Shared {
         self.saved.homes.get(account).copied().unwrap_or(0)
     }
 
-    /// Numéro d'envoi, et chaque serveur de jeu avec sa reprise de lecture. Vide si le partage est coupé.
-    pub fn active(&self) -> (String, Vec<(World, i64)>) {
-        let rooms = self.saved.rooms.iter().filter(|_| self.saved.on).map(|(world, r)| (*world, r.since)).collect();
-        (self.saved.sender.clone(), rooms)
+    /// Chaque serveur de jeu avec sa reprise de lecture. Vide si le partage est coupé.
+    pub fn active(&self) -> Vec<(World, i64)> {
+        self.saved.rooms.iter().filter(|_| self.saved.on).map(|(world, r)| (*world, r.since)).collect()
     }
 
     /// Relevés à envoyer : le dernier de chaque lot, lu par l'appli et non tapé, par un personnage de ce serveur.
@@ -146,10 +135,17 @@ impl Shared {
         list
     }
 
-    pub fn sent(&mut self, world: World, until: i64) -> Result<(), String> {
+    /// `who` : l'empreinte que le serveur a donnée à cet envoi.
+    pub fn sent(&mut self, world: World, until: i64, who: &str) -> Result<(), String> {
         // Le personnage a pu changer de serveur pendant l'envoi.
         if let Some(room) = self.saved.rooms.get_mut(&world) {
             room.sent = room.sent.max(until);
+            if !who.is_empty() && !room.mine.iter().any(|m| m == who) {
+                room.mine.push(who.into());
+                let extra = room.mine.len().saturating_sub(MINE);
+                room.mine.drain(..extra);
+                room.seen.values_mut().for_each(|by| { by.remove(who); });
+            }
         }
         self.save()
     }
@@ -157,7 +153,7 @@ impl Shared {
     pub fn receive(&mut self, world: World, next: i64, list: Vec<(ItemId, u32, u64, i64, String)>, now: i64) -> Result<(), String> {
         let Some(room) = self.saved.rooms.get_mut(&world) else { return Ok(()) };
         for (item, lot, price, at, who) in list {
-            if LOTS.contains(&lot) && price > 0 && at <= now + 300 {
+            if LOTS.contains(&lot) && price > 0 && at <= now + 300 && !room.mine.contains(&who) {
                 room.seen.entry((item, lot)).or_default().insert(who, (price, at));
             }
         }
@@ -172,15 +168,11 @@ impl Shared {
     /// Prix retenu pour chaque lot de chaque serveur de jeu.
     pub fn offers(&self, now: i64) -> HashMap<World, HashMap<(ItemId, u32), Offer>> {
         let pick = |((item, lot), by): (&(ItemId, u32), &Seen)| {
-            let mut fresh: Vec<(u64, i64)> = by.values().filter(|(_, at)| now - at < FRESH).copied().collect();
-            let latest = *fresh.iter().max_by_key(|(_, at)| *at)?;
-            let price = if fresh.len() >= CROWD {
-                fresh.sort_unstable();
-                fresh[fresh.len() / 2].0
-            } else {
-                latest.0
-            };
-            Some(((*item, *lot), Offer { lot: *lot, price, at: latest.1.min(now) }))
+            let latest = *by.values().filter(|(_, at)| now - at < FRESH).max_by_key(|(_, at)| *at)?;
+            let mut close: Vec<(u64, i64)> = by.values().filter(|(_, at)| latest.1 - at < CLOSE).copied().collect();
+            close.sort_unstable();
+            let (price, at) = if close.len() >= CROWD { close[close.len() / 2] } else { latest };
+            Some(((*item, *lot), Offer { lot: *lot, price, at: at.min(now), shared: true }))
         };
         self.saved.rooms.iter().filter(|_| self.saved.on).map(|(world, r)| (*world, r.seen.iter().filter_map(pick).collect())).collect()
     }
@@ -221,15 +213,14 @@ mod tests {
     fn rien_ne_part_sans_accord_ni_serveur() {
         let dir = tempfile::tempdir().unwrap();
         let mut s = Shared::open(dir.path());
-        assert!(!s.summary().on && s.active().1.is_empty());
+        assert!(!s.summary().on && s.active().is_empty());
         s.set_on(true, NOW).unwrap();
-        assert!(s.active().1.is_empty(), "aucun personnage n'a de serveur");
+        assert!(s.active().is_empty(), "aucun personnage n'a de serveur");
         s.set_home("Kiwi", SALAR, NOW).unwrap();
-        let (sender, rooms) = s.active();
-        assert!(rooms == [(SALAR, 0)] && sender.len() == 32 && sender.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert_eq!(Shared::open(dir.path()).active(), (sender, rooms), "pareil après un redémarrage");
+        assert_eq!(s.active(), [(SALAR, 0)]);
+        assert_eq!(Shared::open(dir.path()).active(), [(SALAR, 0)], "pareil après un redémarrage");
         s.set_on(false, NOW).unwrap();
-        assert!(s.active().1.is_empty() && s.home("Kiwi") == SALAR);
+        assert!(s.active().is_empty() && s.home("Kiwi") == SALAR);
     }
     #[test]
     fn chaque_personnage_envoie_a_son_serveur() {
@@ -247,7 +238,7 @@ mod tests {
             reading(4, 1, None, NOW - 200, Source::Network, SALAR), // plus d'offre
         ];
         assert_eq!(s.to_send(SALAR, &all, NOW), [(1, 10, 47, NOW - 400)]);
-        s.sent(SALAR, NOW - 400).unwrap();
+        s.sent(SALAR, NOW - 400, "moi").unwrap();
         assert!(s.to_send(SALAR, &all, NOW).is_empty());
         assert_eq!(s.to_send(DRACO, &all, NOW), [(1, 10, 99, NOW - 300)]);
         // Coupé puis rallumé : ce qui a été vu entre-temps ne part pas.
@@ -259,7 +250,7 @@ mod tests {
     fn un_faux_prix_ne_pese_pas_contre_trois_joueurs() {
         let (dir, mut s) = bench();
         s.receive(SALAR, NOW, vec![by("a", 3400, NOW - 50), by("b", 3500, NOW - 90)], NOW).unwrap();
-        assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)], Offer { lot: 100, price: 3400, at: NOW - 50 });
+        assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)], Offer { lot: 100, price: 3400, at: NOW - 50, shared: true });
         assert!(s.offers(NOW)[&DRACO].is_empty(), "l'autre serveur a ses prix à lui");
         s.receive(SALAR, NOW, vec![by("c", 1, NOW - 10), by("a", 3450, NOW - 5)], NOW).unwrap();
         assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)].price, 3450, "le prix du milieu");
@@ -268,15 +259,26 @@ mod tests {
         assert!(again.offers(NOW + FRESH)[&SALAR].is_empty(), "trop vieux");
     }
     #[test]
+    fn un_vieux_prix_ne_passe_pas_pour_recent_et_les_siens_ne_comptent_pas() {
+        let (_dir, mut s) = bench();
+        let old = NOW - 20 * 3600;
+        s.receive(SALAR, NOW, vec![by("a", 60, old), by("b", 65, old), by("c", 100, NOW)], NOW).unwrap();
+        assert_eq!(s.offers(NOW)[&SALAR][&(312, 100)], Offer { lot: 100, price: 100, at: NOW, shared: true });
+        // Son propre envoi, reçu avant ou après avoir appris son empreinte.
+        s.sent(SALAR, NOW, "c").unwrap();
+        s.receive(SALAR, NOW, vec![by("c", 100, NOW)], NOW).unwrap();
+        assert_eq!((s.offers(NOW)[&SALAR][&(312, 100)].price, s.summary().rooms[1].players), (65, 2));
+    }
+    #[test]
     fn un_serveur_sans_personnage_est_oublie() {
         let (_dir, mut s) = bench();
         s.receive(DRACO, NOW, vec![by("a", 3400, NOW - 50)], NOW).unwrap();
         s.set_home("Mangue", SALAR, NOW).unwrap();
-        assert_eq!(s.active().1, [(SALAR, 0)]);
+        assert_eq!(s.active(), [(SALAR, 0)]);
         // Réponse arrivée trop tard.
         s.receive(DRACO, NOW, vec![by("a", 3400, NOW - 50)], NOW).unwrap();
         s.set_home("Kiwi", 0, NOW).unwrap();
         s.set_home("Prune", 0, NOW).unwrap();
-        assert_eq!((s.active().1, s.summary().homes.len()), (vec![(SALAR, 0)], 1));
+        assert_eq!((s.active(), s.summary().homes.len()), (vec![(SALAR, 0)], 1));
     }
 }

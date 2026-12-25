@@ -378,6 +378,7 @@
       "18368": 5
     },
     "tax": 200,
+    "world": 0,
     "yields": {}
   },
   "craft_ranking": [
@@ -569,13 +570,15 @@
         {
           "at": 1798200000,
           "lot": 1,
-          "price": 41500
+          "price": 41500,
+          "shared": false
         }
       ],
       "price": {
         "at": 1798200000,
         "lot": 1,
-        "price": 41500
+        "price": 41500,
+        "shared": false
       },
       "priceEstimated": false,
       "priceOld": false,
@@ -1218,13 +1221,15 @@
       {
         "at": 1798200000,
         "lot": 1,
-        "price": 41500
+        "price": 41500,
+        "shared": false
       }
     ],
     "price": {
       "at": 1798200000,
       "lot": 1,
-      "price": 41500
+      "price": 41500,
+      "shared": false
     },
     "priceEstimated": false,
     "priceOld": false,
@@ -2300,7 +2305,8 @@
         "buy": {
           "at": 1798200000,
           "lot": 100,
-          "price": 3454
+          "price": 3454,
+          "shared": false
         },
         "gain": 1236,
         "item": {
@@ -2315,7 +2321,8 @@
         "sell": {
           "at": 1798200000,
           "lot": 10,
-          "price": 480
+          "price": 480,
+          "shared": false
         }
       }
     ],
@@ -2414,13 +2421,15 @@
       {
         "at": 1798200000,
         "lot": 1,
-        "price": 820
+        "price": 820,
+        "shared": false
       }
     ],
     "price": {
       "at": 1798200000,
       "lot": 1,
-      "price": 820
+      "price": 820,
+      "shared": false
     },
     "priceEstimated": false,
     "priceOld": false,

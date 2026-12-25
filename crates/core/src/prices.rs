@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 pub const LOTS: [u32; 4] = [1, 10, 100, 1000];
 /// Numéro d'un serveur de jeu.
 pub type World = u16;
+/// Personnage dont le serveur n'est pas choisi, alors que d'autres le sont : son marché est à part.
+pub const ELSEWHERE: World = u16::MAX;
 /// Lot fictif : prix moyen à l'unité affiché par le jeu.
 pub const AVERAGE: u32 = 0;
 const MAX_PRICE: u64 = 100_000_000_000;
@@ -48,6 +50,8 @@ pub struct Offer {
     pub lot: u32,
     pub price: u64,
     pub at: i64,
+    /// Vue par un autre joueur, qui a pu se tromper ou mentir.
+    pub shared: bool,
 }
 
 pub struct Journal {
@@ -65,12 +69,22 @@ pub struct Journal {
     hidden: Vec<Reading>,
 }
 
+/// Prix moyens de tous les objets, par serveur de jeu.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Averages {
+    /// Ancienne forme du fichier : une seule liste, valable partout.
     at: i64,
-    #[serde(default)]
-    world: World,
     prices: HashMap<ItemId, u64>,
+    worlds: HashMap<World, (i64, HashMap<ItemId, u64>)>,
+}
+
+impl Averages {
+    fn get(&self, world: World, item: ItemId) -> Option<Offer> {
+        let own = self.worlds.iter().filter(|(w, _)| **w == world || **w == 0 || world == 0).map(|(_, (at, prices))| (*at, prices));
+        let offer = |(at, prices): (i64, &HashMap<ItemId, u64>)| Some(Offer { lot: AVERAGE, price: *prices.get(&item)?, at, shared: false });
+        own.chain([(self.at, &self.prices)]).filter_map(offer).max_by_key(|o| o.at)
+    }
 }
 
 impl Journal {
@@ -148,7 +162,7 @@ impl Journal {
 
     fn last(&self, item: ItemId, lot: u32) -> Option<Offer> {
         let r = self.latest.get(&item)?.get(&lot)?;
-        Some(Offer { lot, price: r.price?, at: r.at })
+        Some(Offer { lot, price: r.price?, at: r.at, shared: false })
     }
 
     /// Dernières offres connues, du plus petit lot au plus grand. Celle d'un autre joueur sert quand elle est nettement
@@ -179,12 +193,12 @@ impl Journal {
 
     /// Prix moyen à l'unité le plus récent.
     pub fn average(&self, item: ItemId) -> Option<Offer> {
-        let all = self.averages.prices.get(&item).filter(|_| self.shows(self.averages.world)).map(|p| Offer { lot: AVERAGE, price: *p, at: self.averages.at });
+        let all = self.averages.get(self.world, item);
         self.last(item, AVERAGE).into_iter().chain(all).max_by_key(|o| o.at)
     }
 
     pub fn set_averages(&mut self, prices: HashMap<ItemId, u64>, at: i64, world: World) -> Result<(), String> {
-        self.averages = Averages { at, world, prices };
+        self.averages.worlds.insert(world, (at, prices));
         crate::files::save(&self.path.with_file_name("moyens.json"), &self.averages).map_err(|e| format!("Prix moyens non enregistrés : {e}"))
     }
 
@@ -233,6 +247,11 @@ mod tests {
         assert_eq!(j.offers(7)[0].price, 100, "un autre personnage, ailleurs");
         j.set_averages([(8, 5)].into(), 40, 295).unwrap();
         assert!(j.average(8).is_none());
+        j.set_averages([(8, 7)].into(), 41, 352).unwrap();
+        assert_eq!(j.average(8).unwrap().price, 7, "chaque serveur garde ses prix moyens");
+        // Un personnage sans serveur n'influence aucun marché connu.
+        j.record(Reading { item: 7, lot: 1, price: Some(3), at: 50, source: Source::Network, world: ELSEWHERE }).unwrap();
+        assert_eq!(j.offers(7)[0].price, 100);
         let mut j = Journal::open(&path).unwrap();
         j.set_world(295);
         assert_eq!((j.offers(7)[0].price, j.average(8).map(|o| o.price)), (950, Some(5)));
@@ -241,7 +260,7 @@ mod tests {
     fn prix_d_un_autre_joueur() {
         let dir = tempfile::tempdir().unwrap();
         let mut j = Journal::open(&dir.path().join("prix.jsonl")).unwrap();
-        let theirs = |lot, price, at| ((7, lot), Offer { lot, price, at });
+        let theirs = |lot, price, at| ((7, lot), Offer { lot, price, at, shared: true });
         j.record(Reading { item: 7, lot: 1, price: Some(100), at: 10_000, source: Source::Network, world: 0 }).unwrap();
         j.set_shared([(0, [theirs(1, 90, 10_600), theirs(10, 950, 9000)].into())].into());
         assert_eq!(j.offers(7).iter().map(|o| o.price).collect::<Vec<_>>(), [100, 950], "le sien est aussi récent, le lot de 10 manquait");
@@ -251,7 +270,7 @@ mod tests {
         j.set_shared([(0, [theirs(1, 501, 20_000)].into())].into());
         assert_eq!(j.offers(7)[0].price, 100);
         j.set_averages([(8, 50)].into(), 5, 0).unwrap();
-        j.set_shared([(0, [((8, 100), Offer { lot: 100, price: 3, at: 20_000 })].into())].into());
+        j.set_shared([(0, [((8, 100), Offer { lot: 100, price: 3, at: 20_000, shared: false })].into())].into());
         assert!(j.offers(8).is_empty(), "comparé au prix moyen");
         assert_eq!(j.all().len(), 1, "rien n'entre dans le journal");
     }
@@ -264,8 +283,8 @@ mod tests {
             j.record(r).unwrap();
         }
         let again = Journal::open(&path).unwrap();
-        assert_eq!(again.offers(7), [Offer { lot: 1, price: 100, at: 20 }, Offer { lot: 10, price: 1000, at: 11 }]);
-        assert_eq!(again.average(7), Some(Offer { lot: AVERAGE, price: 105, at: 21 }));
+        assert_eq!(again.offers(7), [Offer { lot: 1, price: 100, at: 20, shared: false }, Offer { lot: 10, price: 1000, at: 11, shared: false }]);
+        assert_eq!(again.average(7), Some(Offer { lot: AVERAGE, price: 105, at: 21, shared: false }));
         assert_eq!(again.history(7).len(), 4);
         assert!(again.offers(8).is_empty());
     }
