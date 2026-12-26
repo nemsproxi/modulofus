@@ -21,12 +21,19 @@ test('mes objets : briser ou vendre', async () => {
   render(CrushModule, { state: sample() })
   expect(await screen.findByRole('button', { name: ring.name })).toBeInTheDocument()
   expect(plain()).toContain('213 % il y a 2 h')
-  expect(plain()).toContain('plutôt que vendre')
+  // Les runes valent moins que l'objet : la ligne le dit au lieu de laisser lire un signe moins.
+  expect(plain()).toContain('mieux vaut vendre')
+  expect(plain()).not.toContain('plutôt que vendre')
 })
 test('la fiche : focus conseillé, seuil et coefficient', async () => {
   render(CrushModule, { state: sample() })
   await user.click(await screen.findByRole('button', { name: ring.name }))
   expect(await screen.findByText('à choisir')).toBeInTheDocument()
+  expect(plain()).toContain("Avec focus52 240 Sans focus34 473 L'objet coûte23 960 Gain+28 280 kamas")
+  expect(plain(), 'le meilleur focus en premier').toMatch(/Selon le focus choisi ?Portéeà choisir/)
+  expect(screen.queryByText('Dommage')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Voir les 7 focus' }))
+  expect(screen.getByText('Dommage')).toBeInTheDocument()
   expect(plain()).toMatch(/Rentable à partir de [\d ,]+ %/)
   const field = screen.getByLabelText('Coefficient (%)')
   await user.clear(field)
@@ -57,7 +64,7 @@ test('runes : fusion et prix à voir', async () => {
 test('rien encore : on explique comment ça se remplit', async () => {
   replies.crush_owned = []
   render(CrushModule, { state: sample() })
-  expect(await screen.findByText(/Active Écoute réseau, puis ouvre l'HDV/)).toBeInTheDocument()
+  expect(await screen.findByText(/tes équipements arrivent ici/)).toBeInTheDocument()
 })
 test('recliquer sur l’onglet ouvert ne vide pas la liste', async () => {
   render(CrushModule, { state: sample() })

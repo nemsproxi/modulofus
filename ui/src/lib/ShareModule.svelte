@@ -32,21 +32,24 @@
       <div class="row"><span class="grow">{name}</span>
         <select aria-label="Serveur de {name}" value={status.homes[name] ?? 0} onchange={(e) => run('share_home', { account: name, world: Number(e.currentTarget.value) })}>
           <option value={0}>à choisir</option>{#each worlds as [id, world] (id)}<option value={id}>{world}</option>{/each}</select></div>
-    {:else}<p class="mut">Lance Dofus : tes personnages apparaissent ici.</p>{/each}
+    {:else}<p class="empty"><b>Aucun personnage</b>Lance Dofus : tes personnages apparaissent ici.</p>{/each}
     {#if Object.keys(status.homes).length && people.some((n) => !status!.homes[n])}<p class="mut">Les prix vus par un personnage sans serveur restent à part : ils ne servent pas à tes calculs.</p>{/if}
     {#if status.on && !status.rooms.length && people.length}<p class="warn">Choisis le serveur d'au moins un personnage pour commencer.</p>{/if}
     {#if status.on && status.rooms.length}
       <h3>Reçu depuis 24 heures</h3>
-      {#each status.rooms as r (r.world)}<div class="row"><span class="grow">{nameOf(r.world)}</span><span class="mut">{r.prices ? `${plural(r.prices, 'prix', 'prix')} de ${plural(r.players, 'joueur')}` : "rien pour l'instant"}</span></div>{/each}
+      {#each status.rooms as r (r.world)}<div class="line"><span class="grow">{nameOf(r.world)}</span><span class="mut">{r.prices ? `${plural(r.prices, 'prix', 'prix')} de ${plural(r.players, 'joueur')}` : "rien pour l'instant"}</span></div>{/each}
     {/if}
     {#if status.market}<p>Tes calculs utilisent les prix de <b>{nameOf(status.market)}</b>. Ils suivent l'HDV du personnage que tu regardes.</p>{/if}
     {#if error || (status.on && status.error)}<p class="warn" role="alert">{error || status.error}</p>{/if}
   {/if}
-  <p class="mut">Partagé : l'objet, la taille du lot, le prix, l'heure et le serveur de jeu, avec une empreinte anonyme qui change chaque jour. Jamais tes pseudos, tes kamas, ton stock ni tes ventes. Un personnage sans serveur ne partage rien.</p>
-  <p class="mut">Le prix d'un autre joueur sert quand le tien manque ou a vieilli. Le plus récent est retenu, et les prix absurdes sont écartés.</p>
+  <p class="mut">Jamais tes pseudos, tes kamas, ton stock ni tes ventes. Un personnage sans serveur ne partage rien.</p>
+  <details><summary>Ce qui est partagé</summary>
+    <p class="mut">L'objet, la taille du lot, le prix, l'heure et le serveur de jeu, avec une empreinte anonyme qui change chaque jour.</p>
+    <p class="mut">Le prix d'un autre joueur sert quand le tien manque ou a vieilli. Le plus récent est retenu, et les prix absurdes sont écartés.</p></details>
 </Frame>
 
 <style>
   p { margin: 6px 0; }
   select { max-width: 150px; }
+  .line { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 </style>

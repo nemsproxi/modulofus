@@ -2,7 +2,7 @@
   import { backend, type AppState } from '../api'
   import data from '../data/almanax.json'
   import type { Cost, Prefs, Purse } from '../workshop'
-  import { almanaxDay, needs } from './almanax'
+  import { almanaxDay, type Need, needs } from './almanax'
   import CopyName, { toast } from './CopyName.svelte'
   import CostHint from './CostHint.svelte'
   import type { Desk } from './desk'
@@ -30,6 +30,7 @@
     const [y, m, d] = iso.split('-').map(Number)
     return new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   }
+  const short = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })
   const end = new Date(`${all.at(-1)![0]}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 
   /** Personnages connectés, puis ceux déjà rencontrés. */
@@ -59,6 +60,8 @@
     })
     return () => { current = false }
   })
+  const known = (date: string) => !!costs[date] && !costs[date]!.missing
+  const amount = (date: string) => (known(date) ? `${costs[date]!.estimated ? '≈ ' : ''}${kamas(costs[date]!.total)}` : 'prix ?')
   const offer = (character: string, on: boolean) => change({ offered: { character, day: today, on } })
   async function change(change: object) {
     await backend.invoke('desk_change', { change })
@@ -68,43 +71,60 @@
 
 {#snippet price(date: string, name: string)}
   {let c = $derived(costs[date])}
-  <button class={['price', { none: !c || c.missing > 0, old: c?.old || c?.suspicious }]} aria-label={`Prix de ${name}`}
-    onclick={() => (editing = editing === date ? null : date)}>{c && !c.missing ? `${c.estimated ? '≈ ' : ''}${kamas(c.total)}` : 'prix ?'}</button>
+  <button class={['price', { none: !c || c.missing > 0, old: c?.old || c?.suspicious }]} aria-label={`Prix de ${name}`} aria-expanded={editing === date}
+    onclick={() => (editing = editing === date ? null : date)}>{amount(date)}</button>
+{/snippet}
+{#snippet count(date: string, quantity: number, w: Need)}
+  {let parts = $derived([
+    team.length > 1 && w.need && `${kamas(quantity)} par personnage`,
+    w.stock && w.missing && `${kamas(w.stock)} en stock, il en manque ${kamas(w.missing)}`,
+  ].filter(Boolean).join(', '))}
+  {#if parts}<p class="mut">{parts}</p>{/if}
+  {#if w.missing && costs[date]}<p class="hint"><CostHint cost={costs[date]!} /></p>{/if}
 {/snippet}
 
 <Frame title="Almanax" state={app} pinned={app.settings.panels.almanax.pinned}>
   {#if shown.length}
-    <ul>
-      {#each shown as [date, id, name, quantity, receiver, bonus, reward], i (date)}
-        {let w = $derived(wanted[i])}
-        {let details = $derived([
-          team.length > 1 && w.need && `${kamas(quantity)} par personnage`,
-          w.stock && w.missing && `${kamas(w.stock)} en stock, il en manque ${kamas(w.missing)}`,
-        ].filter(Boolean).join(', '))}
-        <li class={{ today: i === 0 }}>
-          <span class="mut">{i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : long(date)}, {receiver}</span>
-          <div class="line"><span class="grow">{#if w.need}{kamas(w.need)} ×{' '}{/if}<CopyName {name} />{#if w.missing && costs[date]}<small><CostHint cost={costs[date]!} /></small>{/if}</span>
-            {#if !w.need}<span class="tag">fait</span>{:else if !w.missing}<span class="tag">en stock</span>
-            {:else}{#if costs[date]?.craft}<span class="tag">à crafter</span>{/if}{@render price(date, name)}{/if}</div>
-          {#if details}<p class="mut">{details}</p>{/if}
-          {#if i === 0 && names.length === 1 && team.length}
-            <label><input type="checkbox" aria-label={`Offrande faite : ${team[0]}`} checked={done.has(team[0])} onchange={(e) => offer(team[0], e.currentTarget.checked)} /><span>Offrande faite</span></label>
-          {:else if i === 0 && names.length}
-            <div class="who"><span class="grow mut">{choosing ? "Qui fait l'Almanax ?" : `Offrande faite : ${done.size} sur ${team.length}`}</span>
-              <button class="small-link" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>{choosing ? 'Terminé' : 'Choisir les personnages'}</button></div>
-            <div class="team" role="group" aria-label={choosing ? "Qui fait l'Almanax" : 'Offrande faite'}>
-              {#if choosing}
-                {#each names as n (n)}<label><input type="checkbox" aria-label={`Compter ${n}`} checked={!offered.away.includes(n)}
-                    onchange={(e) => change({ almanaxFor: { character: n, on: e.currentTarget.checked } })} /><span>{n}</span></label>{/each}
-              {:else}
-                {#each team as n (n)}<label class={{ ok: done.has(n) }}><input type="checkbox" aria-label={`Offrande faite : ${n}`} checked={done.has(n)}
-                    onchange={(e) => offer(n, e.currentTarget.checked)} /><span>{n}</span></label>{/each}
-              {/if}
-            </div>
+    {let [[date, id, name, quantity, receiver, bonus, reward], w] = $derived([shown[0], wanted[0]])}
+    <section aria-label="Aujourd'hui">
+      <p class="mut">Aujourd'hui, {receiver}</p>
+      <div class="gift"><h2>{#if w.need}{kamas(w.need)} ×{' '}{/if}<CopyName {name} /></h2>
+        {#if !w.need}<span class="tag">fait</span>{:else if !w.missing}<span class="tag">en stock</span>
+        {:else}{#if costs[date]?.craft}<span class="tag">à crafter</span>{/if}{@render price(date, name)}{/if}</div>
+      {@render count(date, quantity, w)}
+      {#if editing === date && w.missing}<PriceEditor {id} saved={live.bump} />{/if}
+      {#if names.length === 1 && team.length}
+        <div class="team"><label class="one"><input type="checkbox" aria-label={`Offrande faite : ${team[0]}`} checked={done.has(team[0])} onchange={(e) => offer(team[0], e.currentTarget.checked)} /><span>Offrande faite</span></label></div>
+      {:else if names.length}
+        <div class="head"><h3>{choosing ? "Qui fait l'Almanax ?" : `Offrande faite : ${done.size} sur ${team.length}`}</h3>
+          <button class="small-link" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>{choosing ? 'Terminé' : 'Choisir les personnages'}</button></div>
+        <div class="team" role="group" aria-label={choosing ? "Qui fait l'Almanax" : 'Offrande faite'}>
+          {#if choosing}
+            {#each names as n (n)}<label><input type="checkbox" aria-label={`Compter ${n}`} checked={!offered.away.includes(n)}
+                onchange={(e) => change({ almanaxFor: { character: n, on: e.currentTarget.checked } })} /><span>{n}</span></label>{/each}
+          {:else}
+            {#each team as n (n)}<label><input type="checkbox" aria-label={`Offrande faite : ${n}`} checked={done.has(n)}
+                onchange={(e) => offer(n, e.currentTarget.checked)} /><span>{n}</span></label>{/each}
           {/if}
-          <span class="mut">{bonus}{#if i === 0 && reward}{' '}Récompense : {kamas(reward)} kamas{team.length > 1 ? ' par personnage' : ''}.{/if}</span>
-          {#if editing === date && w.missing}<PriceEditor {id} saved={live.bump} />{/if}
-        </li>
+        </div>
+      {/if}
+      <p>{bonus}</p>
+      {#if reward}<p class="mut">Récompense : {kamas(reward)} kamas{team.length > 1 ? ' par personnage' : ''}.</p>{/if}
+    </section>
+    <h3>Les jours suivants</h3>
+    <ul>
+      {#each shown.slice(1) as [date, id, name, quantity, receiver, bonus], i (date)}
+        {let w = $derived(wanted[i + 1])}
+        <li><details name="jour">
+          <summary><span class="mut when">{i ? short(date) : 'Demain'}</span><span class="grow name">{name}</span>{#if w.missing}<span class={['num', { warn: !known(date) }]}>{amount(date)}</span>{:else}<span class="mut">en stock</span>{/if}</summary>
+          <div class="day">
+            <div class="gift"><span class="grow">{kamas(w.need)} × <CopyName {name} /></span>{#if w.missing}{#if costs[date]?.craft}<span class="tag">à crafter</span>{/if}{@render price(date, name)}{/if}</div>
+            {@render count(date, quantity, w)}
+            {#if editing === date && w.missing}<PriceEditor {id} saved={live.bump} />{/if}
+            <p class="mut">{long(date)}, {receiver}</p>
+            <p>{bonus}</p>
+          </div>
+        </details></li>
       {/each}
     </ul>
   {:else}<p class="warn">L'Almanax fourni avec cette version de ModuloFus s'arrête au {end}. Installe une version plus récente.</p>{/if}
@@ -112,16 +132,24 @@
 </Frame>
 
 <style>
+  p { margin: 4px 0; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { padding: 8px 0; border-bottom: 1px solid var(--line); }
-  li:last-child { border: 0; }
-  .line { display: flex; align-items: baseline; gap: 8px; margin: 2px 0; }
-  small { font-weight: 400; }
-  p.mut { margin: 0 0 2px; }
-  .who { display: flex; gap: 8px; }
-  .team { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; margin-bottom: 4px; }
-  label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
-  label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ok { color: var(--mut); }
-  .today .line { font-size: 17px; font-weight: 700; }
+  .gift { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 8px; }
+  h2, .gift .grow { flex: 1 1 150px; }
+  h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25; }
+  section .price { font-size: 18px; font-weight: 600; }
+  .hint :global(br) { display: none; }
+  .team { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 4px 0 8px; }
+  .team label { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; background: var(--field); cursor: pointer; transition: background .12s, color .12s; }
+  .team label:hover { background: var(--lift); }
+  .team label:has(:checked) { background: var(--h); color: var(--hink); font-weight: 600; }
+  /* Sur la case colorée, la coche s'inverse. */
+  .team input { accent-color: var(--hink); }
+  .team span, .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .one { grid-column: 1 / -1; }
+  li { border-top: 1px solid var(--line); }
+  .when { flex: none; width: 52px; }
+  .name { overflow-wrap: normal; }
+  summary .warn { padding: 0; }
+  .day { padding: 0 0 8px 18px; animation: arrive .16s ease-out; }
 </style>

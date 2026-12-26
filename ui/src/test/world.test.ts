@@ -165,7 +165,8 @@ function almanaxOn(at: Date, { accounts = ['Kiwi-Bleu'], almanax = {}, stock = {
   render(AlmanaxModule, { state })
 }
 const noon = new Date('2026-12-25T11:00:00Z')
-const today = () => within(screen.getAllByRole('listitem')[0])
+const today = () => within(screen.getByRole('region', { name: "Aujourd'hui" }))
+const following = () => screen.getAllByRole('listitem')
 afterEach(() => vi.useRealTimers())
 
 test('Almanax du jour, bonus, coût et jours suivants', async () => {
@@ -175,7 +176,11 @@ test('Almanax du jour, bonus, coût et jours suivants', async () => {
   expect(text).toContain('Petits plaisirs de Nowel')
   expect(text, 'un seul personnage : rien de plus à lire').not.toContain('par personnage')
   expect(await today().findByText('400')).toBeInTheDocument()
-  expect(screen.getAllByRole('listitem')).toHaveLength(7)
+  expect(following()).toHaveLength(6)
+  const tomorrow = following()[0].querySelector('details')!
+  expect(tomorrow.open, 'les jours suivants tiennent sur une ligne').toBe(false)
+  expect(plain(tomorrow.querySelector('summary')!)).toBe('DemainPoil de barbe du Shamansot400')
+  expect(plain(tomorrow)).toMatch(/4 × Poil de barbe du Shamansot.*chances d'obtenir du butin/)
   expect(invoke).toHaveBeenCalledWith('craft_costs', { items: expect.arrayContaining([[gift, 4]]) })
 })
 test('Almanax de l’équipe : personnages connus, moins le stock et ceux qui l’ont faite', async () => {
@@ -187,7 +192,7 @@ test('Almanax de l’équipe : personnages connus, moins le stock et ceux qui l�
   expect(text()).toContain('5 981 kamas par personnage')
   expect(text()).toContain('Offrande faite : 1 sur 3')
   expect(today().getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Kiwi-Bleu', 'Prune', 'Mangue'].map((n) => `Offrande faite : ${n}`))
-  expect(plain(screen.getAllByRole('listitem')[1]), 'demain, toute l’équipe').toContain('12 × Poil de barbe du Shamansot')
+  expect(plain(following()[0]), 'demain, toute l’équipe').toContain('12 × Poil de barbe du Shamansot')
   await user.click(today().getByRole('checkbox', { name: 'Offrande faite : Mangue' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { offered: { character: 'Mangue', day: '2026-12-25', on: true } } })
   await user.click(screen.getByRole('button', { name: 'Choisir les personnages' }))
@@ -197,7 +202,7 @@ test('Almanax de l’équipe : personnages connus, moins le stock et ceux qui l�
 test('Almanax : tout le monde l’a faite, ou tout est en stock', async () => {
   almanaxOn(noon, { stock: { 11229: 4 }, almanax: { day: '2026-12-25', done: ['Kiwi-Bleu'] } })
   expect(await today().findByText('fait')).toBeInTheDocument()
-  expect(await within(screen.getAllByRole('listitem')[1]).findByText('en stock')).toBeInTheDocument()
+  expect(await within(following()[0]).findByText('en stock')).toBeInTheDocument()
   expect(invoke).not.toHaveBeenCalledWith('craft_costs', { items: expect.arrayContaining([[11229, expect.anything()]]) })
 })
 test('Almanax : à minuit à Paris, tout se décoche', async () => {

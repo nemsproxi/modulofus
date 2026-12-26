@@ -20,25 +20,29 @@
 
 <Frame title="Lecture automatique" state={app} pinned={app.settings.panels.screen.pinned}>
   {#if status?.error}<p class="warn" role="alert">{status.error}</p>
-  {:else}<p class="mut">ModuloFus lit l'image de tes fenêtres Dofus. Survole un objet pour son prix moyen, fais défiler la liste de l'HDV pour en relever beaucoup d'un coup, ouvre une fiche pour ses offres et ton stock : tout s'enregistre seul. Tes achats et tes ventes se lisent dans le chat, si l'heure y est affichée.</p>{/if}
+  {:else}<p class="mut">Survole un objet ou fais défiler la liste de l'HDV : les prix s'enregistrent tout seuls.</p>{/if}
   <div class="row"><span class="grow">Petite fenêtre au survol</span>
     <Switch label="Petite fenêtre au survol" on={app.settings.glance} change={(on) => backend.invoke('set_glance', { on })} /></div>
   {#if status}
     <h3>Derniers objets lus</h3>
-    {#each status.recent as r (`${r.id}${r.market}`)}
-      <div class="row"><button class="grow link text" onclick={() => backend.invoke('open_on', { id: 'craft', target: String(r.id) })}><span>{r.name}</span><br />
-          <span class="mut">{[r.average !== null && `moyen ${kamas(r.average)}`, r.offers.length && offers(r.offers)].filter(Boolean).join(', ') || 'reconnu, prix pas encore sûr'}</span></button>
-        <span class="mut">{ago(r.at)}</span></div>
-    {:else}<p class="mut">Rien encore. Survole un objet dans Dofus.</p>{/each}
+    <div class="list">
+      {#each status.recent as r (`${r.id}${r.market}`)}
+        <button class="row go" title="Ouvrir sa fiche" onclick={() => backend.invoke('open_on', { id: 'craft', target: String(r.id) })}><span class="grow"><span>{r.name}</span><br />
+            <span class="mut">{[r.average !== null && `moyen ${kamas(r.average)}`, r.offers.length && offers(r.offers)].filter(Boolean).join(', ') || 'reconnu, prix pas encore sûr'}</span></span>
+          <span class="mut num">{ago(r.at)}</span></button>
+      {:else}<p class="empty"><b>Rien encore</b>Survole un objet dans Dofus.</p>{/each}
+    </div>
     {#if status.trades}<p class="mut">Achats et ventes notés depuis le chat : {kamas(status.trades)}</p>{/if}
   {/if}
-  <h3>Un objet n'est pas reconnu ?</h3>
-  <p class="mut">Survole-le deux secondes, puis copie ce que ModuloFus a lu. Le texte peut contenir des messages du chat.</p>
-  <div class="buttons"><button class="btn" onclick={text}>Copier le texte lu</button></div>
+  <details><summary>Ce qui est lu</summary>
+    <p class="mut">L'image de tes fenêtres Dofus. Au survol d'un objet, son prix moyen. Dans la liste de l'HDV, beaucoup de prix d'un coup. Sur une fiche, ses offres et ton stock. Dans le chat, tes achats et tes ventes, si l'heure y est affichée.</p></details>
+  <details><summary>Un objet n'est pas reconnu ?</summary>
+    <p class="mut">Survole-le deux secondes, puis copie ce que ModuloFus a lu. Le texte peut contenir des messages du chat.</p>
+    <div class="buttons"><button class="btn" onclick={text}>Copier le texte lu</button></div></details>
   {#if toast.text}<p class="toast" role="status">{toast.text.slice(0, 60)}</p>{/if}
 </Frame>
 
 <style>
   p { margin: 4px 0; }
-  .text { padding: 4px 0; }
+  .go { min-height: 46px; line-height: 1.3; }
 </style>
