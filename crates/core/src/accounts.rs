@@ -1,3 +1,5 @@
+use crate::catalog::{fold, Catalog};
+use crate::screen::{distance, skeleton};
 use serde::{Deserialize, Serialize};
 
 pub type WindowId = isize;
@@ -94,29 +96,70 @@ pub fn title_told(title: &str) -> String {
     game_version(title).map_or_else(|| "sans version".into(), |v| format!("{v}, {who}"))
 }
 
-/// Texte à confier à quelqu'un d'autre : les noms donnés n'y sont plus. Un nom d'une ou deux lettres est laissé, il effacerait
-/// n'importe quoi.
+/// Texte à confier à quelqu'un d'autre : les noms donnés n'y sont plus, même écrits sans accents, tirets ni espaces. Entre « »,
+/// où est cité ce qui a été lu à l'écran, une ou deux lettres peuvent différer. Seulement des mots entiers : « Mina » ne doit rien
+/// retirer à « minable ». Un nom d'une ou deux lettres est laissé, il effacerait n'importe quoi.
 pub fn without_names(text: &str, names: &[String]) -> String {
-    let same = |a: char, b: char| a == b || a.to_lowercase().eq(b.to_lowercase());
-    let names: Vec<Vec<char>> = names.iter().map(|n| n.trim().chars().collect()).filter(|n: &Vec<char>| n.len() > 2).collect();
-    let text: Vec<char> = text.chars().collect();
+    let letters = |t: &str| fold(t).replace(' ', "");
+    let names: Vec<String> = names.iter().map(|n| letters(n)).filter(|n| n.chars().count() > 2).collect();
+    let longest = names.iter().map(|n| n.chars().count()).max().unwrap_or(0) + 2;
+    // Chaque mot : son début, sa fin, ses lettres, et s'il est cité.
+    let mut words: Vec<(usize, usize, String, bool)> = Vec::new();
+    let (mut start, mut cited) = (None, false);
+    for (at, c) in text.char_indices().chain([(text.len(), '\n')]) {
+        if c.is_alphanumeric() {
+            start = start.or(Some(at));
+            continue;
+        }
+        if let Some(from) = start.take() {
+            words.push((from, at, letters(&text[from..at]), cited));
+        }
+        cited = match c {
+            '«' => true,
+            '»' | '\n' => false,
+            _ => cited,
+        };
+    }
     let mut out = String::with_capacity(text.len());
-    let mut at = 0;
-    while at < text.len() {
-        let fits = |n: &&Vec<char>| text[at..].len() >= n.len() && text[at..].iter().zip(n.iter()).all(|(a, b)| same(*a, *b));
-        // Le plus long d'abord : « Kiwi » ne doit pas laisser « -Bleu » derrière lui.
-        match names.iter().filter(fits).map(Vec::len).max() {
-            Some(n) => {
-                out.push('…');
-                at += n;
+    let (mut done, mut first) = (0, 0);
+    while first < words.len() {
+        let (from, _, _, cited) = words[first];
+        let (mut read, mut found) = (String::new(), None);
+        for (last, (begin, end, word, _)) in words.iter().enumerate().skip(first) {
+            // Les morceaux d'un même nom ne sont séparés que par un tiret, une espace ou une apostrophe.
+            if last > first && !text[words[last - 1].1..*begin].chars().all(|c| c.is_whitespace() && c != '\n' || "-‐‑‒–—_'’.".contains(c)) {
+                break;
             }
-            None => {
-                out.push(text[at]);
-                at += 1;
+            read += word;
+            if last > first && read.chars().count() > longest {
+                break;
+            }
+            // À l'écran, deux mots se lisent parfois d'un seul tenant.
+            let glued = |n: &String| last == first && n.chars().count() >= 5 && read.contains(n.as_str());
+            if names.contains(&read) || cited && names.iter().any(|n| glued(n) || misread(&read, n)) {
+                found = Some((last, *end));
             }
         }
+        if let Some((last, end)) = found {
+            out += &text[done..from];
+            out.push('…');
+            (done, first) = (end, last);
+        }
+        first += 1;
     }
-    out
+    out + &text[done..]
+}
+
+/// Ce nom, à une lettre près, ou deux s'il est long. Un mot d'un objet du jeu n'est pas un nom mal lu.
+fn misread(read: &str, name: &str) -> bool {
+    let plain = |t: &str| {
+        let mut out = Vec::new();
+        skeleton(t, &mut out);
+        out.into_iter().collect::<String>()
+    };
+    let most = (name.chars().count() / 5).min(2);
+    let item = || Catalog::shared().items().any(|i| i.folded.split(' ').any(|word| word == read));
+    most > 0 && distance(&plain(read), &plain(name)) <= most && !item()
 }
 
 /// Fenêtres cochées par le joueur depuis le lancement de ModuloFus.
@@ -297,6 +340,25 @@ mod tests {
         let names = ["Kiwi".to_string(), "Kiwi-Bleu".into(), "Prune".into(), "Élodie".into(), "Al".into(), " ".into()];
         assert_eq!(without_names("lu « kiwi-bleu : Sable Fin », PRUNE, C:\\Users\\élodie\\x", &names), "lu « … : Sable Fin », …, C:\\Users\\…\\x");
         assert_eq!(without_names("Alliage 3.8", &names), "Alliage 3.8", "trop court pour être sûr");
+        // Sans accents, sans tiret, ou mal lus à l'écran.
+        let names = ["Kiwi-Bleu".to_string(), "Prune".into(), "Mangue".into(), "Élodie".into(), "Mina".into()];
+        for (told, expected) in [
+            ("kiwi bleu, KiwiBleu, Kiwi‑Bleu et kiwi - bleu", "…, …, … et …"),
+            ("C:\\Users\\Elodie\\x, chat|Kiwi_Bleu|3", "C:\\Users\\…\\x, chat|…|3"),
+            ("lu « K1wl-Bieu : Sable Fin »", "lu « … : Sable Fin »"),
+            ("lu « Mangve et Prvne »", "lu « … et … »"),
+            ("lu « SableMangue Fin »", "lu « … Fin »"),
+            // Les mots ordinaires restent.
+            ("Npcap manque, bleu, kiwis, minable, minage", "Npcap manque, bleu, kiwis, minable, minage"),
+            ("lu « Bleu de Prusse »\nmanque", "lu « Bleu de Prusse »\nmanque"),
+            ("copie : 3 réussies sur 4, 120 ms en moyenne, 1 nom pas reconnu", "copie : 3 réussies sur 4, 120 ms en moyenne, 1 nom pas reconnu"),
+            ("", ""),
+        ] {
+            assert_eq!(without_names(told, &names), expected);
+        }
+        // Un mot d'un objet du jeu n'est pas un nom mal lu, sauf si c'est exactement un nom.
+        assert_eq!(without_names("lu « Sable Fin »", &["Sables".into(), "Fine".into()]), "lu « Sable Fin »");
+        assert_eq!(without_names("lu « Sable Fin »", &["Sable".into()]), "lu « … Fin »");
         assert_eq!(title_told("Kiwi-Bleu - Iop - 3.8.4.9 - Release"), "3.8.4.9, personnage");
         assert_eq!(title_told("Dofus 3.8.4.9"), "3.8.4.9, écran de connexion");
         assert_eq!(title_told("Dofus"), "sans version");

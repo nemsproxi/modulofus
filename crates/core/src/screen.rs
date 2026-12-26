@@ -147,7 +147,7 @@ pub struct ChatTrade {
 }
 
 /// Sans les espaces ni les lettres que la lecture confond. `folded` : déjà simplifié.
-fn skeleton(folded: &str, out: &mut Vec<char>) {
+pub(crate) fn skeleton(folded: &str, out: &mut Vec<char>) {
     let swap = |c| match c {
         '1' | 'l' | 'j' => 'i',
         '0' => 'o',
