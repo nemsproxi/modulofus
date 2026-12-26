@@ -402,9 +402,9 @@ impl Trades {
         self.apply(TradeChange::Reprice { id, price, fee }, tax, now)
     }
 
-    /// Ventes en cours : objet et prix.
-    pub fn open_sales(&self) -> Vec<(ItemId, u64)> {
-        self.list.iter().filter(|t| t.state == State::Listed).map(|t| (t.item, t.price)).collect()
+    /// Ventes en cours : objet et prix. `here` : personnages concernés, ou le nom vide quand le vendeur n'est pas connu.
+    pub fn open_sales(&self, here: impl Fn(&str) -> bool) -> Vec<(ItemId, u64)> {
+        self.list.iter().filter(|t| t.state == State::Listed && here(t.seller())).map(|t| (t.item, t.price)).collect()
     }
 
     /// Lots en vente de ce personnage, quand le jeu n'a pas encore redonné la liste.
@@ -638,6 +638,20 @@ mod tests {
         Sale { item: RING, quantity, price, line: String::new(), bought: false }
     }
 
+    #[test]
+    fn ventes_du_meme_serveur_seulement() {
+        let (mut t, d) = book();
+        let l = |uid, price| Listing { uid, item: RING, quantity: 1, price, left: SALE_LASTS };
+        t.listed(&l(1, 900), "Kiwi|1", 200, 10).unwrap();
+        t.listed(&l(2, 700), "Prune|1", 200, 10).unwrap();
+        t.apply(list(500), 200, 10).unwrap();
+        let mut homes = crate::shared::Shared::open(d.path());
+        homes.set_home("Kiwi", 291, 10).unwrap();
+        homes.set_home("Prune", 292, 10).unwrap();
+        // Notée à la main, la dernière peut être de n'importe quel serveur.
+        assert_eq!(t.open_sales(homes.near(291)), [(RING, 900), (RING, 500)], "l'annonce d'un inconnu à 700 n'est pas la sienne");
+        assert_eq!(t.open_sales(homes.near(0)).len(), 3);
+    }
     #[test]
     fn lots_impossibles_oublies() {
         let (mut t, d) = book();

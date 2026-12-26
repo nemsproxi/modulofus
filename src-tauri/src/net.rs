@@ -451,12 +451,13 @@ impl Desk {
                 };
                 // Un personnage sans serveur choisi n'a pas de marché connu.
                 if world == market {
-                    let own = book.lock().open_sales().into_iter().filter(|o| o.0 == item).map(|o| o.1);
+                    let near = self.handle.state::<Sharing>().near(market);
+                    // Le même prix sur un autre serveur est celui d'un inconnu.
+                    let own = book.lock().open_sales(&near).into_iter().filter(|o| o.0 == item).map(|o| o.1);
                     let mill = self.handle.state::<Mill>();
                     let mut mill = mill.lock();
                     let board = Board::new(&mill, item, &stalls, own, usual, now);
                     self.handle.state::<Stands>().lock().set(market, item, stalls, now);
-                    let near = self.handle.state::<Sharing>().near(market);
                     mill.note(market, item, &board, &near, now)?;
                 }
                 Ok(true)

@@ -118,8 +118,9 @@ pub async fn craft_batch(shop: State<'_, Shop>, book: State<'_, Book>, sharing: 
 }
 /// Annonces à saisir et lots à redécouper, d'après les prix des dernières 24 heures.
 #[tauri::command]
-pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: State<'_, Stands>, book: State<'_, Book>) -> Reply<Deals> {
-    let own = book.lock().open_sales();
+pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: State<'_, Stands>, book: State<'_, Book>, sharing: State<'_, Sharing>) -> Reply<Deals> {
+    let near = sharing.near(shop.lock().market());
+    let own = book.lock().open_sales(near);
     let shop = shop.lock();
     let mill = mill.lock();
     let stands = stands.lock();
