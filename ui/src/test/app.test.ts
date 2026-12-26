@@ -29,6 +29,24 @@ test("un état annoncé pendant la première réponse n'est pas remplacé par el
   expect(screen.getByText('Terminé : Enclos')).toBeInTheDocument()
 })
 
+test("un refus du moteur se dit après un geste du joueur, jamais pour une mise à jour de fond", async () => {
+  invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
+  render(App, { label: 'notes' })
+  await screen.findByRole('button', { name: 'Masquer' })
+  const refuse = (reason: unknown, isActive: boolean) => {
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive }, configurable: true })
+    const event = Object.assign(new Event('unhandledrejection', { cancelable: true }), { reason })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(refuse('Atelier occupé.', false)).toBe(false)
+  expect(refuse(new TypeError('panne'), true), 'une panne de la page reste une panne').toBe(false)
+  await turn()
+  expect(screen.queryByText(/occupé|panne/)).toBeNull()
+  expect(refuse("Ce site n'est pas prévu.", true)).toBe(true)
+  expect(await screen.findByText("Ce site n'est pas prévu.")).toBeInTheDocument()
+})
+
 test('le dernier onglet demandé est montré, même si un autre a mis plus de temps à se charger', async () => {
   invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
   const user = userEvent.setup()

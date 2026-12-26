@@ -19,6 +19,8 @@
   const key = `onglet-${place?.pane.id}`
   let tab = $state<ModuleId>(start())
   let wanted: ModuleId | null = null
+  let refusal = $state('')
+  let hush: ReturnType<typeof setTimeout> | undefined
   let width = $derived(label === 'overlay' ? null : (shell.width ?? widthOf(label)))
 
   /** Dernier onglet ouvert de cette fenêtre. */
@@ -39,6 +41,14 @@
     try { localStorage.setItem(key, id) } catch { /* sans gravité */ }
     await tick()
     if (typed) page.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
+  }
+  /** Refus du moteur qu'aucun écran n'a pris en charge : dit seulement si le joueur vient de cliquer ou de taper. */
+  function refused(e: PromiseRejectionEvent) {
+    if (typeof e.reason !== 'string' || !navigator.userActivation?.isActive) return
+    e.preventDefault()
+    refusal = e.reason
+    clearTimeout(hush)
+    hush = setTimeout(() => (refusal = ''), 5000)
   }
   function fit() {
     const height = Math.ceil(page.getBoundingClientRect().height)
@@ -77,11 +87,12 @@
   })
 </script>
 
-<svelte:window oncontextmenu={(e) => e.preventDefault()} />
+<svelte:window oncontextmenu={(e) => e.preventDefault()} onunhandledrejection={refused} />
 <div bind:this={page} style:width={width === null ? null : `${width}px`}>
   {#if app}
     {#if Special}<Special state={app} />
     {:else if place}{#key tab}<ModuleView id={tab} state={app} {select} />{/key}{/if}
     {#if place?.pane.id === 'ganymede'}<GanymedeWatch />{/if}
+    {#if refusal}<p class="toast" role="status">{refusal}</p>{/if}
   {/if}
 </div>

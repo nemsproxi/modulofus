@@ -211,6 +211,11 @@ for (const pane of panes) {
       await settle(page)
       check(!answered || (await text(page)).trim().length > 10, where, 'vide après des annonces du moteur')
       report(errors.splice(0), `${where}, annonces`)
+      if (how === 'refus') {
+        await page.locator('.pin').first().click()
+        await settle(page)
+        check((await text(page)).includes(REFUSAL), where, "un clic refusé ne dit rien")
+      }
       if (how === 'demo' || how === 'refus') {
         await monkey(page, 30, 7)
         await settle(page)
