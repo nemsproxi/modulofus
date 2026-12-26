@@ -1,10 +1,12 @@
 <script lang="ts" module>
   import type { Step } from '../workshop'
+  import type { Place } from './world'
 
   /** À qui rendre la main : au jeu, à la fenêtre d'avant, ou à celle qui vient d'être ouverte. */
   export type Back = 'game' | 'before' | 'opened'
-  /** Conseils de la dernière ouverture : la fenêtre a tout de suite sa hauteur, les nouveaux arrivent aussitôt. */
-  let latest: Step[] = []
+  /** Lieux et conseils de la dernière ouverture : la fenêtre a tout de suite sa hauteur, les nouveaux arrivent aussitôt. */
+  let lastPlaces: Place[] = []
+  let lastSteps: Step[] = []
 </script>
 
 <script lang="ts">
@@ -25,7 +27,7 @@
   import { placeOf } from './modules'
   import { changes, onTarget } from './live.svelte'
   import { places as doneIn, run as doStep, show, todo } from './todo'
-  import { byKey, command, elsewhere, fold, key, MINE, search, type Place } from './world'
+  import { byKey, command, elsewhere, fold, key, MINE, search } from './world'
 
   /** `leave` : ce que fait la fenêtre une fois un résultat choisi. `stay` : les quêtes s'ouvrent dans cette même fenêtre. */
   let { state: app, leave: done, stay = false }: { state: AppState; leave: (to: Back) => Promise<unknown>; stay?: boolean } = $props()
@@ -48,7 +50,7 @@
   let query = $state('')
   let items = $state.raw<Item[]>([])
   let mine = $state.raw<Place[]>([])
-  let usual = $state.raw<Place[]>([])
+  let usual = $state.raw(lastPlaces)
   /** -1 : rien de choisi, Entrée ne fait rien. */
   let at = $state(-1)
   let field: HTMLInputElement
@@ -61,16 +63,16 @@
     void live.count
     void backend.invoke<Desk>('desk_get').then((d) => {
       mine = (d?.places ?? []).map((p) => ({ ...p, kind: MINE, zone: '', world: '', level: 0 }))
-      usual = [...mine, ...(d?.favorites ?? []).flatMap((k) => byKey.get(k) ?? [])]
+      usual = lastPlaces = [...mine, ...(d?.favorites ?? []).flatMap((k) => byKey.get(k) ?? [])]
     })
   })
   $effect(() => {
     void live.count
     void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
   })
-  let steps = $state.raw(latest)
+  let steps = $state.raw(lastSteps)
   // Une fois par ouverture : ce classement lit toutes les recettes.
-  onMount(() => { if (!stay) void todo(app).then((s) => (steps = latest = s), () => (steps = latest = [])) })
+  onMount(() => { if (!stay) void todo(app).then((s) => (steps = lastSteps = s), () => (steps = lastSteps = [])) })
   /** Objets de la recherche en cours : Entrée les attend. */
   let asked: Promise<unknown> = Promise.resolve()
   $effect(() => {

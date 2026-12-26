@@ -93,6 +93,13 @@ test('fournée du jour : le gain d’abord, le détail d’un clic, aux courses 
   expect(invoke).toHaveBeenCalledWith('craft_add_basket', { items: demo.craft_batch.picks.map((p) => [p.item.id, p.quantity]) })
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
 })
+test('la fournée est demandée en même temps que les idées : elle ne les pousse pas ensuite', async () => {
+  replies.craft_ideas = []
+  render(IdeasModule, { state: sample() })
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('craft_batch'))
+  expect(await screen.findByText(/Pas encore assez de prix/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Fournée/ }), 'rien à préparer sans idée').toBeNull()
+})
 test('fournée sans prix sûrs : ils se revoient d’un clic', async () => {
   replies.craft_batch = { picks: [], outlay: 0, profit: 0 }
   render(IdeasModule, { state: sample() })

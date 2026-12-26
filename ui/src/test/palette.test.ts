@@ -169,6 +169,7 @@ test('rien de tapé : trois conseils au plus, après ses propres lieux, et jamai
   unmount()
   places = 7
   show()
+  expect(lines(), 'la hauteur de la dernière fois, tout de suite').toHaveLength(4)
   await vi.waitFor(() => expect(lines()).toHaveLength(8))
   expect(lines()[7]).toMatch(/^Écailles/)
 })
