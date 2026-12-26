@@ -125,10 +125,10 @@ impl Net {
         lock(&self.stocks)
     }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
-    /// Quand l'écoute ne comprend plus le jeu, il vieillit : l'écran reprend la main.
+    /// Sans écoute, ou quand elle ne comprend plus le jeu, il vieillit : l'écran reprend la main.
     pub fn has_stock(&self) -> bool {
-        let lost = lock(&self.status).lost;
-        !lost && !lock(&self.stocks).is_empty()
+        let heard = self.hears();
+        lock(&self.stocks).current(heard)
     }
     /// L'écran montre les offres de cet objet, que l'écoute n'a pas reçues. Vrai s'il faut prévenir les fenêtres.
     pub fn missed(&self, item: ItemId) -> bool {
@@ -274,7 +274,9 @@ impl Desk {
         let market = self.market();
         if self.market.as_ref() != Some(&market) {
             let first = self.market.replace(market).is_none();
-            if first || !self.handle.state::<Net>().has_stock() {
+            let net = self.handle.state::<Net>();
+            // Le jeu peut être fermé : le stock gardé suit quand même le serveur choisi.
+            if first || lock(&net.status).lost || net.stocks().is_empty() {
                 return;
             }
             match self.restock() {

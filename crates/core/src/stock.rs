@@ -44,6 +44,11 @@ impl Stocks {
         self.holders.is_empty()
     }
 
+    /// Le fichier garde le stock d'une autre fois : il n'est à jour que si le jeu est écouté et compris (`heard`).
+    pub fn current(&self, heard: bool) -> bool {
+        heard && !self.is_empty()
+    }
+
     fn save(&self) -> Result<(), String> {
         files::save(&self.path, &self.holders).map_err(|e| format!("Stock non enregistré : {e}"))
     }
@@ -183,7 +188,9 @@ mod tests {
         s.add("Prune", 1, 10).unwrap();
         s.add("Prune", 9, -20).unwrap();
         s.add("Inconnu", 1, 50).unwrap();
-        assert_eq!(Stocks::open(d.path()).total(|_| true), m(&[(1, 16), (2, 140), (3, 7)]), "retrouvé au redémarrage");
+        let again = Stocks::open(d.path());
+        assert_eq!(again.total(|_| true), m(&[(1, 16), (2, 140), (3, 7)]), "retrouvé au redémarrage");
+        assert_eq!((again.current(false), again.current(true), Stocks::default().current(true)), (false, true, false), "sans écoute, il date");
     }
     #[test]
     fn la_banque_partagee_ne_compte_qu_une_fois() {

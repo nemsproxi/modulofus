@@ -79,6 +79,9 @@ pub async fn round_buy(handle: AppHandle, shop: State<'_, Shop>) -> Reply {
 /// par lequel commencer, avec le personnage qui l'a.
 #[tauri::command]
 pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<'_, Net>, kept: BTreeSet<ItemId>, first: Option<ItemId>) -> Reply {
+    if !net.has_stock() {
+        return Err("Il faut l'écoute réseau et le jeu ouvert pour connaître ton stock.".into());
+    }
     let front = app.view().accounts.into_iter().find(|a| a.active).and_then(|a| a.name);
     let others = net.stocks().names();
     for who in front.into_iter().chain(others) {
