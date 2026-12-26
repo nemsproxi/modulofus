@@ -824,6 +824,14 @@ mod tests {
         assert!(t.read(true, "x", &[n(1, 391), n(2, 1)].concat(), &c).is_empty(), "une seule fois");
         let after = [l(1, &[68, 390, 3454, 29_637]), n(3, IRON), n(4, 391), n(5, 39)].concat();
         assert_eq!(t.read(true, "x", &after, &c), [Event::Offers { item: iron(), offers: lots([68, 380, 3454, 29_637]) }]);
+        // L'offre changée d'un autre objet, dont la fiche n'est plus ouverte, ne donne pas ses prix à celui-ci.
+        let other = [l(1, &[5, 5, 5, 5]), n(3, IRON + 1), n(4, 391), n(5, 39)].concat();
+        assert!(t.read(true, "x", &other, &c).is_empty());
+        // Deux tailles de lot au même prix : la quantité demandée départage.
+        t.read(true, "x", &sheet(&[offer(400, &[500, 500, 9000, 0])]), &c);
+        t.read(false, "x", &[n(1, 400), n(2, 500), n(3, 10)].concat(), &c);
+        let done = t.read(true, "x", &[n(1, 400), n(2, 1)].concat(), &c);
+        assert_eq!(done, [Event::Bought { item: iron(), quantity: 10, price: 500 }]);
     }
     #[test]
     fn tenue_recue_sans_l_hdv() {
@@ -941,6 +949,8 @@ mod tests {
         t.read(false, "x", &[n(1, 563), n(2, u64::MAX)].concat(), &c);
         assert_eq!(t.read(true, "x", &n(2, 563), &c), [Event::Removed(563)]);
         assert!(t.read(true, "x", &n(2, 563), &c).is_empty());
+        t.read(false, "x", &[n(1, 563), n(2, 1)].concat(), &c);
+        assert!(t.read(true, "x", &n(2, 563), &c).is_empty(), "ce lot n'est plus à lui");
     }
     #[test]
     fn plusieurs_lots_repris_a_la_suite() {

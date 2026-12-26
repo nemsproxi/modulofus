@@ -127,6 +127,8 @@ mod tests {
         // Revendu 1 kama sous le prochain équivalent, moins 2 % de taxe.
         assert_eq!((d.price, d.worth, d.gain, d.reason), (5000, 9799, 4799, Reason::Jets));
         assert_eq!(d.jets, ["25 Force", "25 Vitalité"]);
+        market.set(295, ring, vec![stall(100, 25), stall(9000, 25), stall(12_000, 25)], 100);
+        assert_eq!(market.deals(&shop, &crusher, &[], 200).len(), 1, "les annonces d'un autre serveur ne comptent pas");
     }
     #[test]
     fn ses_propres_ventes_sont_ecartees_meme_connues_apres_coup() {

@@ -91,8 +91,9 @@ fn un_fichier_abime_est_garde() {
         let mut h = Hasard::new(seed);
         let dir = tempfile::tempdir().unwrap();
         files.iter().for_each(|(name, bytes)| fs::write(dir.path().join(name), bytes).unwrap());
+        // Ce qui a été mis de côté la première fois doit encore y être après la seconde.
+        let mut broken = Vec::new();
         for _ in 0..2 {
-            let mut broken = Vec::new();
             for (name, _) in &files {
                 let mut bytes = fs::read(dir.path().join(name)).unwrap();
                 damage(&mut h, &mut bytes);
@@ -103,8 +104,8 @@ fn un_fichier_abime_est_garde() {
             }
             play_again(dir.path());
             let left: Vec<Vec<u8>> = fs::read_dir(dir.path()).unwrap().map(|e| fs::read(e.unwrap().path()).unwrap()).collect();
-            for (name, bytes) in broken {
-                assert!(left.contains(&bytes), "graine {seed} : {name} perdu");
+            for (name, bytes) in &broken {
+                assert!(left.contains(bytes), "graine {seed} : {name} perdu");
                 kept += 1;
             }
         }
@@ -112,7 +113,7 @@ fn un_fichier_abime_est_garde() {
         assert!(settings::open(&dir.path().join("settings.json")).warning.is_none());
         assert!(Shared::open(dir.path()).home("Mangue") == 352 && Shared::open(dir.path()).warning.is_none());
     }
-    assert!(kept > 40, "{kept}");
+    assert!(kept > 60, "{kept}");
 }
 
 /// Un fichier bloqué par un antivirus existe toujours : il ne doit pas être remplacé par du vide.

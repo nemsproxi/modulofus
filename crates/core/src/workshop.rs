@@ -1471,6 +1471,10 @@ mod tests {
         b.w.set_price(ring, 1, Some(41_500), 4000).unwrap();
         assert!(b.w.averages(&[real.clone(), vec![(ring, 40_000)]].concat(), 5000).unwrap());
         assert_eq!(b.w.glance(ring, 5000).unwrap().average, Some(40_000));
+        // Un personnage sans serveur, alors qu'un marché est suivi : ses prix moyens viennent peut-être d'ailleurs.
+        b.w.from(352, true);
+        assert!(!b.w.from(0, false).averages(&real, 6000).unwrap());
+        assert!(b.w.from(352, false).averages(&real, 6000).unwrap());
     }
     #[test]
     fn prix_et_stock_exacts() {

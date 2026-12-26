@@ -609,6 +609,7 @@ mod tests {
         assert_eq!(t.all()[2].state, State::Withdrawn);
         assert_eq!(t.open_lots("Prune").iter().map(|m| m.key).collect::<Vec<_>>(), [Key { item: RING, lot: 1, price: 70 }]);
         assert!(t.open_lots("Kiwi").is_empty() && t.open_lots("").is_empty(), "tout est vendu ou repris");
+        assert!(!t.sold("Prune", RING, 10, 70, now).unwrap(), "même prix, autre taille de lot");
         assert!(t.sold("Prune", RING, 1, 70, now).unwrap() && !t.sold("Prune", RING, 1, 70, now).unwrap());
     }
     #[test]

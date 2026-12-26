@@ -701,7 +701,7 @@ mod tests {
         for (text, n) in [("7 970€ M", 7970), ("10 440& [|]", 10_440), ("6660x.]", 6660), ("6 660k€.]", 6660), ("649 998 &", 649_998), ("7 655 K", 7655), ("(= 7 970", 7970)] {
             assert_eq!(read(text), Some(n), "{text}");
         }
-        for text in ["e66oxl]", "l 970", "97o", "050 000", "7 8754", "78 75", "7 875 & 3", "1OO", "", "&"] {
+        for text in ["e66oxl]", "l 970", "97o", "050 000", "7 8754", "78 75", "1874 000", "7 875 & 3", "1OO", "", "&"] {
             assert_eq!(read(text), None, "{text}");
         }
         assert_eq!([1874, 1_250_000, 874, 10_874, 1050, 11_000].map(lost_one), [Some(874), Some(250_000), None, None, None, None]);
@@ -807,6 +807,8 @@ mod tests {
         hidden: bool,
         /// Les cases cochées s'accumulent : « Modifier » vaut pour toutes.
         boxes: bool,
+        /// Les deux lectures du champ ne disent jamais pareil.
+        blurry: bool,
         clicks: usize,
     }
     const VISIBLE: usize = 5;
@@ -814,13 +816,13 @@ mod tests {
         fn new(rows: &[(ItemId, u64)], rivals: &[(ItemId, u64)]) -> Self {
             Self {
                 rows: rows.iter().map(|(i, p)| key(*i, *p)).collect(), rivals: rivals.iter().copied().collect(), top: 0, chosen: None,
-                field: String::new(), focus: false, silent: false, typo: None, deaf: false, lost_focus: false, hidden: false, boxes: false, clicks: 0,
+                field: String::new(), focus: false, silent: false, typo: None, deaf: false, lost_focus: false, hidden: false, boxes: false, blurry: false, clicks: 0,
             }
         }
         fn tab(&self) -> Tab {
             let shown = self.rows.iter().enumerate().skip(self.top).take(VISIBLE);
             let panel = self.chosen.map(|i| Panel {
-                item: self.rows[i].item, lot: Some(1), shown: self.field.parse().ok(), whole: true, sure: true, blank: self.field.is_empty() && !self.hidden, field: (1, 1), modify: (2, 2), inside: (0.0, 0.0, 0.0, 0.0) });
+                item: self.rows[i].item, lot: Some(1), shown: self.field.parse().ok(), whole: true, sure: !self.blurry, blank: self.field.is_empty() && !self.hidden, field: (1, 1), modify: (2, 2), inside: (0.0, 0.0, 0.0, 0.0) });
             Tab { rows: shown.map(|(i, k)| Row { item: k.item, lot: None, price: k.price, at: (100, (i - self.top) as i32) }).collect(), panel, list: (100, 100) }
         }
         fn run(&mut self, job: Job, most: usize) -> (End, Robot) {
@@ -917,6 +919,24 @@ mod tests {
             let mut f = Fake::new(&[(1, 1000)], &[(1, 950)]);
             f.typo = Some(typo);
             assert_eq!((f.both(50).0, f.clicks), (End::NotTyped, 0), "{typo}");
+        }
+    }
+    #[test]
+    fn un_prix_lu_une_seule_fois_n_est_jamais_valide() {
+        let mut f = Fake::new(&[(1, 1000)], &[(1, 950)]);
+        f.blurry = true;
+        assert_eq!((f.both(50).0, f.clicks), (End::NotTyped, 0));
+    }
+    #[test]
+    fn taille_de_lot_gardee_seulement_si_les_deux_lectures_la_voient() {
+        let tab = |lot| Tab {
+            rows: vec![Row { item: 1, lot, price: 500, at: (5, 5) }],
+            panel: Some(Panel { item: 1, lot, shown: Some(500), whole: true, sure: false, blank: false, field: (1, 1), modify: (2, 2), inside: (0.0, 0.0, 0.0, 0.0) }),
+            list: (0, 0),
+        };
+        for (a, b, kept) in [(Some(100), Some(100), Some(100)), (Some(1), Some(100), None), (Some(1), None, None), (None, Some(1), None)] {
+            let both = agree(tab(a), &tab(b));
+            assert_eq!((both.rows[0].lot, both.panel.unwrap().lot), (kept, kept), "{a:?} {b:?}");
         }
     }
     #[test]
