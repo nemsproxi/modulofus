@@ -220,7 +220,8 @@ impl Trades {
                     && (now - t.closed_at.unwrap_or(t.at)).abs() < 86_400
             };
             if let Some(t) = self.list.iter_mut().find(manual) {
-                t.line = line;
+                // Le jeu le dit : la vente n'est plus déduite.
+                (t.line, t.guessed) = (line, false);
                 matched += 1;
                 continue;
             }

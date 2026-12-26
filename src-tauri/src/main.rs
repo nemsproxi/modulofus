@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(windows)]
+mod away;
+#[cfg(windows)]
 mod commands;
 #[cfg(windows)]
 mod crush;
@@ -144,6 +146,8 @@ fn main() {
             trades::trades_read,
             trades::sales_review,
             trades::craft_demand,
+            away::away_get,
+            away::away_read,
             watch::watch_list,
             watch::watch_count,
             ganymede::ganymede_step,
@@ -208,6 +212,7 @@ fn main() {
             tauri_app.manage(desk::Shared(std::sync::Mutex::new(notes)));
             let (book, trades_warning) = modulofus_core::trades::Trades::open(&folder);
             tauri_app.manage(trades::Book(std::sync::Mutex::new(book)));
+            tauri_app.manage(away::Absences(std::sync::Mutex::new(modulofus_core::away::Away::open(&folder))));
             tauri_app.manage(panels::Targets::default());
             tauri_app.manage(crush::Stands::default());
             let mut crusher = modulofus_core::crush::Crusher::open(&folder);

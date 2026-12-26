@@ -31,3 +31,4 @@ pub mod watch;
 pub mod stash;
 pub mod round;
 pub mod fortune;
+pub mod away;

@@ -53,6 +53,11 @@ export interface Trade {
   /** Vente déduite de la disparition du lot. */
   guessed?: boolean
 }
+/** Lots identiques. `guessed` : disparu de l'HDV, vendu ou repris par le joueur. */
+export interface AwayLot { ids: number[]; item: number; quantity: number; price: number; sold: boolean; guessed: boolean }
+/** Ce qui a quitté l'HDV pendant l'absence d'un personnage, pas encore lu. */
+export interface Back { name: string; since: number; until: number; earned: number; sold: number; unsold: number; guessed: boolean; lots: AwayLot[] }
+export interface AwayView { list: Back[]; names: Record<string, string> }
 export interface TradesView {
   trades: Trade[]; names: Record<string, string>
   summary: { bought: number; sold: number; fees: number; balance: number; pending: number; items: { item: number; soldQuantity: number; balance: number }[] }

@@ -157,6 +157,23 @@ fn main() {
     out["watch_list"] = json!({ "signals": watched, "followed": 2 });
     out["watch_count"] = json!(2);
     out["purse_get"] = purse_get;
+    // Parti la veille, revenu ce matin : trois lots de fer et un anneau ont quitté l'HDV, un autre est revenu.
+    let (mut away, mut absent) = (modulofus_core::away::Away::open(&dir.join("absence")), Trades::open(&dir.join("absence")).0);
+    for (who, lots, at, left) in [("Prune", vec![(1, iron, 100, 3400), (2, iron, 100, 3400), (3, iron, 100, 3400), (4, ring, 1, 41_500)], now - 9 * hour, 20 * day), ("Prune", vec![(5, scale, 10, 7900)], now - 9 * hour, 3 * hour), ("Kiwi-Bleu", vec![(6, sub, 1, 3900)], now - 9 * hour, 20 * day)] {
+        away.heard(who, absent.all(), at);
+        for (uid, item, quantity, price) in lots {
+            absent.listed(&modulofus_core::wire::Listing { uid, item, quantity, price, left }, &format!("{who}|1"), 200, at).unwrap();
+        }
+    }
+    for who in ["Prune", "Kiwi-Bleu"] {
+        away.heard(who, absent.all(), now - 60);
+        if who == "Kiwi-Bleu" {
+            absent.sold(who, sub, 1, 3900, now - 60).unwrap();
+        }
+        absent.listings(&[], &format!("{who}|1"), 200, now - 60, false).unwrap();
+        away.settled(who, Some(&format!("{who}|1")), absent.all(), now - 60);
+    }
+    out["away_get"] = json!({ "list": away.view(absent.all()), "names": { iron.to_string(): "Fer", ring.to_string(): "Anneau Ouroboulos", scale.to_string(): "Écailles d'Ouroboulos", sub.to_string(): "Substrat de Fascine" } });
     out["sales_review"] = json!(modulofus_core::relist::review(&w, &waiting, 70, now));
     // À la fin : ces ajouts ne changent pas les autres vues.
     let place = |name: &str, bank, count| modulofus_core::stock::Place { name: name.into(), bank, count };

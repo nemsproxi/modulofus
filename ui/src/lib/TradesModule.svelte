@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
   import type { Item, Prefs, SalesView, Sheet, Trade, TradeChange, TradesView } from '../workshop'
+  import AwayList from './AwayList.svelte'
   import CopyName, { copy, toast } from './CopyName.svelte'
   import { ago, kamas, lots, parseCount, parsePrice, plural, signed } from './format'
   import Frame from './Frame.svelte'
@@ -105,7 +106,8 @@
 </script>
 
 <Frame title="Achats & ventes" state={app} pinned={app.settings.panels.trades.pinned}
-  help="Tes ventes s'ajoutent seules avec l'écoute réseau. Ce qui est encore en vente n'est pas compté dans le bilan.">
+  help="Tes ventes s'ajoutent seules avec l'écoute réseau. Ce qui est encore en vente n'est pas compté dans le bilan. ≈ : un lot n'est plus à l'HDV, vendu ou repris par toi.">
+  {#if !picked}<AwayList />{/if}
   {#if picked}
     <form onsubmit={add}>
       <div class="head"><ItemPic icon={picked.icon} size={32} /><h2><CopyName name={picked.name} /></h2><button type="button" class="small-link" onclick={() => (picked = null)}>Changer</button></div>

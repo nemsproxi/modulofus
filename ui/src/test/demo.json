@@ -1,4 +1,78 @@
 {
+  "away_get": {
+    "list": [
+      {
+        "earned": 51700,
+        "guessed": true,
+        "lots": [
+          {
+            "guessed": true,
+            "ids": [
+              4
+            ],
+            "item": 18424,
+            "price": 41500,
+            "quantity": 1,
+            "sold": true
+          },
+          {
+            "guessed": true,
+            "ids": [
+              1,
+              2,
+              3
+            ],
+            "item": 312,
+            "price": 3400,
+            "quantity": 100,
+            "sold": true
+          },
+          {
+            "guessed": false,
+            "ids": [
+              5
+            ],
+            "item": 18368,
+            "price": 7900,
+            "quantity": 10,
+            "sold": false
+          }
+        ],
+        "name": "Prune",
+        "since": 1798167600,
+        "sold": 4,
+        "unsold": 1,
+        "until": 1798199940
+      },
+      {
+        "earned": 3900,
+        "guessed": false,
+        "lots": [
+          {
+            "guessed": false,
+            "ids": [
+              6
+            ],
+            "item": 2543,
+            "price": 3900,
+            "quantity": 1,
+            "sold": true
+          }
+        ],
+        "name": "Kiwi-Bleu",
+        "since": 1798167600,
+        "sold": 1,
+        "unsold": 0,
+        "until": 1798199940
+      }
+    ],
+    "names": {
+      "18368": "Écailles d'Ouroboulos",
+      "18424": "Anneau Ouroboulos",
+      "2543": "Substrat de Fascine",
+      "312": "Fer"
+    }
+  },
   "craft_all": {
     "complete": 3,
     "incomplete": 4765,

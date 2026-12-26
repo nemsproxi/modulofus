@@ -40,7 +40,7 @@ pub struct SalesView {
     names: HashMap<ItemId, String>,
 }
 
-fn names(shop: &Shop, ids: impl Iterator<Item = ItemId>) -> HashMap<ItemId, String> {
+pub fn names(shop: &Shop, ids: impl Iterator<Item = ItemId>) -> HashMap<ItemId, String> {
     let shop = shop.lock();
     ids.filter_map(|id| Some((id, shop.catalog.item(id)?.name.clone()))).collect()
 }

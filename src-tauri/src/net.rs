@@ -1,5 +1,6 @@
 //! Écoute réseau : transforme ce que Dofus reçoit en prix, stock, achats et ventes.
 
+use crate::away::Absences;
 use crate::crush::{Mill, Stands};
 use crate::fortune::Wealth;
 use crate::purse::Purses;
@@ -326,6 +327,9 @@ impl Desk {
         let account = self.account(port);
         if !account.is_empty() && !events.is_empty() {
             self.handle.state::<Wealth>().heard(now());
+            let book = self.handle.state::<Book>();
+            let book = book.lock();
+            self.handle.state::<Absences>().lock().heard(&account, book.all(), now());
         }
         let mut changed = first;
         for event in events {
@@ -502,7 +506,9 @@ impl Desk {
                 let place = named_place(account, Some(place));
                 // Vrai si rien n'a pu échapper à l'écoute depuis la liste précédente de cet HDV.
                 let sure = !self.followed.insert(place.clone());
-                book.lock().listings(&list, &place, rate, now, sure)?;
+                let mut book = book.lock();
+                book.listings(&list, &place, rate, now, sure)?;
+                self.handle.state::<Absences>().lock().settled(account, Some(&place), book.all(), now);
                 Ok(true)
             }
             Event::Listed { new, place } => {
@@ -533,7 +539,12 @@ impl Desk {
                 Ok(true)
             }
             Event::Sold { item, quantity, price } => {
-                let sold = book.lock().sold(account, item, quantity, price, now)?;
+                let sold = {
+                    let mut book = book.lock();
+                    let sold = book.sold(account, item, quantity, price, now)?;
+                    self.handle.state::<Absences>().lock().settled(account, None, book.all(), now);
+                    sold
+                };
                 if sold {
                     self.note("sold", item, quantity, price);
                 }
