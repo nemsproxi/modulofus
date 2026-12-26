@@ -45,6 +45,28 @@ impl Default for JobGoal {
     }
 }
 
+/// Ce que le joueur a dit fabriqué, en attendant de le voir dans le stock d'un personnage.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Declared {
+    made: BTreeMap<ItemId, u64>,
+    /// Ingrédients déjà retirés du stock, que le jeu compte encore.
+    used: BTreeMap<ItemId, u64>,
+    at: i64,
+}
+
+/// Dernières fabrications sorties de la liste, pour revenir en arrière.
+#[derive(Default)]
+struct Made {
+    /// Ce qui a quitté la liste.
+    basket: BTreeMap<ItemId, u64>,
+    made: BTreeMap<ItemId, u64>,
+    used: BTreeMap<ItemId, u64>,
+    /// Vues dans le jeu, sans que le joueur le dise.
+    seen: bool,
+    at: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
@@ -71,6 +93,7 @@ pub struct Prefs {
     pub goals: BTreeMap<JobId, (u16, u16)>,
     /// Serveur de jeu du marché suivi.
     pub world: World,
+    pub declared: Declared,
 }
 
 impl Default for Prefs {
@@ -91,6 +114,7 @@ impl Default for Prefs {
             almanax: false,
             goals: BTreeMap::new(),
             world: 0,
+            declared: Declared::default(),
         }
     }
 }
@@ -115,6 +139,12 @@ pub enum Change {
     /// Vidé par erreur. Ce qui est arrivé depuis reste comme il est.
     RestoreBasket(BTreeMap<ItemId, u64>),
     RestoreStock(BTreeMap<ItemId, u64>),
+    /// Toute la liste est fabriquée.
+    Made,
+    /// Finalement non, qu'il l'ait dit ou que le jeu l'ait laissé croire.
+    Unmake,
+    /// Il est passé à la suite : plus rien à défaire.
+    Forget,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -139,7 +169,7 @@ pub struct Backup {
 impl Prefs {
     /// Ramène chaque nombre d'un fichier abîmé, ou retouché à la main, à ce que l'appli accepte elle-même.
     fn sane(mut self) -> Self {
-        [&mut self.basket, &mut self.stock, &mut self.yields].into_iter().flat_map(|m| m.values_mut()).for_each(|n| *n = (*n).min(MAX_QUANTITY));
+        [&mut self.basket, &mut self.stock, &mut self.yields, &mut self.declared.made, &mut self.declared.used].into_iter().flat_map(|m| m.values_mut()).for_each(|n| *n = (*n).min(MAX_QUANTITY));
         self.alerts.values_mut().for_each(|p| *p = (*p).min(MAX_PRICE));
         self.job_levels.values_mut().for_each(|level| *level = (*level).min(MAX_LEVEL));
         self.goals.values_mut().for_each(|(from, to)| (*from, *to) = ((*from).min(MAX_LEVEL), (*to).min(MAX_LEVEL)));
@@ -286,6 +316,9 @@ pub struct Shopping {
     pub in_stock: Vec<BasketLine>,
     /// Autres objets en stock, trop nombreux pour être montrés.
     pub more_stock: usize,
+    /// Ce qui vient d'être fabriqué. `seen` : d'après le jeu, à dire au joueur.
+    pub made: Vec<BasketLine>,
+    pub seen: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -499,6 +532,11 @@ const AGAIN: i64 = 5;
 const CRAFTS_SHOWN: usize = 100;
 const STOCK_SHOWN: usize = 15;
 
+/// Au-delà, ce que le joueur a dit fabriqué n'est plus attendu dans le stock.
+const UNSEEN: i64 = 12 * 3600;
+/// Le temps de revenir sur une fabrication.
+const RECENT: i64 = 3600;
+
 pub struct Workshop {
     pub catalog: Arc<Catalog>,
     journal: Journal,
@@ -512,6 +550,8 @@ pub struct Workshop {
     doubt: HashMap<ItemId, (u64, i64)>,
     /// Dernière fois que l'HDV d'un objet a été regardé, par serveur de jeu.
     looked: HashMap<(World, ItemId), i64>,
+    now: i64,
+    last: Option<Made>,
 }
 
 impl Workshop {
@@ -535,12 +575,13 @@ impl Workshop {
             Journal::empty(&prices)
         });
         journal.set_world(prefs.world);
-        (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty, writable: loaded.writable, doubt: HashMap::new(), looked: HashMap::new() }, warning)
+        (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty, writable: loaded.writable, doubt: HashMap::new(), looked: HashMap::new(), now: 0, last: None }, warning)
     }
 
     /// Heure du PC, qui a pu être corrigée depuis les derniers relevés.
     pub fn clock(&mut self, now: i64) {
         self.journal.clock(now);
+        self.now = now;
     }
 
     pub fn prefs(&self) -> &Prefs {
@@ -553,7 +594,15 @@ impl Workshop {
     }
 
     pub fn apply(&mut self, change: Change) {
+        match change {
+            Change::Made => return self.finish(),
+            Change::Unmake => return self.unmake(),
+            // Vidée par le joueur, la liste n'est pas fabriquée.
+            Change::Forget | Change::ClearBasket => self.last = None,
+            _ => {}
+        }
         self.change(|p| match change {
+            Change::Made | Change::Unmake | Change::Forget => {}
             Change::Tax(tax) => p.tax = tax.min(10_000),
             Change::OldAfter(hours) => p.old_after = hours.clamp(1, 8760),
             Change::OnlyMyJobs(on) => p.only_my_jobs = on,
@@ -602,7 +651,10 @@ impl Workshop {
             }
             Change::Alert { item, price } => set(&mut p.alerts, item, price.unwrap_or(0).min(MAX_PRICE)),
             Change::ClearBasket => p.basket.clear(),
-            Change::ClearStock => p.stock.clear(),
+            Change::ClearStock => {
+                p.stock.clear();
+                p.declared.used.clear();
+            }
             Change::RestoreBasket(old) => give_back(&mut p.basket, old),
             Change::RestoreStock(old) => give_back(&mut p.stock, old),
         });
@@ -670,11 +722,18 @@ impl Workshop {
     }
 
     pub fn set_basket(&mut self, item: ItemId, quantity: u64) {
+        if quantity == 0 {
+            // Retiré par le joueur : la liste n'est pas « toute fabriquée ».
+            self.last = None;
+        }
         self.change(|p| set(&mut p.basket, item, quantity.min(MAX_QUANTITY)));
     }
 
     pub fn set_stock(&mut self, item: ItemId, quantity: u64) {
-        self.change(|p| set(&mut p.stock, item, quantity.min(MAX_QUANTITY)));
+        self.change(|p| {
+            set(&mut p.stock, item, quantity.min(MAX_QUANTITY));
+            p.declared.used.remove(&item);
+        });
     }
 
     pub fn set_price(&mut self, item: ItemId, lot: u32, price: Option<u64>, now: i64) -> Result<(), String> {
@@ -853,7 +912,9 @@ impl Workshop {
     /// Remplace tout le stock par ce que le jeu annonce. Seuls les objets utiles aux crafts sont gardés.
     pub fn replace_stock(&mut self, stock: &HashMap<ItemId, u64>) -> bool {
         let useful = |(id, n): (&ItemId, &u64)| (*n > 0 && self.catalog.item(*id).is_some()).then_some((*id, (*n).min(MAX_QUANTITY)));
-        let stock: BTreeMap<ItemId, u64> = stock.iter().filter_map(useful).collect();
+        let mut stock: BTreeMap<ItemId, u64> = stock.iter().filter_map(useful).collect();
+        self.expire();
+        self.prefs.declared.used.iter().for_each(|(item, count)| take(&mut stock, *item, *count));
         let new = stock != self.prefs.stock;
         if new {
             self.change(|p| p.stock = stock);
@@ -864,16 +925,101 @@ impl Workshop {
     /// Un personnage revient avec des objets de la liste, et des ingrédients en moins : ils sont fabriqués, et quittent la liste.
     /// Sans ça, elle demanderait de tout racheter. `change` : ce qu'il a en plus, ou en moins, depuis son dernier stock.
     pub fn made(&mut self, change: impl Fn(ItemId) -> i64) {
-        let done = |(item, _): &(&ItemId, &u64)| {
-            let more = u64::try_from(change(**item)).ok().filter(|n| *n > 0 && self.prefs.forced.get(item) != Some(&Force::Buy))?;
-            let crafts = more.div_ceil(self.makes(**item));
-            // Un seul suffit : les autres étaient peut-être à un autre personnage.
-            let used = self.catalog.recipe(**item)?.ingredients.iter().any(|(part, n)| change(*part) <= 0i64.saturating_sub_unsigned(n.saturating_mul(crafts)));
-            used.then_some((**item, more))
+        self.expire();
+        // Ce que le joueur a déjà dit fabriqué n'est pas une nouvelle fabrication, et ne se retire qu'une fois.
+        let mut told: BTreeMap<ItemId, i64> = BTreeMap::new();
+        let mut settle = |map: &mut BTreeMap<ItemId, u64>, sign: i64| {
+            map.retain(|item, left| {
+                let seen = u64::try_from(change(*item).saturating_mul(sign)).unwrap_or(0).min(*left);
+                *told.entry(*item).or_default() += sign * seen as i64;
+                *left -= seen;
+                *left > 0
+            });
         };
-        let list: Vec<(ItemId, u64)> = self.prefs.basket.iter().filter_map(|line| done(&line)).collect();
-        for (item, count) in list {
-            self.set_basket(item, self.prefs.basket[&item].saturating_sub(count));
+        let mut declared = std::mem::take(&mut self.prefs.declared);
+        settle(&mut declared.made, 1);
+        settle(&mut declared.used, -1);
+        self.change(|p| p.declared = declared);
+        let change = |item: ItemId| change(item).saturating_sub(told.get(&item).copied().unwrap_or(0));
+        let done = |(item, asked): (&ItemId, &u64)| {
+            let more = u64::try_from(change(*item)).ok().filter(|n| *n > 0 && self.prefs.forced.get(item) != Some(&Force::Buy))?;
+            let crafts = more.div_ceil(self.makes(*item));
+            // Un seul suffit : les autres étaient peut-être à un autre personnage. Le joueur le voit, et peut se dédire.
+            let used = self.catalog.recipe(*item)?.ingredients.iter().any(|(part, n)| change(*part) <= 0i64.saturating_sub_unsigned(n.saturating_mul(crafts)));
+            used.then_some((*item, more.min(*asked)))
+        };
+        let list: BTreeMap<ItemId, u64> = self.prefs.basket.iter().filter_map(done).collect();
+        if list.is_empty() {
+            return;
+        }
+        self.change(|p| list.iter().for_each(|(item, count)| take(&mut p.basket, *item, *count)));
+        // Un personnage après l'autre : tout se défait ensemble.
+        let mut last = self.last.take().filter(|l| l.seen).unwrap_or_default();
+        list.iter().for_each(|(item, count)| add(&mut last.basket, *item, *count));
+        (last.made, last.seen, last.at) = (last.basket.clone(), true, self.now);
+        self.last = Some(last);
+    }
+
+    /// Le joueur dit avoir tout fabriqué : la liste se vide, et ce qui a servi quitte le stock. Un sous-craft fait puis utilisé ne
+    /// change rien.
+    fn finish(&mut self) {
+        self.expire();
+        let basket = std::mem::take(&mut self.prefs.basket);
+        let targets: Vec<(ItemId, u64)> = basket.iter().map(|(i, n)| (*i, *n)).collect();
+        let crafts = self.calc().plan(&targets, &self.prefs.stock).craft;
+        let mut used: BTreeMap<ItemId, u64> = BTreeMap::new();
+        for (item, times) in &crafts {
+            for (part, count) in self.catalog.recipe(*item).map_or(&[][..], |r| &r.ingredients) {
+                add(&mut used, *part, count.saturating_mul(*times));
+            }
+        }
+        for (item, times) in &crafts {
+            let asked = basket.get(item).copied().unwrap_or(0);
+            take(&mut used, *item, times.saturating_mul(self.makes(*item)).saturating_sub(asked));
+        }
+        used.retain(|item, n| {
+            *n = (*n).min(self.prefs.stock.get(item).copied().unwrap_or(0));
+            *n > 0
+        });
+        let made: BTreeMap<ItemId, u64> = basket.iter().filter(|(item, _)| crafts.iter().any(|(i, _)| i == *item)).map(|(i, n)| (*i, *n)).collect();
+        let now = self.now;
+        self.change(|p| {
+            for (item, count) in &used {
+                take(&mut p.stock, *item, *count);
+                add(&mut p.declared.used, *item, *count);
+            }
+            made.iter().for_each(|(item, count)| add(&mut p.declared.made, *item, *count));
+            p.declared.at = now;
+        });
+        self.last = Some(Made { basket, made, used, seen: false, at: now });
+    }
+
+    /// Le joueur se dédit. Ce que le jeu a montré depuis reste comme il est.
+    fn unmake(&mut self) {
+        let Some(last) = self.last.take() else { return };
+        self.change(|p| {
+            last.basket.iter().for_each(|(item, count)| add(&mut p.basket, *item, *count));
+            for (item, count) in &last.used {
+                let left = p.declared.used.get(item).copied().unwrap_or(0).min(*count);
+                take(&mut p.declared.used, *item, left);
+                add(&mut p.stock, *item, left);
+            }
+            // Vus par le jeu, ils sont à `made`, qui n'a plus rien à dire.
+            last.made.iter().filter(|_| !last.seen).for_each(|(item, count)| take(&mut p.declared.made, *item, *count));
+        });
+    }
+
+    /// Un personnage montre son stock pour la première fois : rien ne dit ce qui a changé, mais il est juste.
+    pub fn trust(&mut self) {
+        if self.prefs.declared != Declared::default() {
+            self.change(|p| p.declared = Declared::default());
+        }
+    }
+
+    /// Dit fabriqué, mais jamais revu : le stock du jeu a sans doute raison.
+    fn expire(&mut self) {
+        if (self.now - self.prefs.declared.at).abs() > UNSEEN {
+            self.trust();
         }
     }
 
@@ -1251,7 +1397,10 @@ impl Workshop {
         let shown = |id: &ItemId| plan.buy.iter().any(|l| l.item == *id) || plan.craft.iter().any(|(i, _)| i == id);
         let hidden: Vec<(ItemId, u64)> =
             self.prefs.stock.iter().filter(|(id, _)| !shown(id)).map(|(id, n)| (*id, *n)).collect();
+        let last = self.last.as_ref().filter(|l| (self.now - l.at).abs() < RECENT);
         Shopping {
+            made: last.iter().flat_map(|l| &l.made).filter_map(|(id, n)| line(&(*id, *n))).collect(),
+            seen: last.is_some_and(|l| l.seen),
             basket: targets.iter().filter_map(|t| goal(t).or_else(|| line(t))).collect(),
             craft: plan.craft.iter().filter_map(line).collect(),
             total: plan.total,
@@ -1439,6 +1588,20 @@ fn set(map: &mut BTreeMap<ItemId, u64>, item: ItemId, quantity: u64) {
 }
 
 /// Remet ce qui manque, sans toucher à ce que le jeu ou le joueur a noté entre-temps.
+fn add(map: &mut BTreeMap<ItemId, u64>, item: ItemId, count: u64) {
+    if count > 0 {
+        let n = map.entry(item).or_default();
+        *n = n.saturating_add(count).min(MAX_QUANTITY);
+    }
+}
+fn take(map: &mut BTreeMap<ItemId, u64>, item: ItemId, count: u64) {
+    if let Some(n) = map.get_mut(&item) {
+        *n = n.saturating_sub(count);
+        if *n == 0 {
+            map.remove(&item);
+        }
+    }
+}
 fn give_back(map: &mut BTreeMap<ItemId, u64>, old: BTreeMap<ItemId, u64>) {
     for (item, quantity) in old.into_iter().filter(|(_, n)| *n > 0) {
         map.entry(item).or_insert(quantity.min(MAX_QUANTITY));
@@ -1968,6 +2131,106 @@ mod tests {
         b.w.apply(Change::Force { item: ring, way: None });
         b.w.made(told(5, 5 * n));
         assert!(b.w.prefs().basket.is_empty(), "plus que demandé");
+    }
+    /// De quoi faire `n` anneaux, sous-craft compris, et ce qu'il en reste ensuite.
+    fn stocked(b: &mut Bench, ring: ItemId, n: u64) -> (ItemId, BTreeMap<ItemId, u64>) {
+        let sub = b.id("Substrat de Fascine");
+        let list = [ring, sub].map(|i| b.w.catalog.recipe(i).unwrap().ingredients.clone());
+        let each = list[0].iter().find(|(i, _)| *i == sub).unwrap().1;
+        let mut need: BTreeMap<ItemId, u64> = BTreeMap::new();
+        list[0].iter().filter(|(i, _)| *i != sub).for_each(|(i, c)| add(&mut need, *i, c * n));
+        list[1].iter().for_each(|(i, c)| add(&mut need, *i, c * each * n));
+        need.iter().for_each(|(i, c)| b.w.set_stock(*i, c + 1));
+        (sub, need)
+    }
+    #[test]
+    fn tout_est_fabrique_ce_qui_a_servi_quitte_le_stock() {
+        let (mut b, ring) = bench().ring();
+        let (sub, need) = stocked(&mut b, ring, 2);
+        let full = b.w.prefs().stock.clone();
+        b.w.set_basket(ring, 2);
+        assert!(b.w.shopping(0).buy.is_empty());
+        b.w.apply(Change::Made);
+        assert!(b.w.prefs().basket.is_empty());
+        assert!(need.keys().all(|i| b.w.prefs().stock[i] == 1), "il ne reste que le surplus");
+        assert!(!b.w.prefs().stock.contains_key(&sub), "fait puis utilisé");
+        let s = b.w.shopping(0);
+        assert_eq!((s.made.len(), s.made[0].item.id, s.made[0].quantity, s.seen), (1, ring, 2, false));
+        b.w.set_basket(ring, 2);
+        assert!(!b.w.shopping(0).buy.is_empty(), "la prochaine fois, il faut racheter");
+        b.w.set_basket(ring, 0);
+        b.w.trust();
+        // Défait, sauf ce que le jeu a redit entre-temps.
+        b.w.set_basket(ring, 2);
+        full.iter().for_each(|(i, n)| b.w.set_stock(*i, *n));
+        b.w.apply(Change::Made);
+        let told = *need.keys().next().unwrap();
+        b.w.set_stock(told, 7);
+        b.w.set_basket(sub, 3);
+        b.w.apply(Change::Unmake);
+        assert_eq!(b.w.prefs().basket, [(ring, 2), (sub, 3)].into());
+        assert!(full.iter().all(|(i, n)| b.w.prefs().stock[i] == if *i == told { 7 } else { *n }));
+        assert_eq!(b.w.prefs().declared, Declared { at: b.w.prefs().declared.at, ..Declared::default() });
+        b.w.apply(Change::Unmake);
+        assert_eq!(b.w.prefs().basket[&ring], 2, "une seule fois");
+    }
+    #[test]
+    fn dit_fabrique_le_jeu_ne_le_compte_pas_deux_fois() {
+        let (mut b, ring) = bench().ring();
+        let (_, need) = stocked(&mut b, ring, 2);
+        let old: HashMap<ItemId, u64> = b.w.prefs().stock.iter().map(|(i, n)| (*i, *n)).collect();
+        b.w.set_basket(ring, 2);
+        b.w.apply(Change::Made);
+        // Un autre personnage bouge : le jeu compte encore les ingrédients de celui qui a fabriqué.
+        b.w.replace_stock(&old);
+        assert!(need.keys().all(|i| b.w.prefs().stock[i] == 1));
+        // Redemandé avant que son stock n'arrive.
+        b.w.set_basket(ring, 3);
+        let shift = |times: i64| { let need = need.clone(); move |i: ItemId| if i == ring { 2 * times } else { need.get(&i).map_or(0, |n| -(*n as i64) * times) } };
+        b.w.made(shift(1));
+        assert_eq!(b.w.prefs().basket[&ring], 3, "ceux-là étaient déjà dits");
+        b.w.replace_stock(&need.keys().map(|i| (*i, 1)).collect());
+        assert!(need.keys().all(|i| b.w.prefs().stock[i] == 1), "ni retirés deux fois");
+        b.w.made(shift(1));
+        assert_eq!(b.w.prefs().basket[&ring], 1, "les suivants comptent");
+        // Jamais revu : le jeu a raison.
+        b.w.apply(Change::Made);
+        b.w.clock(b.w.now + UNSEEN + 1);
+        b.w.replace_stock(&old);
+        assert_eq!(b.w.prefs().stock.len(), old.len());
+        assert!(old.iter().all(|(i, n)| b.w.prefs().stock[i] == *n));
+        b.w.set_basket(ring, 1);
+        b.w.apply(Change::Made);
+        b.w.trust();
+        assert_eq!(b.w.prefs().declared, Declared::default(), "premier stock d'un personnage");
+    }
+    #[test]
+    fn vu_fabrique_c_est_dit_et_se_defait() {
+        let (mut b, ring) = bench().ring();
+        let (part, n) = b.w.catalog.recipe(ring).unwrap().ingredients[0];
+        let told = |rings: i64| move |item: ItemId| if item == ring { rings } else if item == part { -(rings * n as i64) } else { 0 };
+        b.w.set_basket(ring, 3);
+        b.w.made(told(1));
+        b.w.made(told(5));
+        let s = b.w.shopping(0);
+        assert_eq!((s.basket.len(), s.made[0].quantity, s.seen), (0, 3, true), "pas plus que demandé");
+        b.w.apply(Change::Unmake);
+        assert_eq!(b.w.prefs().basket, [(ring, 3)].into());
+        assert!(b.w.shopping(0).made.is_empty());
+        for gone in [Change::ClearBasket, Change::Forget] {
+            b.w.set_basket(ring, 2);
+            b.w.made(told(1));
+            b.w.apply(gone);
+            assert!(b.w.shopping(0).made.is_empty());
+        }
+        b.w.set_basket(ring, 2);
+        b.w.made(told(1));
+        b.w.set_basket(ring, 0);
+        assert!(b.w.shopping(0).made.is_empty(), "retiré à la main");
+        b.w.set_basket(ring, 1);
+        b.w.made(told(1));
+        b.w.clock(b.w.now + RECENT);
+        assert!(b.w.shopping(0).made.is_empty(), "une heure après, c'est du passé");
     }
     #[test]
     fn liste_defilee_et_prix_moyen_douteux() {

@@ -1719,9 +1719,11 @@
     ],
     "estimated": false,
     "inStock": [],
+    "made": [],
     "missing": 0,
     "moreStock": 0,
     "old": true,
+    "seen": false,
     "stock": {
       "18368": 5
     },

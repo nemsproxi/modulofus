@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 pub type Items = BTreeMap<ItemId, u64>;
+/// En plus, ou en moins.
+pub type Shift = BTreeMap<ItemId, i64>;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Holder {
@@ -53,7 +55,9 @@ impl Stocks {
         files::save(&self.path, &self.holders).map_err(|e| format!("Stock non enregistré : {e}"))
     }
 
-    pub fn set(&mut self, name: &str, bag: &HashMap<ItemId, u64>, bank: &HashMap<ItemId, u64>, at: i64) -> Result<(), String> {
+    /// Rend ce qui a changé pour ce personnage, sa banque comprise, même vue en dernier par un autre du compte. `None` : première fois.
+    pub fn set(&mut self, name: &str, bag: &HashMap<ItemId, u64>, bank: &HashMap<ItemId, u64>, at: i64) -> Result<Option<Shift>, String> {
+        let mut before = self.sides(name).filter(|_| !name.is_empty()).map(Vec::from);
         let sorted = |m: &HashMap<ItemId, u64>| m.iter().map(|(i, n)| (*i, *n)).collect::<Items>();
         let mut new = Holder { bag: sorted(bag), bank: sorted(bank), at };
         // Le personnage inconnu d'avant est sans doute celui-ci.
@@ -65,10 +69,25 @@ impl Stocks {
                 new.bank.clear();
                 break;
             }
-            other.bank.clear();
+            let bank = std::mem::take(&mut other.bank);
+            if let Some(before) = &mut before {
+                before.push(bank);
+            }
         }
+        let shift = before.map(|before| {
+            let mut shift = Shift::new();
+            let sides = before.iter().map(|side| (side, false)).chain([(&new.bag, true), (&new.bank, true)]);
+            for (side, now) in sides {
+                for (item, count) in side {
+                    let n = shift.entry(*item).or_default();
+                    *n = if now { n.saturating_add_unsigned(*count) } else { n.saturating_sub_unsigned(*count) };
+                }
+            }
+            shift
+        });
         self.holders.insert(name.to_string(), new);
-        self.save()
+        self.save()?;
+        Ok(shift)
     }
 
     /// Achat, mise en vente ou lot repris, avant que le jeu renvoie tout.
@@ -212,6 +231,18 @@ mod tests {
         s.set("Kiwi", &m(&[]), &m(&full), 5).unwrap();
         s.set("Prune", &m(&[]), &m(&full[..10]), 6).unwrap();
         assert_eq!((s.count("Kiwi", 1030), s.count("Prune", 1009)), (0, 1009));
+    }
+    #[test]
+    fn ce_qui_change_compte_la_banque_du_compte_qui_que_ce_soit_l_ait_vue() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Stocks::open(d.path());
+        let bank = [(312, 100), (3, 7), (4, 50), (5, 9)];
+        assert_eq!(s.set("Kiwi", &m(&[(1, 5)]), &m(&[]), 1).unwrap(), None, "première fois");
+        s.set("Prune", &m(&[(1, 1)]), &m(&bank), 2).unwrap();
+        // Kiwi a fabriqué avec la banque que Prune avait vue.
+        let shift = s.set("Kiwi", &m(&[(1, 5), (18424, 2)]), &m(&[(312, 60), (3, 7), (4, 50), (5, 9)]), 3).unwrap().unwrap();
+        assert_eq!(shift.into_iter().filter(|(_, n)| *n != 0).collect::<Vec<_>>(), [(312, -40), (18424, 2)]);
+        assert_eq!(s.set("", &m(&[(1, 1)]), &m(&[]), 4).unwrap(), None, "sans nom, rien à comparer");
     }
     #[test]
     fn une_fenetre_sans_nom_ne_prend_la_banque_de_personne() {

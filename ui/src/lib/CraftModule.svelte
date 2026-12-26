@@ -25,7 +25,6 @@
   import { readKept } from './kept'
   import RoundPanel from './RoundPanel.svelte'
   import SheetView from './SheetView.svelte'
-  import { asleep } from './shell.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -49,18 +48,11 @@
   const tour = rounds('check', () => app)
   let round = $derived(tour.round)
   let review = $state.raw<Review[] | null>(null)
-  /** Tout ce qui était à fabriquer l'est : vu dans le jeu, ou dit d'un clic. */
-  let made = $state(false)
-  let emptying = false
-  function list(s: Shopping | null) {
-    if (!s) return
-    if (s.basket.length) made = emptying = false
-    else if (shopping?.basket.length && shopping.craft.length && !emptying) made = true
-    shopping = s
-  }
-  $effect(() => { if (asleep()) made = false })
   const selling: After = { done: 'Tout est fabriqué', name: 'Faire les ventes', icon: 'play', run: async () => {
     try { await backend.invoke('round_sell', { kept: readKept() }) } catch (e) { throw String(e).startsWith('Rien à vendre') ? "Ouvre l'HDV d'abord : ton stock s'y met à jour" : e }
+    // C'est la suite : il n'y a plus rien à défaire, ni à proposer.
+    emptied = null
+    await clear('forget')
     await backend.invoke('open_on', { id: 'stock', target: '' })
   } }
   let everything = $state(false)
@@ -71,7 +63,7 @@
     void backend.invoke<Prefs>('craft_prefs').then((p) => (prefs = p))
     if (tab === 'ranking') void backend.invoke<Sheet[]>('craft_ranking').then((r) => (ranking = r))
     if (tab === 'review') void backend.invoke<Review[]>('craft_review').then((r) => (review = r))
-    if (tab === 'shopping') void backend.invoke<Shopping>('craft_shopping').then(list)
+    if (tab === 'shopping') void backend.invoke<Shopping>('craft_shopping').then((s) => (shopping = s))
     if (tab === 'shopping' || tab === 'review') {
       void backend.invoke<Round | null>('round_get').then((r) => tour.follow(r ?? null))
     }
@@ -97,13 +89,12 @@
   let soon: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => clearTimeout(soon))
   function empty(what: 'basket' | 'made' | 'stock') {
-    emptying = what === 'basket'
-    emptied = what !== 'stock'
-      ? { said: what === 'made' ? 'Liste terminée' : 'Liste vidée', back: { restoreBasket: Object.fromEntries(shopping!.basket.map((b) => [b.item.id, b.quantity])) } }
-      : { said: 'Stock vidé', back: { restoreStock: shopping!.stock } }
+    emptied = what === 'made' ? { said: 'Liste terminée', back: 'unmake' }
+      : what === 'basket' ? { said: 'Liste vidée', back: { restoreBasket: Object.fromEntries(shopping!.basket.map((b) => [b.item.id, b.quantity])) } }
+        : { said: 'Stock vidé', back: { restoreStock: shopping!.stock } }
     clearTimeout(soon)
     soon = setTimeout(() => (emptied = null), 10_000)
-    void clear(what === 'stock' ? 'clearStock' : 'clearBasket')
+    void clear(what === 'stock' ? 'clearStock' : what === 'made' ? 'made' : 'clearBasket')
   }
   const clear = (change: Change) => backend.invoke('craft_change', { change }).then(live.bump)
   /** Ce que « J'ai tout acheté » vient de changer, pour revenir en arrière. */
@@ -177,7 +168,7 @@
     </Few>
     {#if !sorted.length}<p class="empty"><b>Aucun objet suivi</b></p>{/if}
     {/if}
-  {:else if tab === 'review' && round?.kind === 'check'}<RoundPanel {round} state={app} bump={live.bump} stopped={tour.stop} />
+  {:else if tab === 'review' && round?.kind === 'check'}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'review' && review}
     {#if tour.next}<NextStep next={tour.next} />{/if}
     {#if review.length}<button class="btn main" onclick={() => backend.invoke('round_check').then(live.bump)}><Icon name="play" />Revoir les prix</button>{/if}
@@ -194,6 +185,7 @@
     {#if !review.length && !edited}<p class="empty"><b>Rien à revoir</b></p>{/if}
   {:else if tab === 'shopping' && round?.kind === 'buy'}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'shopping' && shopping}
+    {#if shopping.seen}<p class="mut seen" role="status"><span class="cut">Fabriqué : {shopping.made.map((m) => `${m.item.name} ×${kamas(m.quantity)}`).join(', ')}</span><button class="small-link" onclick={() => clear('unmake')}>Annuler</button></p>{/if}
     {#if shopping.basket.length}
       {#if shopping.buy.length}
         <p class="sum" data-testid="shopping-total"><b>Total</b>{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>
@@ -211,7 +203,7 @@
         {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>{saving ? `Acheter : ${kamas(saving)} de moins` : `HDV : ${kamas(buyPrice)}`} <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}</div>
       {/each}
       <PasteList saved={live.bump} draft={pasting} /><button class="small-link" onclick={() => empty('basket')}>Vider la liste</button></details>
-    {:else}{#if made && app.settings.panels.network.enabled}<NextStep next={selling} />{/if}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} draft={pasting} />{/if}
+    {:else}{#if shopping.made.length && app.settings.panels.network.enabled}<NextStep next={selling} />{/if}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} draft={pasting} />{/if}
     {#if shopping.basket.length}
       {#if shopping.buy.length}<details name="courses" open><summary>Manquants <span class="mut">{shopping.buy.length}</span><span class="mut own-title">Possédé</span></summary>
       <Few list={shopping.buy} by={(line) => line.item.id}>
@@ -254,6 +246,8 @@
 
 <style>
   .unit { width: 116px; margin: 4px 0; }
+  .seen { display: flex; gap: 6px; }
+  .seen button { flex: none; }
   .end { min-height: 20px; margin: 10px 0 0; }
   details > .small-link { display: block; margin: 2px 0 10px; }
   summary .tag { margin-left: auto; }

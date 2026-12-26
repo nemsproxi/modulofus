@@ -5,6 +5,7 @@ import { backend, sample } from '../api'
 import CraftModule from '../lib/CraftModule.svelte'
 import JobsModule from '../lib/JobsModule.svelte'
 import { ago, lots, parsePrice } from '../lib/format'
+import type { Shopping } from '../workshop'
 import demo from './demo.json'
 
 const user = userEvent.setup()
@@ -278,29 +279,56 @@ test('« J’ai tout acheté » remplit ce que tu possèdes, et se défait', asy
 test('tout est fabriqué : la liste se termine d’un clic, mène aux ventes, et se défait', async () => {
   const state = sample()
   state.settings.panels.network.enabled = true
-  let basket = demo.craft_shopping.basket
+  const { basket, craft } = demo.craft_shopping
+  let view: Partial<Shopping> = { basket, craft, made: [], seen: false } as never
+  let refusal: string | null = 'Rien à vendre dans les sacs de tes personnages.'
   const base = invoke.getMockImplementation()!
-  invoke.mockImplementation((async (c: string, a: { change: string | object }) => {
-    if (c === 'craft_change') { basket = a.change === 'clearBasket' ? [] : demo.craft_shopping.basket; return }
-    if (c === 'craft_shopping') return { ...demo.craft_shopping, basket, buy: [], total: 0, craft: basket.length ? demo.craft_shopping.craft : [] }
+  const change = (c: unknown) => {
+    if (c === 'made') view = { basket: [], craft: [], made: basket, seen: false } as never
+    if (c === 'unmake') view = { basket, craft, made: [], seen: false } as never
+    if (c === 'forget') view = { ...view, made: [], seen: false }
+    if (c === 'clearBasket') view = { basket: [], craft: [], made: [], seen: false }
+  }
+  invoke.mockImplementation((async (c: string, a: { change: unknown }) => {
+    if (c === 'round_sell' && refusal) throw refusal
+    if (c === 'craft_change') return change(a.change)
+    if (c === 'craft_shopping') return { ...demo.craft_shopping, buy: [], total: 0, ...view }
     return base(c as never, a as never)
   }) as never)
-  render(CraftModule, { state })
+  const { unmount } = render(CraftModule, { state })
+  const done = () => screen.findByRole('button', { name: "J'ai tout fabriqué" })
   await user.click(screen.getByRole('tab', { name: 'Courses' }))
-  await user.click(await screen.findByRole('button', { name: "J'ai tout fabriqué" }))
+  await user.click(await done())
   expect(await screen.findByText('Liste de courses vide')).toBeInTheDocument()
-  let refusal: string | null = 'Rien à vendre dans les sacs de tes personnages.'
-  const now = invoke.getMockImplementation()!
-  invoke.mockImplementation((async (c: string, a: never) => { if (c === 'round_sell' && refusal) throw refusal; return now(c as never, a) }) as never)
+  expect(invoke, 'le moteur retire aussi ce qui a servi').toHaveBeenCalledWith('craft_change', { change: 'made' })
+  await user.click(screen.getByRole('button', { name: 'Annuler' }))
+  await user.click(await done())
   const sell = await screen.findByRole('button', { name: 'Tout est fabriqué Faire les ventes' })
   await user.click(sell)
   expect(await screen.findByRole('alert')).toHaveTextContent("Ouvre l'HDV d'abord")
   refusal = null
   await user.click(sell)
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'stock', target: '' }))
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^Tout est fabriqué/ }), 'servie').toBeNull())
+  expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull()
+  unmount()
+  // Vidée sans rien fabriquer.
+  change('unmake')
+  render(CraftModule, { state })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await user.click(await screen.findByText('Objectif'))
+  await user.click(screen.getByRole('button', { name: 'Vider la liste' }))
+  expect(await screen.findByText('Liste de courses vide')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Tout est fabriqué/ })).toBeNull()
+})
+test('vu fabriqué dans le jeu : c’est dit en une ligne, et se défait', async () => {
+  const base = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a: never) => (c === 'craft_shopping' ? { ...demo.craft_shopping, made: demo.craft_shopping.basket, seen: true } : base(c as never, a))) as never)
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  expect(plain(await screen.findByText(/^Fabriqué/))).toBe('Fabriqué : Anneau Ouroboulos ×2')
   await user.click(screen.getByRole('button', { name: 'Annuler' }))
-  expect(await screen.findByRole('button', { name: "J'ai tout fabriqué" })).toBeInTheDocument()
-  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { restoreBasket: { 18424: 2 } } })
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: 'unmake' })
 })
 test('le prix à 1 kama de moins se lit avant de le copier', async () => {
   await openRing()
