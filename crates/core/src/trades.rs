@@ -266,6 +266,12 @@ impl Trades {
         self.save_or(before)
     }
 
+    /// Revient à un journal d'avant.
+    pub fn replace(&mut self, list: Vec<Trade>) -> Result<(), String> {
+        self.list = list;
+        self.save()
+    }
+
     // --- Écoute réseau : ce que le jeu annonce, sans erreur de lecture possible ---
 
     fn number(&self) -> u32 {

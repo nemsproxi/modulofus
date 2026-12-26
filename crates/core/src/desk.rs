@@ -151,10 +151,14 @@ impl Desk {
         &self.content
     }
 
-    /// Remplace tout par une sauvegarde.
+    /// Remplace tout par une sauvegarde, ou ne change rien.
     pub fn restore(&mut self, content: Content) -> Result<(), String> {
-        self.content = content;
-        self.save()
+        let before = std::mem::replace(&mut self.content, content);
+        let saved = self.save();
+        if saved.is_err() {
+            self.content = before;
+        }
+        saved
     }
 
     /// Écrit une seule fois les captures dans ce dossier. Rend le fichier s'il vient d'être créé.

@@ -149,19 +149,32 @@ impl Journal {
 
     pub fn record(&mut self, r: Reading) -> Result<(), String> {
         possible(&r)?;
+        self.record_all(&[r])
+    }
+
+    /// Ajoute des relevés possibles, tous ou aucun.
+    pub fn record_all(&mut self, list: &[Reading]) -> Result<(), String> {
+        if list.is_empty() {
+            return Ok(());
+        }
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let start = if self.needs_newline { "\n" } else { "" };
-        let line = format!("{start}{}\n", serde_json::to_string(&r).map_err(|e| e.to_string())?);
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .and_then(|mut f| f.write_all(line.as_bytes()))
-            .map_err(|e| format!("Prix non enregistré : {e}"))?;
+        let mut text = String::from(if self.needs_newline { "\n" } else { "" });
+        for r in list {
+            text += &serde_json::to_string(r).map_err(|e| e.to_string())?;
+            text.push('\n');
+        }
+        let size = fs::metadata(&self.path).map_or(0, |m| m.len());
+        let written = OpenOptions::new().create(true).append(true).open(&self.path).and_then(|mut f| f.write_all(text.as_bytes()));
+        if let Err(e) = written {
+            // Disque plein au milieu : ce qui a été écrit est retiré.
+            let cut = OpenOptions::new().write(true).open(&self.path).and_then(|f| f.set_len(size));
+            self.needs_newline |= cut.is_err();
+            return Err(format!("Prix non enregistré : {e}"));
+        }
         self.needs_newline = false;
-        self.keep(r);
+        list.iter().for_each(|r| self.keep(*r));
         Ok(())
     }
 

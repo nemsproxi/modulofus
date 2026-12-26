@@ -524,18 +524,21 @@ impl Workshop {
         Backup { prefs: self.prefs.clone(), prices: self.journal.all() }
     }
 
-    /// Reprend les préférences et ajoute les prix qui manquent.
+    /// Reprend les préférences et ajoute les prix qui manquent, ou ne change rien.
     pub fn restore(&mut self, backup: Backup) -> Result<(), String> {
         let known: std::collections::HashSet<(ItemId, u32, i64, World)> = self.readings().iter().map(|r| (r.item, r.lot, r.at, r.world)).collect();
         // Un prix impossible n'empêche pas de reprendre les autres.
-        for reading in backup.prices.into_iter().filter(|r| crate::prices::possible(r).is_ok()) {
-            if !known.contains(&(reading.item, reading.lot, reading.at, reading.world)) {
-                self.journal.record(reading)?;
-            }
-        }
+        let new = |r: &Reading| crate::prices::possible(r).is_ok() && !known.contains(&(r.item, r.lot, r.at, r.world));
+        let prices: Vec<Reading> = backup.prices.into_iter().filter(new).collect();
+        let before = self.prefs.clone();
         self.change(|p| *p = backup.prefs);
+        let done = self.save().and_then(|()| self.journal.record_all(&prices));
+        if done.is_err() {
+            self.change(|p| *p = before);
+            let _ = self.save();
+        }
         self.journal.set_world(self.prefs.world);
-        Ok(())
+        done
     }
 
     /// Métiers à monter, par ordre alphabétique. « Base » n'a pas de niveau.

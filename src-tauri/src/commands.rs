@@ -9,6 +9,7 @@ use modulofus_core::desk::Content;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::input::{Action, Trigger};
 use modulofus_core::files;
+use modulofus_core::import::{self, Parts};
 use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
 use modulofus_core::geometry::Layout;
 use modulofus_core::trades::Trade;
@@ -164,21 +165,13 @@ pub async fn import_settings(
     let folder = handle.path().app_config_dir().map_err(|e| e.to_string())?;
     let before = everything(&app, &shop, &desk, &book);
     files::save(&folder.join("avant-import.json"), &before).map_err(|e| format!("Import annulé, copie de secours impossible : {e}"))?;
+    // Les réglages passent en dernier : eux seuls ne peuvent pas échouer.
+    let parts = Parts { workshop, desk: content, trades };
+    import::restore(parts, &mut shop.lock(), &mut desk.lock(), &mut book.lock()).map_err(|e| format!("Import annulé, rien n'a changé. {e}"))?;
     app.import(settings);
-    let mut result = Ok(());
-    if let Some(backup) = workshop {
-        shop.change(&handle, |w| result = w.restore(backup))?;
-    }
-    if let Some(content) = content {
-        result = result.and(desk.lock().restore(content));
-        let _ = handle.emit("workshop", ());
-    }
-    if let Some(trades) = trades {
-        result = result.and(book.lock().restore(trades));
-        let _ = handle.emit("workshop", ());
-    }
+    let _ = handle.emit("workshop", ());
     panels::apply_all(&handle, &app);
-    result
+    Ok(())
 }
 #[tauri::command]
 pub async fn companion_open(app: Shared<'_>) -> Reply {
