@@ -335,7 +335,7 @@ fn reconnait_l_onglet_vente_dessine() {
     let cases = cases(&catalog);
     say!("texte parfait : fenêtre | interface | lettre | quantités mesurées au dessin");
     for setup in Setup::all() {
-        let (mut good, mut wrong, mut letter) = ([0; LOTS.len()], 0, 0.0);
+        let (mut good, mut wrong, mut letter, mut size) = ([0; LOTS.len()], 0, 0.0, (0, 0));
         for (turn, case) in cases.iter().enumerate() {
             let Some((shot, words)) = setup.show(case, turn) else { return say!("sauté : la fenêtre de test ne se voit pas") };
             let found = look(&shot, &catalog, None, |_| words.clone());
@@ -346,6 +346,16 @@ fn reconnait_l_onglet_vente_dessine() {
             // Le tableau entier est gardé ; un nombre dont la fin n'est pas lue ne l'est jamais.
             let read = |lines: &[Line]| sell::agreed(&[sell::shown(lines).unwrap(), sell::shown(lines).unwrap()]).complete(&shot);
             let whole = read(&words);
+            // Le panneau photographié seul, comme dans l'appli, dit exactement la même chose.
+            let area = sell::frame(sell::chosen_area(&words).unwrap());
+            let panel = reader::part(setup.window.0, area).unwrap();
+            let ((dx, dy), (w, h)) = (panel.at(), (panel.image.w as f32, panel.image.h as f32));
+            let near: Vec<Line> = words.iter().map(|l| l.iter().map(|w| Word { x: w.x - dx, y: w.y - dy, ..w.clone() }).filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x + p.w <= w && p.y + p.h <= h).collect()).collect();
+            let alone = look(&panel.image, &catalog, None, |_| near.clone());
+            assert_eq!((alone.sight, alone.lot, alone.cut, alone.drawn), (found.sight, found.lot, found.cut, found.drawn), "{}", case.item.name);
+            let table = sell::agreed(&[sell::shown(&near).unwrap(), sell::shown(&near).unwrap()]).complete(&panel.image);
+            assert_eq!((table.prices(), table.average, table.price), (whole.prices(), whole.average, whole.price), "{}", case.item.name);
+            size = (size.0 + panel.image.pixels.len(), size.1 + shot.pixels.len());
             assert_eq!((whole.prices(), whole.average), (case.offers.clone(), Some(case.average)), "{}", case.item.name);
             let mut cut = words.clone();
             for line in &mut cut {
@@ -359,7 +369,7 @@ fn reconnait_l_onglet_vente_dessine() {
             assert!(part.average.is_none_or(|a| a == case.average), "{} : moyen {:?} pour {}", case.item.name, part.average, case.average);
         }
         let parts: Vec<String> = LOTS.iter().zip(good).map(|(lot, n)| format!("×{lot} {n} sur {}", cases.iter().filter(|c| c.lot == *lot).count())).collect();
-        say!("{}x{} | {:.0} % | {letter:.1} | {}, {wrong} fausses", setup.size.0, setup.size.1, 100.0 * setup.interface, parts.join(", "));
+        say!("{}x{} | {:.0} % | {letter:.1} | {}, {wrong} fausses | {} % de la fenêtre photographiés", setup.size.0, setup.size.1, 100.0 * setup.interface, parts.join(", "), size.0 * 100 / size.1);
     }
 }
 
