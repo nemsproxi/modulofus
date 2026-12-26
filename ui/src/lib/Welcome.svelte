@@ -87,6 +87,7 @@
       <button class={['btn', net?.phase === 'missing' ? 'wide' : 'main']} onclick={() => (step = 3)}>Continuer</button>
     {:else}
       <div class="even two"><button class="btn" onclick={() => (step = 3)}>Non merci</button><button class="btn" onclick={listen}>Activer</button></div>
+      <p class="mut">Sans elle : prix lus à l'écran, un peu moins sûrs, et stock à taper toi-même</p>
     {/if}
   {:else}
     <div class="sign"><Icon name="search" /></div>
@@ -112,6 +113,7 @@
   .risk { color: var(--warn); }
   .yes { font-weight: 600; }
   .two { gap: 6px; margin-top: 14px; }
+  .mut { margin: 0; }
   .big { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 64px; margin: 8px 0; border: 1px solid var(--edge); border-radius: 3px; font-size: 18px; }
   .big:hover { border-color: var(--ac); }
   .big :global(.ic) { width: 17px; height: 17px; color: var(--mut); }
