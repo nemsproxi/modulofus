@@ -117,14 +117,9 @@ pub fn sales(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, name: 
 
 /// Pas à vendre : ce qui est porté, et ce que la liste de courses va utiliser.
 pub fn busy(shop: &Workshop, crusher: &Crusher, here: &dyn Fn(&str) -> bool, now: i64) -> HashMap<ItemId, u64> {
-    let mut busy: HashMap<ItemId, u64> = HashMap::new();
+    let mut busy: HashMap<ItemId, u64> = shop.needed(now).into_iter().collect();
     for item in crusher.worn(here) {
         *busy.entry(item).or_default() += 1;
-    }
-    for craft in shop.shopping(now).craft {
-        for (item, count) in shop.catalog.recipe(craft.item.id).map_or(&[][..], |r| &r.ingredients) {
-            *busy.entry(*item).or_default() += count * craft.quantity;
-        }
     }
     busy
 }
@@ -288,6 +283,10 @@ mod tests {
         let need = b.shop.catalog.recipe(ring).unwrap().ingredients.iter().find(|(i, _)| *i == scale).unwrap().1;
         b.shop.set_basket(ring, 1);
         assert_eq!(b.stash(&[]).rows.iter().find(|r| r.item.id == scale).unwrap().quantity, 20 - need);
+        // Demandé tel quel.
+        b.shop.set_basket(ring, 0);
+        b.shop.set_basket(scale, 15);
+        assert_eq!(b.stash(&[]).rows.iter().find(|r| r.item.id == scale).unwrap().quantity, 5);
     }
     #[test]
     fn un_personnage_ne_vend_que_ce_qu_il_a() {

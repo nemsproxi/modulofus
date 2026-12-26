@@ -1453,6 +1453,22 @@ impl Workshop {
         }
     }
 
+    /// Ce que la liste de courses prend dans le stock : des ingrédients, et ce qu'elle demande tel quel.
+    pub(crate) fn needed(&self, now: i64) -> BTreeMap<ItemId, u64> {
+        let mut needed: BTreeMap<ItemId, u64> = BTreeMap::new();
+        for craft in self.shopping(now).craft {
+            for (item, count) in self.catalog.recipe(craft.item.id).map_or(&[][..], |r| &r.ingredients) {
+                *needed.entry(*item).or_default() += count.saturating_mul(craft.quantity);
+            }
+        }
+        for (item, count) in &self.prefs.basket {
+            if self.catalog.recipe(*item).is_none() || self.prefs.forced.get(item) == Some(&Force::Buy) {
+                *needed.entry(*item).or_default() += count;
+            }
+        }
+        needed
+    }
+
     /// `today` : jour de l'Almanax. Vide : inconnu.
     pub fn job(&self, today: &str, now: i64) -> JobView {
         let goal = JobGoal {

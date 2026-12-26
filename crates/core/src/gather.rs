@@ -1,6 +1,5 @@
 //! À rassembler : les ingrédients de la liste de courses que tes personnages ont déjà, et chez qui les prendre.
 
-use crate::cost::Force;
 use crate::stock::Place;
 use crate::workshop::{ItemView, Workshop};
 use serde::Serialize;
@@ -25,19 +24,7 @@ pub struct Stop {
 /// Le moins de personnages possible : à chaque tour, celui qui couvre le plus d'objets restants. Vide si tout est déjà dans
 /// un seul sac. `places` : où se trouve chaque objet.
 pub fn gather(shop: &Workshop, places: impl Fn(u32) -> Vec<Place>, here: &dyn Fn(&str) -> bool, now: i64) -> Vec<Stop> {
-    let mut left: BTreeMap<u32, u64> = BTreeMap::new();
-    for craft in shop.shopping(now).craft {
-        for (item, count) in shop.catalog.recipe(craft.item.id).map_or(&[][..], |r| &r.ingredients) {
-            *left.entry(*item).or_default() += count.saturating_mul(craft.quantity);
-        }
-    }
-    // Demandés tels quels : ils viennent aussi du stock.
-    let prefs = shop.prefs();
-    for (item, count) in &prefs.basket {
-        if shop.catalog.recipe(*item).is_none() || prefs.forced.get(item) == Some(&Force::Buy) {
-            *left.entry(*item).or_default() += count;
-        }
-    }
+    let (mut left, prefs) = (shop.needed(now), shop.prefs());
     // Pas plus que le stock montré au joueur, qu'il a pu corriger : le reste est à acheter.
     left.retain(|item, need| {
         *need = (*need).min(prefs.stock.get(item).copied().unwrap_or(0));
@@ -92,6 +79,7 @@ pub fn gather(shop: &Workshop, places: impl Fn(u32) -> Vec<Place>, here: &dyn Fn
 mod tests {
     use super::*;
 
+    use crate::cost::Force;
     use crate::workshop::Change;
 
     const NOW: i64 = 1000;
