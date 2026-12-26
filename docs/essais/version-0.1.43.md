@@ -7,3 +7,4 @@
 - [ ] J'ai tout fabriqué : les ingrédients quittent aussi le stock
 - [ ] Recherche, nom d'une ressource, Ctrl + Entrée : le trajet est copié
 - [ ] Reprendre un lot de l'HDV : il n'est pas compté comme vendu
+- [ ] Onglet Vente, une fenêtre de ModuloFus posée sur le bas du tableau : aucun prix estimé n'est copié
