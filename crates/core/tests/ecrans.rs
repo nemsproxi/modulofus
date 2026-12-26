@@ -187,6 +187,10 @@ fn un_nom_mal_lu_est_rattrape_par_le_jeu() {
     assert_eq!((read("Chcvcux dc Tol Kosha", None), read("Chcvcux dc Tol Kosha", Some(hair))), (None, Some(hair)));
     assert_eq!(read("Chcvcux dc Tol Kosha", Some(iron)), None, "les offres d'un autre objet ne changent pas ce qui est affiché");
     assert_eq!(read("Cheveux de Tal Kasha", Some(iron)), Some(hair));
+    // Lu ainsi à toutes les échelles sur un vrai Windows, aux petites tailles.
+    for name in ["Bave de MOI LJsk", "Bave de MOI I-Jsk", "Bave de MOI Cisk"] {
+        assert_eq!(sell::chosen(&sale(name, 200, 12.0), &catalog).map(|c| c.item), Some(id("Bave de Mol Usk")), "{name}");
+    }
     assert_eq!(sell::chosen_name(&sale("Chcvcux dc Tol Kosha", 199, 12.0)).as_deref(), Some("Chcvcux dc Tol Kosha"));
 }
 #[test]

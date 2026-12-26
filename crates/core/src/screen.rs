@@ -228,7 +228,34 @@ pub fn identify(catalog: &Catalog, name: &str, level: Option<u16>) -> Option<Ite
             second = second.min(errors);
         }
     }
-    best.filter(|(errors, _)| *errors <= most && second >= errors + 2).map(|(_, id)| id)
+    best.filter(|(errors, _)| *errors <= most && second >= errors + 2).map(|(_, id)| id).or_else(|| blurred(catalog, &wanted, level?))
+}
+
+/// Lettres que Windows coupe ou colle aux petites tailles, déjà ramenées par `skeleton` : ce qui est lu, puis ce qui est écrit.
+/// « Usk » est lu « LJsk », « I-Jsk » ou « Cisk ».
+const BLURS: [(&[char], &[char]); 4] = [(&['i', 'i'], &['u']), (&['c', 'i'], &['u']), (&['r', 'n'], &['m']), (&['m'], &['r', 'n'])];
+
+/// `read` est ce nom, à `left` confusions près, et rien d'autre.
+fn blur(read: &[char], name: &[char], left: usize) -> bool {
+    if read.is_empty() && name.is_empty() {
+        return true;
+    }
+    let same = read.first().is_some_and(|c| name.first() == Some(c)) && blur(&read[1..], &name[1..], left);
+    same || left > 0 && BLURS.iter().any(|(seen, real)| read.starts_with(seen) && name.starts_with(real) && blur(&read[seen.len()..], &name[real.len()..], left - 1))
+}
+
+/// Le seul objet de ce niveau dont le nom explique toute la lecture, et loin de tous les autres.
+fn blurred(catalog: &Catalog, wanted: &[char], level: u16) -> Option<ItemId> {
+    let near: Vec<(ItemId, Vec<char>)> = catalog.items().filter(|i| i.level == level).map(|i| {
+        let mut name = Vec::new();
+        skeleton(&i.folded, &mut name);
+        (i.id, name)
+    }).filter(|(_, name)| name.len().abs_diff(wanted.len()) <= 3).collect();
+    let mut fits = near.iter().filter(|(_, name)| blur(wanted, name, 2));
+    let (id, name) = fits.next().filter(|_| fits.next().is_none())?;
+    let mut row = Vec::new();
+    let errors = differs(name, wanted, usize::MAX, &mut row)?;
+    near.iter().all(|(other, name)| other == id || differs(name, wanted, errors + 1, &mut row).is_none()).then_some(*id)
 }
 
 /// Montant écrit en groupes de trois chiffres. Le symbole du kama est souvent lu « K » ou « * ».
@@ -847,6 +874,35 @@ mod tests {
             let sure = all.first().filter(|(e, _)| *e <= (wanted.chars().count() / 8).clamp(1, 3) && all.get(1).is_none_or(|(next, _)| *next >= e + 2));
             assert_eq!(identify(&c, &read, None), sure.map(|(_, id)| *id), "{read}");
         }
+    }
+    #[test]
+    fn lettres_coupees_ou_collees() {
+        let c = catalog();
+        let bow = c.named("Bave de Mol Usk").unwrap();
+        for read in ["Bave de MOI LJsk", "Bave de MOI I-Jsk", "Bave de MOI IJsk", "Bave de MOI Cisk"] {
+            assert_eq!(identify(&c, read, Some(bow.level)), Some(bow.id), "{read}");
+            assert_eq!((identify(&c, read, None), identify(&c, read, Some(bow.level - 1))), (None, None), "{read} : sans son niveau, rien");
+        }
+        // Une seule faute d'un autre genre, et le nom n'est plus expliqué.
+        assert_eq!(identify(&c, "Bave de MOI Cizk", Some(bow.level)), None);
+        // Chaque nom du jeu, chaque confusion à chaque endroit (un nom sur neuf, pour aller vite) : jamais un autre objet.
+        let (mut found, mut all) = (0, 0);
+        for item in c.items().step_by(9) {
+            for (seen, real) in [("lj", "u"), ("ij", "u"), ("ci", "u"), ("rn", "m"), ("m", "rn")] {
+                for (at, _) in item.folded.match_indices(real) {
+                    let read = format!("{}{seen}{}", &item.folded[..at], &item.folded[at + real.len()..]);
+                    if c.items().any(|i| i.folded == read) {
+                        continue;
+                    }
+                    let got = identify(&c, &read, Some(item.level));
+                    let same = |id: ItemId| c.item(id).is_some_and(|i| (&i.folded, i.level) == (&item.folded, item.level));
+                    assert!(got.is_none_or(same), "{} lu {read}", item.name);
+                    (found, all) = (found + usize::from(got.is_some()), all + 1);
+                }
+            }
+        }
+        // Le reste a un voisin presque pareil : fragments et cartes numérotés.
+        assert!(found * 100 >= 90 * all, "{found} sur {all}");
     }
     #[test]
     fn niveau_un_lu_comme_une_lettre() {
