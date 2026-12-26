@@ -151,6 +151,9 @@ struct Valued {
 #[serde(default)]
 struct Saved {
     coefs: BTreeMap<ItemId, Coef>,
+    /// Serveur de jeu où chaque coefficient a été relevé, s'il est connu.
+    #[serde(rename = "serveurs")]
+    coef_worlds: BTreeMap<ItemId, World>,
     /// Équipements de chaque personnage.
     gear: BTreeMap<String, Vec<Own>>,
     /// Ce que porte chaque personnage, même ce qui ne se brise pas.
@@ -235,6 +238,12 @@ impl Crusher {
             }
         }
         self.save()
+    }
+
+    /// Relevé sur ce serveur de jeu : il ne vaut pas ailleurs. Zéro : partout.
+    pub fn set_coef_in(&mut self, world: World, item: ItemId, value: Option<f64>, at: i64) -> Result<(), String> {
+        if world == 0 { self.saved.coef_worlds.remove(&item) } else { self.saved.coef_worlds.insert(item, world) };
+        self.set_coef(item, value, at)
     }
 
     pub fn set_gear(&mut self, account: &str, gear: Vec<Own>) -> Result<(), String> {
@@ -359,14 +368,20 @@ impl Crusher {
         list.into_iter().map(|(_, text)| text).collect()
     }
 
+    /// Coefficient relevé sur le marché suivi.
+    fn coef(&self, shop: &Workshop, item: ItemId) -> Option<Coef> {
+        let world = self.saved.coef_worlds.get(&item).copied().unwrap_or(0);
+        self.saved.coefs.get(&item).copied().filter(|_| world == 0 || shop.market() == 0 || world == shop.market())
+    }
+
     /// Coefficient assez récent pour conseiller quelque chose.
-    fn fresh(&self, item: ItemId, now: i64) -> Option<Coef> {
-        self.saved.coefs.get(&item).copied().filter(|c| c.trust(now) == Trust::Fresh)
+    fn fresh(&self, shop: &Workshop, item: ItemId, now: i64) -> Option<Coef> {
+        self.coef(shop, item).filter(|c| c.trust(now) == Trust::Fresh)
     }
 
     /// Valeur des runes de cet exemplaire, si le coefficient de l'objet est récent.
     pub fn runes(&self, shop: &Workshop, item: ItemId, effects: &[(u32, u32)], now: i64) -> Option<(u64, Coef)> {
-        let coef = self.fresh(item, now)?;
+        let coef = self.fresh(shop, item, now)?;
         let effects: Vec<(u32, f64)> = effects.iter().map(|(e, v)| (*e, f64::from(*v))).collect();
         self.judge(shop, item, &effects, None, now).map(|c| (c.best, coef))
     }
@@ -398,7 +413,7 @@ impl Crusher {
     /// Bilan d'un objet. `effects` : valeur de chaque ligne. `cost` : ce qu'il coûte ou se vendrait.
     fn judge(&self, shop: &Workshop, item: ItemId, effects: &[(u32, f64)], cost: Option<u64>, now: i64) -> Option<Crushed> {
         let view = shop.view_id(item)?;
-        let coef = self.saved.coefs.get(&item).copied();
+        let coef = self.coef(shop, item);
         let trust = coef.map_or(Trust::Unknown, |c| c.trust(now));
         let used = match trust {
             Trust::Fresh => coef.map_or(100.0, |c| c.value),
@@ -464,7 +479,7 @@ impl Crusher {
 
     /// Valeur des runes d'un objet neuf, si son coefficient est récent.
     pub fn worth(&self, shop: &Workshop, item: ItemId, now: i64) -> Option<(u64, Coef)> {
-        let coef = self.fresh(item, now)?;
+        let coef = self.fresh(shop, item, now)?;
         self.sheet(shop, item, now).map(|c| (c.best, coef))
     }
 
@@ -807,6 +822,26 @@ mod tests {
         assert_eq!((f.from.as_str(), f.to.as_str(), f.cost, f.value, f.gain), ("Rune Fo", "Rune Pa Fo", 300, 490, 190));
         let unknown = b.crusher.unpriced(&b.shop);
         assert!(unknown[..3].contains(&"Rune Vi".to_string()) && !unknown.contains(&"Rune Fo".to_string()), "{:?}", &unknown[..3]);
+    }
+    #[test]
+    fn un_coefficient_ne_vaut_que_sur_son_serveur() {
+        let mut b = bench();
+        let ring = b.shop.catalog.named("Anneau Ouroboulos").unwrap().id;
+        let rune = b.shop.catalog.named("Rune Fo").unwrap().id;
+        b.shop.set_price(rune, 1, Some(1000), 100).unwrap();
+        b.shop.from(295, true);
+        b.crusher.set_coef_in(290, ring, Some(300.0), 100).unwrap();
+        let known = |b: &Bench| (b.crusher.worth(&b.shop, ring, 100).is_some(), b.crusher.sheet(&b.shop, ring, 100).unwrap().coef.is_some());
+        assert_eq!(known(&b), (false, false));
+        b.shop.from(290, true);
+        assert_eq!(known(&b), (true, true));
+        // Même après un redémarrage.
+        b.crusher = Crusher::open(b._dir.path());
+        assert_eq!(known(&b), (true, true));
+        b.shop.from(295, true);
+        assert_eq!(known(&b), (false, false));
+        b.crusher.set_coef_in(295, ring, Some(80.0), 100).unwrap();
+        assert_eq!(known(&b), (true, true));
     }
     #[test]
     fn retrouve_ses_coefficients() {

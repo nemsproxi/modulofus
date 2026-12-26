@@ -536,7 +536,7 @@ impl Desk {
                         stocks.add(account, item, -(broken.count as i64))?;
                         drop(stocks);
                         if near {
-                            mill.lock().set_coef(item, Some(broken.coef), now)?;
+                            mill.lock().set_coef_in(world, item, Some(broken.coef), now)?;
                         }
                         // Le coefficient est montré à la place du prix.
                         self.note("crushed", item, broken.runes.iter().map(|r| r.1).sum(), broken.coef.round() as u64);

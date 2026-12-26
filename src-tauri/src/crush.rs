@@ -85,8 +85,9 @@ pub async fn crush_runes(shop: State<'_, Shop>, mill: State<'_, Mill>) -> Reply<
     Ok(Runes { fusions: mill.fusions(&shop), unpriced: mill.unpriced(&shop) })
 }
 #[tauri::command]
-pub async fn crush_coef(handle: AppHandle, mill: State<'_, Mill>, id: ItemId, value: Option<f64>) -> Reply {
-    mill.lock().set_coef(id, value, now())?;
+pub async fn crush_coef(handle: AppHandle, shop: State<'_, Shop>, mill: State<'_, Mill>, id: ItemId, value: Option<f64>) -> Reply {
+    let market = shop.lock().market();
+    mill.lock().set_coef_in(market, id, value, now())?;
     let _ = handle.emit("workshop", ());
     Ok(())
 }
