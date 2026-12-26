@@ -7,6 +7,7 @@ use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::accounts::WindowId;
 use modulofus_core::screen::{self, agree, chat_areas, confirmed, list_area, market_area, pointed, read_chat, sentence, ChatTrade, Kind, Line, Pinned, Seen};
+use modulofus_core::sell;
 use modulofus_core::settings::ModuleId;
 use modulofus_core::workshop::Glance;
 use modulofus_win::{engine::App, reader};
@@ -346,6 +347,7 @@ impl Scan {
         // En dessous de 1200 pixels de haut, le texte du jeu est trop petit pour être lu tel quel.
         let scale = if shot.image.h < 1200 { 1.5 } else { 1.0 };
         let lines = self.watcher.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), scale);
+        self.watcher.handle.state::<Copying>().seen(id, sell::chosen_area(&lines));
         let market = self.market(id, account, &shot, &lines);
         self.list(account, &shot, &lines);
         self.chat(id, account, &shot, &lines) || market
@@ -380,6 +382,7 @@ impl Scan {
             if !net.knows(sure.item) {
                 // Sans aucune offre, le jeu n'envoie rien que l'écoute puisse reconnaître.
                 if sure.offers.values().any(Option::is_some) && net.missed(sure.item) {
+                    self.watcher.handle.state::<crate::purse::Purses>().lock().pause();
                     let _ = self.watcher.handle.emit("workshop", ());
                 }
                 let owned = sure.owned.filter(|_| !net.has_stock());

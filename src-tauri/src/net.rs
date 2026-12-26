@@ -96,6 +96,11 @@ impl Net {
     pub fn sheet_since(&self, account: &str, item: ItemId, since: Instant) -> Option<Sheet> {
         lock(&self.heard).sheets.since(account, item, since, Instant::now())
     }
+    /// Le jeu est écouté et compris : les offres d'un objet choisi vont arriver.
+    pub fn hears(&self) -> bool {
+        let status = lock(&self.status);
+        status.phase == Phase::Listening && status.traffic && !status.lost
+    }
     /// Ventes de ce compte dans l'HDV ouvert, à jour de chaque changement confirmé par le jeu.
     pub fn sales(&self, account: &str) -> Vec<Mine> {
         self.known_sales(account).unwrap_or_default()
@@ -294,6 +299,10 @@ impl Desk {
         };
         let changed = self.handle.state::<Net>().judge(|h| h.deaf = deaf);
         if changed {
+            if deaf {
+                // Les kamas ne se comptent plus : ce qui bouge d'ici le retour n'est pas un gain.
+                self.handle.state::<Purses>().lock().pause();
+            }
             let _ = self.handle.emit("workshop", ());
         }
     }
@@ -364,7 +373,7 @@ impl Desk {
                 let back = net.judge(|h| h.missed.clear());
                 if !known(item) {
                     // Le prix de l'objet d'avant est quand même retiré du presse-papiers.
-                    self.handle.state::<Copying>().offers(account, item);
+                    self.handle.state::<Copying>().offers(account);
                     return Ok(back);
                 }
                 let before = {
@@ -372,7 +381,7 @@ impl Desk {
                     heard.sheets.offers(account, item, offers.clone(), Instant::now());
                     heard.offers.insert(item, now)
                 };
-                self.handle.state::<Copying>().offers(account, item);
+                self.handle.state::<Copying>().offers(account);
                 let new = shop.lock().from(world, true).exact(item, &offers, None, now)?;
                 if new || before.is_none_or(|at| now - at > 5) {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));

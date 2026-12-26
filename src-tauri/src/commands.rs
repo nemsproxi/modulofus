@@ -55,7 +55,7 @@ pub async fn show_panel(handle: AppHandle, app: Shared<'_>, id: ModuleId) -> Rep
 /// Referme la recherche flottante. Après un trajet copié, la main revient au jeu.
 #[tauri::command]
 pub async fn close_palette(handle: AppHandle, app: Shared<'_>, game: bool) -> Reply {
-    panels::close_palette(&handle);
+    panels::close_palette(&handle, game);
     if game {
         app.back_to_game();
     }

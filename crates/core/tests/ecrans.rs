@@ -96,3 +96,32 @@ fn onglet_vente() {
         assert!(sell::read(&screen(name).2, &catalog).is_none(), "{name} n'est pas l'onglet Vente");
     }
 }
+#[test]
+fn tableau_des_moins_chers() {
+    let reads = ["hdv-tableau", "hdv-tableau-grand", "hdv-tableau-petit"].map(|name| {
+        let (_, catalog, lines) = screen(name);
+        let chosen = sell::chosen(&lines, &catalog).expect(name);
+        assert_eq!((catalog.item(chosen.item).unwrap().name.as_str(), chosen.lot), ("Cheveux de Tal Kasha", Some(1)), "{name}");
+        let (x, y, w, h) = sell::price_field(&lines).unwrap();
+        assert!(x < 31.0 && x + w > 172.0 && y < 156.0 && y + h > 182.0 && y + h < 200.0, "{x} {y} {w} {h}");
+        let (x, y, w, h) = sell::shown_area(&lines).unwrap();
+        assert!(x < 28.0 && y < 132.0 && x + w > 235.0 && y + h > 640.0, "{x} {y} {w} {h}");
+        sell::shown(&lines).unwrap()
+    });
+    assert_eq!(reads[1].average, Some(927_534), "une lecture sur trois se trompe");
+    let all = sell::agreed(&reads);
+    assert_eq!(all.offers.iter().map(|o| (o.0, o.1)).collect::<Vec<_>>(), [(1, 509_998), (10, 4_999_996)]);
+    assert_eq!(all.average, Some(527_534));
+    let (x, _, w, _) = all.offers[0].2;
+    assert!(x > 78.0 && x + w > 140.0 && x + w < 155.0, "espace vide entre le lot et le prix : {x} {w}");
+    assert_eq!(all.price, None, "champ sélectionné, en bleu : illisible");
+    let (_, _, mut lines) = screen("hdv-tableau");
+    lines.iter_mut().for_each(|l| l.retain(|w| !(w.y > 145.0 && w.y < 185.0)));
+    let word = |text: &str, x| modulofus_core::screen::Word { text: text.into(), x, y: 163.0, w: 24.0, h: 12.0 };
+    lines.push(vec![word("543", 39.0), word("974", 67.0)]);
+    assert_eq!(sell::shown(&lines).unwrap().price, Some(543_974), "« Retirer » : l'objet est déjà en vente");
+    lines.iter_mut().for_each(|l| l.retain(|w| w.text != "RETIRER"));
+    assert_eq!(sell::shown(&lines).unwrap().price, None, "pas encore en vente : proposition du jeu");
+    // Deux lectures qui se contredisent n'affirment rien.
+    assert_eq!(sell::agreed(&reads[..2]).average, None);
+}

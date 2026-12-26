@@ -8,6 +8,7 @@ export function whyNot(c: Copied): string {
   if (c.advice === null) return 'Quantité pas lue avec certitude'
   if (c.advice === 'noOffer') return 'Personne n\'en vend dans cette quantité'
   if (c.advice === 'noAverage') return 'Prix moyen inconnu'
+  if (c.advice === 'unread') return 'Le moins cher de cette quantité ne se lit pas'
   if ('tooHigh' in c.advice) return `Le moins cher, ${kamas(c.lowest ?? c.advice.tooHigh)}, est anormalement haut`
   return 'tooLow' in c.advice ? `Le moins cher, ${kamas(c.lowest ?? c.advice.tooLow)}, est anormalement bas` : ''
 }

@@ -139,8 +139,8 @@ impl Router {
         };
         let action = action.clone();
         let usable = match action {
-            // Demandée à tout moment, même hors du jeu.
-            Action::Search => true,
+            // Demandée à tout moment. Hors du jeu, une touche seule ou un bouton de la souris garde son usage habituel.
+            Action::Search => foreground != Foreground::Other || matches!(event.trigger, Trigger::Key { ctrl, alt, .. } if ctrl || alt),
             _ if self.only_search => false,
             Action::StopRepeat => self.repeat,
             _ => foreground != Foreground::Other,
@@ -205,6 +205,12 @@ mod tests {
         for front in [Other, ModuloFus, Dofus(1)] {
             assert_eq!(r.route(&key(true), front), Decision::Run(Action::Search));
             assert_eq!(r.route(&key(false), front), Decision::Swallow);
+        }
+        // Un bouton ou une touche seule garde son usage dans les autres programmes.
+        for alone in [Trigger::Mouse(MouseButton::Middle), Trigger::Key { vk: 0x72, ctrl: false, alt: false, shift: false }] {
+            let mut r = Router::new(vec![(alone, Action::Search)]).unwrap();
+            assert_eq!(r.route(&ev(alone, true), Other), Decision::Pass);
+            assert_eq!(r.route(&ev(alone, true), Dofus(1)), Decision::Run(Action::Search));
         }
         // Fenêtres & souris coupé : les autres raccourcis se taisent.
         r.set_only_search(true);

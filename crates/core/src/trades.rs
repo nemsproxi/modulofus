@@ -384,6 +384,14 @@ impl Trades {
         }).collect()
     }
 
+    /// Lots en vente de tous les personnages. Le nom est vide quand il n'est pas connu.
+    pub fn open_by(&self) -> Vec<(String, Mine)> {
+        let mut names: Vec<&str> = self.list.iter().filter(|t| t.state == State::Listed).filter_map(Trade::owner).collect();
+        names.sort_unstable();
+        names.dedup();
+        names.into_iter().flat_map(|name| self.open_lots(name).into_iter().map(|m| (name.to_string(), m))).collect()
+    }
+
     pub fn removed(&mut self, uid: u64, now: i64) -> Result<(), String> {
         let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
         self.apply(TradeChange::Withdraw(id), 0, now)

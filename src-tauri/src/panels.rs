@@ -249,7 +249,7 @@ pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
     };
     let Ok(id) = window.hwnd().map(|h| h.0 as isize) else { return };
     if window.is_visible().unwrap_or(false) && before == Some(id) {
-        return close_palette(handle);
+        return close_palette(handle, true);
     }
     *previous() = before.filter(|b| *b != id);
     let around = before.and_then(snap::rect).or_else(|| modulofus_win::reader::cursor().map(|(x, y)| Rect { x, y, w: 1, h: 1 }));
@@ -309,13 +309,13 @@ fn previous() -> std::sync::MutexGuard<'static, Option<isize>> {
     PREVIOUS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Referme la recherche et rend la main à la fenêtre d'avant, jeu ou non.
-pub fn close_palette(handle: &AppHandle) {
+/// Referme la recherche. `back` : rend la main à la fenêtre d'avant, jeu ou non. Sinon une fenêtre vient d'être ouverte, et reste devant.
+pub fn close_palette(handle: &AppHandle, back: bool) {
     if let Some(window) = handle.get_webview_window(PALETTE) {
         let _ = window.hide();
     }
     let before = previous().take();
-    if let Some(before) = before {
+    if let Some(before) = before.filter(|_| back) {
         game::activate(before);
     }
 }

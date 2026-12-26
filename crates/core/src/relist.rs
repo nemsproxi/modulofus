@@ -2,6 +2,7 @@
 
 use crate::catalog::ItemId;
 use crate::prices::Offer;
+use crate::sell::{standing, Key, Mine, Standing};
 use crate::trades::{State, Trade};
 use crate::workshop::{ItemView, Workshop};
 use serde::Serialize;
@@ -70,7 +71,12 @@ pub fn review(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review
         if now - since > old && offer.is_none_or(|o| now - o.at > old) {
             unseen.insert(id);
         }
-        let rival = offer.filter(|o| o.at > since && o.price < price && !mine(trades, id, o));
+        // Même règle que pour le prix copié : passer devant ne doit pas coûter plus que l'écart.
+        let waits = |lowest: u64| {
+            let own = Mine { uid: 0, key: Key { item: id, lot: lot as u32, price }, since };
+            matches!(standing(id, lot as u32, lowest, &[own], shop.prefs().tax, now), Some(Standing::Behind { wait: true, .. }))
+        };
+        let rival = offer.filter(|o| o.at > since && o.price < price && !mine(trades, id, o) && !waits(o.price));
         let slow = Some(now - since).filter(|age| *age >= SLOW).map(|age| age / DAY);
         let ends_in = ends.map(|ends| ends - now).filter(|left| *left < SOON).map(|left| left.div_euclid(DAY));
         if rival.is_none() && slow.is_none() && ends_in.is_none() {
@@ -152,6 +158,18 @@ mod tests {
         b.see(iron, 100, 2000, Some(50), 30);
         let r = b.review();
         assert_eq!((r.lines[0].put, r.lines[0].too_low), (None, true), "sous 70 % du prix moyen");
+    }
+    #[test]
+    fn un_ecart_plus_petit_que_la_taxe_attend() {
+        let mut b = Bench::new();
+        let iron = b.iron;
+        b.sell(1, iron, 100, 5000, 3600);
+        b.see(iron, 100, 4999, Some(50), 60);
+        assert!(b.review().lines.is_empty(), "100 kamas de taxe pour en rattraper un");
+        // Rien vendu en trois jours : attendre son tour ne marche pas.
+        b.sell(2, iron, 10, 500, 3 * DAY);
+        b.see(iron, 10, 499, Some(50), 60);
+        assert_eq!(b.review().lines.iter().map(|l| (l.lot, l.put)).collect::<Vec<_>>(), [(10, Some(498))]);
     }
     #[test]
     fn un_prix_partage_ou_trop_vieux_ne_dit_pas_quoi_mettre() {

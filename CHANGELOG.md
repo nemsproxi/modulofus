@@ -1,5 +1,14 @@
 # Versions de ModuloFus
 
+## 0.1.27
+- Prix copié dans l'HDV, refait : ModuloFus suit l'onglet Vente en continu et réagit à chaque clic, sans attendre un message du jeu. Il marche aussi sans l'Écoute réseau, en lisant « Actuellement en vente »
+- Il suit la quantité choisie par le jeu : 124 objets, c'est le prix du lot de 100, puis du lot de 10, puis à l'unité. Le deuxième lot de 10 ne passe pas sous le premier
+- Rien n'est copié si le moins cher est anormalement haut, ou si la quantité n'est lue qu'à moitié
+- Tes autres personnages comptent comme toi : ModuloFus ne passe plus sous leurs prix, sauf s'ils sont sur un autre serveur
+- Ventes à revoir : ne propose plus de payer la taxe pour rattraper quelques kamas
+- Recherche flottante : la fenêtre ouverte depuis la recherche reste devant le jeu. Un raccourci sans Ctrl ni Alt ne marche plus que dans Dofus et ModuloFus
+- Session : les kamas ne se comptent plus quand l'Écoute réseau ne comprend plus le jeu
+
 ## 0.1.26
 - Prix à mettre : si ton lot est déjà en vente, ModuloFus dit si tu es déjà le moins cher, ou ce que coûte le changement de prix. Il conseille d'attendre quand l'écart est plus petit que la taxe
 - Almanax pour toute l'équipe : les quantités de tous tes personnages, moins ton stock, avec le coût de ce qui manque. Une case « offrande faite » par personnage, remise à zéro à minuit

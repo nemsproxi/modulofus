@@ -285,12 +285,101 @@ pub fn chosen_area(lines: &[Line]) -> Option<(f32, f32, f32, f32)> {
     Some(((title.x - 2.0 * h).max(0.0), (title.y - 14.0 * h).max(0.0), 26.0 * h, 27.0 * h))
 }
 
+/// Champ « Prix du lot » et son titre.
+pub fn price_field(lines: &[Line]) -> Option<Area> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    Some((title.x - h, title.y - 0.5 * h, 18.0 * h, 6.4 * h))
+}
+
 /// Objet et taille de lot affichés à gauche de l'onglet Vente.
 pub fn chosen(lines: &[Line], catalog: &Catalog) -> Option<Chosen> {
     let words: Vec<&Word> = lines.iter().flatten().collect();
     let (title, h) = price_title(&words)?;
     let side: Vec<&Word> = words.into_iter().filter(|w| w.x < title.x + 26.0 * h && w.x > title.x - 3.0 * h).collect();
     Some(Chosen { item: heading(&side, h, catalog)?, lot: quantity(&side, h) })
+}
+
+/// Tableau « Actuellement en vente » et prix moyen, tels qu'affichés sous l'objet choisi. Sert quand le réseau ne dit rien.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    /// Taille de lot, prix, et l'espace vide entre les deux : de l'encre à cet endroit, et un chiffre n'a pas été lu.
+    pub offers: Vec<(u32, u64, Area)>,
+    pub average: Option<u64>,
+    /// Prix de la vente choisie. Absent pour un objet pas encore en vente : son champ contient une proposition du jeu.
+    pub price: Option<u64>,
+}
+/// Gauche, haut, largeur, hauteur.
+pub type Area = (f32, f32, f32, f32);
+
+/// Partie à relire de près pour `shown` : de l'objet jusqu'au bas du tableau.
+pub fn shown_area(lines: &[Line]) -> Option<Area> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    Some(((title.x - 2.0 * h).max(0.0), (title.y - 1.5 * h).max(0.0), 26.0 * h, 62.0 * h))
+}
+
+pub fn shown(lines: &[Line]) -> Option<Shown> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    let side: Vec<&Word> = words.into_iter().filter(|w| w.x < title.x + 26.0 * h && w.x > title.x - 3.0 * h).collect();
+    let row = |from: f32, to: f32| {
+        let mut list: Vec<&Word> = side.iter().filter(|w| middle(w) > from && middle(w) < to).copied().collect();
+        list.sort_by(|a, b| a.x.total_cmp(&b.x));
+        list
+    };
+    // Aligné sur « Prix moyen » : plus loin, le premier groupe de chiffres manque.
+    let average = side.iter().find(|w| is(w, "moyen")).and_then(|w| {
+        let line = row(w.y + 1.8 * h, w.y + 4.4 * h);
+        number(&line).filter(|_| line[0].x < title.x + 1.0 * h && line[0].text.starts_with(|c: char| c.is_ascii_digit()))
+    });
+    let field: Vec<&Word> = row(title.y + 1.6 * h, title.y + 4.4 * h).into_iter().filter(|w| w.x < title.x + 13.0 * h && w.h < 2.2 * h).collect();
+    let listed = side.iter().any(|w| is(w, "retirer"));
+    let price = number(&field).filter(|_| listed && field[0].x < title.x + 1.6 * h);
+    let mut offers = Vec::new();
+    let head = side.iter().find(|w| is(w, "lot") && w.y > title.y + 25.0 * h);
+    if let Some(head) = head {
+        let split = head.x + 2.6 * h;
+        let below: Vec<&Word> = side.iter().filter(|w| w.y > head.y + 2.0 * h && w.y < head.y + 26.0 * h).copied().collect();
+        for size in below.iter().filter(|w| w.x < split && w.x > head.x - 3.0 * h && w.text.contains(|c: char| c.is_ascii_digit())) {
+            let y = middle(size);
+            let line = row(y - 0.9 * h, y + 0.9 * h);
+            let (left, right): (Vec<&Word>, Vec<&Word>) = line.into_iter().filter(|w| w.x > head.x - 3.0 * h).partition(|w| w.x < split);
+            // « 1 000 » s'écrit en deux morceaux : le premier parle pour tous.
+            if !std::ptr::eq(left[0], *size) || left.iter().any(|w| w.text.contains(char::is_alphabetic)) {
+                continue;
+            }
+            let lot = number(&left).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
+            if let (Some(lot), Some(price), Some(first)) = (lot, number(&right), right.first()) {
+                let from = left.iter().map(|w| w.x + w.w).fold(0.0, f32::max) + 0.4 * h;
+                offers.push((lot, price, (from, first.y, (first.x - 0.4 * h - from).max(1.0), first.h)));
+            }
+        }
+    }
+    Some(Shown { offers, average, price })
+}
+
+impl Shown {
+    pub fn prices(&self) -> Vec<(u32, u64)> {
+        self.offers.iter().map(|o| (o.0, o.1)).collect()
+    }
+    /// Les mêmes nombres, où qu'ils soient à l'écran.
+    pub fn same(&self, other: &Self) -> bool {
+        (self.prices(), self.average, self.price) == (other.prices(), other.average, other.price)
+    }
+}
+
+/// Ce que deux lectures au moins disent pareil.
+pub fn agreed(reads: &[Shown]) -> Shown {
+    fn twice<T: PartialEq + Copy>(list: impl Iterator<Item = T>) -> Option<T> {
+        let all: Vec<T> = list.collect();
+        all.iter().find(|a| all.iter().filter(|b| b == a).count() >= 2).copied()
+    }
+    let offer = |lot: u32| {
+        let price = twice(reads.iter().filter_map(|r| r.offers.iter().find(|o| o.0 == lot).map(|o| o.1)))?;
+        reads.iter().flat_map(|r| &r.offers).find(|o| (o.0, o.1) == (lot, price)).copied()
+    };
+    Shown { offers: LOTS.into_iter().filter_map(offer).collect(), average: twice(reads.iter().filter_map(|r| r.average)), price: twice(reads.iter().filter_map(|r| r.price)) }
 }
 
 /// Nom de l'objet : les lignes au-dessus de « Niv. ».
@@ -335,6 +424,8 @@ pub enum Advice {
     NoAverage,
     /// Le moins cher est anormalement bas par rapport au prix moyen.
     TooLow(u64),
+    /// Le tableau affiché n'a pas été lu avec certitude.
+    Unread,
     /// Il est anormalement haut : la taxe de mise en vente serait perdue pour rien.
     TooHigh(u64),
 }

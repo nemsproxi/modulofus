@@ -4,122 +4,78 @@
 //! ou ne se lit plus, le prix est retiré.
 
 use crate::catalog::ItemId;
-use crate::sell::Sheet;
+use crate::sell::{Chosen, Sheet};
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 /// Regards sans quantité lisible avant de le dire.
-const TRIES: usize = 7;
-/// Regards sans l'onglet Vente avant de retirer le prix, puis avant de ne plus le chercher : une liste ouverte le cache.
+const VAGUE: usize = 6;
+/// Regards ratés avant de retirer le prix, puis avant de chercher l'onglet ailleurs : une liste ouverte le cache un instant.
 const MISSED: usize = 2;
 const GONE: usize = 8;
-
-/// Ce que l'écran montre, comparé à l'objet choisi.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sight {
-    /// L'onglet Vente n'est pas lu.
-    Nothing,
-    /// Un autre objet.
-    Other,
-    /// Cet objet, et sa quantité si elle est certaine.
-    Lot(Option<u32>),
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Wait,
-    /// Copier le prix de cette quantité. `None` : dire qu'elle n'est pas lue.
-    Copy(Option<u32>),
-    /// Retirer le prix copié.
+    /// L'écran montre autre chose que ce qui a été copié, ou ne se lit plus : retirer le prix.
     Drop,
-    /// Le retirer et ne plus regarder.
+    /// Donner le prix de cet objet dans cette quantité. `since` : depuis quand il est affiché.
+    Give { item: ItemId, lot: u32, since: Instant },
+    /// Dire que la quantité n'est pas certaine.
+    Unsure(ItemId),
+    /// L'onglet Vente n'est plus là.
     End,
 }
 
-/// Objet choisi par un personnage.
-#[derive(Clone, Debug)]
-pub struct Choice {
-    pub item: ItemId,
-    pub at: Instant,
-    /// Quantité dont le prix a été donné.
-    done: Option<Option<u32>>,
-    seen: bool,
+/// Suit ce que l'onglet Vente affiche. Le jeu choisit lui-même la plus grande quantité possible, et la change à chaque lot
+/// posé : 124 objets donnent 1 × 100, puis 2 × 10, puis 4 × 1. Chaque changement demande un nouveau prix.
+#[derive(Debug, Default)]
+pub struct Follow {
+    shown: Option<Chosen>,
+    since: Option<Instant>,
+    given: bool,
     missed: usize,
     vague: usize,
 }
 
-impl Choice {
-    fn new(item: ItemId, at: Instant) -> Self {
-        Self { item, at, done: None, seen: false, missed: 0, vague: 0 }
+impl Follow {
+    /// Le joueur vient de cliquer hors du champ du prix, ou le jeu annonce des offres : ce qui est copié ne vaut plus.
+    pub fn stir(&mut self, now: Instant) {
+        (self.since, self.given, self.vague) = (Some(now), false, 0);
     }
 
-    pub fn see(&mut self, sight: Sight) -> Step {
-        let Sight::Lot(lot) = sight else {
+    pub fn see(&mut self, sight: Option<Chosen>, now: Instant) -> Step {
+        let Some(seen) = sight else {
             self.missed += 1;
-            let patience = if self.seen { GONE } else if sight == Sight::Other { TRIES } else { MISSED };
-            if self.missed > patience {
+            if self.missed > GONE {
+                *self = Self::default();
                 return Step::End;
             }
-            // Un autre objet est affiché, c'est certain. Une lecture ratée, elle, peut être passagère.
-            let wrong = sight == Sight::Other || self.missed > MISSED;
-            return if wrong && self.done.take().is_some() { Step::Drop } else { Step::Wait };
+            return if self.missed > MISSED && std::mem::take(&mut self.given) { Step::Drop } else { Step::Wait };
         };
-        (self.seen, self.missed) = (true, 0);
-        if self.done == Some(lot) {
-            self.vague = 0;
-            return Step::Wait;
+        self.missed = 0;
+        let same = self.shown.is_some_and(|s| s.item == seen.item && (seen.lot.is_none() || s.lot == seen.lot));
+        if !same {
+            // Le clic qui l'a affiché a pu être vu juste avant.
+            let fresh = self.since.filter(|at| !self.given && now.saturating_duration_since(*at) < TOGETHER);
+            *self = Self { shown: Some(seen), since: Some(fresh.unwrap_or(now)), ..Self::default() };
         }
-        if lot.is_none() {
+        let Some(lot) = seen.lot else {
             self.vague += 1;
-            // Un prix déjà copié ne vaut peut-être plus : la quantité a pu changer.
-            if self.vague < if self.done.is_some() { 2 } else { TRIES } {
-                return Step::Wait;
-            }
-        }
+            return match self.vague {
+                // La quantité a pu changer.
+                2 if std::mem::take(&mut self.given) => Step::Drop,
+                VAGUE => Step::Unsure(seen.item),
+                _ => Step::Wait,
+            };
+        };
         self.vague = 0;
-        Step::Copy(lot)
+        if self.given { Step::Wait } else { Step::Give { item: seen.item, lot, since: self.since.unwrap_or(now) } }
     }
 
-    /// Le prix de cette quantité a été donné.
-    pub fn told(&mut self, lot: Option<u32>) {
-        self.done = Some(lot);
-    }
-
-    /// Rien de neuf n'est attendu : l'écran peut être regardé moins souvent.
-    pub fn steady(&self) -> bool {
-        self.done.is_some() && self.vague == 0
-    }
-}
-
-/// Dernier objet choisi par chaque personnage. Le même clic peut partir dans toutes les fenêtres à la fois : seul le
-/// personnage devant compte, et les autres gardent leur choix.
-#[derive(Default)]
-pub struct Choices(HashMap<String, Choice>);
-
-impl Choices {
-    pub fn pick(&mut self, account: &str, item: ItemId, at: Instant) {
-        self.0.insert(account.into(), Choice::new(item, at));
-    }
-    pub fn end(&mut self, account: &str) {
-        self.0.remove(account);
-    }
-    pub fn clear(&mut self) {
-        self.0.clear();
-    }
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-    pub fn has(&self, account: &str) -> bool {
-        self.0.contains_key(account)
-    }
-    /// Oublie les choix trop vieux : le marché a pu changer.
-    pub fn expire(&mut self, now: Instant, after: Duration) {
-        self.0.retain(|_, c| now.saturating_duration_since(c.at) <= after);
-    }
-    /// Choix du personnage qui est devant. Les prix donnés aux autres seront à redonner.
-    pub fn front(&mut self, account: &str) -> Option<&mut Choice> {
-        self.0.iter_mut().filter(|(name, _)| *name != account).for_each(|(_, c)| c.done = None);
-        self.0.get_mut(account)
+    /// Le prix demandé a été donné, ou la raison dite.
+    pub fn given(&mut self) {
+        self.given = true;
     }
 }
 
@@ -158,70 +114,73 @@ impl Sheets {
 mod tests {
     use super::*;
 
-    const ONE: Sight = Sight::Lot(Some(1));
-    const VAGUE: Sight = Sight::Lot(None);
+    const FAR: Duration = Duration::from_secs(60);
 
-    /// Regarde tour à tour, comme l'appli, et rend ce qui a été fait.
-    fn run(c: &mut Choice, sights: &[Sight]) -> Vec<Step> {
-        let look = |s: &Sight| {
-            let step = c.see(*s);
-            if let Step::Copy(lot) = step {
-                c.told(lot);
+    struct Hdv {
+        follow: Follow,
+        now: Instant,
+    }
+    impl Hdv {
+        fn new() -> Self {
+            Self { follow: Follow::default(), now: Instant::now() + FAR }
+        }
+        /// Un regard, un quart de seconde après le précédent. Un prix demandé est donné.
+        fn look(&mut self, sight: Option<(ItemId, Option<u32>)>) -> &'static str {
+            self.now += Duration::from_millis(250);
+            match self.follow.see(sight.map(|(item, lot)| Chosen { item, lot }), self.now) {
+                Step::Wait => "rien",
+                Step::Drop => "retire",
+                Step::End => "fin",
+                Step::Unsure(_) => {
+                    self.follow.given();
+                    "pas sûr"
+                }
+                Step::Give { lot, since, .. } => {
+                    assert!(self.now - since < TOGETHER, "les offres du clic comptent, pas celles d'avant");
+                    self.follow.given();
+                    match lot { 1 => "x1", 10 => "x10", 100 => "x100", _ => "x1000" }
+                }
             }
-            step
-        };
-        sights.iter().map(look).collect()
-    }
-    fn copied() -> Choice {
-        let mut c = Choice::new(7, Instant::now());
-        assert_eq!(run(&mut c, &[ONE, ONE]), [Step::Copy(Some(1)), Step::Wait]);
-        c
+        }
+        fn looks(&mut self, sights: &[Option<(ItemId, Option<u32>)>]) -> Vec<&'static str> {
+            sights.iter().map(|s| self.look(*s)).collect()
+        }
     }
 
     #[test]
-    fn le_prix_suit_la_quantite() {
-        let mut c = copied();
-        assert_eq!(run(&mut c, &[Sight::Lot(Some(100)), Sight::Lot(Some(100)), ONE]), [Step::Copy(Some(100)), Step::Wait, Step::Copy(Some(1))]);
+    fn mettre_124_objets_en_vente() {
+        let mut h = Hdv::new();
+        let lot = |n| Some((7, Some(n)));
+        assert_eq!(h.looks(&[lot(100), lot(100), lot(10), lot(10)]), ["x100", "rien", "x10", "rien"]);
+        // Deuxième lot de 10 : rien ne change à l'écran, mais le clic suffit.
+        h.follow.stir(h.now);
+        assert_eq!(h.looks(&[lot(10), lot(1), lot(1)]), ["x10", "x1", "rien"]);
     }
     #[test]
-    fn une_quantite_devenue_illisible_retire_le_prix() {
-        assert_eq!(run(&mut copied(), &[VAGUE, VAGUE, VAGUE, Sight::Lot(Some(100))]), [Step::Wait, Step::Copy(None), Step::Wait, Step::Copy(Some(100))]);
-        assert_eq!(run(&mut copied(), &[VAGUE, ONE, VAGUE, ONE]), [Step::Wait; 4], "une lecture ratée de temps en temps");
-        let mut c = Choice::new(7, Instant::now());
-        assert_eq!(run(&mut c, &[VAGUE; 8])[5..], [Step::Wait, Step::Copy(None), Step::Wait]);
+    fn d_un_objet_a_l_autre() {
+        let mut h = Hdv::new();
+        assert_eq!(h.looks(&[Some((7, Some(1))), Some((8, Some(1))), Some((8, Some(1))), Some((7, Some(1)))]), ["x1", "x1", "rien", "x1"]);
+        // Longtemps sur le même : toujours un seul prix donné.
+        h.now += FAR;
+        assert_eq!(h.look(Some((7, Some(1)))), "rien");
+        h.follow.stir(h.now);
+        assert_eq!(h.look(Some((7, Some(1)))), "x1");
     }
     #[test]
-    fn une_lecture_ratee_n_arrete_pas_la_surveillance() {
-        let mut c = copied();
-        assert_eq!(run(&mut c, &[ONE; 20]), [Step::Wait; 20]);
-        // La liste des quantités cache le panneau, puis une autre taille est choisie.
-        assert_eq!(run(&mut c, &[Sight::Nothing; 4]), [Step::Wait, Step::Wait, Step::Drop, Step::Wait]);
-        assert_eq!(run(&mut c, &[Sight::Lot(Some(100))]), [Step::Copy(Some(100))]);
-        assert_eq!(run(&mut c, &[Sight::Nothing; 9]).last(), Some(&Step::End), "onglet fermé");
+    fn quantite_illisible() {
+        let mut h = Hdv::new();
+        let vague = Some((7, None));
+        assert_eq!(h.looks(&[Some((7, Some(1))), vague, Some((7, Some(1)))]), ["x1", "rien", "rien"], "une lecture ratée ne change rien");
+        assert_eq!(h.looks(&[vague, vague, vague, vague, vague, vague, vague]), ["rien", "retire", "rien", "rien", "rien", "pas sûr", "rien"]);
+        assert_eq!(h.look(Some((7, Some(100)))), "x100");
     }
     #[test]
-    fn un_autre_objet_affiche_retire_le_prix_aussitot() {
-        assert_eq!(run(&mut copied(), &[Sight::Other, Sight::Other, ONE]), [Step::Drop, Step::Wait, Step::Copy(Some(1))]);
-    }
-    #[test]
-    fn ailleurs_que_dans_l_onglet_vente_la_recherche_est_courte() {
-        let mut c = Choice::new(7, Instant::now());
-        assert_eq!(run(&mut c, &[Sight::Nothing; 3]), [Step::Wait, Step::Wait, Step::End]);
-    }
-    #[test]
-    fn chaque_personnage_garde_son_choix() {
-        let (start, long) = (Instant::now(), Duration::from_secs(120));
-        let mut all = Choices::default();
-        // Le même clic part dans les deux fenêtres.
-        all.pick("Kiwi-Bleu", 7, start);
-        all.pick("Prune", 7, start);
-        assert_eq!(run(all.front("Kiwi-Bleu").unwrap(), &[ONE]), [Step::Copy(Some(1))]);
-        assert_eq!(run(all.front("Prune").unwrap(), &[ONE]), [Step::Copy(Some(1))]);
-        assert_eq!(run(all.front("Kiwi-Bleu").unwrap(), &[ONE, ONE]), [Step::Copy(Some(1)), Step::Wait], "redonné au retour");
-        assert!(all.front("Mangue").is_none());
-        all.pick("Prune", 8, start + long);
-        all.expire(start + long + Duration::from_secs(1), long);
-        assert!(!all.has("Kiwi-Bleu") && all.has("Prune") && !all.is_empty());
+    fn onglet_ferme() {
+        let mut h = Hdv::new();
+        assert_eq!(h.looks(&[Some((7, Some(1))), None, None, Some((7, Some(1)))]), ["x1", "rien", "rien", "rien"], "une liste ouverte le cache un instant");
+        let seen = h.looks(&[None; 9]);
+        assert_eq!((seen[2], seen[8], seen.iter().filter(|s| **s == "rien").count()), ("retire", "fin", 7));
+        assert_eq!(h.look(Some((7, Some(1)))), "x1");
     }
     #[test]
     fn le_prix_moyen_arrive_avant_ou_apres_les_offres() {

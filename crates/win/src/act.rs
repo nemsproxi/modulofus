@@ -70,6 +70,11 @@ pub fn point(x: i32, y: i32) {
     }
 }
 
+/// Le bouton gauche est enfoncé, ou l'a été depuis la dernière question : un clic plus court qu'un regard compte aussi.
+pub fn left_down() -> bool {
+    unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) != 0 }
+}
+
 /// Échap est enfoncé, ou l'a été depuis la dernière question.
 pub fn escape() -> bool {
     unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE.0)) != 0 }
