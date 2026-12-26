@@ -2,7 +2,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { onMount } from 'svelte'
   import { type AppState, backend, inTauri } from '../api'
-  import SearchBox from './SearchBox.svelte'
+  import SearchBox, { type Back } from './SearchBox.svelte'
 
   // Mêmes propriétés que les autres fenêtres.
   let { state: _ }: { state: AppState } = $props()
@@ -12,10 +12,10 @@
     const stop = inTauri ? getCurrentWindow().listen('opened', () => (opened += 1)) : null
     return () => void stop?.then((f) => f())
   })
-  const leave = (game: boolean) => backend.invoke('close_palette', { game })
+  const leave = (to: Back) => backend.invoke('close_palette', { to })
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === 'Escape') void leave(false) }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') void leave('before') }} />
 <main class="palette">
   {#key opened}<SearchBox {leave} />{/key}
   <p class="keys mut"><span><kbd>Entrée</kbd> ouvrir ou copier</span><span><kbd>Ctrl + Entrée</kbd> où trouver l'objet</span><span><kbd>Échap</kbd> fermer</span></p>

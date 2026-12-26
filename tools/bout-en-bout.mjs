@@ -6,7 +6,7 @@
 //
 // Les fenêtres et leurs onglets viennent de `ui/src/lib/modules.ts`, les réponses de `ui/src/test/demo.json`.
 import { execSync } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -66,8 +66,22 @@ const answers = {
   refus: null,
 }
 
+/** Arguments obligatoires de chaque commande, lus dans le moteur. */
+const needs = {}
+for (const file of readdirSync(join(root, 'src-tauri/src')).filter((f) => f.endsWith('.rs'))) {
+  const source = readFileSync(join(root, 'src-tauri/src', file), 'utf8')
+  for (const [, name, list] of source.matchAll(/#\[tauri::command[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*pub (?:async )?fn (\w+)\(([\s\S]*?)\)\s*(?:->|\{)/g)) {
+    // Sans les types entre chevrons : leurs virgules ne séparent pas des arguments.
+    let plain = list
+    while (/<[^<>]*>/.test(plain)) plain = plain.replace(/<[^<>]*>/g, '')
+    needs[name] = [...plain.matchAll(/(?:^|,)\s*(?:mut )?(\w+)\s*:\s*(&?[\w:]+)/g)]
+      .filter(([, , type]) => !/^&?(?:tauri::)?(State|AppHandle|Shared|WebviewWindow|Window|Option)$/.test(type.replace(/^.*::(?=\w+$)/, '')))
+      .map(([, n]) => n.replace(/_(\w)/g, (_, c) => c.toUpperCase()))
+  }
+}
+
 /** Tourne dans la page, avant l'appli. */
-function engine({ label, replies, state, delay, REFUSAL }) {
+function engine({ label, replies, state, delay, REFUSAL, needs }) {
   const callbacks = new Map()
   const listeners = new Map()
   let next = 1
@@ -78,6 +92,9 @@ function engine({ label, replies, state, delay, REFUSAL }) {
   })
   const reply = async (command, args) => {
     fake.calls.push(command)
+    // Le vrai moteur refuse une commande inconnue ou à laquelle il manque un argument.
+    const missing = command.startsWith('plugin:') ? [] : (needs[command]?.filter((n) => args?.[n] === undefined) ?? ['commande inconnue'])
+    if (missing.length) { setTimeout(() => { throw new Error(`demande mal formée : ${command}, ${missing.join(', ')}`) }); throw `invalid args for command ${command}` }
     if (command === 'plugin:event|listen') { const id = next++; listeners.set(id, { ...args, name: args.event, id }); return id }
     if (command === 'plugin:event|unlisten') { listeners.delete(args.eventId); return null }
     if (command.startsWith('plugin:')) return null
@@ -151,7 +168,7 @@ async function open(label, how, { state = everything(), delay = 0, slow, width =
   await page.route((url) => url.hostname !== 'localhost', (route) => route.abort())
   if (slow) await page.route(slow, async (route) => { await new Promise((r) => setTimeout(r, 400)); await route.continue().catch(() => {}) })
   await page.addInitScript((s) => Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)), storage)
-  await page.addInitScript(engine, { label, replies: answers[how], state, delay, REFUSAL })
+  await page.addInitScript(engine, { label, replies: answers[how], state, delay, REFUSAL, needs })
   await page.goto(`http://localhost:${port}/`)
   await page.waitForFunction(() => window.__faux && window.__faux.calls.includes('get_state'))
   return { page, errors, close: () => context.close() }
@@ -311,6 +328,8 @@ if (!only || only === 'launcher') {
         for (const b of drawer === 'Réglages' ? background : []) {
           await page.getByRole('button', { name: `Détails : ${b.name}` }).click()
           await settle(page)
+          // Le premier affichage attend le chargement du module.
+          for (let n = 0; n < 30 && (await page.locator('.details').innerText()).trim().length <= 10; n++) await page.waitForTimeout(100)
           check((await page.locator('.details').innerText()).trim().length > 10, `${where}, ${b.name}`, 'détails vides')
         }
         const out = await page.evaluate(overflowing)
@@ -326,6 +345,30 @@ if (!only || only === 'launcher') {
       }
       await close()
     }
+  }
+
+  console.log('Recherche flottante')
+  for (const how of Object.keys(answers)) {
+    const { page, errors, close } = await open('palette', how, { width: 640 })
+    const where = `Recherche flottante, ${how}`
+    const closed = () => page.evaluate(() => window.__faux.calls.filter((c) => c === 'close_palette').length)
+    await page.getByRole('searchbox').waitFor()
+    await page.evaluate(() => window.__faux.emit('opened'))
+    for (const words of ['astrub', 'bouftou', 'ouro']) {
+      await page.getByRole('searchbox').fill(words)
+      await settle(page)
+      check(!/invalid args|undefined|NaN/.test(await text(page)), where, `« ${words} » : ${(await text(page)).slice(0, 80)}`)
+    }
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await settle(page)
+    const before = await closed()
+    await page.getByRole('searchbox').focus()
+    await page.keyboard.press('Escape')
+    await settle(page)
+    check((await closed()) === before + 1, where, 'Échap ne referme pas une fois exactement')
+    report(errors, where)
+    await close()
   }
 
   console.log('Petite fenêtre')

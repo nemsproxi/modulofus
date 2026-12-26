@@ -1,5 +1,9 @@
 # Versions de ModuloFus
 
+## 0.1.32
+- Recherche flottante : plus de message d'erreur à l'ouverture, et Échap rend la main à Dofus
+- Un défaut interne n'affiche plus de message technique
+
 ## 0.1.31
 - Prix copié dans l'HDV, encore plus d'objets : ressources à quelques kamas, objets que personne ne vend (prix estimé d'après le prix moyen), objets d'apparat absents du catalogue, et lots de 1 mal lus dans le tableau
 - Un niveau mal lu n'empêche plus de reconnaître l'objet, et un nom à moitié lu n'est plus pris pour un autre

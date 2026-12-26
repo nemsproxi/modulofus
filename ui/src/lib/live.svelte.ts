@@ -27,6 +27,8 @@ export function onSeen(show: (item: number) => void) {
 /** Une autre fenêtre demande de montrer un objet ou un monstre précis. */
 export function onTarget(show: (target: string) => void) {
   const id = getPlace()?.id
+  // La recherche flottante n'est la fenêtre d'aucun module : personne ne lui demande rien.
+  if (!id) return
   onMount(() => {
     const take = () => void backend.invoke<string | null>('take_target', { id }).then((t) => { if (typeof t === 'string') show(t) })
     const stop = inTauri ? getCurrentWindow().listen('target', take) : null

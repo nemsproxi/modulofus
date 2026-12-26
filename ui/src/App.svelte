@@ -44,7 +44,8 @@
   }
   /** Refus du moteur qu'aucun écran n'a pris en charge : dit seulement si le joueur vient de cliquer ou de taper. */
   function refused(e: PromiseRejectionEvent) {
-    if (typeof e.reason !== 'string' || !navigator.userActivation?.isActive) return
+    // Une demande mal formée est un défaut de ModuloFus, pas une réponse pour le joueur.
+    if (typeof e.reason !== 'string' || /^(invalid args|command .* not )/i.test(e.reason) || !navigator.userActivation?.isActive) return
     e.preventDefault()
     refusal = e.reason
     clearTimeout(hush)

@@ -243,10 +243,10 @@ test('recherche : pas de lieux hors sujet quand un objet correspond', async () =
 test('recherche flottante : Échap rend la main à la fenêtre d’avant, un trajet au jeu', async () => {
   show(Palette)
   await user.type(screen.getByRole('searchbox'), '{Escape}')
-  expect(invoke).toHaveBeenCalledWith('close_palette', { game: false })
+  expect(invoke).toHaveBeenCalledWith('close_palette', { to: 'before' })
   expect(invoke.mock.calls.filter(([c]) => c === 'close_palette')).toHaveLength(1)
   await user.type(screen.getByRole('searchbox'), 'casper kolateur{Enter}')
-  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('close_palette', { game: true }))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('close_palette', { to: 'game' }))
 })
 test('recherche : une quête s’ouvre dans la même fenêtre, qui reste là', async () => {
   show(SearchModule)

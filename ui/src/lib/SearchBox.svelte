@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** À qui rendre la main : au jeu, à la fenêtre d'avant, ou à celle qui vient d'être ouverte. */
+  export type Back = 'game' | 'before' | 'opened'
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte'
   import { backend, type ModuleId } from '../api'
@@ -17,7 +22,7 @@
   import { byKey, command, elsewhere, fold, key, MINE, search, type Place } from './world'
 
   /** `leave` : ce que fait la fenêtre une fois un résultat choisi. `stay` : les quêtes s'ouvrent dans cette même fenêtre. */
-  let { leave: done, stay = false }: { leave: (game: boolean) => Promise<unknown>; stay?: boolean } = $props()
+  let { leave: done, stay = false }: { leave: (to: Back) => Promise<unknown>; stay?: boolean } = $props()
   type Tone = 'kamas' | 'monde' | 'aventure'
   interface Result {
     id: string; name: string; detail: string; icon: IconName; tone: Tone; run: () => Promise<unknown>
@@ -54,11 +59,11 @@
   const goTo = (id: ModuleId, target: string) => async () => {
     await backend.invoke('open_on', { id, target })
     // Une quête s'ouvre dans cette même fenêtre.
-    if (!stay || placeOf(id)?.pane.id !== 'search') await leave(false)
+    if (!stay || placeOf(id)?.pane.id !== 'search') await leave('opened')
   }
-  async function leave(game = true) {
+  async function leave(to: Back = 'game') {
     query = ''
-    await done(game)
+    await done(to)
   }
   const go = (p: Place) => async () => {
     await copy(command(p), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
@@ -105,7 +110,7 @@
   })
   function keys(e: KeyboardEvent) {
     // Fermée sans rien choisir : la recherche flottante rend la main à la fenêtre d'avant, quelle qu'elle soit.
-    if (e.key === 'Escape') { e.stopPropagation(); void leave(stay); return }
+    if (e.key === 'Escape') { e.stopPropagation(); void leave(stay ? 'game' : 'before'); return }
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step && results.length) {
       e.preventDefault()

@@ -53,11 +53,21 @@ pub async fn show_panel(handle: AppHandle, app: Shared<'_>, id: ModuleId) -> Rep
     panels::show_module(&handle, &app, id);
     Ok(())
 }
-/// Referme la recherche flottante. Après un trajet copié, la main revient au jeu.
+/// À qui rendre la main quand la recherche flottante se referme.
+#[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Back {
+    /// Au jeu, après un trajet copié.
+    Game,
+    /// À la fenêtre d'avant.
+    Before,
+    /// À personne : une fenêtre vient d'être ouverte.
+    Opened,
+}
 #[tauri::command]
-pub async fn close_palette(handle: AppHandle, app: Shared<'_>, game: bool) -> Reply {
-    panels::close_palette(&handle, game);
-    if game {
+pub async fn close_palette(handle: AppHandle, app: Shared<'_>, to: Back) -> Reply {
+    panels::close_palette(&handle, to != Back::Opened);
+    if to == Back::Game {
         app.back_to_game();
     }
     Ok(())

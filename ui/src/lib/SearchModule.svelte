@@ -1,13 +1,13 @@
 <script lang="ts">
   import { type AppState, backend, sameAction, triggerName } from '../api'
   import Frame from './Frame.svelte'
-  import SearchBox from './SearchBox.svelte'
+  import SearchBox, { type Back } from './SearchBox.svelte'
 
   let { state: app }: { state: AppState } = $props()
   let shortcut = $derived(app.settings.bindings.find(([, a]) => sameAction(a, 'search'))?.[0])
-  async function leave(game: boolean) {
+  async function leave(to: Back) {
     await backend.invoke('hide_window')
-    if (game) await backend.invoke('back_to_game')
+    if (to === 'game') await backend.invoke('back_to_game')
   }
 </script>
 
