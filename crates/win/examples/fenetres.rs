@@ -3,7 +3,7 @@
 //! preuve que sa page s'est affichée.
 //! `cargo run -p modulofus-win --example fenetres -- 13` échoue s'il y en a moins de 13.
 //!
-//! Ensuite, en trois quarts de minute, pèse l'appli et ses pages : tout ouvert, puis sans la chasse au trésor, puis tout masqué,
+//! Ensuite, en moins d'une minute, pèse l'appli et ses pages : tout ouvert, puis sans la chasse au trésor, puis tout masqué,
 //! et enfin une fenêtre rouverte. Les lignes commencent par « [poids] ». Rien de cette partie ne peut faire échouer le contrôle.
 
 #[cfg(windows)]
@@ -233,8 +233,9 @@ mod poids {
         }
         over("tout ouvert", seconds(6));
         close(&shut.hunt);
-        sleep(seconds(1));
-        over("chasse au trésor masquée", seconds(4));
+        // Le temps que ce site se mette au repos : ce qui travaille encore ensuite vient de nos pages.
+        sleep(seconds(10));
+        over("chasse au trésor au repos", seconds(5));
         // Au bout de huit secondes, et d'un tour de surveillance, une page masquée se met au repos. Le faire coûte un moment :
         // la seconde pesée dit si ça dure.
         close(&shut.modules);
