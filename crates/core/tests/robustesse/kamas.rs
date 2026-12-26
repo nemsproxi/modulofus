@@ -69,8 +69,10 @@ fn prix_copie() {
         let mine = same.iter().any(|k| k.price == lowest);
         let target = if mine { lowest } else { (lowest - 1).max(1) };
         let enough = u128::from(target) * 100 >= u128::from(average) * u128::from(lot) * u128::from(floor);
-        assert_eq!(advice, if enough { Advice::Put(target) } else { Advice::TooLow(target) }, "graine {seed}");
-        put += usize::from(enough);
+        let dream = u128::from(target) > u128::from(average) * u128::from(lot) * 5;
+        let expected = if !enough { Advice::TooLow(target) } else if dream { Advice::TooHigh(target) } else { Advice::Put(target) };
+        assert_eq!(advice, expected, "graine {seed}");
+        put += usize::from(expected == Advice::Put(target));
     }
     assert!(put > 15_000, "{put}");
 }

@@ -41,7 +41,7 @@ pub struct Reading {
     pub world: World,
 }
 
-fn possible(r: &Reading) -> Result<(), String> {
+pub(crate) fn possible(r: &Reading) -> Result<(), String> {
     if r.lot != AVERAGE && !LOTS.contains(&r.lot) {
         return Err(format!("Lot inconnu : {}", r.lot));
     }

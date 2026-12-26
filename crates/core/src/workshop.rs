@@ -510,7 +510,8 @@ impl Workshop {
     /// Reprend les préférences et ajoute les prix qui manquent.
     pub fn restore(&mut self, backup: Backup) -> Result<(), String> {
         let known: std::collections::HashSet<(ItemId, u32, i64, World)> = self.readings().iter().map(|r| (r.item, r.lot, r.at, r.world)).collect();
-        for reading in backup.prices {
+        // Un prix impossible n'empêche pas de reprendre les autres.
+        for reading in backup.prices.into_iter().filter(|r| crate::prices::possible(r).is_ok()) {
             if !known.contains(&(reading.item, reading.lot, reading.at, reading.world)) {
                 self.journal.record(reading)?;
             }

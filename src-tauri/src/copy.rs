@@ -5,6 +5,7 @@
 
 use crate::net::Net;
 use crate::screen::OVERLAY;
+use crate::share::Sharing;
 use crate::trades::Book;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::catalog::{Catalog, ItemId};
@@ -237,7 +238,12 @@ impl Desk {
                 sell::chosen_area(&self.reader.read(&shot, (0.0, 0.0, shot.w as f32, shot.h as f32), scale))?
             }
         };
-        let [a, b] = [2.0, 2.7].map(|scale| sell::chosen(&self.reader.read(&shot, area, scale), &self.catalog));
+        // Un nombre dont la fin n'est pas lue laisse de l'encre à sa droite : la quantité n'est alors pas certaine.
+        let [a, b] = [2.0, 2.7].map(|scale| {
+            let lines = self.reader.read(&shot, area, scale);
+            let cut = sell::after_quantity(&lines).is_none_or(|right| sell::ink(&shot, right) > sell::TRACE);
+            sell::chosen(&lines, &self.catalog).map(|c| Chosen { lot: c.lot.filter(|_| !cut), ..c })
+        });
         let seen = a.zip(b).filter(|(a, b)| a.item == b.item).map(|(a, b)| Chosen { lot: a.lot.filter(|_| a.lot == b.lot), ..a });
         self.blind = if seen.is_some() { 0 } else { self.blind + 1 };
         self.view = Some((id, area, shot, seen));
@@ -260,13 +266,20 @@ impl Desk {
         let Some(sheet) = net.sheet_since(account, choice.item, since) else { return false };
         let floor = self.app.settings().price_floor;
         // Sans la liste du jeu, le journal évite de passer sous ses propres ventes.
-        let own = net.known_sales(account).unwrap_or_else(|| self.handle.state::<Book>().lock().open_lots(account));
-        let keys: Vec<Key> = own.iter().map(|m| m.key).collect();
+        let sales = |name: &str| net.known_sales(name).unwrap_or_else(|| self.handle.state::<Book>().lock().open_lots(name));
+        let own = sales(account);
+        // Celles de ses autres personnages du même serveur de jeu comptent aussi comme les siennes.
+        let homes = self.handle.state::<Sharing>().homes();
+        let home = homes.get(account).copied().filter(|h| *h > 0);
+        let friends = homes.iter().filter(|(name, h)| home == Some(**h) && *name != account).flat_map(|(name, _)| sales(name));
+        let keys: Vec<Key> = own.iter().copied().chain(friends).map(|m| m.key).collect();
         let advice = lot.map(|lot| sell::advise(choice.item, lot, &sheet, &keys, floor));
         let lowest = lot.and_then(|l| sheet.offers.get(&l).copied().flatten());
         let now = crate::workshop::now();
         let tax = self.handle.state::<crate::workshop::Shop>().lock().prefs().tax;
-        let copies = matches!(advice, Some(Advice::Put(_)));
+        // Le moins cher est à un autre de ses personnages : pas de taxe à payer pour se dépasser soi-même.
+        let family = lot.zip(lowest).is_some_and(|(lot, price)| keys.contains(&Key { item: choice.item, lot, price }) && !own.iter().any(|m| m.key == Key { item: choice.item, lot, price }));
+        let copies = matches!(advice, Some(Advice::Put(_))) && !family;
         let standing = lot.zip(lowest).filter(|_| copies).and_then(|(lot, lowest)| sell::standing(choice.item, lot, lowest, &own, tax, now));
         // La fenêtre a pu changer pendant la lecture.
         if self.front(account).is_none() {

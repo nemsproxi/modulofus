@@ -301,6 +301,20 @@ fn heading(side: &[&Word], h: f32, catalog: &Catalog) -> Option<ItemId> {
     identify(catalog, &names.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "), None)
 }
 
+/// Partie du champ « Quantité » à droite du nombre lu. De l'encre à cet endroit : « 1 000 » dont seul le 1 a été lu.
+pub fn after_quantity(lines: &[Line]) -> Option<(f32, f32, f32, f32)> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    let label = words.iter().find(|w| is(w, "quantite") && (w.x - title.x).abs() < 2.0 * h)?;
+    let row = |w: &&&Word| w.y > label.y + 1.8 * h && w.y < label.y + 5.0 * h && w.x < label.x + 8.0 * h && w.x > label.x - h;
+    let last = words.iter().filter(row).max_by(|a, b| (a.x + a.w).total_cmp(&(b.x + b.w)))?;
+    let from = last.x + last.w + 0.3 * h;
+    Some((from, last.y, (label.x + 8.4 * h - from).max(1.0), last.h))
+}
+
+/// Trop pour un simple grain de l'image, moins que le plus fin des chiffres.
+pub const TRACE: f32 = 0.01;
+
 /// Taille de lot sous « Quantité ». Une lettre, ou un nombre qui n'est pas une taille de lot : rien n'est affirmé.
 fn quantity(side: &[&Word], h: f32) -> Option<u32> {
     let title = side.iter().find(|w| is(w, "quantite"))?;
@@ -321,14 +335,26 @@ pub enum Advice {
     NoAverage,
     /// Le moins cher est anormalement bas par rapport au prix moyen.
     TooLow(u64),
+    /// Il est anormalement haut : la taxe de mise en vente serait perdue pour rien.
+    TooHigh(u64),
 }
+
+/// Au-delà de ce multiple du prix moyen, une offre est une erreur ou un piège.
+const ABSURD: u64 = 5;
 
 /// 1 kama sous le moins cher de la même taille de lot, ou au même prix si c'est le sien.
 pub fn advise(item: ItemId, lot: u32, sheet: &Sheet, own: &[Key], floor: u64) -> Advice {
     let Some(lowest) = sheet.offers.get(&lot).copied().flatten() else { return Advice::NoOffer };
     let Some(average) = sheet.average else { return Advice::NoAverage };
     let target = if own.contains(&Key { item, lot, price: lowest }) { lowest } else { (lowest - 1).max(1) };
-    if target < (average * u64::from(lot) * floor).div_ceil(100) { Advice::TooLow(target) } else { Advice::Put(target) }
+    let usual = average.saturating_mul(u64::from(lot));
+    if target < usual.saturating_mul(floor).div_ceil(100) {
+        Advice::TooLow(target)
+    } else if target > usual.saturating_mul(ABSURD) {
+        Advice::TooHigh(target)
+    } else {
+        Advice::Put(target)
+    }
 }
 
 /// Une vente du joueur. `since` : quand son prix a été fixé.
@@ -753,6 +779,8 @@ mod tests {
         let trap = Sheet { offers: [(100, Some(60))].into(), average: Some(55) };
         assert_eq!(advise(1, 100, &trap, &[], 70), Advice::TooLow(59), "un lot de 100 au prix d'un seul");
         assert_eq!(advise(1, 1, &Sheet { average: None, ..sheet }, &[], 70), Advice::NoAverage);
+        let dream = Sheet { offers: [(1, Some(900_000_000)), (10, Some(2700))].into(), average: Some(50) };
+        assert_eq!((advise(1, 1, &dream, &[], 70), advise(1, 10, &dream, &[], 70)), (Advice::TooHigh(899_999_999), Advice::TooHigh(2699)), "2 % de taxe sur un prix rêvé");
         assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(1))].into(), average: Some(1) }, &[], 70), Advice::Put(1));
     }
     #[test]

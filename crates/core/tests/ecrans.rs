@@ -86,6 +86,8 @@ fn onglet_vente() {
     for name in ["hdv-vente", "hdv-vente-grand"] {
         let lines = screen(name).2;
         assert_eq!(sell::chosen(&lines, &catalog), Some(sell::Chosen { item: p.item, lot: Some(1) }), "{name}");
+        let (x, y, w, h) = sell::after_quantity(&lines).unwrap();
+        assert!(x > 41.0 && x < 48.0 && y > 262.0 && y + h < 290.0 && x + w > 95.0 && x + w < 125.0, "{x} {y} {w} {h}");
         let (x, y, w, h) = sell::chosen_area(&lines).unwrap();
         assert!(x < 24.0 && y < 100.0 && x + w > 180.0 && y + h > 282.0, "{x} {y} {w} {h}");
     }
