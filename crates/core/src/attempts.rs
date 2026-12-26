@@ -42,7 +42,6 @@ pub enum Stop {
     NoOffers,
     Table,
     TooLow,
-    TooHigh,
     Unchecked,
     NoSeller,
     Clipboard,
@@ -58,7 +57,6 @@ impl Stop {
             Some(Advice::Unread) => Self::Table,
             Some(Advice::NoOffer) => Self::NoSeller,
             Some(Advice::TooLow(_)) => Self::TooLow,
-            Some(Advice::TooHigh(_)) => Self::TooHigh,
             Some(Advice::Unchecked(_)) => Self::Unchecked,
             Some(Advice::Put(_) | Advice::Low(_) | Advice::High(_) | Advice::Blind(_) | Advice::Alone(_)) => Self::Copied,
         }
@@ -76,7 +74,6 @@ impl Stop {
             Self::NoOffers => "offres pas reçues",
             Self::Table => "tableau pas lu",
             Self::TooLow => "refusé, prix trop bas",
-            Self::TooHigh => "refusé, prix trop haut",
             Self::Unchecked => "montré sans copier, prix moyen inconnu",
             Self::NoSeller => "refusé, personne n'en vend",
             Self::Clipboard => "presse-papiers occupé",
@@ -205,7 +202,7 @@ impl Attempts {
             (&[Stop::Quantity], "quantité", "quantités"),
             (&[Stop::NoOffers], "sans offres reçues", "sans offres reçues"),
             (&[Stop::Table], "tableau pas lu", "tableaux pas lus"),
-            (&[Stop::TooLow, Stop::TooHigh, Stop::NoSeller], "prix refusé", "prix refusés"),
+            (&[Stop::TooLow, Stop::NoSeller], "prix refusé", "prix refusés"),
             (&[Stop::Clipboard], "presse-papiers occupé", "presse-papiers occupés"),
             (&[Stop::NoTab], "onglet pas trouvé", "onglets pas trouvés"),
             (&[Stop::Early], "interrompue", "interrompues"),
@@ -283,7 +280,7 @@ mod tests {
         }
         a.look(seen("Fer", true, Some(1)));
         play(&mut a, now, 700, Stop::Name);
-        play(&mut a, now, 200, Stop::TooHigh);
+        play(&mut a, now, 200, Stop::TooLow);
         play(&mut a, now, 200, Stop::NoSeller);
         assert_eq!(a.summary(), "copie : 2 réussies sur 9, 380 ms en moyenne, 4 noms pas reconnus, 1 quantité, 2 prix refusés");
         let text = a.lines();
@@ -356,7 +353,7 @@ mod tests {
     #[test]
     fn un_prix_n_est_jamais_ecrit() {
         let stop = |a: Advice| Stop::of(Some(&a));
-        assert_eq!([stop(Advice::Put(5)), stop(Advice::Low(5)), stop(Advice::Blind(5)), stop(Advice::Alone(5))], [Stop::Copied; 4]);
-        assert_eq!([stop(Advice::TooLow(5)), stop(Advice::TooHigh(5)), stop(Advice::NoOffer), stop(Advice::Unread), Stop::of(None)], [Stop::TooLow, Stop::TooHigh, Stop::NoSeller, Stop::Table, Stop::Quantity]);
+        assert_eq!([stop(Advice::Put(5)), stop(Advice::Low(5)), stop(Advice::High(5)), stop(Advice::Blind(5)), stop(Advice::Alone(5))], [Stop::Copied; 5]);
+        assert_eq!([stop(Advice::TooLow(5)), stop(Advice::NoOffer), stop(Advice::Unread), Stop::of(None)], [Stop::TooLow, Stop::NoSeller, Stop::Table, Stop::Quantity]);
     }
 }

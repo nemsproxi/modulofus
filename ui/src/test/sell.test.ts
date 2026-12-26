@@ -102,7 +102,7 @@ test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien'
   await rerender({ copied: line({ advice: 'noOffer', lowest: null }) })
   expect(plain()).toMatch(/Personne n'en vend ?Rien de copié$/)
   // Un prix écarté ne doit pas se lire comme un prix copié.
-  for (const [advice, text] of [[{ tooLow: 9 }, /Bien trop bas ?10, pas copié/], [{ tooHigh: 9 }, /Bien trop haut ?10, pas copié/], [{ unchecked: 9 }, /Prix moyen inconnu ?10, pas copié/]] as const) {
+  for (const [advice, text] of [[{ tooLow: 9 }, /Bien trop bas ?10, pas copié/], [{ unchecked: 9 }, /Prix moyen inconnu ?10, pas copié/]] as const) {
     await rerender({ copied: line({ advice, lowest: 10 }) })
     expect(plain()).toMatch(text)
     tone('no')

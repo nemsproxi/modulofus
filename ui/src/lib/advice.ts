@@ -25,7 +25,6 @@ export function whyNot(c: Copied): string {
   if (c.advice === 'noOffer') return 'Personne n\'en vend, prix inconnu'
   if (c.advice === 'unread') return 'Prix pas lisible'
   if ('unchecked' in c.advice) return `${kamas(c.advice.unchecked)} ? Prix moyen inconnu`
-  if ('tooHigh' in c.advice) return `${kamas(c.lowest ?? c.advice.tooHigh)}, anormalement haut`
   return 'tooLow' in c.advice ? `${kamas(c.lowest ?? c.advice.tooLow)}, anormalement bas` : ''
 }
 /** La même raison en deux lignes, pour la souris. */
@@ -35,7 +34,6 @@ export function missed(c: Copied): [big: string, line: string] {
   if (a && typeof a === 'object') {
     const seen = (n: number) => `${kamas(c.lowest ?? n)}, pas copié`
     if ('unchecked' in a) return ['Prix moyen inconnu', seen(a.unchecked)]
-    if ('tooHigh' in a) return ['Bien trop haut', seen(a.tooHigh)]
     if ('tooLow' in a) return ['Bien trop bas', seen(a.tooLow)]
   }
   return [a === 'noOffer' ? "Personne n'en vend" : a === 'unread' ? 'Prix pas lisible' : 'Quantité pas lue', 'Rien de copié']

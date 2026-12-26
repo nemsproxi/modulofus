@@ -707,7 +707,7 @@ pub enum Advice {
     Put(u64),
     /// À copier aussi, en prévenant : nettement sous le prix moyen.
     Low(u64),
-    /// À copier aussi : bien au-dessus du prix moyen. Courant pour une ressource à quelques kamas.
+    /// À copier aussi, en prévenant : bien au-dessus du prix moyen. Le marché est peut-être vraiment là, au joueur de voir.
     High(u64),
     /// À copier aussi : le prix moyen est inconnu, rien ne permet de juger.
     Blind(u64),
@@ -721,8 +721,6 @@ pub enum Advice {
     Unchecked(u64),
     /// Le tableau affiché n'a pas été lu avec certitude.
     Unread,
-    /// Il est anormalement haut : la taxe de mise en vente serait perdue pour rien.
-    TooHigh(u64),
 }
 
 impl Advice {
@@ -735,12 +733,10 @@ impl Advice {
     }
 }
 
-/// Au-delà de ce multiple du prix moyen, une offre est une erreur ou un piège.
+/// Au-delà de ce multiple du prix moyen, une offre est signalée.
 const ABSURD: u64 = 5;
 /// Sous cette part du prix habituel, en pour cent, c'est un piège ou une erreur.
 const TRAP: u64 = 33;
-/// La taxe perdue sur un prix trop haut ne compte qu'à partir d'ici.
-const CHEAP: u64 = 10_000;
 /// Sans prix moyen, un prix plus haut n'est pas copié.
 const BLIND: u64 = 1_000_000;
 
@@ -764,7 +760,7 @@ pub fn advise(item: ItemId, lot: u32, sheet: &Sheet, own: &[Key], floor: u64) ->
     if under(floor.min(TRAP)) {
         Advice::TooLow(target)
     } else if target > usual.saturating_mul(ABSURD) {
-        if target > CHEAP { Advice::TooHigh(target) } else { Advice::High(target) }
+        Advice::High(target)
     } else if sheet.average.is_none() {
         // Les autres tailles de lot confirment : un gros lot peut être copié.
         Advice::Blind(target)
@@ -1208,7 +1204,10 @@ mod tests {
         assert_eq!(advise(1, 100, &Sheet { offers: [(1, Some(55)), (100, Some(60))].into(), average: None }, &[], 70), Advice::TooLow(59), "même sans prix moyen : les autres lots le disent");
         assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(60))].into(), average: None }, &[], 70), Advice::Blind(59));
         let dream = Sheet { offers: [(1, Some(900_000_000)), (10, Some(2700))].into(), average: Some(50) };
-        assert_eq!((advise(1, 1, &dream, &[], 70), advise(1, 10, &dream, &[], 70)), (Advice::TooHigh(899_999_999), Advice::High(2699)), "2 % de taxe sur un prix rêvé");
+        assert_eq!([1, 10].map(|lot| advise(1, lot, &dream, &[], 70)), [Advice::High(899_999_999), Advice::High(2699)], "au joueur de voir");
+        // Nez de Pipisteuse, à 1 339 en moyenne : toutes les tailles se vendent sept fois plus cher, et c'est le prix à suivre.
+        let rare = Sheet { offers: [(1, Some(11_999)), (10, Some(99_993)), (100, Some(819_999))].into(), average: Some(1339) };
+        assert_eq!([1, 10, 100].map(|lot| advise(1, lot, &rare, &[], 70).price()), [Some(11_998), Some(99_992), Some(819_998)]);
         assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(1))].into(), average: Some(1) }, &[], 70), Advice::Put(1));
     }
     #[test]

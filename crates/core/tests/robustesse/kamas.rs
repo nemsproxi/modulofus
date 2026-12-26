@@ -63,7 +63,7 @@ fn prix_copie() {
             continue;
         };
         let Some(average) = sheet.average else {
-            assert!(matches!(advice, Advice::Blind(_) | Advice::Unchecked(_) | Advice::TooLow(_) | Advice::TooHigh(_) | Advice::High(_)), "{advice:?}");
+            assert!(matches!(advice, Advice::Blind(_) | Advice::Unchecked(_) | Advice::TooLow(_) | Advice::High(_)), "{advice:?}");
             continue;
         };
         let mine = same.iter().any(|k| k.price == lowest);
@@ -71,7 +71,7 @@ fn prix_copie() {
         let enough = u128::from(target) * 100 >= u128::from(average) * u128::from(lot) * u128::from(floor);
         let dream = u128::from(target) > u128::from(average) * u128::from(lot) * 5;
         let trap = u128::from(target) * 100 < u128::from(average) * u128::from(lot) * u128::from(floor.min(33));
-        let expected = if trap { Advice::TooLow(target) } else if !enough { Advice::Low(target) } else if dream && target > 10_000 { Advice::TooHigh(target) } else if dream { Advice::High(target) } else { Advice::Put(target) };
+        let expected = if trap { Advice::TooLow(target) } else if !enough { Advice::Low(target) } else if dream { Advice::High(target) } else { Advice::Put(target) };
         assert_eq!(advice, expected, "graine {seed}");
         put += usize::from(expected == Advice::Put(target));
     }
