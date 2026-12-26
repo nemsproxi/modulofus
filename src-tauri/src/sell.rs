@@ -159,7 +159,7 @@ fn run(handle: &AppHandle, expected: Option<String>, robot: &mut Robot) -> (Stri
         return stop(&name, "Ce n'est pas le personnage vérifié. Rien n'a été changé.");
     }
     lock(&handle.state::<Selling>().status).account = name.clone();
-    let catalog = Catalog::embedded();
+    let catalog = Catalog::shared();
     let mut hands = Hands { handle: handle.clone(), app, id, reader, area: None, left: None };
     let (start, mut clicked) = (Instant::now(), Instant::now());
     // Une ancienne pression sur Échap ne compte pas.

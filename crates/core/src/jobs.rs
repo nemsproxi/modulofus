@@ -2,8 +2,7 @@
 //!
 //! La formule d'XP vient de l'ancien client et reste à confirmer en jeu : l'interface affiche « XP estimée ».
 
-use crate::catalog::ItemId;
-use std::collections::HashMap;
+use crate::catalog::{ByItem, ItemId};
 
 pub const MAX_LEVEL: u16 = 200;
 
@@ -56,7 +55,7 @@ pub struct LevelPlan {
 /// `bonus` : pourcentage d'XP en plus (Almanax, événement).
 pub fn level_up(from: u16, to: u16, candidates: &[Candidate], cap: u64, bonus: u64) -> LevelPlan {
     let (mut xp, goal) = (level_xp(from), level_xp(to.min(MAX_LEVEL)));
-    let mut made: HashMap<ItemId, u64> = HashMap::new();
+    let mut made: ByItem<u64> = ByItem::default();
     let mut steps: Vec<Step> = Vec::new();
     while xp < goal {
         let level = level_at(xp);

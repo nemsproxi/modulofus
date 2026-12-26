@@ -41,8 +41,8 @@ impl Image {
     pub fn same(&self, other: &Image, (x, y, w, h): (f32, f32, f32, f32)) -> bool {
         let (left, right) = (x.clamp(0.0, self.w as f32) as usize, (x + w).clamp(0.0, self.w as f32) as usize);
         let rows = y.clamp(0.0, self.h as f32) as usize..(y + h).clamp(0.0, self.h as f32) as usize;
-        let row = |image: &Image, y: usize| image.pixels.get((y * self.w + left) * 4..(y * self.w + right) * 4).map(<[u8]>::to_vec);
-        (self.w, self.h) == (other.w, other.h) && rows.into_iter().all(|y| row(self, y) == row(other, y))
+        let row = |y: usize| (y * self.w + left) * 4..(y * self.w + right.max(left)) * 4;
+        (self.w, self.h) == (other.w, other.h) && rows.into_iter().all(|y| self.pixels.get(row(y)) == other.pixels.get(row(y)))
     }
 
     /// Morceau agrandi : la lecture se trompe moins sur des chiffres plus gros. Le morceau est ramené dans l'image.
@@ -52,7 +52,7 @@ impl Image {
         let bottom = (y + h).clamp(top as f32, self.h as f32) as usize;
         let (cw, ch) = (right - left, bottom - top);
         let (nw, nh) = ((cw as f32 * scale) as usize, (ch as f32 * scale) as usize);
-        let mut pixels = Vec::with_capacity(nw * nh * 4);
+        let mut pixels = vec![0; nw * nh * 4];
         // Pour chaque point : ses deux voisins, et le poids du second sur 256.
         let steps = |n: usize, max: usize| -> Vec<(usize, usize, u32)> {
             let at = |i: usize| ((i as f32 + 0.5) / scale - 0.5).max(0.0);
@@ -60,15 +60,29 @@ impl Image {
         };
         if nw > 0 && nh > 0 {
             let columns = steps(nw, cw);
-            for (y0, y1, fy) in steps(nh, ch) {
-                let (r0, r1) = ((top + y0) * self.w, (top + y1) * self.w);
-                for &(x0, x1, fx) in &columns {
+            // Chaque ligne de l'image est étirée une seule fois, puis mélangée à sa voisine.
+            let stretch = |y: usize, out: &mut [u16]| {
+                let row = &self.pixels[((top + y) * self.w + left) * 4..][..cw * 4];
+                for (pixel, &(x0, x1, fx)) in out.chunks_exact_mut(4).zip(&columns) {
+                    let (a, b) = (&row[x0 * 4..][..4], &row[x1 * 4..][..4]);
                     for c in 0..4 {
-                        let p = |row: usize, x: usize| u32::from(self.pixels[(row + left + x) * 4 + c]);
-                        let up = p(r0, x0) * (256 - fx) + p(r0, x1) * fx;
-                        let down = p(r1, x0) * (256 - fx) + p(r1, x1) * fx;
-                        pixels.push(((up * (256 - fy) + down * fy) >> 16) as u8);
+                        pixel[c] = (u32::from(a[c]) * (256 - fx) + u32::from(b[c]) * fx) as u16;
                     }
+                }
+            };
+            let (mut up, mut down) = ((usize::MAX, vec![0u16; nw * 4]), (usize::MAX, vec![0u16; nw * 4]));
+            for ((y0, y1, fy), out) in steps(nh, ch).into_iter().zip(pixels.chunks_exact_mut(nw * 4)) {
+                if up.0 != y0 {
+                    std::mem::swap(&mut up, &mut down);
+                }
+                for (line, y) in [(&mut up, y0), (&mut down, y1)] {
+                    if line.0 != y {
+                        stretch(y, &mut line.1);
+                        line.0 = y;
+                    }
+                }
+                for ((pixel, a), b) in out.iter_mut().zip(&up.1).zip(&down.1) {
+                    *pixel = ((u32::from(*a) * (256 - fy) + u32::from(*b) * fy) >> 16) as u8;
                 }
             }
         }
@@ -121,29 +135,41 @@ pub struct ChatTrade {
     pub minute: u32,
 }
 
-/// Lettres que la lecture confond.
-fn skeleton(text: &str) -> String {
+/// Sans les espaces ni les lettres que la lecture confond. `folded` : déjà simplifié.
+fn skeleton(folded: &str, out: &mut Vec<char>) {
     let swap = |c| match c {
         '1' | 'l' | 'j' => 'i',
         '0' => 'o',
         '5' => 's',
         c => c,
     };
-    fold(text).chars().filter(|c| *c != ' ').map(swap).collect()
+    out.clear();
+    out.extend(folded.chars().filter(|c| *c != ' ').map(swap));
+}
+
+/// Lettres de différence. `None` au-delà de `most` : la plupart des noms sont écartés en quelques lettres.
+fn differs(a: &[char], b: &[char], most: usize, row: &mut Vec<usize>) -> Option<usize> {
+    row.clear();
+    row.extend(0..=b.len());
+    for (i, x) in a.iter().enumerate() {
+        let mut corner = row[0];
+        row[0] = i + 1;
+        let mut least = row[0];
+        for (j, y) in b.iter().enumerate() {
+            let next = (corner + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+            corner = std::mem::replace(&mut row[j + 1], next);
+            least = least.min(next);
+        }
+        if least > most {
+            return None;
+        }
+    }
+    Some(row[b.len()]).filter(|n| *n <= most)
 }
 
 pub(crate) fn distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, x) in a.chars().enumerate() {
-        let mut corner = row[0];
-        row[0] = i + 1;
-        for (j, y) in b.iter().enumerate() {
-            let next = (corner + usize::from(x != *y)).min(row[j] + 1).min(row[j + 1] + 1);
-            corner = std::mem::replace(&mut row[j + 1], next);
-        }
-    }
-    row[b.len()]
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    differs(&a, &b, usize::MAX, &mut Vec::new()).unwrap_or(usize::MAX)
 }
 
 /// Retrouve un objet malgré quelques lettres mal lues. `None` si deux objets se ressemblent trop.
@@ -163,21 +189,35 @@ pub fn identify(catalog: &Catalog, name: &str, level: Option<u16>) -> Option<Ite
         // Un seul objet porte ce nom : c'est le niveau qui est mal lu. Sinon, on ne devine pas.
         return same.next().is_none().then_some(first.id);
     }
-    let wanted = skeleton(name);
-    if wanted.chars().count() < 5 {
+    let (mut wanted, mut other, mut row) = (Vec::new(), Vec::new(), Vec::new());
+    skeleton(&folded, &mut wanted);
+    if wanted.len() < 5 {
         return None;
     }
-    let mut best: Vec<(usize, ItemId)> = catalog
-        .items()
-        .filter(|i| level.is_none_or(|l| i.level == l))
-        .map(|i| (i, skeleton(&i.name)))
-        .filter(|(_, s)| s.len().abs_diff(wanted.len()) <= 3)
-        .map(|(i, s)| (distance(&s, &wanted), i.id))
-        .collect();
-    best.sort_unstable();
-    let (errors, id) = *best.first()?;
-    let clear = best.get(1).is_none_or(|(next, _)| *next >= errors + 2);
-    (errors <= (wanted.chars().count() / 8).clamp(1, 3) && clear).then_some(id)
+    let most = (wanted.len() / 8).clamp(1, 3);
+    let size = |letters: &[char]| letters.iter().map(|c| c.len_utf8()).sum::<usize>();
+    let mine = size(&wanted);
+    // Le meilleur, et le suivant : un nom presque aussi proche fait douter.
+    let mut best: Option<(usize, ItemId)> = None;
+    let mut second = usize::MAX;
+    for item in catalog.items().filter(|i| level.is_none_or(|l| i.level == l)) {
+        // Les espaces ne comptent pas, mais un nom plus court que ça l'est forcément trop.
+        if item.folded.len() + 3 < mine {
+            continue;
+        }
+        skeleton(&item.folded, &mut other);
+        if size(&other).abs_diff(mine) > 3 {
+            continue;
+        }
+        let Some(errors) = differs(&other, &wanted, most + 1, &mut row) else { continue };
+        if best.is_none_or(|b| (errors, item.id) < b) {
+            second = best.map_or(second, |b| b.0);
+            best = Some((errors, item.id));
+        } else {
+            second = second.min(errors);
+        }
+    }
+    best.filter(|(errors, _)| *errors <= most && second >= errors + 2).map(|(_, id)| id)
 }
 
 /// Montant écrit en groupes de trois chiffres. Le symbole du kama est souvent lu « K » ou « * ».
@@ -693,6 +733,24 @@ mod tests {
         assert_eq!((back[0][0].x, back[0][0].y, back[0][0].w), (110.0, 54.0, 2.0));
     }
     #[test]
+    fn agrandir_melange_chaque_point_avec_ses_voisins() {
+        let image = Image { w: 13, h: 9, pixels: (0..13 * 9 * 4).map(|i| (i * 97 % 251) as u8).collect() };
+        for (x, y, w, h, scale) in [(0.0, 0.0, 13.0, 9.0, 2.7), (3.0, 2.0, 7.0, 6.0, 1.5), (5.0, 1.0, 4.0, 8.0, 3.4), (0.0, 0.0, 13.0, 9.0, 0.6)] {
+            let (part, ..) = image.enlarge(x, y, w, h, scale);
+            assert_eq!((part.w, part.h), ((w * scale) as usize, (h * scale) as usize));
+            let place = |i: usize, max: f32| -> (usize, usize, u32) {
+                let at = ((i as f32 + 0.5) / scale - 0.5).max(0.0);
+                ((at as usize).min(max as usize - 1), (at as usize + 1).min(max as usize - 1), (at.fract() * 256.0) as u32)
+            };
+            for i in 0..part.w * part.h * 4 {
+                let ((x0, x1, fx), (y0, y1, fy)) = (place(i / 4 % part.w, w), place(i / 4 / part.w, h));
+                let at = |px: usize, py: usize| u32::from(image.pixels[((y as usize + py) * 13 + x as usize + px) * 4 + i % 4]);
+                let row = |py: usize| at(x0, py) * (256 - fx) + at(x1, py) * fx;
+                assert_eq!(u32::from(part.pixels[i]), (row(y0) * (256 - fy) + row(y1) * fy) >> 16, "point {i} à {scale}");
+            }
+        }
+    }
+    #[test]
     fn infobulle_nom_et_prix_moyen() {
         let c = catalog();
         let seen = read(&tooltip(), &c);
@@ -746,6 +804,19 @@ mod tests {
         assert_eq!(identify(&c, "Anneau Ouroboulos", Some(8)), Some(ring), "niveau mal lu, nom unique");
         assert_eq!(identify(&c, "Bague de Machin", Some(80)), None);
         assert_eq!(identify(&c, "", None), None);
+        // Même choix que si chaque nom était comparé en entier.
+        for (n, item) in c.items().enumerate().filter(|(n, _)| n % 211 == 0) {
+            let read: String = item.name.chars().enumerate().filter(|(i, _)| *i != n % 7 + 1).map(|(_, c)| c).collect();
+            let bare = |t: &str| { let mut out = Vec::new(); skeleton(&fold(t), &mut out); out.into_iter().collect::<String>() };
+            let wanted = bare(&read);
+            if wanted.chars().count() < 5 || c.items().any(|i| i.folded == fold(&read)) {
+                continue;
+            }
+            let mut all: Vec<(usize, ItemId)> = c.items().map(|i| (bare(&i.name), i.id)).filter(|(s, _)| s.len().abs_diff(wanted.len()) <= 3).map(|(s, id)| (distance(&s, &wanted), id)).collect();
+            all.sort_unstable();
+            let sure = all.first().filter(|(e, _)| *e <= (wanted.chars().count() / 8).clamp(1, 3) && all.get(1).is_none_or(|(next, _)| *next >= e + 2));
+            assert_eq!(identify(&c, &read, None), sure.map(|(_, id)| *id), "{read}");
+        }
     }
     #[test]
     fn niveau_un_lu_comme_une_lettre() {

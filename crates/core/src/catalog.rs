@@ -2,12 +2,34 @@
 
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::{Arc, OnceLock};
 
 /// Version du jeu dont viennent les données fournies.
 pub const GAME_VERSION: &str = "3.8.4.9";
 
 pub type ItemId = u32;
 pub type JobId = u8;
+
+/// Par numéro d'objet. Les classements y cherchent des centaines de milliers de fois : un mélange simple suffit à des numéros
+/// qui viennent du catalogue.
+pub type ByItem<T> = HashMap<ItemId, T, BuildHasherDefault<Mix>>;
+
+#[derive(Default)]
+pub struct Mix(u64);
+
+impl Hasher for Mix {
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u32(u32::from(*b)));
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(n)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    fn finish(&self) -> u64 {
+        // La table lit les bits du haut et ceux du bas.
+        self.0 ^ (self.0 >> 32)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -34,12 +56,19 @@ pub struct Recipe {
 pub struct Catalog {
     pub version: String,
     pub jobs: BTreeMap<JobId, String>,
-    items: HashMap<ItemId, Item>,
-    recipes: BTreeMap<ItemId, Recipe>,
+    /// Rangés par numéro.
+    items: Vec<Item>,
+    recipes: Vec<Recipe>,
+    /// Rang de l'objet et de sa recette d'après son numéro : ils sont cherchés des centaines de milliers de fois par classement.
+    places: Vec<(u16, u16)>,
     /// Nom simplifié de la panoplie et ses pièces fabricables.
     sets: HashMap<String, Vec<ItemId>>,
-    names: HashMap<String, ItemId>,
+    /// Rangs des objets dans l'ordre de leur nom. Entre homonymes, celui qui se fabrique, puis le plus petit numéro.
+    by_name: Vec<u16>,
 }
+
+/// Aucun objet, ou aucune recette.
+const NOWHERE: u16 = u16::MAX;
 
 #[derive(Deserialize)]
 struct Raw {
@@ -74,51 +103,61 @@ pub fn fold(text: &str) -> String {
 }
 
 impl Catalog {
+    /// Le même pour toute l'appli : il est lourd à lire et à garder.
+    pub fn shared() -> Arc<Self> {
+        static ONE: OnceLock<Arc<Catalog>> = OnceLock::new();
+        ONE.get_or_init(|| Arc::new(Self::embedded())).clone()
+    }
+
     /// Catalogue fourni avec l'appli, fabriqué par `tools/catalogue.py`.
     pub fn embedded() -> Self {
         let raw: Raw = serde_json::from_str(include_str!("../data/catalogue.json")).expect("catalogue fourni valide");
         let items = raw.items.into_iter().map(|(id, name, level, kind, icon, equipment)| {
             let folded = fold(&name);
-            (id, Item { id, name, level, kind: raw.kinds[kind].clone(), icon, equipment: equipment == 1, folded })
+            Item { id, name, level, kind: raw.kinds[kind].clone(), icon, equipment: equipment == 1, folded }
         });
         let recipes = raw.recipes.into_iter().map(|(item, job, level, ratio, list)| {
             let ingredients = list.as_chunks::<2>().0.iter().map(|&[id, n]| (id, u64::from(n))).collect();
-            (item, Recipe { item, job, level, xp_ratio: u32::try_from(ratio).ok(), ingredients })
+            Recipe { item, job, level, xp_ratio: u32::try_from(ratio).ok(), ingredients }
         });
-        let items: HashMap<ItemId, Item> = items.collect();
-        let recipes: BTreeMap<ItemId, Recipe> = recipes.collect();
-        let mut names: HashMap<String, ItemId> = HashMap::new();
-        for item in items.values() {
-            // Homonymes : celui qui se fabrique d'abord, puis le plus petit numéro, pour un choix stable.
-            let rank = |id: &ItemId| (!recipes.contains_key(id), *id);
-            let known = names.entry(item.folded.clone()).or_insert(item.id);
-            if rank(&item.id) < rank(known) {
-                *known = item.id;
-            }
-        }
+        let (mut items, mut recipes): (Vec<Item>, Vec<Recipe>) = (items.collect(), recipes.collect());
+        items.sort_unstable_by_key(|i| i.id);
+        recipes.sort_unstable_by_key(|r| r.item);
+        let last = items.iter().map(|i| i.id).chain(recipes.iter().map(|r| r.item)).max().unwrap_or(0);
+        let mut places = vec![(NOWHERE, NOWHERE); last as usize + 1];
+        items.iter().zip(0..).for_each(|(i, at)| places[i.id as usize].0 = at);
+        recipes.iter().zip(0..).for_each(|(r, at)| places[r.item as usize].1 = at);
+        let mut by_name: Vec<u16> = (0..items.len() as u16).collect();
+        by_name.sort_unstable_by_key(|at| {
+            let i = &items[usize::from(*at)];
+            (&i.folded, places[i.id as usize].1 == NOWHERE, i.id)
+        });
         let sets = raw.sets.into_iter().map(|(name, ids)| (fold(&name), ids)).collect();
-        Self { version: raw.version, jobs: raw.jobs, items, recipes, sets, names }
+        Self { version: raw.version, jobs: raw.jobs, items, recipes, places, sets, by_name }
     }
 
     pub fn item(&self, id: ItemId) -> Option<&Item> {
-        self.items.get(&id)
+        self.items.get(usize::from(self.places.get(id as usize)?.0))
     }
 
     pub fn recipe(&self, id: ItemId) -> Option<&Recipe> {
-        self.recipes.get(&id)
+        self.recipes.get(usize::from(self.places.get(id as usize)?.1))
     }
 
     pub fn recipes(&self) -> impl Iterator<Item = &Recipe> {
-        self.recipes.values()
+        self.recipes.iter()
     }
 
     pub fn items(&self) -> impl Iterator<Item = &Item> + Clone {
-        self.items.values()
+        self.items.iter()
     }
 
     /// Objet portant exactement ce nom, sans tenir compte des accents ni des majuscules.
     pub fn named(&self, name: &str) -> Option<&Item> {
-        self.items.get(self.names.get(&fold(name))?)
+        let name = fold(name);
+        let item = |at: &u16| &self.items[usize::from(*at)];
+        let first = self.by_name.partition_point(|at| item(at).folded < name);
+        self.by_name.get(first).map(item).filter(|i| i.folded == name)
     }
 
     /// Pièces fabricables d'une panoplie.
@@ -135,8 +174,8 @@ impl Catalog {
         let words: Vec<&str> = query.split(' ').collect();
         let mut found: Vec<&Item> = self
             .items
-            .values()
-            .filter(|i| !craftable || self.recipes.contains_key(&i.id))
+            .iter()
+            .filter(|i| !craftable || self.recipe(i.id).is_some())
             .filter(|i| words.iter().all(|w| i.folded.contains(w)))
             .collect();
         found.sort_by_key(|i| (i.folded != query, !i.folded.starts_with(&query), i.folded.len(), &i.folded, i.id));
@@ -157,6 +196,27 @@ mod tests {
             assert_eq!((item.name.as_str(), item.equipment), (name, gear));
         }
         assert!(c.item(12736).is_none(), "les Kolizétons ne se vendent pas");
+    }
+    #[test]
+    fn un_homonyme_qui_se_fabrique_passe_devant() {
+        let c = Catalog::embedded();
+        for i in c.items() {
+            let rank = |o: &Item| (c.recipe(o.id).is_none(), o.id);
+            let best = c.items().filter(|o| o.folded == i.folded).min_by_key(|o| rank(o)).unwrap();
+            assert_eq!(c.named(&i.name).map(|n| n.id), Some(best.id), "{}", i.name);
+        }
+        assert!(c.named("rien de tel").is_none() && c.named("").is_none() && c.named("zzzz").is_none());
+    }
+    #[test]
+    fn un_numero_inconnu_ne_donne_rien() {
+        let c = Catalog::embedded();
+        let last = c.items().map(|i| i.id).max().unwrap();
+        for id in [0, last + 1, ItemId::MAX] {
+            assert!(c.item(id).is_none() && c.recipe(id).is_none());
+        }
+        assert!(c.items().all(|i| c.item(i.id).unwrap().id == i.id));
+        assert!(c.recipes().all(|r| c.recipe(r.item).unwrap().item == r.item));
+        assert!(Arc::ptr_eq(&Catalog::shared(), &Catalog::shared()));
     }
     #[test]
     fn catalogue_complet() {

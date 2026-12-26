@@ -147,7 +147,7 @@ pub fn watch(handle: AppHandle) {
         let app = handle.state::<Arc<App>>().inner().clone();
         let now = Instant::now();
         let mut desk = Desk {
-            handle, app, reader, catalog: Catalog::embedded(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
+            handle, app, reader, catalog: Catalog::shared(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
             held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
         loop {
@@ -166,7 +166,7 @@ struct Desk {
     handle: AppHandle,
     app: Arc<App>,
     reader: reader::Reader,
-    catalog: Catalog,
+    catalog: Arc<Catalog>,
     /// Personnage suivi en ce moment.
     account: String,
     follow: Follow,

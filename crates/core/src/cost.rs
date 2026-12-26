@@ -1,7 +1,7 @@
 //! Coût d'un achat ou d'un craft.
 
 use crate::catalog::{Catalog, ItemId, JobId, Recipe};
-use crate::prices::{Journal, Offer, AVERAGE};
+use crate::prices::{Journal, Offer, AVERAGE, LOTS};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,28 +18,51 @@ pub struct Purchase {
 /// Chaque taille de lot divise la suivante. Un grand lot est donc soit inutile, soit pris autant de fois
 /// qu'il entre dans le besoin, soit une fois de plus pour couvrir le reste.
 pub fn buy(offers: &[Offer], need: u64) -> Option<Purchase> {
+    let offers = &offers[..offers.len().min(LOTS.len())];
+    let best = combine(offers, need)?;
+    let lots = offers.iter().zip(best.counts).rev().filter(|(_, count)| *count > 0).map(|(o, count)| (o.lot, count));
+    Some(Purchase { total: best.total, quantity: best.quantity, lots: lots.collect() })
+}
+
+/// Nombre de lots de chaque offre. Sans rien allouer : un classement de crafts en compare des dizaines de milliers.
+#[derive(Clone, Copy, Default)]
+struct Combo {
+    total: u64,
+    quantity: u64,
+    counts: [u64; LOTS.len()],
+}
+
+fn combine(offers: &[Offer], need: u64) -> Option<Combo> {
     if need == 0 {
-        return Some(Purchase { total: 0, quantity: 0, lots: Vec::new() });
+        return Some(Combo::default());
     }
     let (big, small) = offers.split_last()?;
-    let with = |count: u64, rest: Option<Purchase>| {
-        rest.map(|mut p| {
-            if count > 0 {
-                p.lots.insert(0, (big.lot, count));
-                p.total = p.total.saturating_add(count.saturating_mul(big.price));
-                p.quantity = p.quantity.saturating_add(count.saturating_mul(u64::from(big.lot)));
-            }
-            p
+    let size = u64::from(big.lot);
+    let with = |count: u64, rest: Option<Combo>| {
+        rest.map(|mut c| {
+            c.counts[small.len()] = count;
+            c.total = c.total.saturating_add(count.saturating_mul(big.price));
+            c.quantity = c.quantity.saturating_add(count.saturating_mul(size));
+            c
         })
     };
-    let fits = need / u64::from(big.lot);
-    let rest = need % u64::from(big.lot);
-    let options = [
-        with(0, buy(small, need)),
-        with(fits, buy(small, rest)),
-        with(fits + u64::from(rest > 0), buy(small, 0)),
-    ];
-    options.into_iter().flatten().min_by_key(|p| (p.total, p.quantity))
+    let (fits, rest) = (need / size, need % size);
+    if small.is_empty() {
+        return with(fits + u64::from(rest > 0), Some(Combo::default()));
+    }
+    // À égalité, le premier l'emporte. Un choix pareil au précédent n'est pas recalculé.
+    let better = |a: Option<Combo>, b: Option<Combo>| match (a, b) {
+        (Some(a), Some(b)) => Some(if (b.total, b.quantity) < (a.total, a.quantity) { b } else { a }),
+        (a, b) => a.or(b),
+    };
+    let mut best = combine(small, need);
+    if fits > 0 {
+        best = better(best, with(fits, combine(small, rest)));
+    }
+    if rest > 0 {
+        best = better(best, with(fits + 1, Some(Combo::default())));
+    }
+    best
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +181,7 @@ impl Calculator<'_> {
 
     /// Achat seul, au prix des lots ou à défaut au prix moyen.
     pub fn purchase(&self, item: ItemId, quantity: u64) -> Cost {
-        let offers = self.journal.offers(item);
+        let offers = self.journal.known(item);
         let mut cost = Cost::empty(Way::Buy);
         if let Some(p) = buy(&offers, quantity) {
             let used = |o: &&Offer| p.lots.iter().any(|(lot, _)| *lot == o.lot);

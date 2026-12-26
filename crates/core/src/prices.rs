@@ -1,6 +1,6 @@
 //! Journal des prix relevés, une ligne par lecture.
 
-use crate::catalog::ItemId;
+use crate::catalog::{ByItem, ItemId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
@@ -57,7 +57,7 @@ fn unknown(world: &World) -> bool {
     *world == 0
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Offer {
     pub lot: u32,
     pub price: u64,
@@ -66,12 +66,26 @@ pub struct Offer {
     pub shared: bool,
 }
 
+/// Une offre au plus par taille de lot.
+#[derive(Default)]
+pub(crate) struct Offers {
+    list: [Offer; LOTS.len()],
+    len: usize,
+}
+
+impl std::ops::Deref for Offers {
+    type Target = [Offer];
+    fn deref(&self) -> &[Offer] {
+        &self.list[..self.len]
+    }
+}
+
 pub struct Journal {
     path: PathBuf,
     /// Une écriture interrompue a laissé une ligne sans fin.
     needs_newline: bool,
-    history: HashMap<ItemId, Vec<Reading>>,
-    latest: HashMap<ItemId, BTreeMap<u32, Reading>>,
+    history: ByItem<Vec<Reading>>,
+    latest: ByItem<BTreeMap<u32, Reading>>,
     /// Prix moyens de tous les objets, envoyés d'un coup par le jeu. Gardés à part : ils rempliraient l'historique.
     averages: Averages,
     /// Prix d'autres joueurs. Jamais écrits dans le journal.
@@ -89,8 +103,8 @@ pub struct Journal {
 struct Averages {
     /// Ancienne forme du fichier : une seule liste, valable partout.
     at: i64,
-    prices: HashMap<ItemId, u64>,
-    worlds: HashMap<World, (i64, HashMap<ItemId, u64>)>,
+    prices: ByItem<u64>,
+    worlds: HashMap<World, (i64, ByItem<u64>)>,
 }
 
 /// Redate les relevés notés pendant que l'horloge du PC avançait : ils passeraient pour les derniers jusqu'à cette date.
@@ -124,7 +138,7 @@ impl Averages {
     }
     fn get(&self, world: World, item: ItemId) -> Option<Offer> {
         let own = self.worlds.iter().filter(|(w, _)| **w == world || **w == 0 || world == 0).map(|(_, (at, prices))| (*at, prices));
-        let offer = |(at, prices): (i64, &HashMap<ItemId, u64>)| Some(Offer { lot: AVERAGE, price: *prices.get(&item)?, at, shared: false });
+        let offer = |(at, prices): (i64, &ByItem<u64>)| Some(Offer { lot: AVERAGE, price: *prices.get(&item)?, at, shared: false });
         own.chain([(self.at, &self.prices)]).filter_map(offer).max_by_key(|o| o.at)
     }
 }
@@ -152,7 +166,7 @@ impl Journal {
     }
 
     pub fn empty(path: &Path) -> Self {
-        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default(), shared: HashMap::new(), world: 0, hidden: Vec::new(), newest: 0 }
+        Self { path: path.to_path_buf(), needs_newline: false, history: ByItem::default(), latest: ByItem::default(), averages: Averages::default(), shared: HashMap::new(), world: 0, hidden: Vec::new(), newest: 0 }
     }
 
     /// Montre un marché : ses relevés, et ceux dont le serveur est inconnu. Zéro montre tout.
@@ -241,12 +255,32 @@ impl Journal {
     /// Dernières offres connues, du plus petit lot au plus grand. Celle d'un autre joueur sert quand elle est nettement
     /// plus récente que la sienne, et pas absurde.
     pub fn offers(&self, item: ItemId) -> Vec<Offer> {
-        LOTS.iter().filter_map(|&lot| self.borrowed(item, lot).or_else(|| self.last(item, lot))).collect()
+        self.known(item).to_vec()
     }
 
-    fn borrowed(&self, item: ItemId, lot: u32) -> Option<Offer> {
-        let theirs = self.shared.get(&self.world)?.get(&(item, lot))?;
-        let own = self.latest.get(&item).and_then(|l| l.get(&lot));
+    /// Comme `offers`, sans rien allouer.
+    pub(crate) fn known(&self, item: ItemId) -> Offers {
+        let mut all = Offers::default();
+        let own = self.latest.get(&item);
+        let theirs = self.shared.get(&self.world).filter(|t| !t.is_empty());
+        if own.is_none() && theirs.is_none() {
+            return all;
+        }
+        for lot in LOTS {
+            let own = own.and_then(|l| l.get(&lot));
+            let borrowed = theirs.and_then(|t| self.borrowed(t.get(&(item, lot))?, item, own));
+            let last = || own.and_then(|r| Some(Offer { lot, price: r.price?, at: r.at, shared: false }));
+            if let Some(offer) = borrowed.or_else(last) {
+                all.list[all.len] = offer;
+                all.len += 1;
+            }
+        }
+        all
+    }
+
+    /// `own` : dernier relevé du joueur pour cette taille de lot.
+    fn borrowed(&self, theirs: &Offer, item: ItemId, own: Option<&Reading>) -> Option<Offer> {
+        let lot = theirs.lot;
         if own.is_some_and(|r| theirs.at < r.at + NEWER) {
             return None;
         }
@@ -260,7 +294,7 @@ impl Journal {
     }
 
     /// Objets dont un prix a été vu.
-    pub fn known(&self) -> impl Iterator<Item = ItemId> + '_ {
+    pub fn priced(&self) -> impl Iterator<Item = ItemId> + '_ {
         self.latest.keys().copied()
     }
 
@@ -270,8 +304,8 @@ impl Journal {
         self.last(item, AVERAGE).into_iter().chain(all).max_by_key(|o| o.at)
     }
 
-    pub fn set_averages(&mut self, prices: HashMap<ItemId, u64>, at: i64, world: World) -> Result<(), String> {
-        self.averages.worlds.insert(world, (at, prices));
+    pub fn set_averages(&mut self, prices: impl IntoIterator<Item = (ItemId, u64)>, at: i64, world: World) -> Result<(), String> {
+        self.averages.worlds.insert(world, (at, prices.into_iter().collect()));
         self.newest = self.newest.max(at);
         crate::files::save(&self.path.with_file_name("moyens.json"), &self.averages).map_err(|e| format!("Prix moyens non enregistrés : {e}"))
     }
@@ -319,9 +353,9 @@ mod tests {
         assert_eq!((j.offers(7)[0].price, j.history(7).len(), j.all().len()), (100, 2, 3));
         j.record(Reading { item: 7, lot: 1, price: Some(950), at: 30, source: Source::Network, world: 295 }).unwrap();
         assert_eq!(j.offers(7)[0].price, 100, "un autre personnage, ailleurs");
-        j.set_averages([(8, 5)].into(), 40, 295).unwrap();
+        j.set_averages([(8, 5)], 40, 295).unwrap();
         assert!(j.average(8).is_none());
-        j.set_averages([(8, 7)].into(), 41, 352).unwrap();
+        j.set_averages([(8, 7)], 41, 352).unwrap();
         assert_eq!(j.average(8).unwrap().price, 7, "chaque serveur garde ses prix moyens");
         // Un personnage sans serveur n'influence aucun marché connu.
         j.record(Reading { item: 7, lot: 1, price: Some(3), at: 50, source: Source::Network, world: ELSEWHERE }).unwrap();
@@ -343,7 +377,7 @@ mod tests {
         // Cinq fois trop cher ou trop bon marché.
         j.set_shared([(0, [theirs(1, 501, 20_000)].into())].into());
         assert_eq!(j.offers(7)[0].price, 100);
-        j.set_averages([(8, 50)].into(), 5, 0).unwrap();
+        j.set_averages([(8, 50)], 5, 0).unwrap();
         j.set_shared([(0, [((8, 100), Offer { lot: 100, price: 3, at: 20_000, shared: false })].into())].into());
         assert!(j.offers(8).is_empty(), "comparé au prix moyen");
         assert_eq!(j.all().len(), 1, "rien n'entre dans le journal");
@@ -368,7 +402,7 @@ mod tests {
         let path = d.path().join("prix.jsonl");
         let mut j = Journal::open(&path).unwrap();
         j.record(read(7, AVERAGE, Some(90), 10)).unwrap();
-        j.set_averages(HashMap::from([(7, 100), (8, 5)]), 20, 0).unwrap();
+        j.set_averages([(7, 100), (8, 5)], 20, 0).unwrap();
         j.record(read(8, AVERAGE, Some(6), 30)).unwrap();
         for j in [&j, &Journal::open(&path).unwrap()] {
             assert_eq!([7, 8, 9].map(|i| j.average(i).map(|o| o.price)), [Some(100), Some(6), None], "le plus récent");
@@ -419,7 +453,7 @@ mod tests {
         let mut j = Journal::open(&path).unwrap();
         j.record(read(7, 1, Some(100), day)).unwrap();
         j.record(read(7, 1, Some(200), ahead)).unwrap();
-        j.set_averages([(7, 9)].into(), ahead, 0).unwrap();
+        j.set_averages([(7, 9)], ahead, 0).unwrap();
         // L'horloge est remise à l'heure pendant que ModuloFus tourne.
         j.clock(2 * day);
         assert_eq!(j.offers(7)[0].price, 200, "le dernier noté, tant qu'il n'y en a pas d'autre");

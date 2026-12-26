@@ -13,6 +13,7 @@ use crate::screen::Kind;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Le coût d'un craft est comparé sur une série, pour tenir compte des lots.
 const BATCH: u64 = 10;
@@ -454,7 +455,7 @@ const CRAFTS_SHOWN: usize = 100;
 const STOCK_SHOWN: usize = 15;
 
 pub struct Workshop {
-    pub catalog: Catalog,
+    pub catalog: Arc<Catalog>,
     journal: Journal,
     prefs: Prefs,
     path: PathBuf,
@@ -487,7 +488,7 @@ impl Workshop {
         let prefs = loaded.value.unwrap_or_default();
         let mut journal = journal;
         journal.set_world(prefs.world);
-        (Self { catalog: Catalog::embedded(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
+        (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
     }
 
     /// Heure du PC, qui a pu être corrigée depuis les derniers relevés.
@@ -656,7 +657,7 @@ impl Workshop {
     /// Prix à l'unité de l'offre la plus avantageuse, ou prix moyen.
     pub fn cheapest(&self, item: ItemId) -> Option<f64> {
         let unit = |o: &Offer| o.price as f64 / f64::from(o.lot.max(1));
-        let offers = self.journal.offers(item);
+        let offers = self.journal.known(item);
         offers.iter().map(unit).min_by(f64::total_cmp).or_else(|| self.journal.average(item).map(|o| o.price as f64))
     }
 
@@ -691,8 +692,8 @@ impl Workshop {
     /// Lots à redécouper avec bénéfice, d'après les prix vus depuis `since`. Dix lots de revente au plus.
     pub fn splits(&self, since: i64) -> Vec<Split> {
         let mut list: Vec<Split> = Vec::new();
-        for item in self.journal.known() {
-            let offers: Vec<Offer> = self.journal.offers(item).into_iter().filter(|o| o.at >= since && !self.journal.suspicious(item, o.lot)).collect();
+        for item in self.journal.priced() {
+            let offers: Vec<Offer> = self.journal.known(item).iter().copied().filter(|o| o.at >= since && !self.journal.suspicious(item, o.lot)).collect();
             let gain = |buy: &Offer, sell: &Offer| {
                 let count = u64::from(buy.lot / sell.lot.max(1));
                 let earned = self.prefs.after_tax(sell.price.saturating_sub(1)) * count;
@@ -762,7 +763,7 @@ impl Workshop {
         if pairs.len() < 5 || near * 2 < pairs.len() {
             return Ok(false);
         }
-        self.journal.set_averages(list.iter().copied().collect(), now, self.seen_in)?;
+        self.journal.set_averages(list.iter().copied(), now, self.seen_in)?;
         Ok(true)
     }
 
@@ -857,7 +858,7 @@ impl Workshop {
 
     /// Prix d'une unité, et s'il s'agit d'un prix moyen.
     fn unit_price(&self, item: ItemId) -> Option<(Offer, bool)> {
-        let one = self.journal.offers(item).into_iter().find(|o| o.lot == 1);
+        let one = self.journal.known(item).iter().copied().find(|o| o.lot == 1);
         one.map(|o| (o, false)).or_else(|| self.journal.average(item).map(|o| (o, true)))
     }
 
@@ -950,13 +951,16 @@ impl Workshop {
             let income = runes.map_or(sale, |(v, _)| v).saturating_mul(makes);
             let cost = calc.craft(recipe.item, makes).filter(Cost::complete)?;
             let profit = income as i64 - cost.total as i64;
-            let outlay = calc.craft_from(recipe.item, makes, &self.prefs.stock)?;
-            if profit <= 0 || filter.budget.is_some_and(|b| outlay.total > b) {
+            if profit <= 0 {
                 return None;
             }
             let has = |(i, n): &(ItemId, u64)| self.prefs.stock.get(i).copied().unwrap_or(0) / (*n).max(1);
             let ready = recipe.ingredients.iter().map(has).min().unwrap_or(0);
             if filter.ready && ready == 0 {
+                return None;
+            }
+            let outlay = calc.craft_from(recipe.item, makes, &self.prefs.stock)?;
+            if filter.budget.is_some_and(|b| outlay.total > b) {
                 return None;
             }
             Some(Idea {
