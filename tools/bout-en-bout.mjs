@@ -62,7 +62,7 @@ function change(value, how, key = '') {
 const answers = {
   demo: replies,
   vide: { ...change(replies, 'vide'), ganymede_step: null, craft_jobs: demo.craft_jobs },
-  long: { ...change(replies, 'long'), round_get: change(demo.round, 'long') }, // une tournée en cours
+  long: { ...change(replies, 'long'), round_get: change(demo.round_sale, 'long') }, // une tournée en cours
   muet: {},
   refus: null,
 }

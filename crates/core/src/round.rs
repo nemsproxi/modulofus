@@ -1,14 +1,15 @@
-//! Tournée : une liste d'objets à passer en revue dans l'HDV. Le nom du prochain est copié, et l'achat vu dans le jeu fait
-//! passer au suivant.
+//! Tournée : une liste d'objets à passer en revue dans l'HDV, pour acheter ou pour vendre. Le nom du prochain est copié, et
+//! ce qui est vu dans le jeu fait passer au suivant.
 
 use crate::catalog::ItemId;
 use crate::cost;
 use crate::prices::{Offer, LOTS};
 use crate::screen::ChatTrade;
+use crate::stash::Row;
 use crate::trades::{State, Trade};
 use crate::workshop::{ItemView, Workshop};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 /// Un achat plus ancien était dans le chat avant d'être fait : il est déjà compté.
@@ -26,7 +27,7 @@ pub struct Pile {
 #[derive(Clone, Debug, Serialize)]
 pub struct Leg {
     pub item: ItemView,
-    /// Ce qu'il en reste à prendre.
+    /// Ce qu'il en reste à prendre, ou à mettre en vente.
     pub quantity: u64,
     /// Les plus gros lots d'abord.
     pub lots: Vec<Pile>,
@@ -176,6 +177,197 @@ fn leg(shop: &Workshop, want: &Want, now: i64) -> Leg {
     }
 }
 
+/// Objet à mettre en vente.
+#[derive(Clone, Debug)]
+struct Sale {
+    item: ItemView,
+    quantity: u64,
+    lots: Vec<(u32, u64)>,
+    /// Kamas attendus de tout ce qui reste, taxe déduite.
+    value: u64,
+    estimated: bool,
+    old: bool,
+    started: bool,
+}
+
+impl Sale {
+    /// `None` : tout sert à fabriquer mieux.
+    fn new(row: Row, shop: &Workshop) -> Option<Self> {
+        // Ce qu'un craft faisable vend plus cher n'est pas à vendre.
+        let used = row.craft.as_ref().map_or(0, |craft| {
+            let ingredients = shop.catalog.recipe(craft.id).map_or(&[][..], |r| &r.ingredients);
+            ingredients.iter().filter(|(i, _)| *i == row.item.id).map(|(_, n)| n * craft.ready).sum()
+        });
+        let planned: u64 = row.lots.iter().map(|(size, n)| u64::from(*size) * n).sum();
+        let all = if planned > 0 { planned } else { row.quantity };
+        let mut sale = Self { quantity: all, lots: row.lots, value: row.value, estimated: row.estimated, old: row.old, started: false, item: row.item };
+        if sale.lots.is_empty() {
+            sale.lots = greedy(all, sale.item.equipment);
+        }
+        sale.cap(row.quantity.saturating_sub(used));
+        (sale.quantity > 0).then_some(sale)
+    }
+
+    /// Il n'en reste que tant.
+    fn cap(&mut self, left: u64) {
+        if left < self.quantity {
+            self.value = (u128::from(self.value) * u128::from(left) / u128::from(self.quantity)) as u64;
+            (self.quantity, self.lots) = (left, greedy(left, self.item.equipment));
+        }
+    }
+
+    fn listed(&mut self, quantity: u64) {
+        self.started = true;
+        let same = self.lots.iter_mut().find(|(size, _)| u64::from(*size) == quantity);
+        let left = self.quantity.saturating_sub(quantity);
+        let Some(same) = same else { return self.cap(left) };
+        same.1 -= 1;
+        self.lots.retain(|(_, n)| *n > 0);
+        let lots = std::mem::take(&mut self.lots);
+        self.cap(left);
+        self.lots = lots;
+    }
+}
+
+/// Étapes d'une tournée de vente : au-delà, les places manquent.
+const MOST: usize = 40;
+
+/// Tournée de vente : elle suit le personnage devant, et vend ce qu'il a, le plus de valeur d'abord.
+#[derive(Clone, Debug)]
+pub struct Selling {
+    who: String,
+    list: Vec<Sale>,
+    /// Déjà mis en vente ou passés, par personnage.
+    done: BTreeSet<(String, ItemId)>,
+}
+
+impl Selling {
+    /// `rows` : voir `stash::sales`. Vide : rien à vendre.
+    pub fn start(who: &str, rows: Vec<Row>, shop: &Workshop) -> Self {
+        let mut tour = Self { who: String::new(), list: Vec::new(), done: BTreeSet::new() };
+        tour.follow(who, rows, shop);
+        tour
+    }
+
+    /// Le joueur est passé sur ce personnage. Faux s'il n'a rien à vendre : la tournée reste sur l'autre.
+    pub fn follow(&mut self, who: &str, rows: Vec<Row>, shop: &Workshop) -> bool {
+        let new = rows.into_iter().filter(|r| !self.done.contains(&(who.into(), r.item.id))).filter_map(|r| Sale::new(r, shop));
+        let mut list: Vec<Sale> = new.collect();
+        list.sort_by_key(|s| std::cmp::Reverse(s.value));
+        list.truncate(MOST);
+        if !list.is_empty() {
+            (self.who, self.list) = (who.into(), list);
+        }
+        !self.list.is_empty() && self.who == who
+    }
+
+    pub fn who(&self) -> &str {
+        &self.who
+    }
+
+    /// Un lot mis en vente. À dire avant que le stock ne baisse, sinon il compterait deux fois.
+    pub fn listed(&mut self, who: &str, item: ItemId, quantity: u64) {
+        if who != self.who {
+            return;
+        }
+        // Un autre objet : il en a fini avec celui d'avant.
+        if self.list.first().is_some_and(|s| s.started && s.item.id != item) {
+            self.skip();
+        }
+        if let Some(sale) = self.list.iter_mut().find(|s| s.item.id == item) {
+            sale.listed(quantity);
+        }
+    }
+
+    pub fn skip(&mut self) {
+        if !self.list.is_empty() {
+            let sale = self.list.remove(0);
+            self.done.insert((self.who.clone(), sale.item.id));
+        }
+    }
+
+    /// L'onglet Vente ne montre plus rien : le reste d'un objet déjà en vente n'intéresse pas le joueur.
+    pub fn left(&mut self) {
+        if self.list.first().is_some_and(|s| s.started) {
+            self.skip();
+        }
+    }
+
+    fn take(&mut self, item: ItemId) {
+        if let Some(at) = self.list.iter().position(|s| s.item.id == item) {
+            self.list[..=at].rotate_right(1);
+        }
+    }
+
+    /// `held` : ce que ce personnage a encore.
+    fn settle(&mut self, held: impl Fn(&str, ItemId) -> u64) {
+        self.list.iter_mut().for_each(|s| s.cap(held(&self.who, s.item.id)));
+        // Fini, il ne revient pas.
+        self.done.extend(self.list.iter().filter(|s| s.quantity == 0).map(|s| (self.who.clone(), s.item.id)));
+        self.list.retain(|s| s.quantity > 0);
+    }
+}
+
+fn sale(s: &Sale) -> Leg {
+    Leg {
+        item: s.item.clone(),
+        quantity: s.quantity,
+        lots: s.lots.iter().map(|(size, count)| Pile { size: *size, count: *count, price: None }).collect(),
+        total: Some(s.value),
+        estimated: s.estimated,
+        old: s.old,
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Round {
+    Buy(Buying),
+    Sell(Selling),
+}
+
+impl Round {
+    /// Personnage qui vend.
+    pub fn who(&self) -> Option<&str> {
+        match self {
+            Self::Buy(_) => None,
+            Self::Sell(tour) => Some(&tour.who),
+        }
+    }
+    /// Passe l'objet en cours.
+    pub fn skip(&mut self) {
+        match self {
+            Self::Buy(tour) => tour.skip(),
+            Self::Sell(tour) => tour.skip(),
+        }
+    }
+    /// Le joueur préfère commencer par celui-ci.
+    pub fn take(&mut self, item: ItemId) {
+        match self {
+            Self::Buy(tour) => tour.take(item),
+            Self::Sell(tour) => tour.take(item),
+        }
+    }
+    /// Retire ce qui est fait. `held` : ce qu'un personnage a d'un objet.
+    pub fn settle(&mut self, shop: &Workshop, held: impl Fn(&str, ItemId) -> u64) {
+        match self {
+            Self::Buy(tour) => tour.settle(shop),
+            Self::Sell(tour) => tour.settle(held),
+        }
+    }
+    pub fn legs(&self, shop: &Workshop, now: i64) -> Vec<Leg> {
+        match self {
+            Self::Buy(tour) => tour.legs(shop, now),
+            Self::Sell(tour) => tour.list.iter().map(sale).collect(),
+        }
+    }
+    pub fn first(&self, shop: &Workshop, now: i64) -> Option<Leg> {
+        match self {
+            Self::Buy(tour) => tour.first(shop, now),
+            Self::Sell(tour) => tour.list.first().map(sale),
+        }
+    }
+}
+
 /// Achats que le chat vient d'annoncer. `new` : ce que le journal a ajouté d'après `chat`. `local` : heure du joueur.
 pub fn just_bought(new: &[Trade], chat: &[ChatTrade], local: i64) -> Vec<(ItemId, u64)> {
     let age = |c: &ChatTrade| (local.div_euclid(60) - i64::from(c.minute)).rem_euclid(1440);
@@ -209,12 +401,22 @@ pub struct Clip {
     /// Depuis quand aucun prix n'y est, ni attendu.
     free: Option<Instant>,
     asked: bool,
+    /// Le prochain nom ne prend pas la place de ce que le joueur a copié.
+    shy: bool,
 }
 
 impl Clip {
     /// Le joueur vient de le demander : le nom passe devant tout.
     pub fn ask(&mut self) {
         self.asked = true;
+    }
+    /// Le prochain changement ne vient ni d'un clic ni d'un achat : ce que le joueur a copié reste.
+    pub fn shy(&mut self) {
+        self.shy = true;
+    }
+    /// Aucun prix n'est copié ni attendu depuis un moment.
+    pub fn calm(&self, now: Instant) -> bool {
+        self.free.is_some_and(|free| now.saturating_duration_since(free) >= CALM)
     }
 
     /// Faut-il copier ce nom maintenant ? `spent` : objet dont il ne reste rien à vendre, son prix ne sert plus. `text` : ce
@@ -229,7 +431,16 @@ impl Clip {
         }
         let free = *self.free.get_or_insert(now);
         if self.name.as_deref() != Some(name) {
-            return true;
+            if !self.shy {
+                return true;
+            }
+            let Some(text) = text() else { return false };
+            self.shy = false;
+            if text.is_empty() || Some(&text) == self.name.as_ref() {
+                return true;
+            }
+            (self.name, self.given) = (Some(name.into()), price.given);
+            return false;
         }
         if price.given == self.given {
             return false;
@@ -256,7 +467,7 @@ impl Clip {
     }
 
     pub fn wrote(&mut self, name: &str, given: u64) {
-        *self = Self { name: Some(name.into()), given, free: None, asked: false };
+        *self = Self { name: Some(name.into()), given, ..Self::default() };
     }
 
     /// Fin de la tournée. Rend le nom à retirer, s'il est encore là.
@@ -377,6 +588,68 @@ mod tests {
         assert_eq!(just_bought(book.all(), &lines, local), [(312, 10)]);
     }
 
+    /// Ce que `stash::sales` rend.
+    fn row(b: &Bench, name: &str, quantity: u64, lots: &[(u32, u64)], value: u64) -> Row {
+        let item = b.shop.view_id(b.shop.catalog.named(name).unwrap().id).unwrap();
+        Row { item, quantity, outlet: crate::workshop::Outlet::Sell, value, lots: lots.to_vec(), estimated: lots.is_empty(), old: false, careful: false, craft: None, coef: None, demand: None, places: Vec::new() }
+    }
+    type Step = (String, u64, Vec<(u32, u64)>, u64);
+    fn tour(sell: &Selling) -> Vec<Step> {
+        sell.list.iter().map(|s| (s.item.name.clone(), s.quantity, s.lots.clone(), s.value)).collect()
+    }
+
+    #[test]
+    fn vendre_lot_par_lot_puis_passer_au_suivant() {
+        let b = bench();
+        let rows = vec![row(&b, "Sable Fin", 30, &[], 900), row(&b, "Fer", 124, &[(100, 1), (10, 2), (1, 4)], 12_400)];
+        let (iron, sand) = (rows[1].item.id, rows[0].item.id);
+        let mut sell = Selling::start("Kiwi-Bleu", rows, &b.shop);
+        assert_eq!(tour(&sell)[0], ("Fer".into(), 124, vec![(100, 1), (10, 2), (1, 4)], 12_400), "le plus de valeur d'abord");
+        assert_eq!(tour(&sell)[1].2, [(10, 3)]);
+        sell.left();
+        assert_eq!(sell.list.len(), 2, "rien n'est encore en vente");
+        sell.listed("Prune", iron, 100);
+        sell.listed("Kiwi-Bleu", iron, 100);
+        sell.settle(|_, i| if i == iron { 124 } else { 30 });
+        assert_eq!(tour(&sell)[0], ("Fer".into(), 24, vec![(10, 2), (1, 4)], 2400));
+        sell.settle(|_, i| if i == iron { 24 } else { 30 });
+        assert_eq!(tour(&sell)[0].1, 24, "le même lot ne compte pas deux fois");
+        // Il laisse les 24 derniers.
+        let mut other = sell.clone();
+        other.listed("Kiwi-Bleu", sand, 10);
+        assert_eq!(tour(&other), [("Sable Fin".to_string(), 20, vec![(10, 2)], 600)]);
+        sell.left();
+        assert_eq!(tour(&sell)[0].0, "Sable Fin");
+        sell.settle(|_, _| 0);
+        assert!(sell.list.is_empty(), "finie toute seule");
+    }
+    #[test]
+    fn la_vente_suit_le_personnage_devant() {
+        let b = bench();
+        let rows = || vec![row(&b, "Fer", 100, &[(100, 1)], 500), row(&b, "Sable Fin", 10, &[(10, 1)], 90)];
+        let mut sell = Selling::start("Kiwi-Bleu", rows(), &b.shop);
+        sell.skip();
+        assert!(!sell.follow("Mangue", Vec::new(), &b.shop));
+        assert_eq!((sell.who(), sell.list.len()), ("Kiwi-Bleu", 1), "Mangue n'a rien à vendre");
+        assert!(sell.follow("Prune", rows(), &b.shop));
+        assert_eq!((sell.who(), sell.list.len()), ("Prune", 2));
+        assert!(sell.follow("Kiwi-Bleu", rows(), &b.shop));
+        assert_eq!(tour(&sell)[0].0, "Sable Fin", "ce qui a été passé ne revient pas");
+    }
+    #[test]
+    fn ce_qu_un_craft_vend_mieux_est_garde() {
+        let b = bench();
+        let recipe = b.shop.catalog.recipe(b.shop.catalog.named("Anneau Ouroboulos").unwrap().id).unwrap();
+        let (scale, count) = recipe.ingredients[0];
+        let name = &b.shop.catalog.item(scale).unwrap().name;
+        let better = |ready| Some(crate::stash::Better { id: recipe.item, name: String::new(), profit: 9, ready, demand: None });
+        let whole = count * 2 + 10;
+        let sell = Selling::start("Kiwi-Bleu", vec![Row { craft: better(2), ..row(&b, name, whole, &[(1, whole)], whole * 10) }], &b.shop);
+        assert_eq!(tour(&sell), [(name.clone(), 10, vec![(10, 1)], 100)]);
+        let none = Selling::start("Kiwi-Bleu", vec![Row { craft: better(9), ..row(&b, name, count * 9, &[], 100) }], &b.shop);
+        assert!(none.list.is_empty());
+    }
+
     /// Presse-papiers et prix copié, comme en jeu.
     struct Desk {
         clip: Clip,
@@ -442,6 +715,24 @@ mod tests {
         assert_eq!(d.text, "Orge", "un achat vient d'être vu : c'est le suivant qu'il lui faut");
         assert_eq!(d.clip.end().as_deref(), Some("Orge"));
         assert_eq!(d.clip.end(), None);
+    }
+    #[test]
+    fn changer_de_personnage_n_efface_pas_ce_que_le_joueur_a_copie() {
+        let mut d = Desk::new();
+        d.turn("Fer", 0);
+        assert!(!d.clip.calm(d.start));
+        d.clip.shy();
+        d.turn("Orge", 100);
+        assert_eq!(d.text, "Orge");
+        d.text = "Bonjour".into();
+        d.clip.shy();
+        for ms in [200, 5000] {
+            d.turn("Blé", ms);
+            assert_eq!(d.text, "Bonjour");
+        }
+        assert!(d.clip.calm(d.start + Duration::from_secs(9)));
+        d.turn("Fer", 5100);
+        assert_eq!(d.text, "Fer", "une vente vue, elle, donne le suivant");
     }
     #[test]
     fn demande_par_le_joueur_ou_prix_qui_ne_sert_plus() {

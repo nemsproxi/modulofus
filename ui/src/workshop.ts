@@ -132,7 +132,7 @@ export interface Leg {
   item: Item; quantity: number; lots: { size: number; count: number; price: number | null }[]; total: number | null; estimated: boolean; old: boolean
 }
 /** Tournée en cours. Le nom de la première étape est dans le presse-papiers. */
-export interface Round { legs: Leg[] }
+export interface Round { /** Personnage qui vend. Vide : ce sont des courses. */ who: string | null; legs: Leg[] }
 /** Annonce d'une tournée près de la souris. Sans étape, elle est finie. */
 export interface Notice { leg: Leg | null }
 

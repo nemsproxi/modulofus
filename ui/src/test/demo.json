@@ -2626,7 +2626,145 @@
         "quantity": 17,
         "total": 13940
       }
-    ]
+    ],
+    "who": null
+  },
+  "round_sale": {
+    "legs": [
+      {
+        "estimated": false,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "lots": [
+          {
+            "count": 2,
+            "price": null,
+            "size": 1
+          }
+        ],
+        "old": false,
+        "quantity": 2,
+        "total": 81338
+      },
+      {
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 59653,
+          "id": 18368,
+          "kind": "Peau",
+          "level": 80,
+          "name": "Écailles d'Ouroboulos"
+        },
+        "lots": [
+          {
+            "count": 23,
+            "price": null,
+            "size": 1
+          }
+        ],
+        "old": false,
+        "quantity": 23,
+        "total": 18446
+      },
+      {
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 107738,
+          "id": 18371,
+          "kind": "Carapace",
+          "level": 80,
+          "name": "Carapace du Mantiscore"
+        },
+        "lots": [
+          {
+            "count": 5,
+            "price": null,
+            "size": 1
+          }
+        ],
+        "old": false,
+        "quantity": 5,
+        "total": 11265
+      },
+      {
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 39024,
+          "id": 312,
+          "kind": "Minerai",
+          "level": 1,
+          "name": "Fer"
+        },
+        "lots": [
+          {
+            "count": 24,
+            "price": null,
+            "size": 10
+          }
+        ],
+        "old": false,
+        "quantity": 240,
+        "total": 11256
+      },
+      {
+        "estimated": false,
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 26018,
+          "id": 2543,
+          "kind": "Substrat",
+          "level": 80,
+          "name": "Substrat de Fascine"
+        },
+        "lots": [
+          {
+            "count": 2,
+            "price": null,
+            "size": 1
+          }
+        ],
+        "old": false,
+        "quantity": 2,
+        "total": 7642
+      },
+      {
+        "estimated": false,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 48691,
+          "id": 18366,
+          "kind": "Poudre",
+          "level": 80,
+          "name": "Sable Fin"
+        },
+        "lots": [
+          {
+            "count": 24,
+            "price": null,
+            "size": 1
+          }
+        ],
+        "old": true,
+        "quantity": 24,
+        "total": 1368
+      }
+    ],
+    "who": "Prune"
   },
   "sales_review": {
     "lines": [

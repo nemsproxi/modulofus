@@ -86,6 +86,31 @@ pub fn stash(
     demands: &Demands,
     now: i64,
 ) -> Stash {
+    let mut all = weigh(shop, crusher, kept, &shop.prefs().stock, places, here, demands, now);
+    all.more = all.rows.len().saturating_sub(SHOWN);
+    all.rows.truncate(SHOWN);
+    all
+}
+
+/// Ce qu'un seul personnage peut mettre en vente, avec ce qu'il a : le plus de valeur d'abord.
+pub fn sales(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, name: &str, stock: &HashMap<ItemId, u64>, demands: &Demands, now: i64) -> Vec<Row> {
+    let stock = stock.iter().map(|(item, count)| (*item, *count)).collect();
+    let mut rows = weigh(shop, crusher, kept, &stock, |_| Vec::new(), &|n| n == name, demands, now).rows;
+    rows.retain(|r| r.outlet == Outlet::Sell);
+    rows
+}
+
+#[allow(clippy::too_many_arguments)]
+fn weigh(
+    shop: &Workshop,
+    crusher: &Crusher,
+    kept: &BTreeSet<ItemId>,
+    stock: &BTreeMap<ItemId, u64>,
+    places: impl Fn(ItemId) -> Vec<Place>,
+    here: &dyn Fn(&str) -> bool,
+    demands: &Demands,
+    now: i64,
+) -> Stash {
     let old = |at: i64| now - at > shop.prefs().old_after * 3600;
     // Pas à vendre : ce qui est porté, et ce que la liste de courses va utiliser.
     let mut busy: HashMap<ItemId, u64> = HashMap::new();
@@ -97,7 +122,7 @@ pub fn stash(
             *busy.entry(*item).or_default() += count * craft.quantity;
         }
     }
-    let spare = |item: &ItemId| shop.prefs().stock.get(item).copied().unwrap_or(0).saturating_sub(busy.get(item).copied().unwrap_or(0));
+    let spare = |item: &ItemId| stock.get(item).copied().unwrap_or(0).saturating_sub(busy.get(item).copied().unwrap_or(0));
     let mut better: HashMap<ItemId, Better> = HashMap::new();
     for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i, now), demands, now) {
         let Some(recipe) = shop.catalog.recipe(idea.item.id) else { continue };
@@ -123,7 +148,7 @@ pub fn stash(
     }
 
     let mut all = Stash::default();
-    for item in shop.prefs().stock.keys().filter(|i| !kept.contains(i)) {
+    for item in stock.keys().filter(|i| !kept.contains(i)) {
         let (quantity, Some(view)) = (spare(item), shop.view_id(*item)) else { continue };
         if quantity == 0 {
             continue;
@@ -160,8 +185,6 @@ pub fn stash(
     }
     all.rows.sort_by(|a, b| b.value.cmp(&a.value).then_with(|| a.item.name.cmp(&b.item.name)));
     all.total = all.rows.iter().map(|r| r.value).sum();
-    all.more = all.rows.len().saturating_sub(SHOWN);
-    all.rows.truncate(SHOWN);
     all
 }
 
@@ -238,6 +261,20 @@ mod tests {
         let need = b.shop.catalog.recipe(ring).unwrap().ingredients.iter().find(|(i, _)| *i == scale).unwrap().1;
         b.shop.set_basket(ring, 1);
         assert_eq!(b.stash(&[]).rows.iter().find(|r| r.item.id == scale).unwrap().quantity, 20 - need);
+    }
+    #[test]
+    fn un_personnage_ne_vend_que_ce_qu_il_a() {
+        let mut b = Bench::new();
+        let ring = b.has("Anneau Ouroboulos", 3, &[(1, 40_001)], None);
+        let iron = b.has("Fer", 1000, &[(100, 5001), (10, 401)], None);
+        let own = |uid, worn| Own { uid, item: ring, effects: vec![(118, 25)], worn };
+        b.mill.set_worn("Prune", &[own(1, true)], NOW).unwrap();
+        let of = |name: &str, has: &[(ItemId, u64)]| {
+            let rows = sales(&b.shop, &b.mill, &BTreeSet::new(), name, &has.iter().copied().collect(), &Demands::default(), NOW);
+            rows.into_iter().map(|r| (r.item.id, r.quantity, r.lots)).collect::<Vec<_>>()
+        };
+        assert_eq!(of("Prune", &[(ring, 1), (iron, 120)]), [(iron, 120, vec![(100, 1), (10, 2)])], "elle porte son anneau");
+        assert_eq!(of("Kiwi-Bleu", &[(ring, 2), (iron, 10)]), [(ring, 2, vec![(1, 2)]), (iron, 10, vec![(10, 1)])]);
     }
     #[test]
     fn briser_quand_les_runes_valent_plus() {

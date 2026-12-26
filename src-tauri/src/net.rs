@@ -118,6 +118,10 @@ impl Net {
     pub fn places(&self, item: ItemId) -> Vec<Place> {
         lock(&self.stocks).places(item)
     }
+    /// Ce que possède chaque personnage.
+    pub fn stocks(&self) -> MutexGuard<'_, Stocks> {
+        lock(&self.stocks)
+    }
     /// Le stock vient du jeu, tous comptes réunis : la fiche lue à l'écran n'en montre qu'un.
     /// Quand l'écoute ne comprend plus le jeu, il vieillit : l'écran reprend la main.
     pub fn has_stock(&self) -> bool {
@@ -501,6 +505,7 @@ impl Desk {
                 if let Ok(lot) = u32::try_from(new.quantity) {
                     lock(&net.heard).sales.add(account, Mine { uid: new.uid, key: Key { item: new.item, lot, price: new.price }, since: now });
                 }
+                round::listed(&self.handle, account, new.item, new.quantity);
                 lock(&net.stocks).add(account, new.item, -(new.quantity as i64))?;
                 self.restock()?;
                 book.lock().listed(&new, &named_place(account, place), tax, now)?;

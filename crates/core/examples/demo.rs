@@ -1,7 +1,7 @@
 //! Écrit les vues réelles de l'atelier dans `ui/src/test/demo.json`, pour les tests et l'aperçu de l'interface.
 //! `cargo run -p modulofus-core --example demo`
 
-use modulofus_core::round::Buying;
+use modulofus_core::round::{Buying, Round, Selling};
 use modulofus_core::trades::{read_sales, TradeChange, Trades};
 use modulofus_core::{catalog::ItemId, workshop::{Change, Filter, GoalChange, Workshop}};
 use serde_json::json;
@@ -134,7 +134,7 @@ fn main() {
         "craft_history": w.history(ring),
         "craft_ranking": w.ranking(now),
         "craft_shopping": w.shopping(now),
-        "round": { "legs": Buying::start(&w, now).legs(&w, now) },
+        "round": { "who": null, "legs": Buying::start(&w, now).legs(&w, now) },
         "job_plan": w.job(now),
         "craft_jobs": w.jobs(),
         "craft_costs": w.costs(&[(scale, 4), (gelano, 1), (sub, 2), (ring, 1), (scale, 9), (scale, 1), (scale, 2)], now),
@@ -166,6 +166,8 @@ fn main() {
     }
     let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
     out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &|_| true, &demands, now));
+    let rows = modulofus_core::stash::sales(&w, &mill, &Default::default(), "Prune", &w.prefs().stock.iter().map(|(i, n)| (*i, *n)).collect(), &demands, now);
+    out["round_sale"] = json!({ "who": "Prune", "legs": Round::Sell(Selling::start("Prune", rows, &w)).legs(&w, now) });
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
 }

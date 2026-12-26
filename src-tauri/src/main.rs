@@ -151,6 +151,7 @@ fn main() {
             copy::set_price_floor,
             round::round_get,
             round::round_buy,
+            round::round_sell,
             round::round_skip,
             round::round_take,
             round::round_stop,

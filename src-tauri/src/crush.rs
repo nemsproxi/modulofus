@@ -85,7 +85,7 @@ pub async fn crush_coef(handle: AppHandle, mill: State<'_, Mill>, id: ItemId, va
     let _ = handle.emit("workshop", ());
     Ok(())
 }
-fn demands(shop: &Shop, book: &Book, sharing: &Sharing) -> Demands {
+pub fn demands(shop: &Shop, book: &Book, sharing: &Sharing) -> Demands {
     let market = shop.lock().market();
     Demands::read(&book.here(market, sharing), now())
 }

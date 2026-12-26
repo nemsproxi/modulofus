@@ -78,6 +78,14 @@ impl Stocks {
         self.save()
     }
 
+    /// Ce que ce personnage possède de cet objet, banque comprise.
+    pub fn count(&self, name: &str, item: ItemId) -> u64 {
+        self.holders.get(name).map_or(0, |h| [&h.bag, &h.bank].iter().filter_map(|side| side.get(&item)).sum())
+    }
+    pub fn names(&self) -> Vec<String> {
+        self.holders.keys().cloned().collect()
+    }
+
     /// Où trouver un objet, la plus grosse part d'abord.
     pub fn places(&self, item: ItemId) -> Vec<Place> {
         let sides = self.holders.iter().flat_map(|(name, h)| [(name, false, &h.bag), (name, true, &h.bank)]);
@@ -157,6 +165,7 @@ mod tests {
         s.set("Mangue", &m(&[(2, 10)]), &m(&[(2, 90), (3, 7)]), 4).unwrap();
         assert_eq!(s.total(|_| true), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
         let places = s.places(2).into_iter().map(|p| (p.name, p.bank, p.count)).collect::<Vec<_>>();
+        assert_eq!((s.count("Mangue", 2), s.count("Kiwi", 2), s.count("Inconnu", 2)), (100, 0, 0));
         assert_eq!(places, [("Mangue".to_string(), true, 90), ("Prune".into(), true, 40), ("Mangue".into(), false, 10)]);
         s.add("Prune", 1, 10).unwrap();
         s.add("Prune", 9, -20).unwrap();

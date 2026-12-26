@@ -152,7 +152,7 @@
       {/snippet}
     </Few>
     {#if !review.length && !edited}<p class="empty"><b>Rien à revoir</b></p>{/if}
-  {:else if tab === 'shopping' && round}<RoundPanel {round} state={app} bump={live.bump} />
+  {:else if tab === 'shopping' && round && !round.who}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'shopping' && shopping}
     {#if shopping.basket.length}
       <p class="grand" data-testid="shopping-total">Total{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>

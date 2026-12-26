@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
-  import type { Stash, StockRow } from '../workshop'
+  import type { Round, Stash, StockRow } from '../workshop'
   import { stale } from './coef'
   import { copy, toast } from './CopyName.svelte'
   import { sells, slow } from './demand'
@@ -8,14 +8,17 @@
   import Few from './Few.svelte'
   import { ago, kamas, lots, percent, plural, signed } from './format'
   import Frame from './Frame.svelte'
+  import Icon from './Icon.svelte'
   import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
   import { old } from './marks'
+  import RoundPanel from './RoundPanel.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
   let stash = $state.raw<Stash | null>(null)
+  let round = $state.raw<Round | null>(null)
   /** Objets que le joueur ne veut ni vendre ni briser. */
   let kept = $state.raw<number[]>(read())
 
@@ -27,6 +30,7 @@
   $effect(() => {
     void live.count
     const wanted = kept
+    void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
     void backend.invoke<Stash>('stock_advice', { kept: wanted }).then((s) => { if (wanted === kept) stash = s ?? null })
   })
   function what(r: StockRow): string {
@@ -38,14 +42,25 @@
     return `À vendre ${how}${sold < r.quantity ? `, ${kamas(sold)} sur ${kamas(r.quantity)}` : ''}`
   }
   const where = (r: StockRow) => r.places.slice(0, 3).map((p) => `${p.bank ? `banque de ${p.name || '?'}` : p.name || '?'} (${kamas(p.count)})`).join(', ')
+  /** Un personnage connu a de quoi vendre. */
+  let ready = $derived(!!stash?.rows.some((r) => r.outlet === 'sell' && r.places.some((p) => p.name)))
+  let error = $state('')
+  async function sell() {
+    error = ''
+    try { await backend.invoke('round_sell', { kept }) } catch (e) { error = String(e) }
+    live.bump()
+  }
   let opened = $state<string | number | null>(null)
   let aside = $derived(stash ? [stash.more && `${kamas(stash.more)} de moindre valeur`, stash.unpriced && `${kamas(stash.unpriced)} sans prix`, kept.length && plural(kept.length, 'gardé')].filter(Boolean).join(', ') : '')
 </script>
 
 <Frame title="Mon stock" state={app} pinned={app.settings.panels.stock.pinned}
-  help="Après taxe, sans ce que tu portes ni ce qu'il faut pour tes courses. ≈ : prix moyen. Un objet lié ne se vend pas.">
-  {#if stash}
+  help="Après taxe, sans ce que tu portes ni ce qu'il faut pour tes courses. ≈ : prix moyen. Un objet lié ne se vend pas. Faire les ventes : le nom à chercher dans ton sac est copié, puis le suivant dès que l'objet est en vente. Ça suit le personnage devant.">
+  {#if round?.who}<RoundPanel {round} state={app} bump={live.bump} />
+  {:else if stash}
     {#if stash.rows.length}<p class="sum"><b>Valeur</b><b class="num">{kamas(stash.total)}</b></p>{/if}
+    {#if ready}<button class="btn all" onclick={sell}><Icon name="play" />Faire les ventes</button>{/if}
+    {#if error}<p class="warn" role="alert">{error}</p>{/if}
     <Few list={stash.rows} most={8} by={(r) => `${r.item.id}-${r.outlet}`}>
       {#snippet children(r)}
         <Line key={`${r.item.id}-${r.outlet}`} bind:opened icon={r.item.icon} name={r.item.name} count={`×${kamas(r.quantity)}`} value={`${r.estimated ? '≈ ' : ''}${kamas(r.value)}`} good
@@ -74,4 +89,5 @@
 
 <style>
   p { margin: 6px 0; }
+  .all { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0; }
 </style>

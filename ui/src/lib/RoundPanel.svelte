@@ -28,7 +28,7 @@
   </div>
   {#if !app.settings.panels.network.enabled && !app.settings.panels.screen.enabled}<ListenHelp state={app} />{/if}
   {#if round.legs.length > 1}
-    <h3>Ensuite</h3>
+    <h3>{round.who ? `${round.who}, ensuite` : 'Ensuite'}</h3>
     <Few list={round.legs.slice(1)} most={5} by={(l) => l.item.id}>
       {#snippet children(l)}
         <Line icon={l.item.icon} name={l.item.name} count={`×${kamas(l.quantity)}`} value={worth(l)} marks={[old(l.old)]} run={() => run('round_take', { id: l.item.id })} />

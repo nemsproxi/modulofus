@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import CraftModule from '../lib/CraftModule.svelte'
+import StockModule from '../lib/StockModule.svelte'
 import NextView from '../lib/NextView.svelte'
 import type { Leg, Round } from '../workshop'
 import demo from './demo.json'
@@ -22,7 +23,11 @@ beforeEach(() => {
   replies = { ...demo }
   invoke.mockReset()
   invoke.mockImplementation((async (c: string) => {
-    if (c === 'round_buy') round = { legs: [leg(1, 'Fer'), leg(2, 'Sable Fin', { quantity: 30, lots: [{ size: 10, count: 3, price: 600 }], total: 1800, estimated: true, old: true })] }
+    if (c === 'round_buy') round = { who: null, legs: [leg(1, 'Fer'), leg(2, 'Sable Fin', { quantity: 30, lots: [{ size: 10, count: 3, price: 600 }], total: 1800, estimated: true, old: true })] }
+    if (c === 'round_sell') {
+      if (replies.round_sell) throw 'Rien à vendre.'
+      round = { who: 'Prune', legs: [leg(1, 'Fer', { quantity: 104, lots: [{ size: 100, count: 1, price: null }, { size: 1, count: 4, price: null }] }), leg(2, 'Orge')] }
+    }
     if (c === 'round_skip') round!.legs = round!.legs.slice(1)
     if (c === 'round_stop') round = null
     return c === 'round_get' ? structuredClone(round) : replies[c]
@@ -45,10 +50,35 @@ test('courses : un nom à la fois, puis la suite', async () => {
   await user.click(screen.getByRole('button', { name: 'Arrêter' }))
   expect(await screen.findByText('Objectif')).toBeInTheDocument()
 })
+test('ventes : le personnage, son objet, et sans ceux que le joueur garde', async () => {
+  localStorage.setItem('gardes', '[7]')
+  render(StockModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
+  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7] })
+  const now = await screen.findByTestId('round')
+  expect(plain(now)).toContain("Fer1 × 100, 4 à l'unité ×104")
+  expect(screen.getByText('Prune, ensuite')).toBeInTheDocument()
+  expect(screen.queryByText('Valeur')).toBeNull()
+  // Une vente en cours ne cache pas les courses.
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  expect(await screen.findByText('Objectif')).toBeInTheDocument()
+})
+test('ventes refusées : la raison est dite ; sans personnage connu, rien à lancer', async () => {
+  replies.round_sell = 'refus'
+  const { unmount } = render(StockModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
+  expect(await screen.findByText('Rien à vendre.')).toBeInTheDocument()
+  unmount()
+  replies.stock_advice = { ...demo.stock_advice, rows: demo.stock_advice.rows.map((r) => ({ ...r, places: [] })) }
+  render(StockModule, { state: sample() })
+  await screen.findByText('Valeur')
+  expect(screen.queryByRole('button', { name: 'Faire les ventes' })).toBeNull()
+})
 test('sans rien pour voir les achats, il le dit', async () => {
   const state = sample()
   state.settings.panels.network.enabled = state.settings.panels.screen.enabled = false
-  round = { legs: [leg(1, 'Fer')] }
+  round = { who: null, legs: [leg(1, 'Fer')] }
   render(CraftModule, { state })
   await user.click(screen.getByRole('tab', { name: 'Courses' }))
   expect(await screen.findByRole('button', { name: "Activer l'écoute réseau" })).toBeInTheDocument()

@@ -2,12 +2,16 @@
 //! Le choix est dans `modulofus_core::round`.
 
 use crate::copy::{self, Copying};
+use crate::crush::{demands, Mill};
 use crate::net::Net;
 use crate::share::Sharing;
+use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
-use modulofus_core::round::{Buying, Clip, Leg};
+use modulofus_core::round::{Buying, Clip, Leg, Round, Selling};
+use modulofus_core::stash::{self, Row};
 use modulofus_win::{clipboard, engine::App};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,12 +19,23 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 type Reply<T = ()> = Result<T, String>;
 
+/// Passer d'un personnage à l'autre pour un message ne change pas la tournée.
+const STAYS: Duration = Duration::from_millis(1500);
+/// Juste après la dernière mise en vente, le jeu peut encore montrer l'objet.
+const ECHO: Duration = Duration::from_secs(5);
+
 #[derive(Default)]
 struct Turn {
-    round: Option<Buying>,
+    round: Option<Round>,
     clip: Clip,
     /// Dernière étape connue : objet et quantité.
     told: Option<(ItemId, u64)>,
+    /// Objets que le joueur garde.
+    kept: BTreeSet<ItemId>,
+    /// Personnage devant qui n'est pas celui de la tournée, depuis quand, et s'il a déjà été essayé.
+    other: Option<(String, Instant, bool)>,
+    /// Dernier objet mis en vente.
+    listed: Option<(ItemId, Instant)>,
 }
 
 /// L'atelier est toujours pris avant la tournée.
@@ -39,26 +54,44 @@ struct Notice {
 
 #[derive(serde::Serialize)]
 pub struct View {
+    /// Personnage qui vend.
+    who: Option<String>,
     legs: Vec<Leg>,
 }
 
 #[tauri::command]
-pub async fn round_get(shop: State<'_, Shop>, rounds: State<'_, Rounds>) -> Reply<Option<View>> {
+pub async fn round_get(shop: State<'_, Shop>, net: State<'_, Net>, rounds: State<'_, Rounds>) -> Reply<Option<View>> {
     let shop = shop.lock();
     let mut turn = lock(&rounds.0);
     let Some(round) = &mut turn.round else { return Ok(None) };
-    round.settle(&shop);
+    round.settle(&shop, |who, item| net.stocks().count(who, item));
     let legs = round.legs(&shop, now());
-    Ok((!legs.is_empty()).then_some(View { legs }))
+    Ok((!legs.is_empty()).then(|| View { who: round.who().map(String::from), legs }))
 }
 #[tauri::command]
-pub async fn round_buy(handle: AppHandle) -> Reply {
-    begin(&handle, |shop| Buying::start(shop, now()));
+pub async fn round_buy(handle: AppHandle, shop: State<'_, Shop>) -> Reply {
+    let round = Buying::start(&shop.lock(), now());
+    begin(&handle, Round::Buy(round), BTreeSet::new());
     Ok(())
+}
+/// Pour le personnage devant, ou le premier qui a quelque chose à vendre. `kept` : objets à laisser de côté.
+#[tauri::command]
+pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<'_, Net>, kept: BTreeSet<ItemId>) -> Reply {
+    let front = app.view().accounts.into_iter().find(|a| a.active).and_then(|a| a.name);
+    let others = net.stocks().names();
+    for who in front.into_iter().chain(others) {
+        let rows = sales(&handle, &who, &kept);
+        let tour = Selling::start(&who, rows, &handle.state::<Shop>().lock());
+        if tour.who() == who && !who.is_empty() {
+            begin(&handle, Round::Sell(tour), kept);
+            return Ok(());
+        }
+    }
+    Err("Rien à vendre dans les sacs de tes personnages.".into())
 }
 #[tauri::command]
 pub async fn round_skip(handle: AppHandle) -> Reply {
-    choose(&handle, Buying::skip);
+    choose(&handle, Round::skip);
     Ok(())
 }
 #[tauri::command]
@@ -76,19 +109,31 @@ pub async fn round_stop(handle: AppHandle, rounds: State<'_, Rounds>) -> Reply {
     Ok(())
 }
 
-fn begin(handle: &AppHandle, round: impl FnOnce(&modulofus_core::workshop::Workshop) -> Buying) {
+/// Ce que ce personnage peut vendre. Vide s'il est sur un autre serveur : ces prix ne sont pas les siens.
+fn sales(handle: &AppHandle, who: &str, kept: &BTreeSet<ItemId>) -> Vec<Row> {
+    let (shop, sharing) = (handle.state::<Shop>(), handle.state::<Sharing>());
+    let demands = demands(&shop, &handle.state::<Book>(), &sharing);
+    let shop = shop.lock();
+    if !sharing.near(shop.market())(who) {
+        return Vec::new();
+    }
+    let stock = handle.state::<Net>().stocks().total(|name| name == who);
+    let mill = handle.state::<Mill>();
+    let mill = mill.lock();
+    stash::sales(&shop, &mill, kept, who, &stock, &demands, now())
+}
+
+fn begin(handle: &AppHandle, round: Round, kept: BTreeSet<ItemId>) {
     {
-        let shop = handle.state::<Shop>();
-        let shop = shop.lock();
         let rounds = handle.state::<Rounds>();
         let mut turn = lock(&rounds.0);
-        (turn.round, turn.told) = (Some(round(&shop)), None);
+        (turn.round, turn.kept, turn.told, turn.other, turn.listed) = (Some(round), kept, None, None, None);
         turn.clip.ask();
     }
     step(handle);
 }
 
-fn choose(handle: &AppHandle, change: impl FnOnce(&mut Buying)) {
+fn choose(handle: &AppHandle, change: impl FnOnce(&mut Round)) {
     {
         let rounds = handle.state::<Rounds>();
         let mut turn = lock(&rounds.0);
@@ -111,13 +156,59 @@ pub fn bought(handle: &AppHandle, account: &str, list: &[(ItemId, u64)]) -> Repl
     let known = handle.state::<Net>().has_stock();
     let rounds = handle.state::<Rounds>();
     let mut turn = lock(&rounds.0);
-    let Some(round) = &mut turn.round else { return Ok(()) };
+    let Some(Round::Buy(tour)) = &mut turn.round else { return Ok(()) };
     for (item, quantity) in list {
-        if let Some(owned) = round.bought(&shop, *item, *quantity).filter(|_| !known) {
+        if let Some(owned) = tour.bought(&shop, *item, *quantity).filter(|_| !known) {
             shop.set_stock(*item, owned);
         }
     }
     shop.save()
+}
+
+/// Lot mis en vente, vu avant que le stock ne baisse.
+pub fn listed(handle: &AppHandle, account: &str, item: ItemId, quantity: u64) {
+    let rounds = handle.state::<Rounds>();
+    let mut turn = lock(&rounds.0);
+    if let Some(Round::Sell(tour)) = &mut turn.round {
+        tour.listed(account, item, quantity);
+        turn.listed = Some((item, Instant::now()));
+    }
+}
+
+/// Le joueur vend maintenant avec un autre personnage : la tournée le suit.
+fn follow(handle: &AppHandle) {
+    let front = handle.state::<Arc<App>>().front_account().map(|(_, name)| name).filter(|name| !name.is_empty());
+    let rounds = handle.state::<Rounds>();
+    let (name, kept) = {
+        let mut turn = lock(&rounds.0);
+        let who = match &turn.round {
+            Some(Round::Sell(tour)) => tour.who().to_string(),
+            _ => return,
+        };
+        let Some(name) = front.filter(|name| *name != who) else { return turn.other = None };
+        match &mut turn.other {
+            Some((other, since, tried)) if *other == name => {
+                if *tried || since.elapsed() < STAYS {
+                    return;
+                }
+                *tried = true;
+            }
+            other => {
+                *other = Some((name, Instant::now(), false));
+                return;
+            }
+        }
+        (name, turn.kept.clone())
+    };
+    let rows = sales(handle, &name, &kept);
+    let shop = handle.state::<Shop>();
+    let shop = shop.lock();
+    let mut turn = lock(&rounds.0);
+    if let Some(Round::Sell(tour)) = &mut turn.round {
+        if tour.follow(&name, rows, &shop) {
+            turn.clip.shy();
+        }
+    }
 }
 
 /// Retire le nom du presse-papiers, sauf si autre chose y a été copié depuis.
@@ -132,13 +223,22 @@ fn release(handle: &AppHandle, turn: &mut Turn) {
 
 /// Un pas. Vrai si une tournée est en cours.
 fn step(handle: &AppHandle) -> bool {
+    let net = handle.state::<Net>();
     let shop = handle.state::<Shop>();
     let shop = shop.lock();
     let rounds = handle.state::<Rounds>();
     let mut turn = lock(&rounds.0);
+    let calm = turn.clip.calm(Instant::now());
     let Some(round) = &mut turn.round else { return false };
-    round.settle(&shop);
+    if let Round::Sell(tour) = round {
+        if calm {
+            tour.left();
+        }
+    }
+    let held = |who: &str, item: ItemId| net.stocks().count(who, item);
+    round.settle(&shop, held);
     let leg = round.first(&shop, now());
+    let who = round.who().unwrap_or_default().to_string();
     drop(shop);
     let place = leg.as_ref().map(|l| (l.item.id, l.quantity));
     // Au départ et après « Passer », la fenêtre le montre déjà.
@@ -150,8 +250,11 @@ fn step(handle: &AppHandle) -> bool {
             let copying = handle.state::<Copying>();
             let mut price = lock(&copying.price);
             let name = &leg.item.name;
+            // Tout vient d'être mis en vente : si le jeu le montre encore, son prix ne sert plus.
+            let last = turn.listed.filter(|(_, at)| at.elapsed() < ECHO).map(|(item, _)| item);
+            let spent = |item: ItemId| last == Some(item) && held(&who, item) == 0;
             // Occupé, le presse-papiers est repris au prochain pas.
-            if turn.clip.wants(name, *price, |_| false, clipboard::read, Instant::now()) && clipboard::copy(name).is_ok() {
+            if turn.clip.wants(name, *price, spent, clipboard::read, Instant::now()) && clipboard::copy(name).is_ok() {
                 turn.clip.wrote(name, price.given);
                 price.held = None;
             }
@@ -173,6 +276,7 @@ fn step(handle: &AppHandle) -> bool {
 
 pub fn watch(handle: AppHandle) {
     thread::spawn(move || loop {
+        follow(&handle);
         let on = step(&handle);
         thread::sleep(Duration::from_millis(if on { 100 } else { 300 }));
     });
