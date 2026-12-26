@@ -105,8 +105,10 @@ pub fn wake(window: &WebviewWindow) {
     }
 }
 
-/// Demande à la page de garder le moins de mémoire possible, ou de reprendre comme avant. Ses scripts continuent : elle reçoit
-/// toujours ce qui est annoncé. Un WebView2 trop ancien ne sait pas le faire : rien ne change.
+/// Met la page au repos, ou la réveille. Masquer sa fenêtre ne suffit pas : sans le lui dire, elle continue de se dessiner. Au
+/// repos, elle ne se dessine plus et garde le moins de mémoire possible, mais reçoit toujours ce qui est annoncé. Un WebView2 trop
+/// ancien ignore ce qu'il ne connaît pas.
+/// https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2controller (IsVisible)
 /// https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2_19
 fn rest(window: &WebviewWindow, on: bool) {
     let label = window.label().to_string();
@@ -116,6 +118,7 @@ fn rest(window: &WebviewWindow, on: bool) {
             return;
         }
         let level = if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        let _ = unsafe { page.controller().SetIsVisible(!on) };
         let _ = unsafe { page.controller().CoreWebView2().and_then(|w| w.cast::<ICoreWebView2_19>()).and_then(|w| w.SetMemoryUsageTargetLevel(level)) };
     });
 }
