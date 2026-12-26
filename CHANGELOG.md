@@ -1,5 +1,15 @@
 # Versions de ModuloFus
 
+## 0.1.35
+- Que faire maintenant : un nouveau bouton dans la barre, cinq choses au plus, la plus payante en premier. Lots à remettre en vente, ventes dépassées, craft tout prêt, objet au plus haut, offrande du jour, bon achat. Un clic ouvre le bon endroit
+- Pendant ton absence : en haut d'Achats & ventes, ce que chaque personnage a vendu depuis la dernière fois, pour combien, et ce qui est revenu
+- Prix qui bougent, dans Bons plans, À acheter : ce que tu as en stock et qui a nettement monté, ce que tu utilises souvent et qui a nettement baissé
+- Tournée de vente : les autres lots d'un objet ne sont plus oubliés après le premier, et la liste se met à jour quand tu ouvres l'HDV
+- Tournée de courses : ouvrir l'HDV d'un autre serveur la met en pause
+- Fortune : une vente ne passe plus pour une perte, et la banque partagée n'est plus comptée deux fois
+- Prix copié sans l'Écoute réseau : le tableau se lit quel que soit le fond de la ligne, et il est relu tant qu'il manque une ligne
+- Achats : deux achats identiques le même jour sont bien notés tous les deux
+
 ## 0.1.34
 - Tournée de courses : « Faire les courses » copie le nom du prochain objet à chercher dans l'HDV. Dès que ton achat est vu, le suivant est copié, avec les lots à prendre et leur prix près de la souris
 - Tournée de vente : dans Mon stock, « Faire les ventes » copie le nom de ce que ton personnage peut vendre, le plus de valeur d'abord, et passe au suivant quand c'est en vente

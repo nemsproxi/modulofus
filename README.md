@@ -11,10 +11,10 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
 | Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet, liste les ventes à revoir, et garde un journal à copier quand un prix rate. Demande l'Écoute réseau |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
-| Bonnes affaires | équipements sous-cotés d'après leurs jets, lots à redécouper, et tes objets suivis quand ils sont à bon prix |
+| Bonnes affaires | équipements sous-cotés d'après leurs jets, lots à redécouper, tes objets suivis à bon prix, et les prix qui bougent |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
 | Métiers | les recettes les moins chères pour monter un métier |
-| Achats & ventes | journal de l'HDV rempli depuis le chat, bilan réel |
+| Achats & ventes | journal de l'HDV rempli tout seul, bilan réel, et ce qui s'est vendu pendant ton absence |
 | Recherche | Ctrl + Maj + F, à tout moment : objets avec image et prix, lieux, donjons et quêtes, et tes favoris à portée de clic |
 | Ganymède | lancer l'appli officielle et placer sa fenêtre |
 | Déplacements | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
