@@ -63,7 +63,7 @@ impl Image {
             // Chaque ligne de l'image est étirée une seule fois, puis mélangée à sa voisine.
             let stretch = |y: usize, out: &mut [u16]| {
                 let row = &self.pixels[((top + y) * self.w + left) * 4..][..cw * 4];
-                for (pixel, &(x0, x1, fx)) in out.chunks_exact_mut(4).zip(&columns) {
+                for (pixel, &(x0, x1, fx)) in out.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
                     let (a, b) = (&row[x0 * 4..][..4], &row[x1 * 4..][..4]);
                     for c in 0..4 {
                         pixel[c] = (u32::from(a[c]) * (256 - fx) + u32::from(b[c]) * fx) as u16;

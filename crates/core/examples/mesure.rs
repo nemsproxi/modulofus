@@ -115,7 +115,7 @@ fn main() {
     let mut mill = Crusher::open(dir);
     let mut book = Trades::open(dir).0;
     let gear: Vec<ItemId> = { let mut l: Vec<ItemId> = catalog.items().filter(|i| i.equipment && mill.breakable(i.id)).map(|i| i.id).collect(); l.sort_unstable(); l };
-    let own = |i: usize| Own { uid: i as u64, item: gear[i * 13 % gear.len()], effects: vec![(118, 20 + i as u32 % 10), (125, 40)], worn: i % 10 == 0 };
+    let own = |i: usize| Own { uid: i as u64, item: gear[i * 13 % gear.len()], effects: vec![(118, 20 + i as u32 % 10), (125, 40)], worn: i.is_multiple_of(10) };
     mill.set_gear("Kiwi-Bleu", (0..200).map(own).collect()).unwrap();
     mill.set_worn("Kiwi-Bleu", &(0..200).map(own).collect::<Vec<_>>(), NOW).unwrap();
     for i in 0..100 {
