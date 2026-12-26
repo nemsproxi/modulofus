@@ -116,11 +116,18 @@ fn crochet_voit_les_touches_et_les_clics_simules() {
     assert!(rx.recv_timeout(Duration::from_millis(400)).is_err(), "crochet retiré");
     // Le clavier seul.
     let (tx, rx) = mpsc::channel::<InputEvent>();
-    let _hooks = hook::Hooks::start(false, move |e| tx.send(*e).is_ok()).unwrap();
-    click::press_left(10, 10);
+    let hooks = hook::Hooks::start(false, move |e| tx.send(*e).is_ok()).unwrap();
+    // Ce clic-là part pour de vrai : il ne doit pas tomber sur la fenêtre d'un autre programme.
+    let under = TestWindow::new("Clic", 0, 0, 300, 200);
+    game::activate(under.0);
+    assert!(wait_for(|| game::at(150, 100) == Some(under.0)));
+    click::press_left(150, 100);
     unsafe { SendInput(&[key(Default::default()), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
     let first = rx.recv_timeout(Duration::from_secs(3)).unwrap();
     assert!(matches!(first.trigger, Trigger::Key { vk: 0x77, .. }), "le clic n'est pas passé par ici : {first:?}");
+    // La touche est relâchée avant de partir : sinon le crochet s'en va au milieu d'un appui.
+    assert!(!rx.recv_timeout(Duration::from_secs(3)).unwrap().down);
+    drop(hooks);
 }
 
 fn move_cursor(x: i32, y: i32) {

@@ -1,5 +1,15 @@
 # Versions de ModuloFus
 
+## 0.1.36
+- Recherche flottante : lance tes courses, tes ventes ou un minuteur (« minuteur 10 »), ouvre un module ou affiche un personnage par son nom. Chaque objet montre son prix, ton stock et le bénéfice du craft
+- Près de la souris : une coche quand c'est copié, un triangle quand il faut vérifier, une croix quand rien n'est copié
+- Tournées : l'objet en grand, les lots à prendre et le total. Session : ta fortune d'abord
+- Bien plus léger quand plusieurs Dofus sont ouverts : l'onglet Vente n'est plus photographié en entier, et une fenêtre masquée ou repliée ne calcule plus rien
+- À crafter, Mon stock et tous les crafts s'affichent jusqu'à quinze fois plus vite, et chaque fenêtre prend moins de mémoire
+- Que faire maintenant : conseils plus justes. La taxe, ce que tu as déjà et les lots qui reviennent vraiment sont comptés, et le prix d'un autre joueur ne décide plus rien
+- Une vente lancée depuis la recherche commence par le dernier personnage joué
+- Premier lancement : trois écrans pour choisir tes outils, l'écoute réseau et le raccourci de la recherche
+
 ## 0.1.35
 - Que faire maintenant : un nouveau bouton dans la barre, cinq choses au plus, la plus payante en premier. Lots à remettre en vente, ventes dépassées, craft tout prêt, objet au plus haut, offrande du jour, bon achat. Un clic ouvre le bon endroit
 - Pendant ton absence : en haut d'Achats & ventes, ce que chaque personnage a vendu depuis la dernière fois, pour combien, et ce qui est revenu
