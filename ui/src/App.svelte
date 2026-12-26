@@ -33,6 +33,8 @@
   let held = false
   /** La fenêtre prend tout de suite la hauteur de la dernière fois : elle ne saute pas quand les réponses arrivent. */
   async function hold(id: ModuleId) {
+    // La fenêtre est déjà partie.
+    if (!page) return
     let last = 0
     try { last = Number(localStorage.getItem(`haut-${id}`)) } catch { /* hauteur d'avant inconnue */ }
     held = true

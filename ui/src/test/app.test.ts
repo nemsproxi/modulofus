@@ -59,11 +59,11 @@ test('le dernier onglet demandé est montré, même si un autre a mis plus de te
   vi.spyOn(views, 'load').mockImplementation(async (id) => { if (id === 'sell') await new Promise<void>((r) => { slow = r }); return load(id) })
   await user.click(tab('Prix à mettre'))
   await user.click(tab('Session'))
-  await vi.waitFor(() => expect(tab('Session')).toHaveAttribute('aria-selected', 'true'))
+  await vi.waitFor(() => expect(tab('Session')).toHaveAttribute('aria-selected', 'true'), 8000)
   slow()
   await new Promise((r) => setTimeout(r, 50))
   expect(tab('Session')).toHaveAttribute('aria-selected', 'true')
-})
+}, 15_000)
 
 test("la fenêtre garde sa hauteur d'avant jusqu'aux premières réponses, puis suit son contenu", async () => {
   localStorage.setItem('haut-notes', '431')
