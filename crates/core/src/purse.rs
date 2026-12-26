@@ -18,7 +18,7 @@ const DETAILED: i64 = (DAYS_SHOWN + 1) * DAY;
 /// Un personnage jamais vu qui reçoit des kamas les annonce aussitôt.
 const AT_ONCE: i64 = 5;
 /// Aucun montant ni aucune heure ne va au-delà : c'est un fichier abîmé.
-const MOST: u64 = 1_000_000_000_000_000;
+pub(crate) const MOST: u64 = 1_000_000_000_000_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Point {
@@ -406,7 +406,7 @@ impl Purse {
                 (None, Some(first)) => first,
                 (None, None) => continue,
             };
-            let last = &points[points.len() - 1];
+            let last = points.last().unwrap_or(base);
             let gain = gap(last.kamas, base.kamas) - swapped(points, base.at.max(start), i64::MAX);
             run.after += last.kamas;
             run.before += last.kamas.saturating_add_signed(-gain);
@@ -424,8 +424,8 @@ impl Purse {
 
     /// Dernier montant connu de chaque personnage, même ancien : le perdre ferait baisser la fortune sans raison.
     pub fn amounts(&self) -> BTreeMap<String, Held> {
-        let held = |points: &[Point]| Held { first: points[0].kamas - points[0].gift, last: points[points.len() - 1].kamas, at: points[0].at };
-        self.hands.iter().map(|(name, points)| (name.clone(), held(points))).collect()
+        let held = |points: &[Point]| Some(Held { first: points[0].kamas - points[0].gift, last: points.last()?.kamas, at: points[0].at });
+        self.hands.iter().filter_map(|(name, points)| Some((name.clone(), held(points)?))).collect()
     }
 
     pub fn view(&self, now: i64, shift: i64) -> View {
@@ -433,15 +433,15 @@ impl Purse {
         // Le premier montant connu sert de départ : ce qui venait d'arriver y est déjà.
         let gain = |points: &[Point], from: i64, to: i64| gain(points, from, to) - swapped(points, from.max(points[0].at), to);
         let hand = |(name, points): (&String, &Vec<Point>)| {
-            let last = &points[points.len() - 1];
-            Hand { name: name.clone(), kamas: last.kamas, today: gain(points, midnight - 1, now), at: last.at }
+            let last = points.last()?;
+            Some(Hand { name: name.clone(), kamas: last.kamas, today: gain(points, midnight - 1, now), at: last.at })
         };
         let day = |back: i64| {
             let (from, to) = (midnight - back * DAY - 1, midnight - back * DAY + DAY - 1);
             let moved = self.hands.values().any(|points| points.iter().any(|p| p.at > from && p.at <= to));
             moved.then(|| Day { at: from + 1 + DAY / 2, gain: self.hands.values().map(|points| gain(points, from, to)).sum() })
         };
-        let mut hands: Vec<Hand> = self.hands.iter().map(hand).collect();
+        let mut hands: Vec<Hand> = self.hands.iter().filter_map(hand).collect();
         hands.sort_by(|a, b| b.kamas.cmp(&a.kamas).then_with(|| a.name.cmp(&b.name)));
         let (asleep, hands) = hands.into_iter().partition(|h| now - h.at >= KEPT);
         View { hands, asleep, days: (0..DAYS_SHOWN).filter_map(day).collect(), heard: self.heard.clone() }

@@ -3,6 +3,7 @@
 use crate::catalog::ItemId;
 use crate::fair::{prudent, Fair};
 use crate::files;
+use crate::purse::MOST;
 use crate::vault::{lying, Bank, Out};
 use crate::workshop::Workshop;
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,10 @@ fn zero(n: &i64) -> bool {
 }
 
 impl Point {
+    /// Un nombre d'un fichier abîmé ferait déborder les totaux.
+    fn possible(&self) -> bool {
+        [self.kamas, self.bag, self.bank, self.sale, self.first, Some(self.vault)].into_iter().flatten().all(|n| n < MOST)
+    }
     fn stock(&self) -> u64 {
         self.bag.unwrap_or(0) + self.bank.unwrap_or(0)
     }
@@ -185,7 +190,9 @@ impl Fortune {
     pub fn open(dir: &Path) -> (Self, Option<String>) {
         let path = dir.join("fortune.json");
         let loaded = files::load(&path, |text| serde_json::from_str(text).map_err(|_| "La courbe de ta fortune est abîmée.".to_string()));
-        (Self { path, writable: loaded.writable, list: loaded.value.unwrap_or_default() }, loaded.warning)
+        let mut list: BTreeMap<String, BTreeMap<i64, Point>> = loaded.value.unwrap_or_default();
+        list.values_mut().for_each(|days| days.retain(|day, point| (0..MOST as i64 / DAY).contains(day) && point.possible()));
+        (Self { path, writable: loaded.writable, list }, loaded.warning)
     }
 
     /// Note le point du jour, qui remplace celui d'avant. Tous les personnages connus y sont : ceux d'un même compte partagent

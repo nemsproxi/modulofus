@@ -2,6 +2,7 @@
 
 use crate::files;
 use crate::prices::World;
+use crate::purse::MOST;
 use crate::trades::{State, Trade};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -169,8 +170,11 @@ impl Vault {
     /// est un avertissement à afficher.
     pub fn open(dir: &Path, now: i64, top: i64) -> (Self, Option<String>) {
         let path = dir.join("banque.json");
-        let loaded = files::load(&path, |text| serde_json::from_str::<Saved>(text).map_err(|_| "Le fichier de tes kamas en banque est abîmé.".to_string()));
-        let mut saved = loaded.value.unwrap_or(Saved { at: now, upto: Some(top), ..Saved::default() });
+        // Une heure ou un rang impossible ne vaut pas mieux qu'un fichier illisible.
+        let usable = |s: &Saved| sane(s.at) && s.upto.is_none_or(sane);
+        let read = |text: &str| serde_json::from_str(text).ok().filter(usable).ok_or("Le fichier de tes kamas en banque est abîmé.".to_string());
+        let loaded = files::load(&path, read);
+        let mut saved = loaded.value.map(Saved::possible).unwrap_or(Saved { at: now, upto: Some(top), ..Saved::default() });
         // Une ancienne version ne comptait que par l'heure.
         let old = saved.upto.unwrap_or(saved.at.min(top));
         saved.upto = Some(old);
@@ -180,16 +184,18 @@ impl Vault {
     /// Le joueur a tout retiré. `here` : personnages concernés.
     pub fn empty(&mut self, heard: Heard, here: impl Fn(&str) -> bool, now: i64) -> Result<(), String> {
         self.follow(heard, now)?;
+        let mut next = self.saved.clone();
         // Ce qui vient de bouger est compté, pour ne pas revenir.
-        self.saved.run(heard, now, |_| true);
+        next.run(heard, now, |_| true);
         // Un rang à lui : les relevés d'avant ne changent pas.
-        let rank = self.saved.upto() + 1;
-        self.saved.upto = Some(rank);
-        let (gone, left) = std::mem::take(&mut self.saved.amounts).into_iter().partition(|(name, _)| here(name));
-        (self.saved.amounts, self.emptied) = (left, Some((gone, rank)));
-        for out in self.saved.outs.iter_mut().filter(|o| o.banked == Some(true) && o.until.is_none() && here(&o.name)) {
+        let rank = next.upto() + 1;
+        next.upto = Some(rank);
+        let (gone, left) = std::mem::take(&mut next.amounts).into_iter().partition(|(name, _)| here(name));
+        next.amounts = left;
+        for out in next.outs.iter_mut().filter(|o| o.banked == Some(true) && o.until.is_none() && here(&o.name)) {
             out.until = Some(rank);
         }
+        (self.saved, self.emptied) = (next, Some((gone, rank)));
         self.save()
     }
 
@@ -229,16 +235,18 @@ impl Vault {
 
     /// Ce que chaque personnage a sans doute en banque.
     pub fn follow(&mut self, heard: Heard, now: i64) -> Result<Banks, String> {
-        let before = self.saved.clone();
+        // À part : une erreur en route ne laisse rien à moitié compté.
+        let mut next = self.saved.clone();
         // L'horloge du PC a pu reculer.
-        self.saved.at = self.saved.at.min(now);
+        next.at = next.at.min(now);
         if (now - self.mark.1).abs() >= SETTLED {
             self.old = self.mark.0;
             self.mark = (heard.moves.iter().map(|m| m.n).max().unwrap_or(self.old).max(self.old), now);
         }
         let old = self.old;
         // Une heure encore à venir ne dit pas depuis quand ce mouvement est là : son rang, si.
-        self.saved.run(heard, now - SETTLED, |m| m.at <= now - SETTLED || m.at > now && m.n <= old);
+        next.run(heard, now - SETTLED, |m| m.at <= now - SETTLED || m.at > now && m.n <= old);
+        let before = std::mem::replace(&mut self.saved, next);
         if self.saved != (Saved { at: self.saved.at, ..before }) || (self.saved.at - self.written).abs() > REWRITTEN {
             self.save()?;
             self.written = self.saved.at;
@@ -261,7 +269,18 @@ impl Vault {
     }
 }
 
+/// Un nombre d'un fichier abîmé ferait déborder les calculs.
+fn sane(at: i64) -> bool {
+    at.unsigned_abs() < MOST
+}
+
 impl Saved {
+    fn possible(mut self) -> Self {
+        self.amounts.retain(|_, n| *n < MOST);
+        self.outs.retain(|o| o.amount < MOST && [o.at, o.n, o.until.unwrap_or(0)].into_iter().all(sane));
+        self
+    }
+
     fn upto(&self) -> i64 {
         self.upto.unwrap_or(self.at)
     }

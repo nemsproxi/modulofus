@@ -9,13 +9,12 @@ use modulofus_core::deals::Market;
 use modulofus_core::demand::Demands;
 use modulofus_core::desk::{Desk, DeskChange, Repeat};
 use modulofus_core::fair::{Board, Fair};
-use modulofus_core::fortune::{day, measure, Fortune, Known};
+use modulofus_core::fortune::{day, measure, Fortune, Known, Point};
 use modulofus_core::ganymede::Follower;
 use modulofus_core::gather::gather;
 use modulofus_core::geometry::{bring_back, free_place, Rect};
 use modulofus_core::import::{restore, Parts};
 use modulofus_core::moves::Moves;
-use modulofus_core::prices::MAX_PRICE;
 use modulofus_core::purse::{sold_between, Purse};
 use modulofus_core::relist;
 use modulofus_core::round::{just_bought, Buying, Checking, Round, Selling};
@@ -25,7 +24,7 @@ use modulofus_core::stash;
 use modulofus_core::stock::Stocks;
 use modulofus_core::todo::{rank, Offering, Sources};
 use modulofus_core::trades::{State, TradeChange, Trades};
-use modulofus_core::vault::Vault;
+use modulofus_core::vault::{Heard, Vault};
 use modulofus_core::watch::Watch;
 use modulofus_core::wire::{Listing, Stall, SALE_LASTS};
 use modulofus_core::workshop::{Change, Filter, IdeaFilter, Workshop};
@@ -316,18 +315,35 @@ fn kamas_banque_et_fortune_abimes() {
         purse.view(NOW, 3600);
         purse.since(NOW - DAY);
         purse.amounts();
-        purse.record(ME, 700, NOW).unwrap();
-        let mut vault = Vault::open(p, NOW);
-        let moves = purse.moves(vault.since());
-        let banked = vault.follow(trades.all(), &moves, NOW).unwrap();
-        let known = Known { kamas: Some(700), vault: banked.get(ME).copied().unwrap_or(0), ..Known::default() };
-        let points = BTreeMap::from([(ME.to_string(), measure(&shop, &known, NOW))]);
+        let had = purse.amounts().get(ME).map_or(0, |held| held.last);
+        purse.record(ME, had.saturating_sub(300_000) + 700, NOW).unwrap();
+        purse.paid(ME, 299_300, NOW).unwrap();
+        purse.paid(ME, u64::MAX, NOW).unwrap();
+        purse.record("Prune", u64::MAX, NOW).unwrap();
+        purse.record("Prune", 299_300, NOW).unwrap();
+        let mut vault = Vault::open(p, NOW, purse.top()).0;
         let mut fortune = Fortune::open(p).0;
-        fortune.view(&points, |_| true, NOW, 3600);
-        fortune.record(day(NOW, 3600), &points).unwrap();
+        // Tout de suite, plus tard, et avec une horloge folle.
+        for now in [NOW, NOW + 500, NOW + 1000, 0, NOW + 9 * DAY] {
+            purse.reach(vault.rank());
+            let moves = purse.moves(vault.since());
+            let heard = Heard { trades: trades.all(), moves: &moves, homes: &BTreeMap::new() };
+            let banks = vault.follow(heard, now).unwrap();
+            let known = Known { kamas: Some(700), vault: banks.by.get(ME).copied().unwrap_or_default(), ..Known::default() };
+            let points = BTreeMap::from([(ME.to_string(), Point { n: purse.top(), ..measure(&shop, &known, now) })]);
+            fortune.view(&points, &banks.outs, |_| true, now, 3600);
+            fortune.record(day(now, 3600), &points).unwrap();
+            for ask in &banks.asks {
+                vault.settle(ask.n, Some(true)).unwrap();
+            }
+            if now == NOW + 1000 {
+                vault.empty(heard, |_| true, now).unwrap();
+                vault.refill().unwrap();
+            }
+        }
         sold_between(trades.all(), 0, NOW);
     };
-    for (kamas, back) in [(500, 9), (800, 3), (650, 1), (900, 0)] {
+    for (kamas, back) in [(900_000, 9), (5_800_000, 3), (650, 1), (900_000, 0)] {
         Purse::open(p, NOW - back * DAY, 3600).record(ME, kamas, NOW - back * DAY).unwrap();
         show(p);
     }
@@ -336,7 +352,7 @@ fn kamas_banque_et_fortune_abimes() {
     for turn in 0..times(300) {
         names.iter().zip(&files).for_each(|(name, text)| std::fs::write(p.join(name), text).unwrap());
         let bad = turn % names.len();
-        std::fs::write(p.join(names[bad]), damage(&files[bad], &mut d, MAX_PRICE)).unwrap();
+        std::fs::write(p.join(names[bad]), damage(&files[bad], &mut d, u64::MAX)).unwrap();
         show(p);
     }
     assert!(trades.all().iter().all(|t| t.state != State::Sold));
