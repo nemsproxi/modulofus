@@ -138,7 +138,7 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
     steps.extend(craft);
 
     // Un équipement pas cher a surtout de mauvais jets.
-    let cheap = from.signals.iter().filter(|s| !s.shared && !s.item.equipment).filter_map(|s| Some((&s.item, s.price, s.usual?, u64::from(s.lot), s.usual?.checked_sub(s.price)?)));
+    let cheap = from.signals.iter().filter(|s| !s.shared && !s.item.equipment).filter_map(|s| Some((&s.item, s.price, s.usual?, u64::from(s.lot), tax(s.usual?).checked_sub(s.price)?)));
     let stock = from.moves.iter().filter(|m| !m.up).map(|m| (&m.item, m.price, m.usual, m.count, m.stake));
     let buys = cheap.chain(stock).filter(|(item, ..)| !stuck.contains(&item.id) && !used.contains(&item.id));
     steps.extend(buys.map(|(item, price, usual, count, gain)| {
@@ -333,6 +333,18 @@ mod tests {
             b.shop.set_stock(item, 0);
             assert_eq!(b.rank()[0].value, None);
         }
+    }
+    #[test]
+    fn un_achat_a_revendre_paie_la_taxe() {
+        let mut b = Bench::new();
+        b.cheap(b.iron, false);
+        assert_eq!(b.rank()[0].value, Some(19_200));
+        // Sous le prix choisi par le joueur, mais la taxe prend plus que l'écart.
+        b.signals[0].price = 39_000;
+        b.signals[0].goal = Some(39_500);
+        assert_eq!(b.rank().iter().map(|s| s.value).collect::<Vec<_>>(), []);
+        b.moved(b.iron, false);
+        assert_eq!(b.rank()[0].value, Some(10_000), "un ingrédient n'est pas revendu");
     }
     #[test]
     fn l_offrande_du_jour_compte_ce_qui_manque() {
