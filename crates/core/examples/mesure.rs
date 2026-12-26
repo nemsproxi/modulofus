@@ -2,14 +2,24 @@
 //! `cargo run --release -p modulofus-core --example mesure [mots du nom]`
 //! La dernière colonne résume le résultat : elle ne doit pas bouger quand un calcul est seulement accéléré.
 
+use modulofus_core::away::Away;
+use modulofus_core::batch::batch;
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::crush::{Crusher, Own};
 use modulofus_core::deals::Market;
 use modulofus_core::demand::Demands;
-use modulofus_core::fortune::{measure, Known};
-use modulofus_core::round::{Buying, Round};
+use modulofus_core::desk::Desk;
+use modulofus_core::fortune::{measure, Fortune, Known};
+use modulofus_core::gather::gather;
+use modulofus_core::moves::Moves;
+use modulofus_core::purse::Purse;
+use modulofus_core::round::{Buying, Checking, Round};
 use modulofus_core::screen::{identify, Image};
+use modulofus_core::shared::Shared;
+use modulofus_core::stock::{Place, Stocks};
+use modulofus_core::todo::{rank, Sources};
 use modulofus_core::trades::{State, Trade, Trades};
+use modulofus_core::vault::{self, Vault};
 use modulofus_core::watch::Watch;
 use modulofus_core::wire::Stall;
 use modulofus_core::workshop::{Change, Filter, GoalChange, IdeaFilter, Workshop};
@@ -145,6 +155,13 @@ fn main() {
     for i in 0..40 {
         market.set(WORLD, gear[i * 13], (0..60).map(|j| Stall { price: 5000 + j * 91, effects: vec![(118, 10 + j as u32 % 20), (125, 30)] }).collect(), NOW);
     }
+    bench.run("lancement : tous les autres fichiers", || {
+        let (a, b, c) = (Desk::open(dir), Trades::open(dir), Crusher::open(dir));
+        let (d, e, f) = (Away::open(dir), Watch::open(dir), Moves::open(dir));
+        let (g, h, i) = (Stocks::open(dir), Purse::open(dir, NOW, 0), Fortune::open(dir));
+        let j = (Vault::open(dir, NOW), Shared::open(dir));
+        std::mem::size_of_val(&(a, b, c, d, e, f, g, h, i, j)) > 0
+    });
     let near = |_: &str| true;
     let demands = Demands::read(book.all(), NOW);
 
@@ -167,6 +184,43 @@ fn main() {
     bench.run("objets suivis : classement", || shop.ranking(NOW));
     bench.run("prix à revoir", || shop.review(&[], NOW));
     bench.run("liste de courses", || shop.shopping(NOW));
+    // Ce que « Que faire maintenant » et ses voisins demandent à chaque annonce, tant que leur fenêtre se voit.
+    // Une soirée en HDV : le stock vient d'être vu, un objet sur trois bien plus cher que d'habitude.
+    for (i, id) in shop.prefs().stock.keys().copied().collect::<Vec<_>>().into_iter().step_by(5).enumerate() {
+        for o in shop.offers(id) {
+            shop.set_price(id, o.lot, Some(if i % 3 == 0 { o.price * 14 / 10 } else { o.price }), NOW - 600).unwrap();
+        }
+    }
+    for id in shop.prefs().followed.clone() {
+        for o in shop.offers(id) {
+            shop.set_price(id, o.lot, Some(o.price * 6 / 10), NOW - 500).unwrap();
+        }
+    }
+    bench.run("objets suivis : signaux du soir", || watch.look(&shop, book.all(), false, NOW));
+    let mut moves = Moves::open(dir);
+    let spare = |id: ItemId| shop.prefs().stock.get(&id).copied().unwrap_or(0);
+    bench.run("prix qui bougent", || moves.look(&shop, book.all(), spare, false, NOW));
+    bench.run("prix qui bougent : prix moyens reçus", || moves.note(&shop, book.all(), NOW));
+    let ready = IdeaFilter { ready: true, ..IdeaFilter::default() };
+    let review = relist::whole(&shop, book.all(), 70, NOW).lines;
+    let (swings, signals) = (moves.look(&shop, book.all(), spare, false, NOW), watch.look(&shop, book.all(), false, NOW));
+    let ideas = shop.ideas(&ready, |i| mill.sure(&shop, i, NOW), &demands, NOW);
+    bench.run("crafts faisables avec le stock", || shop.ideas(&ready, |i| mill.sure(&shop, i, NOW), &demands, NOW));
+    bench.run("que faire maintenant", || rank(&shop, &Sources { review: &review, moves: &swings, ideas: &ideas, signals: &signals, offering: None }, NOW));
+    bench.run("fournée du jour", || batch(&shop, book.all(), &demands, Some(5_000_000), NOW));
+    let places = |id: ItemId| ["Kiwi-Bleu", "Prune", "Mangue"].iter().enumerate().map(|(i, name)| Place { name: name.to_string(), bank: i == 1, count: u64::from(id) % 7 + i as u64 }).collect();
+    bench.run("courses : à rassembler", || gather(&shop, places, &near, NOW));
+    let best: Vec<ItemId> = ideas.iter().map(|i| i.item.id).chain(shop.prefs().followed.clone()).collect();
+    let mut checking = Round::Check(Checking::start(&shop, &best, NOW - DAY));
+    bench.run("tournée de prix : un pas", || { checking.settle(&shop, |_, _| 1); checking.first(&shop, NOW) });
+    let mut away = Away::open(dir);
+    away.heard("Kiwi-Bleu", true, book.all(), NOW - 60 * DAY);
+    away.heard("Kiwi-Bleu", true, book.all(), NOW - 1);
+    bench.run("pendant ton absence : bilan", || away.view(book.all()));
+    bench.run("pendant ton absence : un message du jeu", || away.heard("Kiwi-Bleu", true, book.all(), NOW));
+    let mut vault = Vault::open(dir, NOW - 40 * DAY);
+    let taken: Vec<vault::Move> = (0..400).map(|i| vault::Move { name: "Kiwi-Bleu".into(), at: NOW - 40 * DAY + i * 8000, change: 1000 - i * 3, cut: false }).collect();
+    bench.run("ventes en banque", || vault.follow(book.all(), &taken, NOW).unwrap());
     let mut round = Round::Buy(Buying::start(&shop, NOW));
     bench.run("tournée : un pas", || { round.settle(&shop, |_, _| 1); round.first(&shop, NOW) });
     bench.run("tournée : la liste", || round.legs(&shop, NOW));

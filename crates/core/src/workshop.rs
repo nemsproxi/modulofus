@@ -968,6 +968,12 @@ impl Workshop {
     pub fn ideas(&self, filter: &IdeaFilter, crush: impl Fn(ItemId) -> Option<(u64, Coef)>, demands: &Demands, now: i64) -> Vec<Idea> {
         let calc = self.calc();
         let idea = |recipe: &Recipe| {
+            // Le plus rapide d'abord : presque aucune recette n'a tous ses ingrédients en stock.
+            let has = |(i, n): &(ItemId, u64)| self.prefs.stock.get(i).copied().unwrap_or(0) / (*n).max(1);
+            let ready = recipe.ingredients.iter().map(has).min().unwrap_or(0);
+            if filter.ready && ready == 0 {
+                return None;
+            }
             let makes = self.makes(recipe.item);
             let (offer, average) = self.unit_price(recipe.item)?;
             if average && filter.real {
@@ -982,11 +988,6 @@ impl Workshop {
             let cost = calc.craft(recipe.item, makes).filter(Cost::complete)?;
             let profit = income as i64 - cost.total as i64;
             if profit <= 0 {
-                return None;
-            }
-            let has = |(i, n): &(ItemId, u64)| self.prefs.stock.get(i).copied().unwrap_or(0) / (*n).max(1);
-            let ready = recipe.ingredients.iter().map(has).min().unwrap_or(0);
-            if filter.ready && ready == 0 {
                 return None;
             }
             let outlay = calc.craft_from(recipe.item, makes, &self.prefs.stock)?;
