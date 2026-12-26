@@ -282,10 +282,12 @@ impl Saved {
     }
 
     /// Le reste d'un gros retrait vide la banque d'un autre personnage du même serveur : ceux d'un même compte la partagent. D'un
-    /// serveur à l'autre, ou si l'un des deux n'est pas connu, rien ne passe.
+    /// serveur à l'autre, rien ne passe. Si l'un des deux n'est pas connu, seulement les kamas des ventes : mieux vaut les oublier que
+    /// les compter deux fois.
     fn take(&mut self, name: &str, amount: u64, at: i64, homes: &BTreeMap<String, World>) {
         let home = |who: &str| homes.get(who).filter(|world| **world > 0);
         let near = |who: &str| who == name || home(who).is_some() && home(who) == home(name);
+        let apart = |who: &str| home(who).is_some() && home(name).is_some() && home(who) != home(name);
         let mut lots: Vec<usize> = (0..self.outs.len()).filter(|i| self.outs[*i].until.is_none() && near(&self.outs[*i].name)).collect();
         // Ses dépôts d'abord, puis ceux que le joueur a confirmés, puis les derniers.
         lots.sort_by_key(|i| (self.outs[*i].name != name, !self.outs[*i].banked, Reverse(*i)));
@@ -298,7 +300,7 @@ impl Saved {
             let part = left.min(*own);
             (*own, left) = (*own - part, left - part);
         }
-        for (_, other) in self.amounts.iter_mut().filter(|(who, n)| who.as_str() != name && near(who) && **n > 0) {
+        for (_, other) in self.amounts.iter_mut().filter(|(who, n)| who.as_str() != name && !apart(who) && **n > 0) {
             if left >= *other {
                 left -= std::mem::take(other);
             }
@@ -553,6 +555,7 @@ mod tests {
         b.homes.clear();
         b.kamas("Prune", 9_000_000, NOW + 2000);
         assert_eq!(b.put(NOW + 3000), [0, 8_000_000], "serveurs pas connus");
+        assert_eq!(b.banks(NOW + 3000)["Mangue"].sales, 0, "les kamas des ventes, eux, sont peut-être ceux que Prune a retirés");
         b.kamas("Mangue", 8_000_000, NOW + 4000);
         assert_eq!(b.put(NOW + 5000), [0, 0], "elle-même, si");
     }
