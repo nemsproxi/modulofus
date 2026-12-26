@@ -13,6 +13,7 @@ use modulofus_core::attempts::{Attempts, Cause, Glimpse, Path, Stop};
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::demand::{Demand, Demands};
 use modulofus_core::fair::{self, Board, Fair};
+use modulofus_core::mishap::{attempt, forever};
 use modulofus_core::paste::{Follow, Step, Tables, GIVE_UP};
 use modulofus_core::round::Price;
 use modulofus_core::screen::Image;
@@ -156,12 +157,16 @@ pub fn watch(handle: AppHandle) {
             handle, app, reader, catalog: Catalog::shared(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
             held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, place: None, arrived: false, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
-        loop {
-            let wait = desk.turn();
+        forever(|| {
+            let wait = attempt(|| desk.turn()).unwrap_or_else(|| {
+                // Le prix de l'objet d'avant ne doit pas rester à coller.
+                attempt(|| desk.leave());
+                Duration::from_secs(1)
+            });
             let shown = desk.view.as_ref().and_then(|v| v.seen).map(|c| c.item);
             lock(&desk.handle.state::<Copying>().price).shown = shown;
             thread::sleep(wait);
-        }
+        });
     });
 }
 

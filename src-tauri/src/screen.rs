@@ -8,6 +8,7 @@ use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::accounts::WindowId;
 use modulofus_core::catalog::Catalog;
+use modulofus_core::mishap::attempt;
 use modulofus_core::round::just_bought;
 use modulofus_core::screen::{self, agree, chat_areas, confirmed, list_area, market_area, pointed, read_chat, sentence, ChatTrade, Image, Kind, Line, Pinned, Seen};
 use modulofus_core::sell;
@@ -265,13 +266,15 @@ impl Hover {
             } else if tries < 4 {
                 // L'infobulle peut mettre un moment à apparaître : quelques essais, puis plus rien tant que rien ne bouge.
                 if since.elapsed() > STILL * (1 + 3 * tries) {
-                    tries = if self.look((id, &name), at, true) { 4 } else { tries + 1 };
+                    // Une erreur ne se retente pas sur la même image.
+                    let sure = attempt(|| self.look((id, &name), at, true)).unwrap_or(true);
+                    tries = if sure { 4 } else { tries + 1 };
                 }
             } else if self.shown.is_some() && since.elapsed() > Duration::from_millis(1500) {
                 // Souris immobile : l'infobulle est peut-être refermée.
                 since = Instant::now();
                 if !self.stays(id) {
-                    self.look((id, &name), at, false);
+                    attempt(|| self.look((id, &name), at, false));
                 }
             }
         }
@@ -372,7 +375,7 @@ impl Scan {
             }
             let Some((id, name)) = self.watcher.account() else { continue };
             let start = Instant::now();
-            let pending = self.look(id, &name);
+            let pending = attempt(|| self.look(id, &name)).unwrap_or(false);
             // Jamais plus d'un quart du temps d'un cœur du processeur, un peu plus quand un prix attend sa confirmation. Écouté,
             // le jeu donne lui-même les prix et les achats : l'écran ne fait que compléter, deux fois moins souvent.
             let (times, least) = if self.watcher.handle.state::<Net>().hears() { (7, 1500) } else { (3, 700) };

@@ -1,6 +1,7 @@
 //! Module Prix partagés : envoie ses relevés d'HDV et reçoit ceux des autres joueurs. Le tri est dans `modulofus_core::shared`.
 
 use crate::workshop::{now, Shop};
+use modulofus_core::mishap::forever;
 use modulofus_core::prices::Reading;
 use modulofus_core::settings::ModuleId;
 use modulofus_core::shared::{Shared, Summary, FRESH};
@@ -94,7 +95,7 @@ pub fn watch(handle: AppHandle) {
     *lock(&handle.state::<Sharing>().ask) = Some(ask);
     std::thread::spawn(move || {
         let mut was = false;
-        loop {
+        forever(|| {
             let enabled = handle.state::<Arc<App>>().settings().panels[&ModuleId::Share].enabled;
             let result = if enabled { exchange(&handle) } else { Ok(false) };
             let changed = {
@@ -117,7 +118,7 @@ pub fn watch(handle: AppHandle) {
                     break;
                 }
             }
-        }
+        });
     });
 }
 

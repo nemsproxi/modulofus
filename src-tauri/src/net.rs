@@ -11,6 +11,7 @@ use crate::workshop::{now, Shop};
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::fair::{self, Bags, Board};
 use modulofus_core::grasp::{self, Review};
+use modulofus_core::mishap::{attempt, forever};
 use crate::copy::Copying;
 use modulofus_core::paste::Sheets;
 use modulofus_core::sell::{Key, Mine, Sheet};
@@ -199,7 +200,7 @@ pub async fn net_status(net: State<'_, Net>) -> Result<Status, String> {
 
 pub fn watch(handle: AppHandle) {
     let names = Arc::default();
-    thread::spawn(move || loop {
+    thread::spawn(move || forever(|| {
         let app = handle.state::<Arc<App>>().inner().clone();
         let enabled = || app.settings().panels[&ModuleId::Network].enabled;
         let phase = |phase: Phase, error: Option<String>| {
@@ -235,17 +236,17 @@ pub fn watch(handle: AppHandle) {
                     let mut checked = start;
                     loop {
                         match segments.recv_timeout(CHECK) {
-                            Ok(segment) => desk.hear(&segment),
+                            Ok(segment) => desk.safely(|desk| desk.hear(&segment)),
                             Err(RecvTimeoutError::Timeout) => {}
                             Err(RecvTimeoutError::Disconnected) => break,
                         }
-                        desk.late(start.elapsed().as_millis() as u64);
+                        desk.safely(|desk| desk.late(start.elapsed().as_millis() as u64));
                         // Pas à chaque paquet : ils arrivent par dizaines, et le prix de l'objet cliqué est peut-être dans le suivant.
                         if checked.elapsed() < CHECK {
                             continue;
                         }
                         checked = Instant::now();
-                        desk.moved();
+                        desk.safely(Desk::moved);
                         if !enabled() {
                             break;
                         }
@@ -262,7 +263,7 @@ pub fn watch(handle: AppHandle) {
             }
         }
         thread::sleep(Duration::from_secs(2));
-    });
+    }));
 }
 
 /// HDV d'un personnage. Vide si l'un des deux est inconnu : on ne mélange pas les ventes de deux comptes.
@@ -286,6 +287,24 @@ struct Desk {
 }
 
 impl Desk {
+    /// Une erreur n'arrête que cet événement. Ce qui était suivi d'un message à l'autre peut être faux : tout est repris de zéro,
+    /// comme quand un morceau du trafic s'est perdu.
+    fn safely(&mut self, work: impl FnOnce(&mut Self)) {
+        if attempt(|| work(self)).is_none() {
+            self.talks.clear();
+            self.forget();
+        }
+    }
+
+    /// Un lot a pu être repris sans qu'on le sache.
+    fn forget(&mut self) {
+        self.followed.clear();
+        let net = self.handle.state::<Net>();
+        let mut heard = lock(&net.heard);
+        heard.sales.clear();
+        heard.bags.clear();
+    }
+
     fn hear(&mut self, segment: &Segment) {
         if segment.start {
             // Nouvelle connexion : peut-être un autre personnage.
@@ -320,19 +339,11 @@ impl Desk {
     fn late(&mut self, ms: u64) {
         let ports: Vec<u16> = self.talks.keys().copied().collect();
         for port in ports {
-            let events = {
-                let Some(talk) = self.talks.get_mut(&port) else { continue };
-                let events = talk.late(ms, &self.catalog);
-                if talk.lost() {
-                    // Un lot a pu être repris sans qu'on le sache.
-                    self.followed.clear();
-                    let net = self.handle.state::<Net>();
-                    let mut heard = lock(&net.heard);
-                    heard.sales.clear();
-                    heard.bags.clear();
-                }
-                events
-            };
+            let Some(talk) = self.talks.get_mut(&port) else { continue };
+            let events = talk.late(ms, &self.catalog);
+            if talk.lost() {
+                self.forget();
+            }
             self.handle_all(port, events, false);
         }
         let deaf = match grasp::review(&mut self.talks, ms) {

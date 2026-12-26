@@ -8,6 +8,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{self, now, Shop};
 use modulofus_core::catalog::ItemId;
+use modulofus_core::mishap::{attempt, forever};
 use modulofus_core::round::{Buying, Checking, Clip, Leg, Purpose, Round, Selling};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stash::{self, Row};
@@ -346,9 +347,18 @@ fn step(handle: &AppHandle) -> bool {
 }
 
 pub fn watch(handle: AppHandle) {
-    thread::spawn(move || loop {
-        follow(&handle);
-        let on = step(&handle);
-        thread::sleep(Duration::from_millis(if on { 100 } else { 300 }));
-    });
+    thread::spawn(move || forever(|| {
+        let on = attempt(|| {
+            follow(&handle);
+            step(&handle)
+        });
+        if on.is_none() {
+            // Reprise telle quelle, la tournée retomberait sur la même erreur.
+            let turn = std::mem::take(&mut *lock(&handle.state::<Rounds>().0));
+            if turn.round.is_some() {
+                let _ = handle.emit("workshop", ());
+            }
+        }
+        thread::sleep(Duration::from_millis(if on == Some(true) { 100 } else { 300 }));
+    }));
 }

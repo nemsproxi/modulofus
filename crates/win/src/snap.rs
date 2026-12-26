@@ -3,6 +3,7 @@
 use crate::game::{hwnd, screens};
 use modulofus_core::accounts::WindowId;
 use modulofus_core::geometry::{attached_group, snap, Rect};
+use modulofus_core::mishap::attempt;
 use std::sync::Mutex;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -127,8 +128,9 @@ fn moving(id: WindowId, proposed: &mut RECT) -> bool {
 unsafe extern "system" fn on_message(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     let id = h.0 as WindowId;
     match msg {
-        WM_ENTERSIZEMOVE => begin(id),
-        WM_MOVING if moving(id, &mut *(lp.0 as *mut RECT)) => return LRESULT(1),
+        // Une erreur ne peut pas traverser Windows sans fermer l'appli.
+        WM_ENTERSIZEMOVE => drop(attempt(|| begin(id))),
+        WM_MOVING if attempt(|| moving(id, &mut *(lp.0 as *mut RECT))) == Some(true) => return LRESULT(1),
         WM_EXITSIZEMOVE => shared().drag = None,
         WM_NCDESTROY => {
             shared().windows.retain(|(other, _)| *other != id);

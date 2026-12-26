@@ -52,13 +52,28 @@ export const inTauri = '__TAURI_INTERNALS__' in window
 export const pending = { count: 0, changed: () => {} }
 const QUIET = ['fit', 'capture_trigger']
 
+/** Demandes sans réponse, et de quoi les abandonner. */
+const waiting = new Set<(why: string) => void>()
+/** Une erreur a arrêté le moteur en route : la demande touchée ne répondra jamais. Laquelle, rien ne le dit : celles qui
+ *  attendent encore un moment après sont abandonnées. */
+export function mishap() {
+  const old = [...waiting]
+  setTimeout(() => old.forEach((drop) => { if (waiting.has(drop)) drop("ModuloFus n'a pas pu répondre. Réessaie.") }), 2000)
+}
+
 export const backend = {
   invoke: async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     if (!inTauri) return undefined as T
     if (QUIET.includes(command)) return tauriInvoke<T>(command, args)
     const count = (n: number) => { pending.count += n; pending.changed() }
     count(1)
-    try { return await tauriInvoke<T>(command, args) } finally { count(-1) }
+    let drop = (_: string) => {}
+    try {
+      return await new Promise<T>((done, failed) => {
+        waiting.add((drop = failed))
+        tauriInvoke<T>(command, args).then(done, failed)
+      })
+    } finally { waiting.delete(drop); count(-1) }
   },
 }
 

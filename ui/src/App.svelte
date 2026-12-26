@@ -2,7 +2,7 @@
   import { listen } from '@tauri-apps/api/event'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { onMount, tick, untrack, type Component } from 'svelte'
-  import { backend, inTauri, pending, sample, type AppState, type ModuleId } from './api'
+  import { backend, inTauri, mishap, pending, sample, type AppState, type ModuleId } from './api'
   import GanymedeWatch from './lib/GanymedeWatch.svelte'
   import ModuleView from './lib/ModuleView.svelte'
   import { placeOf } from './lib/modules'
@@ -125,9 +125,10 @@
     const unlisten = inTauri ? listen<AppState>('state', (e) => (app = e.payload)) : null
     // Après l'abonnement, pour ne manquer aucun changement. Un état annoncé entre-temps est plus récent que cette réponse.
     void unlisten?.then(() => backend.invoke<AppState>('get_state')).then((s) => (app ??= s))
+    const unhurt = inTauri ? listen('mishap', mishap) : null
     const size = new ResizeObserver(fit)
     size.observe(page)
-    return () => { size.disconnect(); void asked?.then((stop) => stop()); void unlisten?.then((stop) => stop()) }
+    return () => { size.disconnect(); void unhurt?.then((stop) => stop()); void asked?.then((stop) => stop()); void unlisten?.then((stop) => stop()) }
   })
 </script>
 

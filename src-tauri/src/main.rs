@@ -42,31 +42,53 @@ mod watch;
 #[cfg(windows)]
 mod workshop;
 
+#[cfg(windows)]
+use modulofus_core::mishap;
+
 #[cfg(not(windows))]
 fn main() {
     eprintln!("ModuloFus fonctionne seulement sous Windows.");
 }
 
-/// Note l'erreur dans `%APPDATA%\\fr.modulofus.app\\erreurs.txt` et l'affiche, même sans interface.
+/// Note l'erreur dans `%APPDATA%\\fr.modulofus.app\\erreurs.txt`, et rend l'endroit.
+#[cfg(windows)]
+fn note(text: &str) -> Option<std::path::PathBuf> {
+    use std::io::Write;
+    let folder = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("fr.modulofus.app");
+    let _ = std::fs::create_dir_all(&folder);
+    let path = folder.join("erreurs.txt");
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
+    file.and_then(|mut f| writeln!(f, "{text}")).is_ok().then_some(path)
+}
+
+/// Note l'erreur et l'affiche, même sans interface.
 #[cfg(windows)]
 pub fn report(text: &str) {
-    use std::io::Write;
-    let mut place = String::new();
-    if let Some(folder) = std::env::var_os("APPDATA").map(|d| std::path::Path::new(&d).join("fr.modulofus.app")) {
-        let _ = std::fs::create_dir_all(&folder);
-        let path = folder.join("erreurs.txt");
-        let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
-        if file.and_then(|mut f| writeln!(f, "{text}")).is_ok() {
-            place = format!("\n\nNoté dans : {}", path.display());
-        }
-    }
+    let place = note(text).map(|path| format!("\n\nNoté dans : {}", path.display())).unwrap_or_default();
     modulofus_win::game::alert(&format!("{text}{place}"));
+}
+
+/// Seule une erreur qui ferme l'appli est montrée : les autres n'arrêtent que ce qu'elles touchent, et sont seulement notées.
+#[cfg(windows)]
+fn listen_to_panics() {
+    let main = std::thread::current().id();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = format!("ModuloFus a rencontré une erreur : {info}");
+        // Une erreur qui traverse Windows ferme l'appli, quel que soit le fil.
+        let fatal = std::thread::current().id() == main && !mishap::caught() || text.contains("cannot unwind");
+        let place = info.location().map(|l| l.to_string()).unwrap_or_default();
+        if fatal && mishap::first_time("fatale") {
+            report(&text);
+        } else if mishap::first_time(&place) {
+            note(&text);
+        }
+    }));
 }
 
 #[cfg(windows)]
 fn main() {
     start::mark("programme");
-    std::panic::set_hook(Box::new(|info| report(&format!("ModuloFus a rencontré une erreur : {info}"))));
+    listen_to_panics();
     use modulofus_win::engine::{App, AppState, Ui};
     use std::sync::Arc;
     use tauri::{AppHandle, Emitter, Manager};
@@ -89,7 +111,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|handle, _, _| {
             if let Some(app) = handle.try_state::<Arc<App>>() {
-                tray::open_launcher(handle, &app);
+                mishap::attempt(|| tray::open_launcher(handle, &app));
             }
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -282,11 +304,15 @@ fn main() {
                 // Absente ou déplacée : son module le dira quand on voudra l'ouvrir.
                 let _ = app.companion_open();
             }
-            std::thread::spawn(move || loop {
+            std::thread::spawn(move || mishap::forever(|| {
                 std::thread::sleep(std::time::Duration::from_secs(2));
+                if mishap::news() {
+                    // Une demande arrêtée en route ne répondra jamais : les fenêtres cessent de l'attendre.
+                    let _ = handle.emit("mishap", ());
+                }
                 panels::rescue(&handle, &app);
                 start::settle(&folder);
-            });
+            }));
             start::mark("tout");
             Ok(())
         })
@@ -300,9 +326,9 @@ fn main() {
             tauri::RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
             tauri::RunEvent::Exit => {
                 if let Some(app) = handle.try_state::<Arc<App>>() {
-                    app.save();
-                    app.release_companion();
-                    update::on_quit(handle, &app);
+                    mishap::attempt(|| app.save());
+                    mishap::attempt(|| app.release_companion());
+                    mishap::attempt(|| update::on_quit(handle, &app));
                 }
             }
             _ => {}

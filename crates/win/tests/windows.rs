@@ -130,6 +130,25 @@ fn crochet_voit_les_touches_et_les_clics_simules() {
     drop(hooks);
 }
 
+/// Une erreur dans ModuloFus ne ferme pas l'appli au milieu d'un appui : la touche suit son chemin, et la suivante est entendue.
+#[test]
+fn crochet_survit_a_une_erreur() {
+    let _g = start();
+    let (tx, rx) = mpsc::channel::<bool>();
+    let hooks = hook::Hooks::start(false, move |e| {
+        tx.send(e.down).unwrap();
+        assert!(!e.down, "erreur voulue par ce test");
+        false
+    })
+    .unwrap();
+    let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0x77), dwFlags: flags, ..Default::default() } } };
+    for _ in 0..2 {
+        unsafe { SendInput(&[key(Default::default()), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
+        assert_eq!([(); 2].map(|_| rx.recv_timeout(Duration::from_secs(3)).unwrap()), [true, false]);
+    }
+    drop(hooks);
+}
+
 fn move_cursor(x: i32, y: i32) {
     let mut p = POINT::default();
     unsafe { SetCursorPos(x, y).unwrap() };

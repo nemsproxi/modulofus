@@ -1,6 +1,7 @@
 //! Suit l'étape affichée dans Ganymède. La lecture est dans `modulofus_core::ganymede`.
 
 use modulofus_core::ganymede::{Follower, Step};
+use modulofus_core::mishap::forever;
 use modulofus_core::settings::ModuleId;
 use modulofus_win::engine::App;
 use std::path::PathBuf;
@@ -30,11 +31,11 @@ pub async fn copy_text(text: String) -> Result<(), String> {
 }
 
 pub fn watch(handle: AppHandle) {
-    std::thread::spawn(move || loop {
+    std::thread::spawn(move || forever(|| {
         let app = handle.state::<Arc<App>>().inner().clone();
         if app.settings().panels[&ModuleId::Ganymede].enabled && handle.state::<Guide>().lock().refresh() {
             let _ = handle.emit("workshop", ());
         }
         std::thread::sleep(Duration::from_millis(700));
-    });
+    }));
 }

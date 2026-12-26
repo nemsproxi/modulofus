@@ -1,6 +1,7 @@
 //! Icône près de l'horloge.
 
 use crate::panels;
+use modulofus_core::mishap::attempt;
 use modulofus_win::engine::App;
 use std::sync::Arc;
 use tauri::image::Image;
@@ -23,17 +24,17 @@ pub fn create(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<()> {
         .menu(&Menu::with_items(handle, &[&open, &stop, &quit])?)
         .show_menu_on_left_click(false)
         .on_menu_event(move |handle, event| match event.id().as_ref() {
-            "open" => open_launcher(handle, &menu_app),
-            "stop" => menu_app.set_repeat(false),
+            "open" => drop(attempt(|| open_launcher(handle, &menu_app))),
+            "stop" => drop(attempt(|| menu_app.set_repeat(false))),
             "quit" => {
-                menu_app.save();
+                attempt(|| menu_app.save());
                 handle.exit(0);
             }
             _ => {}
         })
         .on_tray_icon_event(move |icon, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                open_launcher(icon.app_handle(), &icon_app);
+                attempt(|| open_launcher(icon.app_handle(), &icon_app));
             }
         })
         .build(handle)?;

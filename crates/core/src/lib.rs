@@ -40,3 +40,4 @@ pub mod away;
 pub mod moves;
 pub mod todo;
 pub mod naps;
+pub mod mishap;

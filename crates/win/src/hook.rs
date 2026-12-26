@@ -2,6 +2,7 @@
 
 use crate::game;
 use modulofus_core::input::{InputEvent, MouseButton, Trigger};
+use modulofus_core::mishap::attempt;
 use std::{cell::RefCell, sync::mpsc, thread};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -73,8 +74,9 @@ impl Drop for Hooks {
     }
 }
 
+/// Une erreur ne peut pas traverser Windows sans fermer l'appli : l'événement suit alors son chemin.
 fn swallow(event: &InputEvent) -> bool {
-    CALLBACK.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.as_mut().map(|f| f(event))).unwrap_or(false))
+    attempt(|| CALLBACK.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.as_mut().map(|f| f(event))))).flatten().unwrap_or(false)
 }
 
 unsafe extern "system" fn on_mouse(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {

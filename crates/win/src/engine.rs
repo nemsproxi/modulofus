@@ -7,6 +7,7 @@ use modulofus_core::accounts::{
 use modulofus_core::catalog::GAME_VERSION;
 use modulofus_core::geometry::{self, bring_back, Layout, Rect};
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
+use modulofus_core::mishap::{attempt, forever};
 use modulofus_core::repeat::{same_shape, targets, Client};
 use modulofus_core::settings::{self, ClickMethod, ModuleId, Settings};
 use serde::Serialize;
@@ -218,16 +219,20 @@ impl App {
         let worker = app.clone();
         thread::spawn(move || {
             for job in todo {
-                worker.work(job);
+                if attempt(|| worker.work(job)).is_none() {
+                    // Arrêté en pleine répétition : sinon plus aucun clic du joueur ne serait suivi.
+                    worker.busy.store(false, Ordering::Relaxed);
+                }
             }
         });
         let watcher = app.clone();
-        thread::spawn(move || loop {
+        thread::spawn(move || forever(|| {
+            // D'abord : une erreur dans la suite ne doit pas faire perdre les réglages.
+            watcher.save();
             watcher.refresh();
             watcher.refresh_companion();
-            watcher.save();
             thread::sleep(Duration::from_millis(500));
-        });
+        }));
         app.update_hooks();
         app
     }

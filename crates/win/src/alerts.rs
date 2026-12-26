@@ -2,6 +2,7 @@
 //! Windows l'annonce à qui le demande ; rien n'est lu dans le jeu.
 
 use modulofus_core::accounts::WindowId;
+use modulofus_core::mishap::attempt;
 use std::{cell::RefCell, thread};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -20,7 +21,8 @@ unsafe extern "system" fn on_message(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     CALLBACK.with(|c| {
         if let Some((shell, callback)) = c.borrow().as_ref() {
             if msg == *shell && wp.0 & 0xffff == FLASH {
-                callback(lp.0);
+                // Une erreur ne peut pas traverser Windows sans fermer l'appli.
+                attempt(|| callback(lp.0));
             }
         }
     });

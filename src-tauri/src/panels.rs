@@ -1,6 +1,7 @@
 //! Fenêtres de ModuloFus : la principale et une par module.
 
 use modulofus_core::geometry::{bring_back, free_place, player_screen, Rect};
+use modulofus_core::mishap::attempt;
 use modulofus_core::naps::Naps;
 use modulofus_core::settings::{ModuleId, PanelState, Settings};
 use modulofus_win::{engine::App, game, snap};
@@ -181,7 +182,7 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
             // Windows place une fenêtre réduite en (-32000, -32000) : on ne retient pas cet endroit.
-            if own.is_visible().unwrap_or(false) && !own.is_minimized().unwrap_or(true) {
+            attempt(|| if own.is_visible().unwrap_or(false) && !own.is_minimized().unwrap_or(true) {
                 if let Some(mut rect) = snap::rect(id) {
                     // Poussée par son tiroir, la fenêtre garde en mémoire la place choisie par le joueur.
                     if let Some((before, _)) = pushed().get(&name).filter(|(_, after)| *after == rect.x) {
@@ -193,11 +194,11 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
                         }
                     });
                 }
-            }
+            });
         }
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            hide(&own, &app);
+            attempt(|| hide(&own, &app));
         }
         _ => {}
     });
@@ -355,7 +356,7 @@ fn palette(handle: &AppHandle, app: &Arc<App>) -> tauri::Result<WebviewWindow> {
         }
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            hide(&own, &app);
+            attempt(|| hide(&own, &app));
         }
         _ => {}
     });

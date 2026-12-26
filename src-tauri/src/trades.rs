@@ -17,7 +17,13 @@ type Reply<T = ()> = Result<T, String>;
 
 impl Book {
     pub fn lock(&self) -> MutexGuard<'_, Trades> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.0.lock().unwrap_or_else(|e| {
+            // Une erreur a pu laisser un changement à moitié fait : il serait enregistré avec la vente suivante.
+            let mut book = e.into_inner();
+            book.reread();
+            self.0.clear_poison();
+            book
+        })
     }
 
     /// Journal du marché suivi : une vente faite sur un autre serveur de jeu ne se compare pas à ces prix.

@@ -95,6 +95,31 @@ test('un moteur lent se voit, pareil partout, sans clignoter pour une réponse r
   busy(0)
   await vi.waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull())
 })
+test('une demande arrêtée par une erreur du moteur finit par être abandonnée', async () => {
+  vi.useFakeTimers()
+  try {
+    const answers = new Map<string, (v: unknown) => void>()
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = { invoke: (c: string) => new Promise((r) => answers.set(c, r)) }
+    // Une autre copie, qui se croit dans Tauri.
+    vi.resetModules()
+    const api = await vi.importActual<typeof import('../api')>('../api')
+    const lost = expect(api.backend.invoke('craft_ranking')).rejects.toMatch(/Réessaie/)
+    const slow = api.backend.invoke('craft_ideas')
+    api.mishap()
+    const later = api.backend.invoke('craft_jobs')
+    answers.get('craft_ideas')!('répondu')
+    await vi.advanceTimersByTimeAsync(2100)
+    await lost
+    expect(await slow).toBe('répondu')
+    expect(api.pending.count, 'une demande faite après l’erreur attend toujours').toBe(1)
+    answers.get('craft_jobs')!('ok')
+    expect(await later).toBe('ok')
+    expect(api.pending.count).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+  }
+})
 test('les flèches passent d’un onglet à l’autre', async () => {
   invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
   const user = userEvent.setup()

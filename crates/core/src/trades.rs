@@ -266,6 +266,13 @@ impl Trades {
         (Self { list: loaded.value.unwrap_or_default(), path, writable: loaded.writable, noted: HashMap::new() }, loaded.warning)
     }
 
+    /// Revient à ce que dit le fichier, écrit à chaque changement.
+    pub fn reread(&mut self) {
+        if let Some(list) = files::read(&self.path).ok().and_then(|b| parse(&String::from_utf8(b).ok()?).ok()) {
+            self.list = list;
+        }
+    }
+
     pub fn all(&self) -> &[Trade] {
         &self.list
     }
@@ -638,6 +645,19 @@ mod tests {
         Sale { item: RING, quantity, price, line: String::new(), bought: false }
     }
 
+    #[test]
+    fn changement_arrete_en_route_puis_relu() {
+        let (mut t, _d) = book();
+        t.apply(list(500), 200, 10).unwrap();
+        let good = t.all().to_vec();
+        t.list.clear();
+        t.reread();
+        assert_eq!(t.all(), good);
+        // Un fichier illisible n'efface rien.
+        std::fs::write(&t.path, "[{").unwrap();
+        t.reread();
+        assert_eq!(t.all(), good);
+    }
     #[test]
     fn ventes_du_meme_serveur_seulement() {
         let (mut t, d) = book();

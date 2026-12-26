@@ -1,6 +1,7 @@
 //! Écoute passive du trafic de Dofus avec Npcap, le pilote qu'utilise aussi Wireshark. Rien n'est jamais envoyé.
 //! Npcap s'installe à part : sans lui, l'écoute est simplement indisponible.
 
+use modulofus_core::mishap::attempt;
 use modulofus_core::wire::{self, Segment};
 use std::collections::HashSet;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
@@ -160,7 +161,8 @@ impl Npcap {
                 match (self.next)(handle, &mut header, &mut data) {
                     1 => {
                         let packet = std::slice::from_raw_parts(data, (*header).kept as usize);
-                        if let Some(segment) = wire::segment(link, packet) {
+                        // Un paquet impossible ne doit pas rendre cette carte sourde.
+                        if let Some(segment) = attempt(|| wire::segment(link, packet)).flatten() {
                             if out.send(segment).is_err() {
                                 break;
                             }

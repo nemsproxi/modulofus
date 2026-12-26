@@ -1,5 +1,6 @@
 //! Vérifie, télécharge et installe les nouvelles versions, sans jamais interrompre une partie.
 
+use modulofus_core::mishap::forever;
 use modulofus_update::{self as server, Release, When};
 use modulofus_win::engine::{App, Update};
 use std::path::{Path, PathBuf};
@@ -32,12 +33,12 @@ pub fn start(handle: &AppHandle, app: &Arc<App>) {
     let (ask, asked) = mpsc::channel();
     handle.manage(Updater { ask, found: Mutex::new(None), ready: Mutex::new(None) });
     let (handle, app) = (handle.clone(), app.clone());
-    thread::spawn(move || loop {
+    thread::spawn(move || forever(|| {
         if let Err(reason) = check(&handle, &app) {
             app.set_update(Update::Failed { reason });
         }
         let _ = asked.recv_timeout(EVERY);
-    });
+    }));
 }
 
 fn check(handle: &AppHandle, app: &Arc<App>) -> Result<(), String> {
