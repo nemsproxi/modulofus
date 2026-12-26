@@ -69,8 +69,7 @@
   {#if s.auto && sold}<div class="mut">Vendu en HDV : {format(sold)}</div>{/if}
 {/snippet}
 
-<Frame title="Session" state={app} pinned={app.settings.panels.session.pinned}
-  help="Session : kamas portés, sans l'argent des ventes ni la banque. Fortune : kamas, objets et ventes en cours, après taxe, sans ce que tu portes. ≈ : des prix sont anciens ou inconnus. En pointillé : jours sans relevé.">
+{#snippet timing()}
   <form onsubmit={submit}>
     {#if open && auto}
       {let rate = $derived(perHour(0, won, now - open.startedAt))}
@@ -81,23 +80,31 @@
       {/each}
       {#if waiting.length}<p class="mut" title="Comptés dès leur prochain changement de kamas">Pas encore comptés : {waiting.join(', ')}</p>{/if}
       {@render sales(open)}
-      <button class="btn main">Terminer</button>
+      <button class="btn stop"><Icon name="stop" />Terminer</button>
     {:else if open}
       <p class="grand">{open.text || 'En cours'}<b class="num">{left(now - open.startedAt)}</b></p>
       <div class="fields one"><label>Kamas maintenant<input inputmode="decimal" autocomplete="off" aria-label="Kamas maintenant" bind:value={amount} /></label></div>
       <button class="btn main">Terminer</button>
     {:else}
-      <div class={['fields', { one: auto }]}>
-        <label>Activité<input autocomplete="off" aria-label="Activité" placeholder="facultatif" maxlength="200" bind:value={text} /></label>
-        {#if !auto}<label>Kamas au départ<input inputmode="decimal" autocomplete="off" aria-label="Kamas au départ" bind:value={amount} /></label>{/if}
+      {#if fortune}<h3>Session</h3>{/if}
+      <div class={['start', { auto }]}>
+        <input autocomplete="off" aria-label="Activité" placeholder={auto ? 'Donjons, récolte…' : 'Activité'} maxlength="200" bind:value={text} />
+        {#if !auto}<input inputmode="decimal" autocomplete="off" aria-label="Kamas au départ" placeholder="Kamas au départ" bind:value={amount} />{/if}
+        <button class="btn main"><Icon name="play" />Démarrer</button>
       </div>
-      <button class="btn main">Démarrer</button>
       {#if auto}<button type="button" class="small-link" onclick={() => (typing = true)}>Taper mes kamas</button>
       {:else if !app.settings.panels.network.enabled}<ListenHelp state={app} />{/if}
     {/if}
   </form>
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
+{/snippet}
+
+<Frame title="Session" state={app} pinned={app.settings.panels.session.pinned}
+  help="Session : kamas portés, sans l'argent des ventes ni la banque. Fortune : kamas, objets et ventes en cours, après taxe, sans ce que tu portes. ≈ : des prix sont anciens ou inconnus. En pointillé : jours sans relevé.">
+  <!-- En cours, la session d'abord ; sinon la fortune, et de quoi démarrer dessous. -->
+  {#if open}{@render timing()}{/if}
   {#if fortune}<FortuneView {fortune} />{/if}
+  {#if !open}{@render timing()}{/if}
   {#if purse?.hands.length}
     <h3>Tes kamas</h3>
     <div class="list">
@@ -129,6 +136,11 @@
   form { margin-bottom: 8px; }
   .today { margin-left: 8px; font-size: 13px; }
   .one { grid-template-columns: 1fr; }
+  .start { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .start input { flex: 1 1 100px; height: 42px; }
+  .start .btn { flex: 1 0 auto; width: auto; justify-content: center; }
+  .start.auto .btn { flex-grow: 0; }
+  .stop { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0; }
   .gain { color: var(--ac); }
   .row b { font-weight: 600; }
   .text { padding: 5px 0; line-height: 1.3; }

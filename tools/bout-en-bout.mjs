@@ -381,7 +381,7 @@ if (!only || only === 'launcher') {
     for (const [event, payload] of [['glance', glance], ['copied', copied], ['glance', null], ['copied', null], ['copied', copied], ['glance', glance]]) await say(event, payload)
     await settle(page)
     const seen = await text(page)
-    check(copied.advice?.put || copied.advice?.low ? /4\s?999/.test(seen) && seen.includes('copié') : seen.includes('Rien de copié'), 'Petite fenêtre', `${JSON.stringify(copied.advice)} affiche « ${seen} »`)
+    check(copied.advice?.put || copied.advice?.low ? /4\s?999/.test(seen) && (await page.locator('.notice.ok, .notice.doubt').count()) === 1 : (await page.locator('.notice.no').count()) === 1, 'Petite fenêtre', `${JSON.stringify(copied.advice)} affiche « ${seen} »`)
     check(!/undefined|NaN|null/.test(seen), 'Petite fenêtre', `texte brut : ${seen}`)
     await say('copied', null)
     await settle(page)

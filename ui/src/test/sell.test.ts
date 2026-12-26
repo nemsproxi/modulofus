@@ -61,16 +61,26 @@ test('sans l’écoute réseau, il le dit, et un clic l’active', async () => {
 })
 test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 1000, advice: { put: 29_636 } }) })
-  expect(plain()).toMatch(/29 636 copié ?lot de 1 000/)
+  const tone = (name: string) => expect(document.querySelector('.notice'), name).toHaveClass(name)
+  expect(plain()).toMatch(/29 636 ?×1 000 ?Copié/)
+  tone('ok')
   for (const [advice, text] of [[{ low: 30 }, 'Bien sous le prix moyen'], [{ blind: 30 }, 'Prix moyen inconnu'], [{ alone: 30 }, 'Personne n\'en vend, estimé']] as const) {
     await rerender({ copied: line({ advice }) })
     expect(screen.getByText(text)).toBeInTheDocument()
-    expect(document.body).toHaveTextContent('30 copié')
+    expect(document.body).toHaveTextContent(/30 ?×/)
+    tone('doubt')
   }
   await rerender({ copied: line({ advice: null, lot: null, unknown: true, name: 'Chcvcux' }) })
-  expect(screen.getByText('Objet pas reconnu : Chcvcux')).toBeInTheDocument()
+  expect(plain()).toMatch(/Objet pas reconnu ?Chcvcux/)
+  tone('no')
   await rerender({ copied: line({ advice: 'noOffer', lowest: null }) })
-  expect(plain()).toMatch(/Rien de copié ?Personne n'en vend, prix inconnu$/)
+  expect(plain()).toMatch(/Personne n'en vend ?Rien de copié$/)
+  // Un prix écarté ne doit pas se lire comme un prix copié.
+  for (const [advice, text] of [[{ tooLow: 9 }, /Bien trop bas ?10, pas copié/], [{ tooHigh: 9 }, /Bien trop haut ?10, pas copié/], [{ unchecked: 9 }, /Prix moyen inconnu ?10, pas copié/]] as const) {
+    await rerender({ copied: line({ advice, lowest: 10 }) })
+    expect(plain()).toMatch(text)
+    tone('no')
+  }
 })
 
 test('ventes à revoir : la raison, et le prix à mettre quand il est sûr', async () => {
@@ -133,9 +143,9 @@ test('un lot qui part mal d’habitude est dit, un lot inconnu non', async () =>
 })
 test('près de la souris, le conseil tient en deux lignes avec la quantité', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 100, standing: behind({}) }) })
-  expect(plain()).toMatch(/7 874 copié × 100 ?Attends : écart 25, taxe 158/)
+  expect(plain()).toMatch(/7 874 ?×100 ?Attends : écart 25, taxe 158/)
   await rerender({ copied: line({ standing: behind({ gap: 200_000, fee: 2_600_000 }) }) })
   expect(plain()).toMatch(/Attends : écart 200 k, taxe 2,6 M/)
   await rerender({ copied: line({ advice: { put: 7875 }, standing: 'best' }) })
-  expect(plain()).toMatch(/7 875 copié × 1 ?Tu es le moins cher/)
+  expect(plain()).toMatch(/7 875 ?×1 ?Tu es le moins cher/)
 })

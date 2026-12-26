@@ -24,6 +24,18 @@ export function whyNot(c: Copied): string {
   if ('tooHigh' in c.advice) return `${kamas(c.lowest ?? c.advice.tooHigh)}, anormalement haut`
   return 'tooLow' in c.advice ? `${kamas(c.lowest ?? c.advice.tooLow)}, anormalement bas` : ''
 }
+/** La même raison en deux lignes, pour la souris. */
+export function missed(c: Copied): [big: string, line: string] {
+  if (c.unknown) return ['Objet pas reconnu', c.name]
+  const a = c.advice
+  if (a && typeof a === 'object') {
+    const seen = (n: number) => `${kamas(c.lowest ?? n)}, pas copié`
+    if ('unchecked' in a) return ['Prix moyen inconnu', seen(a.unchecked)]
+    if ('tooHigh' in a) return ['Bien trop haut', seen(a.tooHigh)]
+    if ('tooLow' in a) return ['Bien trop bas', seen(a.tooLow)]
+  }
+  return [a === 'noOffer' ? "Personne n'en vend" : a === 'unread' ? 'Prix pas lisible' : 'Quantité pas lue', 'Rien de copié']
+}
 const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 })
 const brief = (n: number) => (n < 100_000 ? kamas(n) : compact.format(n))
 /** Le même lot est déjà en vente : une ligne courte pour la souris, une phrase pour la fenêtre. */

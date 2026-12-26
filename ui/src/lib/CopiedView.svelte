@@ -1,29 +1,19 @@
 <script lang="ts">
   import type { Copied } from '../workshop'
-  import { lotOf, doubtful, priceOf, resale, whyNot } from './advice'
+  import { doubtful, missed, priceOf, resale } from './advice'
   import { kamas } from './format'
+  import Icon from './Icon.svelte'
+  import Notice from './Notice.svelte'
 
   let { copied: c }: { copied: Copied } = $props()
   let price = $derived(priceOf(c))
-  let own = $derived(resale(c))
   let doubt = $derived(doubtful(c))
+  let miss = $derived(missed(c))
 </script>
 
-<div class={['copied', { no: price === null, doubt }]}>
-  {#if price !== null && doubt}<b>{kamas(price)} copié <small>× {kamas(c.lot!)}</small></b><span>{doubt}</span>
-  {:else if price !== null && own}<b>{kamas(price)} copié <small>× {kamas(c.lot!)}</small></b><span>{own.short}</span>
-  {:else if price !== null}<b>{kamas(price)} copié</b><span>{lotOf(c)}</span>
-  {:else}<b>Rien de copié</b><span class="cut">{whyNot(c)}{c.unknown ? ` : ${c.name}` : ''}</span>{/if}
-</div>
-
-<style>
-  .copied { height: 58px; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; background: #f0c24b; color: #15181d; border: 1px solid var(--frame); overflow: hidden; animation: pop .12s ease-out; }
-  .doubt { background: #f08a4b; }
-  .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .no { background: var(--bg); color: var(--ink); }
-  b { font-size: 18px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
-  .no b { font-size: 14px; }
-  small { font-size: 14px; font-weight: 400; }
-  span { font-size: 13px; line-height: 1.2; }
-  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
-</style>
+{#if price !== null}
+  <Notice tone={doubt ? 'doubt' : 'ok'} big={kamas(price)} count={c.lot === null ? '' : `×${kamas(c.lot)}`} line={doubt || resale(c)?.short || 'Copié'}>
+    {#snippet sign()}<Icon name={doubt ? 'alert' : 'check'} />{/snippet}</Notice>
+{:else}
+  <Notice tone="no" big={miss[0]} line={miss[1]}>{#snippet sign()}<Icon name="close" />{/snippet}</Notice>
+{/if}

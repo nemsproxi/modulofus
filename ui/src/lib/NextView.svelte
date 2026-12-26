@@ -1,22 +1,17 @@
 <script lang="ts">
-  import type { Notice } from '../workshop'
-  import { kamas } from './format'
+  import type { Notice as News } from '../workshop'
+  import Icon from './Icon.svelte'
+  import ItemPic from './ItemPic.svelte'
+  import Notice from './Notice.svelte'
   import { piles } from './round'
 
   /** Le nom suivant d'une tournée vient d'être copié. */
-  let { next }: { next: Notice } = $props()
+  let { next }: { next: News } = $props()
   let leg = $derived(next.leg)
 </script>
 
-<div class="next">
-  {#if leg}<b><span class="cut">{leg.item.name}</span><small>×{kamas(leg.quantity)}</small></b><span class="cut">{piles(leg)}</span>
-  {:else}<b>Tournée finie</b>{/if}
-</div>
-
-<style>
-  .next { height: 58px; display: flex; flex-direction: column; justify-content: center; padding: 0 12px; background: var(--bg); color: var(--ink); border: 1px solid var(--frame); border-left: 5px solid #f0c24b; overflow: hidden; animation: pop .12s ease-out; }
-  b { display: flex; align-items: baseline; gap: 6px; font-size: 16px; font-weight: 600; line-height: 1.25; }
-  small { flex: none; font-size: 14px; }
-  .next > span { font-size: 13px; line-height: 1.25; }
-  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
-</style>
+{#if leg}
+  <Notice tone="next" big={leg.item.name} line={piles(leg, true)}>{#snippet sign()}<ItemPic icon={leg.item.icon} size={38} />{/snippet}</Notice>
+{:else}
+  <Notice tone="ok" big="Tournée finie">{#snippet sign()}<Icon name="check" />{/snippet}</Notice>
+{/if}

@@ -107,6 +107,8 @@ test('fortune : total, gains, courbe et ce qui la compose', async () => {
     gains: [{ days: 3, amount: -300_000, rough: true }, { days: 8, amount: 3_500_000, rough: false }] }
   render(SessionModule, { state })
   expect(plain(await screen.findByTestId('fortune'))).toBe('≈ 13 100 000')
+  const start = screen.getByRole('button', { name: 'Démarrer' })
+  expect(screen.getByTestId('fortune').compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING, "la fortune d'abord").toBeTruthy()
   expect(plain(document.body)).toContain('≈ −300 000 en 3 jours')
   expect(plain(document.body)).toContain('+3 500 000 en 8 jours')
   expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000 ?Ventes en banque : ≈ 600 000/)
