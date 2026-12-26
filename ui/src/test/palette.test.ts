@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte'
+import { fireEvent, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample, type AppState } from '../api'
@@ -71,6 +71,23 @@ test('ce qui se lance demande le mot entier, sinon les objets qui commencent par
   await ask('minu{Enter}')
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: '999' }))
   expect(calls()).not.toContain('desk_change')
+})
+test('Entrée maintenue ou tapée deux fois ne lance qu’une fois', async () => {
+  const before = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a: never) => { if (c === 'desk_change') await new Promise((r) => setTimeout(r, 30)); return before(c, a) }) as never)
+  show()
+  const started = () => calls().filter((c) => c === 'desk_change').length
+  await ask('minuteur 10')
+  const field = screen.getByRole('searchbox')
+  await fireEvent.keyDown(field, { key: 'Enter', repeat: true })
+  await new Promise((r) => setTimeout(r, 10))
+  expect(started(), 'encore enfoncée depuis avant').toBe(0)
+  await ask('{Enter}{Enter}')
+  await user.click(screen.getByRole('option', { name: /Minuteur 10 min/ }))
+  await vi.waitFor(() => expect(calls()).toContain('close_palette'))
+  expect(started()).toBe(1)
+  await ask('minuteur 5{Enter}')
+  await vi.waitFor(() => expect(started(), 'le suivant part').toBe(2))
 })
 test('minuteur : lancé, module réveillé, main rendue au jeu, et dit près de la souris', async () => {
   show()

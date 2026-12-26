@@ -164,12 +164,19 @@
       at = at < 0 ? (step > 0 ? 0 : n - 1) : (at + step + n) % n
       void tick().then(() => document.getElementById(`result-${at}`)?.scrollIntoView?.({ block: 'nearest' }))
     }
-    if (e.key === 'Enter') void enter(e.ctrlKey)
+    if (e.key === 'Enter' && !e.repeat) void enter(e.ctrlKey)
   }
-  async function enter(where: boolean) {
+  const enter = (where: boolean) => once(async () => {
     await asked
     const chosen = results[at]
     await (where ? (chosen?.where ?? chosen?.run) : chosen?.run)?.()
+  })
+  /** Tapé ou cliqué deux fois, un choix ne part qu'une fois. */
+  let busy = false
+  async function once(run: () => Promise<unknown>) {
+    if (busy) return
+    busy = true
+    try { await run() } finally { busy = false }
   }
 </script>
 
@@ -178,7 +185,7 @@
   aria-controls="results" aria-activedescendant={at >= 0 && results.length ? `result-${at}` : undefined} />
 {#if !query.trim()}
   <div class="quick" role="group" aria-label="Actions">
-    {#each quick(app, round) as a (a.id)}<button data-group={a.group} aria-label={a.name} title={a.name} onclick={act(a)}><Icon name={a.icon} /><span class="cut">{a.short ?? a.name}</span></button>{/each}
+    {#each quick(app, round) as a (a.id)}<button data-group={a.group} aria-label={a.name} title={a.name} onclick={() => once(act(a))}><Icon name={a.icon} /><span class="cut">{a.short ?? a.name}</span></button>{/each}
   </div>
 {/if}
 <div id="results" role="listbox" aria-label="Résultats">
@@ -186,14 +193,14 @@
     {let found = $derived(r.item ? details.get(r.item) : undefined)}
     {let price = $derived(r.priced ? (found?.market ?? found?.average ?? null) : null)}
     <div class={['line', { on: i === at }]} data-group={r.tone}>
-      <button id={`result-${i}`} role="option" tabindex="-1" aria-selected={i === at} class="hit" onclick={r.run} onpointermove={() => (at = i)}>
+      <button id={`result-${i}`} role="option" tabindex="-1" aria-selected={i === at} class="hit" onclick={() => once(r.run)} onpointermove={() => (at = i)}>
         <span class="tile"><ItemPic icon={found?.icon ?? r.pic ?? null} size={34} fallback={r.icon} /></span>
         <span class="grow"><span class="cut">{r.name}</span><span class="mut cut" title={r.detail}>{r.detail}</span></span>
         {#if price !== null}<span class="worth"><b class="num">{found!.market === null ? '≈ ' : ''}{kamas(price)}</b><span class="facts">
           {#if found!.stock}<span class="fact num" title="En stock"><Icon name="stock" /><span class="sr">en stock </span>{kamas(found!.stock)}</span>{/if}
           {#if found!.profit != null}<span class={['fact num', { good: found!.profit > 0 }]} title="Bénéfice du craft"><Icon name="craft" /><span class="sr">craft </span>{signed(found!.profit)}</span>{/if}</span></span>{/if}
       </button>
-      {#if r.where}<button class="where" tabindex="-1" aria-label={`Où trouver ${r.name}`} title="Où le trouver (Ctrl + Entrée)" onclick={r.where}><Icon name="loot" /></button>{/if}
+      {#if r.where}<button class="where" tabindex="-1" aria-label={`Où trouver ${r.name}`} title="Où le trouver (Ctrl + Entrée)" onclick={() => once(r.where!)}><Icon name="loot" /></button>{/if}
     </div>
   {/each}
 </div>
