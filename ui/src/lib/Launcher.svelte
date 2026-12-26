@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { backend, sameAction, triggerName, type AppState } from '../api'
   import ChooseWindows from './ChooseWindows.svelte'
+  import { plural } from './format'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
   import { LOST, relay } from './listening'
@@ -20,9 +21,12 @@
   let asking = $derived(app.choosing || installing)
   const heard = changes()
   let lost = $state(false)
+  /** Objets suivis vus à bon prix, pas encore montrés dans À acheter. */
+  let spotted = $state(0)
   $effect(() => {
     void heard.count
     void backend.invoke<NetStatus>('net_status').then((s) => (lost = !!s?.lost))
+    void backend.invoke<number>('watch_count').then((n) => (spotted = n ?? 0))
   })
   let messages = $derived([app.needsAdmin && 'admin', app.warning && `avis ${app.warning}`, app.whatsNew && 'nouveautés', lost && 'écoute', ...app.alarms.map((a) => `alarme ${a}`)].filter((m) => typeof m === 'string'))
   /** Messages refermés par le joueur : ils ne se rouvrent pas tout seuls, sauf s'ils ont disparu entre-temps. */
@@ -49,7 +53,9 @@
   const toggle = (d: Drawer) => go(drawer === d ? null : d)
   const on = (p: Pane) => app.settings.panels[p.id].enabled
   const live = (p: Pane) => app.settings.panels[p.id].visible
-  const show = (p: Pane) => backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
+  const news = (p: Pane) => (p.id === 'ideas' ? spotted : 0)
+  const nameOf = (p: Pane) => (news(p) ? `${p.name}, ${plural(spotted, 'objet suivi', 'objets suivis')} à bon prix` : p.name)
+  const show = (p: Pane) => news(p) ? backend.invoke('open_on', { id: 'deals', target: '' }) : backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && drawer) close() }} />
@@ -64,7 +70,7 @@
     {#each groups as g (g.id)}
       {#if g.panes.some(on)}<div class="bunch" data-group={g.id}>
           {#each g.panes.filter(on) as p (p.id)}
-            <button class={['r', { live: live(p) }]} aria-label={p.name} title={p.name} aria-pressed={live(p)} onclick={() => show(p)}><Icon name={p.id as IconName} /></button>
+            <button class={['r', { live: live(p) }]} aria-label={nameOf(p)} title={nameOf(p)} aria-pressed={live(p)} onclick={() => show(p)}><Icon name={p.id as IconName} />{#if news(p)}<b class="count" aria-hidden="true">{Math.min(spotted, 9)}</b>{/if}</button>
           {/each}
         </div>{/if}
     {/each}
@@ -132,6 +138,8 @@
   .bunch { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--edge); }
   .r { width: 46px; height: 34px; display: grid; place-items: center; color: var(--h); transition: background .12s, color .12s; }
   .r :global(.ic) { width: 20px; height: 20px; }
+  .r { position: relative; }
+  .count { position: absolute; top: 2px; right: 4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
   .r + .r { margin-top: 1px; }
   .r:hover { background: var(--hover); }
   .r:active :global(.ic), .cell:active { transform: scale(.94); }

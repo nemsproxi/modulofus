@@ -28,6 +28,8 @@ mod tray;
 #[cfg(windows)]
 mod update;
 #[cfg(windows)]
+mod watch;
+#[cfg(windows)]
 mod workshop;
 
 #[cfg(not(windows))]
@@ -137,6 +139,8 @@ fn main() {
             trades::trades_read,
             trades::sales_review,
             trades::craft_demand,
+            watch::watch_list,
+            watch::watch_count,
             ganymede::ganymede_step,
             ganymede::copy_text,
             copy::copy_status,
@@ -197,6 +201,7 @@ fn main() {
             let mut crusher = modulofus_core::crush::Crusher::open(&folder);
             let crush_warning = crusher.warning.take();
             tauri_app.manage(crush::Mill(std::sync::Mutex::new(crusher)));
+            tauri_app.manage(watch::Guard(std::sync::Mutex::new(modulofus_core::watch::Watch::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
             tauri_app.manage(purse::Purses::new(&folder));
             tauri_app.manage(screen::Watch::default());

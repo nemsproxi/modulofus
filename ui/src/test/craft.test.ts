@@ -184,6 +184,18 @@ test('suivre et ajouter aux courses', async () => {
   await user.type(field, '7{Enter}')
   expect(invoke).toHaveBeenCalledWith('craft_set_basket', { id: ring, quantity: 7 })
 })
+test('un objet suivi : le prix sous lequel être prévenu', async () => {
+  replies.craft_sheet = { ...demo.craft_sheet, followed: true, alert: null, alertAuto: 31_125 }
+  await openRing()
+  const field = screen.getByLabelText<HTMLInputElement>("Me prévenir sous, à l'unité")
+  expect(plain(document.body)).toContain('Un quart sous son prix habituel')
+  expect(field.placeholder.replace(/\s/g, ' ')).toBe('31 125')
+  await user.type(field, '30k{Enter}')
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { alert: { item: ring, price: 30_000 } } })
+  await user.clear(field)
+  await user.type(field, 'abc{Enter}')
+  expect(invoke.mock.calls.filter(([c]) => c === 'craft_change')).toHaveLength(1)
+})
 test('le classement ouvre la fiche', async () => {
   render(CraftModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Classement' }))

@@ -13,7 +13,9 @@ export interface Sheet {
   price: Offer | null; priceEstimated: boolean; priceOld: boolean; priceSuspicious: boolean
   decision: 'craft' | 'buy' | 'incomplete' | 'noPrice'
   saving: number | null; profit: number | null; margin: number | null
-  offers: Offer[]; average: Offer | null; toVerify: number[]; followed: boolean; inBasket: number; makes: number
+  offers: Offer[]; average: Offer | null; toVerify: number[]; followed: boolean
+  /** Prix à l'unité choisi pour être prévenu, et celui qui sert sinon. */
+  alert: number | null; alertAuto: number | null; inBasket: number; makes: number
 }
 export interface Reading { item: number; lot: number; price: number | null; at: number }
 export interface Count {
@@ -34,7 +36,7 @@ export interface JobView {
   toCheck: { item: Item; recipes: number }[]
 }
 export type Change = { tax: number } | { oldAfter: number } | { onlyMyJobs: boolean } | { jobLevel: { job: number; level: number } }
-  | { makes: { item: number; count: number } } | { goal: Partial<JobGoal> } | { force: { item: number; way: Force | null } } | 'clearBasket' | 'clearStock'
+  | { makes: { item: number; count: number } } | { goal: Partial<JobGoal> } | { force: { item: number; way: Force | null } } | { alert: { item: number; price: number | null } } | 'clearBasket' | 'clearStock'
 export interface Prefs {
   followed: number[]; basket: Record<string, number>; stock: Record<string, number>; yields: Record<string, number>
   tax: number; oldAfter: number; onlyMyJobs: boolean; jobLevels: Record<string, number>; server: string; job: JobGoal
@@ -111,6 +113,9 @@ export interface Crushed {
   plain: number; focus: string | null; best: number; cost: number | null; profit: number | null; breakEven: number | null; missing: number
 }
 export interface Deal { item: Item; price: number; worth: number; gain: number; reason: 'jets' | 'runes'; coef: Coef | null; quality: number; jets: string[]; at: number }
+/** Objet suivi vu à bon prix. `usual`, `goal` : prix habituel de ce lot, et prix choisi par le joueur. */
+export interface Signal { item: Item; lot: number; price: number; at: number; shared: boolean; usual: number | null; goal: number | null; new: boolean }
+export interface Watched { signals: Signal[]; followed: number }
 export interface Split { item: Item; buy: Offer; sell: Offer; gain: number }
 export interface Deals { deals: Deal[]; splits: Split[]; watched: number }
 export interface CrushRunes { fusions: { from: string; to: string; cost: number; value: number; gain: number }[]; unpriced: string[] }

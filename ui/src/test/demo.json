@@ -370,6 +370,7 @@
     ]
   ],
   "craft_prefs": {
+    "alerts": {},
     "basket": {
       "18424": 2
     },
@@ -400,6 +401,8 @@
   },
   "craft_ranking": [
     {
+      "alert": null,
+      "alertAuto": 30375,
       "average": null,
       "craft": {
         "blocked": false,
@@ -605,6 +608,8 @@
       "toVerify": []
     },
     {
+      "alert": null,
+      "alertAuto": null,
       "average": null,
       "craft": {
         "blocked": false,
@@ -1051,6 +1056,8 @@
     }
   ],
   "craft_sheet": {
+    "alert": null,
+    "alertAuto": 30375,
     "average": null,
     "craft": {
       "blocked": false,
@@ -1865,6 +1872,8 @@
     ]
   },
   "incomplete": {
+    "alert": null,
+    "alertAuto": null,
     "average": null,
     "craft": {
       "blocked": false,
@@ -2420,6 +2429,8 @@
     "sold": {}
   },
   "resource": {
+    "alert": null,
+    "alertAuto": null,
     "average": null,
     "craft": {
       "blocked": false,
@@ -2931,5 +2942,47 @@
       ],
       "unknown": []
     }
+  },
+  "watch_count": 2,
+  "watch_list": {
+    "followed": 2,
+    "signals": [
+      {
+        "at": 1798199700,
+        "goal": null,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 39024,
+          "id": 312,
+          "kind": "Minerai",
+          "level": 1,
+          "name": "Fer"
+        },
+        "lot": 100,
+        "new": true,
+        "price": 2100,
+        "shared": true,
+        "usual": 3400
+      },
+      {
+        "at": 1798199700,
+        "goal": 30000,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "lot": 1,
+        "new": true,
+        "price": 29500,
+        "shared": false,
+        "usual": 41000
+      }
+    ]
   }
 }

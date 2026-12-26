@@ -86,6 +86,18 @@ fn main() {
     for (name, kamas, at) in [("Kiwi-Bleu", 610_000, now - 2 * day), ("Prune", 900_000, now - 2 * day), ("Kiwi-Bleu", 1_020_000, now - day), ("Prune", 812_000, now - 3 * hour), ("Kiwi-Bleu", 1_234_567, now - hour)] {
         purse.record(name, kamas, at).unwrap();
     }
+    // Un objet suivi vu bien sous son prix habituel, un autre sous le prix choisi. Dans un atelier à part.
+    let mut other = Workshop::open(&dir.join("guet")).0;
+    for (item, lot, usual, seen) in [(iron, 100, 3400, 2100), (ring, 1, 41_000, 29_500)] {
+        other.follow(item, true);
+        for d in (1..5).rev() {
+            other.set_price(item, lot, Some(usual), now - d * day).unwrap();
+        }
+        other.set_price(item, lot, Some(seen), now - 300).unwrap();
+    }
+    other.apply(Change::Alert { item: ring, price: Some(30_000) });
+    let mut watched = modulofus_core::watch::Watch::open(&dir).look(&other, &[], false, now);
+    watched[0].shared = true;
     let mut purse_get = json!(purse.view(now, 3600));
     purse_get["run"] = json!(null);
     purse_get["sold"] = json!({});
@@ -140,6 +152,8 @@ fn main() {
             "captures": { "Kiwi-Bleu": [2354, 2312] },
         },
     });
+    out["watch_list"] = json!({ "signals": watched, "followed": 2 });
+    out["watch_count"] = json!(2);
     out["purse_get"] = purse_get;
     out["sales_review"] = json!(modulofus_core::relist::review(&w, &waiting, 70, now));
     // À la fin : ces ajouts ne changent pas les autres vues.

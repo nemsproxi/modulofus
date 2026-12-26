@@ -8,7 +8,7 @@
   import Field from './Field.svelte'
   import Flags from './Flags.svelte'
   import Icon from './Icon.svelte'
-  import { ago, kamas, parseCount, signed } from './format'
+  import { ago, kamas, parseCount, parsePrice, signed } from './format'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
 
@@ -32,6 +32,11 @@
     void apply(n).then(live.bump)
   }
   const force = (item: number, way: Force | null) => void backend.invoke('craft_change', { change: { force: { item, way } } }).then(live.bump)
+  function alert(text: string) {
+    const price = parsePrice(text)
+    if (price === undefined) return false
+    void backend.invoke('craft_change', { change: { alert: { item: id, price } } }).then(live.bump)
+  }
   async function follow() {
     await backend.invoke('craft_follow', { id, on: !s!.followed })
     live.bump()
@@ -42,11 +47,15 @@
   <div class="head">
     <img alt="" width="36" height="36" src={`https://api.dofusdu.de/dofus3/v1/img/item/${s.item.icon}-64.png`} onerror={(e) => ((e.currentTarget as HTMLElement).hidden = true)} />
     <h2 aria-label={s.item.name}><CopyName name={s.item.name} /></h2>
-    <button class="star" aria-label="Suivre" aria-pressed={s.followed} title="Suivre dans le classement" onclick={follow}>
+    <button class="star" aria-label="Suivre" aria-pressed={s.followed} title="Suivre : dans le classement, et signalé dans À acheter quand il est à bon prix" onclick={follow}>
       <svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.9 6.2.8-4.6 4.4 1.2 6.4-5.6-3.1-5.6 3.1 1.2-6.4L3 9.7l6.2-.8z" /></svg>
     </button>
   </div>
   <p class="mut sub">{s.item.kind}, niveau {s.item.level}{s.craftable ? `, ${s.job}` : ''}</p>
+  {#if s.followed}
+    <div class="row"><span class="grow">Me prévenir sous <span class="mut">(à l'unité)</span>{#if s.alert === null}<br /><span class="mut">{s.alertAuto === null ? 'Prix habituel pas encore connu' : 'Un quart sous son prix habituel'}</span>{/if}</span>
+      <span class="limit"><Field label="Me prévenir sous, à l'unité" small={false} mode="decimal" placeholder={s.alertAuto === null ? 'ton prix' : kamas(s.alertAuto)} value={s.alert === null ? '' : kamas(s.alert)} commit={alert} /></span></div>
+  {/if}
   {#if !s.feasible}<p class="warn">Tes métiers ne permettent pas de fabriquer cet objet.</p>{/if}
 
   <div class={['duel', { alone: !s.craftable }]}>
@@ -96,6 +105,8 @@
 <style>
   .minus { display: flex; align-items: center; gap: 9px; width: 100%; margin: 8px 0 6px; }
   .minus b { margin-left: auto; font-weight: 600; }
+  .limit { width: 104px; flex: none; }
+  .limit :global(input) { width: 100%; text-align: right; }
   .way { width: 92px; margin: 2px 0 4px; padding: 2px 4px; font-size: 13px; height: 26px; }
   .head { display: flex; align-items: start; gap: 8px; }
   h2 { flex: 1; margin: 6px 0 0; font-size: 18px; line-height: 1.25; }

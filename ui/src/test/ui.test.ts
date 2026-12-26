@@ -48,6 +48,19 @@ test('la barre ne montre que les modules actifs : un clic affiche ou masque', as
   await open('Fenêtres & souris')
   expect(invoke).toHaveBeenCalledWith('show_panel', { id: 'windows' })
 })
+test('objets suivis à bon prix : un nombre sur Bons plans, qui ouvre À acheter', async () => {
+  let count = 2
+  invoke.mockImplementation((async (c: string) => (c === 'watch_count' ? count : undefined)) as never)
+  const on = (s: AppState) => { s.settings.panels.ideas.enabled = true }
+  const { unmount } = show(Launcher, on)
+  await user.click(await screen.findByRole('button', { name: 'Bons plans, 2 objets suivis à bon prix' }))
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'deals', target: '' })
+  unmount()
+  count = 0
+  show(Launcher, on)
+  await open('Bons plans')
+  expect(invoke).toHaveBeenCalledWith('hide_panel', { id: 'ideas' })
+})
 test('chaque module est rangé une seule fois, dans une fenêtre, un onglet ou les réglages', async () => {
   show(Launcher)
   await open('Mes modules')

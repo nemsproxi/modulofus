@@ -47,7 +47,7 @@ pub struct Review {
 }
 
 /// Cette offre était celle du joueur.
-fn mine(trades: &[Trade], item: ItemId, o: &Offer) -> bool {
+pub fn mine(trades: &[Trade], item: ItemId, o: &Offer) -> bool {
     let same = |own: &&Trade| own.state != State::Bought && (own.item, own.quantity, own.price) == (item, u64::from(o.lot), o.price);
     trades.iter().filter(same).any(|own| own.at <= o.at && own.closed_at.is_none_or(|closed| closed >= o.at))
 }

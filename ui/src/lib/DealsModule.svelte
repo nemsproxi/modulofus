@@ -6,6 +6,7 @@
   import { ago, kamas, plural } from './format'
   import Frame from './Frame.svelte'
   import { changes } from './live.svelte'
+  import WatchList from './WatchList.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -18,6 +19,7 @@
 </script>
 
 <Frame title="Bonnes affaires" state={app} pinned={app.settings.panels.deals.pinned}>
+  <WatchList visible={app.settings.panels.deals.visible} />
   <div role="tablist" class="tabs">
     <button role="tab" aria-selected={tab === 'deals'} onclick={() => (tab = 'deals')}>Équipements</button>
     <button role="tab" aria-selected={tab === 'splits'} onclick={() => (tab = 'splits')}>Lots à redécouper</button>

@@ -6,7 +6,7 @@ use crate::demand::{Demand, Demands};
 use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
-use crate::prices::{AVERAGE, Journal, LOTS, Offer, Reading, Source, World, ELSEWHERE};
+use crate::prices::{AVERAGE, Journal, LOTS, MAX_PRICE, Offer, Reading, Source, World, ELSEWHERE};
 use crate::screen::Seen;
 #[cfg(test)]
 use crate::screen::Kind;
@@ -45,6 +45,8 @@ impl Default for JobGoal {
 #[serde(default, rename_all = "camelCase")]
 pub struct Prefs {
     pub followed: Vec<ItemId>,
+    /// Prix à l'unité sous lequel un objet suivi fait signe. Sans lui, c'est nettement sous son prix habituel.
+    pub alerts: BTreeMap<ItemId, u64>,
     /// Objets à fabriquer, et combien.
     pub basket: BTreeMap<ItemId, u64>,
     pub stock: BTreeMap<ItemId, u64>,
@@ -67,6 +69,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             followed: Vec::new(),
+            alerts: BTreeMap::new(),
             basket: BTreeMap::new(),
             stock: BTreeMap::new(),
             yields: BTreeMap::new(),
@@ -95,6 +98,8 @@ pub enum Change {
     Goal(GoalChange),
     /// `None` : le moins cher des deux.
     Force { item: ItemId, way: Option<Force> },
+    /// `None` : d'après le prix habituel.
+    Alert { item: ItemId, price: Option<u64> },
     ClearBasket,
     ClearStock,
 }
@@ -210,6 +215,9 @@ pub struct Sheet {
     pub average: Option<Offer>,
     pub to_verify: Vec<u32>,
     pub followed: bool,
+    /// Prix à l'unité choisi par le joueur pour être prévenu, et celui qui sert sinon.
+    pub alert: Option<u64>,
+    pub alert_auto: Option<u64>,
     pub in_basket: u64,
     pub makes: u64,
 }
@@ -506,6 +514,7 @@ impl Workshop {
             Change::Force { item, way: None } => {
                 p.forced.remove(&item);
             }
+            Change::Alert { item, price } => set(&mut p.alerts, item, price.unwrap_or(0).min(MAX_PRICE)),
             Change::ClearBasket => p.basket.clear(),
             Change::ClearStock => p.stock.clear(),
         });
@@ -560,6 +569,8 @@ impl Workshop {
             p.followed.retain(|i| *i != item);
             if on {
                 p.followed.push(item);
+            } else {
+                p.alerts.remove(&item);
             }
         });
     }
@@ -869,6 +880,8 @@ impl Workshop {
             average: self.journal.average(id),
             to_verify: LOTS.into_iter().chain([AVERAGE]).filter(|lot| self.journal.suspicious(id, *lot)).collect(),
             followed: self.prefs.followed.contains(&id),
+            alert: self.prefs.alerts.get(&id).copied(),
+            alert_auto: crate::watch::threshold(self, id, now),
             in_basket: self.prefs.basket.get(&id).copied().unwrap_or(0),
             makes,
             item,

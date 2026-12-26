@@ -25,4 +25,5 @@ pub mod ganymede;
 pub mod purse;
 pub mod relist;
 pub mod demand;
+pub mod watch;
 pub mod stash;

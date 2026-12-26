@@ -1,7 +1,7 @@
 import type { Demand } from '../workshop'
 import { kamas, plural } from './format'
 
-const span = (s: number) => (s < 3600 ? 'une heure' : s < 86_400 ? `${Math.ceil(s / 3600)} h` : plural(Math.ceil(s / 86_400), 'jour'))
+const span = (s: number) => (s < 3600 ? 'une heure' : s < 86_400 ? `${Math.ceil(s / 3600)}\u00a0h` : plural(Math.ceil(s / 86_400), 'jour'))
 const per = (d: Demand) => (d.lot > 1 ? ` par ${kamas(d.lot)}` : '')
 
 /** Est-ce que ça part ? Une ligne courte, ou rien tant qu'on ne sait pas. */
