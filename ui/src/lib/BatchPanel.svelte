@@ -49,11 +49,12 @@
       <button class="btn main" onclick={shop}><Icon name="deals" />Mettre aux courses</button>
     </section>
   {/if}
-{:else if batch}<button class="btn wide" title="La fournée du jour demande des prix vus en HDV depuis moins d'un jour" onclick={check}><Icon name="review" />Revoir les prix</button>{/if}
+{:else if batch}<button class="btn wide toggle" title="La fournée du jour demande des prix vus en HDV depuis moins d'un jour" onclick={check}><Icon name="craft" />Fournée du jour<span class="todo"><Icon name="review" />Revoir les prix</span></button>{/if}
 {#if error}<p class="warn" role="alert">{error}</p>{/if}
 
 <style>
-  .toggle { display: flex; align-items: center; gap: 10px; }
+  .todo { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ac); }
+  .toggle { display: flex; justify-content: flex-start; align-items: center; gap: 10px; }
   .toggle b { margin-left: auto; color: inherit; font-variant-numeric: tabular-nums; }
   section { margin-bottom: 14px; }
 </style>

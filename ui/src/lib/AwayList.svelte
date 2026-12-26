@@ -33,6 +33,8 @@
     void backend.invoke('away_read', { name: reading.name, until: reading.until })
   })
   const gone = (b: Back) => [b.sold && `${plural(b.sold, 'lot')} ${b.guessed ? 'parti' : 'vendu'}${b.sold > 1 ? 's' : ''}`, b.unsold && `${plural(b.unsold, 'revenu')}`].filter(Boolean).join(', ')
+  /** Tous les personnages ensemble, seulement s'il y en a plusieurs. */
+  let total = $derived(list.length > 1 ? list.reduce((n, b) => n + b.earned, 0) : 0)
   const name = (l: AwayLot) => view.names[l.item] ?? `Objet ${l.item}`
   const size = (l: AwayLot) => (l.ids.length > 1 ? `${kamas(l.ids.length)} × ${kamas(l.quantity)}` : l.quantity > 1 ? `×${kamas(l.quantity)}` : '')
   async function mine(lot: AwayLot) {
@@ -45,10 +47,10 @@
 
 {#if list.length}
   <section>
-    <h3>Pendant ton absence</h3>
+    <div class="head"><h3>Pendant ton absence</h3>{#if total}<b class="num">{list.some((b) => b.guessed) ? '≈ ' : ''}{kamas(total)}</b>{/if}</div>
     {#each list as b (b.name)}
       <Line key={b.name} bind:opened id={b.lots[0]?.item} name={b.name} value={b.earned ? `${b.guessed ? '≈ ' : ''}${kamas(b.earned)}` : ''} good line={gone(b)}>
-        <p class="mut">Parti {ago(b.since)}</p>
+        <p class="mut">Dernière fois {ago(b.since)}</p>
         <Few list={b.lots} most={5} by={(l) => l.ids[0]}>
           {#snippet children(l)}
             <div class="lot"><ItemPic id={l.item} size={22} /><span class="cut">{name(l)}</span><span class="mut">{size(l)}</span>
@@ -64,7 +66,9 @@
 
 <style>
   section { margin-bottom: 12px; }
+  .head { margin: 0; }
   h3 { margin-top: 0; }
+  .head b { font-weight: 600; }
   p { margin: 0; }
   .lot { display: flex; align-items: center; gap: 6px; min-height: 32px; }
   .lot > .mut, .num, .x { flex: none; }

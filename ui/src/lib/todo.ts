@@ -42,7 +42,8 @@ export const show = (s: Step) => ({
   value: s.value === null ? '' : `${grouped(s) || s.kind === 'sell' ? '' : '+'}${kamas(s.value)}`,
 })
 
-const places: Record<Step['kind'], ModuleId> = { back: 'sell', behind: 'sell', sell: 'stock', craft: 'craft', crush: 'crush', almanax: 'almanax', buy: 'deals' }
+/** Module où ça se fait : son dessin dit le geste, sa couleur est celle de la barre. */
+export const places: Record<Step['kind'], ModuleId> = { back: 'sell', behind: 'sell', sell: 'stock', craft: 'craft', crush: 'crush', almanax: 'almanax', buy: 'deals' }
 /** Ouvre le bon endroit. Pour une vente, la tournée commence par cet objet. */
 export async function run(s: Step) {
   // En banque, il n'est dans aucun sac : Mon stock dit où le prendre.

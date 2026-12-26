@@ -95,7 +95,7 @@ test('fournée du jour : le gain d’abord, le détail d’un clic, aux courses 
 test('fournée sans prix sûrs : ils se revoient d’un clic', async () => {
   replies.craft_batch = { picks: [], outlay: 0, profit: 0 }
   render(IdeasModule, { state: sample() })
-  await user.click(await screen.findByRole('button', { name: 'Revoir les prix' }))
+  await user.click(await screen.findByRole('button', { name: /^Fournée du jour ?Revoir les prix/ }))
   expect(invoke).toHaveBeenCalledWith('round_check')
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'review' }))
 })

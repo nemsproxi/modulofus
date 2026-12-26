@@ -290,7 +290,7 @@ test('plan de métier', async () => {
 test('le bonus de l’Almanax se dit tout seul', async () => {
   const cases: [object | null, string][] = [
     [{ kind: 'xp', percent: 50, day: '2027-02-02', ahead: 0 }, "Aujourd'hui : +50 % d'XP"],
-    [{ kind: 'saves', percent: 15, day: '2027-02-02', ahead: 1 }, "Demain : 15 % d'ingrédients économisés"],
+    [{ kind: 'saves', percent: 15, day: '2027-02-02', ahead: 1 }, "Demain : −15 % d'ingrédients"],
     [{ kind: 'more', percent: 25, day: '2027-02-02', ahead: 5 }, "Mardi 2 février : +25 % d'objets"],
   ]
   for (const [perk, text] of cases) {

@@ -35,7 +35,7 @@
   /** Attendre un bonus proche peut valoir le coup. */
   function gift({ kind, percent, day, ahead }: NonNullable<JobView['perk']>): string {
     const when = ahead === 0 ? "Aujourd'hui" : ahead === 1 ? 'Demain' : new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
-    return `${when.charAt(0).toUpperCase()}${when.slice(1)} : ${{ xp: `+${percent} % d'XP`, saves: `${percent} % d'ingrédients économisés`, more: `+${percent} % d'objets` }[kind]}`
+    return `${when.charAt(0).toUpperCase()}${when.slice(1)} : ${{ xp: `+${percent} % d'XP`, saves: `−${percent} % d'ingrédients`, more: `+${percent} % d'objets` }[kind]}`
   }
   const change = (goal: Partial<JobGoal>) => void backend.invoke('craft_change', { change: { goal } }).then(live.bump)
   function number(text: string, max: number, apply: (n: number) => Partial<JobGoal>, min = 1) {

@@ -3,8 +3,10 @@
   import type { Step } from '../workshop'
   import Few from './Few.svelte'
   import Line from './Line.svelte'
+  import type { IconName } from './icons'
   import { changes } from './live.svelte'
-  import { run, show, todo } from './todo'
+  import { placeOf } from './modules'
+  import { places, run, show, todo } from './todo'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -24,7 +26,12 @@
 {#if error}<p class="warn" role="alert">{error}</p>
 {:else if steps}
   <Few list={steps} most={5} by={(s) => s.kind}>
-    {#snippet children(s)}<Line icon={s.item.icon} {...show(s)} good run={() => run(s)} />{/snippet}
+    {#snippet children(s)}<div class="step" data-group={placeOf(places[s.kind])?.group.id}><Line icon={s.item.icon} {...show(s)} sign={places[s.kind] as IconName} good run={() => run(s)} /></div>{/snippet}
   </Few>
   {#if !steps.length}<p class="empty"><b>Rien d'urgent</b></p>{/if}
 {/if}
+
+<style>
+  /* De la couleur du module où la ligne mène. */
+  .step { --ac: var(--h); }
+</style>

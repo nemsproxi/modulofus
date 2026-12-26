@@ -87,6 +87,7 @@ test('coller une liste dans les courses', async () => {
   show(CraftModule)
   await user.click(screen.getByRole('tab', { name: 'Courses' }))
   await user.click(await screen.findByRole('button', { name: 'Coller une liste' }))
+  expect(screen.getByRole('textbox', { name: 'Liste à ajouter' }), 'prêt à coller').toHaveFocus()
   await user.type(screen.getByRole('textbox', { name: 'Liste à ajouter' }), '2x Gelano')
   expect(await screen.findByText('Pas reconnu : Potion inconnue')).toBeInTheDocument()
   expect(screen.getByText('tu en as 5'), 'déjà possédé').toBeInTheDocument()

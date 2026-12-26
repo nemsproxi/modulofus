@@ -7,6 +7,9 @@
 
   let { saved }: { saved: () => void } = $props()
   let open = $state(false)
+  let field = $state<HTMLTextAreaElement>()
+  // Prêt à coller.
+  $effect(() => field?.focus())
   let text = $state('')
   let read = $state.raw<Pasted | null>(null)
   const close = () => { open = false; text = ''; read = null }
@@ -25,13 +28,11 @@
 </script>
 
 {#if open}
-  <textarea aria-label="Liste à ajouter" placeholder={'Un objet ou une panoplie par ligne :\n2x Gelano\nPanoplie du Bouftou'} bind:value={text}></textarea>
+  <textarea bind:this={field} aria-label="Liste à ajouter" placeholder={'Un objet ou une panoplie par ligne :\n2x Gelano\nPanoplie du Bouftou'} bind:value={text}></textarea>
   {#if read}
-    {#each read.found as { item, quantity } (item.id)}<div class="row"><ItemPic icon={item.icon} /><span class="grow">{kamas(quantity)} × {item.name}</span>{#if read.owned[item.id]}<span class="tag">tu en as {kamas(read.owned[item.id])}</span>{/if}<button class="x" aria-label={`Retirer : ${item.name}`} title="Retirer" onclick={() => drop(item.id)}><Icon name="close" /></button></div>{/each}
+    {#each read.found as { item, quantity } (item.id)}<div class="row"><ItemPic icon={item.icon} /><span class="grow">{kamas(quantity)} × {item.name}</span>{#if read.owned[item.id]}<span class="mut">tu en as {kamas(read.owned[item.id])}</span>{/if}<button class="x" aria-label={`Retirer : ${item.name}`} title="Retirer" onclick={() => drop(item.id)}><Icon name="close" /></button></div>{/each}
     {#each read.unknown as line, i (i)}<p class="warn">Pas reconnu : {line}</p>{/each}
   {/if}
-  <div class="buttons">
-    {#if read?.found.length}<button class="btn" onclick={add}>Ajouter {plural(read.found.length, 'objet')}</button>{/if}
-    <button class="btn" onclick={close}>Annuler</button>
-  </div>
+  {#if read?.found.length}<button class="btn main" onclick={add}>Ajouter {plural(read.found.length, 'objet')}</button>{/if}
+  <div class="buttons"><button class="btn" onclick={close}>Annuler</button></div>
 {:else}<div class="buttons"><button class="btn" onclick={() => (open = true)}>Coller une liste</button></div>{/if}
