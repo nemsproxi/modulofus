@@ -18,6 +18,8 @@ mod panels;
 #[cfg(windows)]
 mod purse;
 #[cfg(windows)]
+mod round;
+#[cfg(windows)]
 mod screen;
 #[cfg(windows)]
 mod sell;
@@ -147,6 +149,11 @@ fn main() {
             copy::copy_journal,
             copy::set_copy_price,
             copy::set_price_floor,
+            round::round_get,
+            round::round_buy,
+            round::round_skip,
+            round::round_take,
+            round::round_stop,
             sell::sell_status,
             sell::sell_check,
             sell::sell_apply,
@@ -210,6 +217,7 @@ fn main() {
             tauri_app.manage(sharing);
             tauri_app.manage(sell::Selling::default());
             tauri_app.manage(copy::Copying::default());
+            tauri_app.manage(round::Rounds::default());
             tauri_app.manage(ganymede::Guide::new());
             tauri_app.manage(app.clone());
             // Tout ce qui précède doit être prêt avant le premier fil et la première fenêtre : un état demandé trop tôt
@@ -229,6 +237,7 @@ fn main() {
             panels::apply_all(&handle, &app);
             net::watch(handle.clone());
             share::watch(handle.clone());
+            round::watch(handle.clone());
             // Sans elle, le reste de l'appli marche quand même.
             match screen::create(&handle) {
                 Ok(()) => {

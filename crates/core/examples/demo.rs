@@ -1,6 +1,7 @@
 //! Écrit les vues réelles de l'atelier dans `ui/src/test/demo.json`, pour les tests et l'aperçu de l'interface.
 //! `cargo run -p modulofus-core --example demo`
 
+use modulofus_core::round::Buying;
 use modulofus_core::trades::{read_sales, TradeChange, Trades};
 use modulofus_core::{catalog::ItemId, workshop::{Change, Filter, GoalChange, Workshop}};
 use serde_json::json;
@@ -133,6 +134,7 @@ fn main() {
         "craft_history": w.history(ring),
         "craft_ranking": w.ranking(now),
         "craft_shopping": w.shopping(now),
+        "round": { "legs": Buying::start(&w, now).legs(&w, now) },
         "job_plan": w.job(now),
         "craft_jobs": w.jobs(),
         "craft_costs": w.costs(&[(scale, 4), (gelano, 1), (sub, 2), (ring, 1), (scale, 9), (scale, 1), (scale, 2)], now),

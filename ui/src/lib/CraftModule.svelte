@@ -1,6 +1,6 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
-  import type { Change, Item, Prefs, Review, Sheet, Shopping } from '../workshop'
+  import type { Change, Item, Prefs, Review, Round, Sheet, Shopping } from '../workshop'
   import CopyName, { toast } from './CopyName.svelte'
   import CostHint from './CostHint.svelte'
   import Field from './Field.svelte'
@@ -18,6 +18,7 @@
   import PasteList from './PasteList.svelte'
   import PrefsView from './PrefsView.svelte'
   import PriceEditor from './PriceEditor.svelte'
+  import RoundPanel from './RoundPanel.svelte'
   import SheetView from './SheetView.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -27,7 +28,7 @@
   const help = {
     sheet: "Clique sur un prix pour le corriger ou voir son détail, sur un nom pour le copier. ≈ : prix moyen, faute d'offre vue. L'étoile suit l'objet.",
     ranking: "Bénéfice après taxe. « Suivis » : les objets marqués d'une étoile. ≈ : d'après un prix moyen.",
-    shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste. Les prix tiennent compte des lots.",
+    shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste. Les prix tiennent compte des lots. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant.",
     review: "Ces prix manquent, sont anciens ou douteux. Les plus utiles à tes objets suivis et à tes courses d'abord.",
     prefs: "« Mes métiers » n'utilise que les sous-crafts que tu peux faire.",
   }
@@ -38,6 +39,7 @@
   let prefs = $state.raw<Prefs | null>(null)
   let ranking = $state.raw<Sheet[]>([])
   let shopping = $state.raw<Shopping | null>(null)
+  let round = $state.raw<Round | null>(null)
   let review = $state.raw<Review[] | null>(null)
   let everything = $state(false)
   const reasons = { missing: 'prix ?', suspicious: 'à vérifier', old: 'ancien' }
@@ -47,7 +49,10 @@
     void backend.invoke<Prefs>('craft_prefs').then((p) => (prefs = p))
     if (tab === 'ranking') void backend.invoke<Sheet[]>('craft_ranking').then((r) => (ranking = r))
     if (tab === 'review') void backend.invoke<Review[]>('craft_review').then((r) => (review = r))
-    if (tab === 'shopping') void backend.invoke<Shopping>('craft_shopping').then((s) => (shopping = s))
+    if (tab === 'shopping') {
+      void backend.invoke<Shopping>('craft_shopping').then((s) => (shopping = s))
+      void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
+    }
   })
   $effect(() => {
     const [text, craftable] = [query, !resources]
@@ -147,6 +152,7 @@
       {/snippet}
     </Few>
     {#if !review.length && !edited}<p class="empty"><b>Rien à revoir</b></p>{/if}
+  {:else if tab === 'shopping' && round}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'shopping' && shopping}
     {#if shopping.basket.length}
       <p class="grand" data-testid="shopping-total">Total{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>
@@ -161,7 +167,8 @@
     {:else}<p class="empty"><b>Liste de courses vide</b></p>{/if}
     <PasteList saved={live.bump} />
     {#if shopping.basket.length}
-      {#if shopping.buy.length}<h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
+      {#if shopping.buy.length}<button class="btn all" onclick={() => backend.invoke('round_buy').then(live.bump)}><Icon name="play" />Faire les courses</button>
+      <h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
       {:else}<p class="empty"><b>Tu as tout</b></p>{/if}
       <Few list={shopping.buy} most={8} by={(line) => line.item.id}>
         {#snippet children({ item, quantity: n, cost })}

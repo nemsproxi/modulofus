@@ -12,6 +12,7 @@ use modulofus_core::attempts::{Attempts, Cause, Glimpse, Path, Stop};
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::demand::{Demand, Demands};
 use modulofus_core::paste::{Follow, Step, Tables, GIVE_UP};
+use modulofus_core::round::Price;
 use modulofus_core::screen::Image;
 use modulofus_core::sell::{self, Advice, Area, Chosen, Key, Mine, Sheet, Shown, Standing};
 use modulofus_core::settings::ModuleId;
@@ -88,6 +89,9 @@ pub struct Copying {
     telling: AtomicBool,
     /// Ce qui s'est passé à chaque clic, pour le diagnostic.
     attempts: Mutex<Attempts>,
+    /// Ce que le prix fait du presse-papiers. Gardé pendant chaque écriture : le prix et le nom d'une tournée ne s'effacent pas
+    /// l'un l'autre.
+    pub price: Mutex<Price>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -147,7 +151,10 @@ pub fn watch(handle: AppHandle) {
             held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
         loop {
-            thread::sleep(desk.turn());
+            let wait = desk.turn();
+            let shown = desk.view.as_ref().and_then(|v| v.3).map(|c| c.item);
+            lock(&desk.handle.state::<Copying>().price).shown = shown;
+            thread::sleep(wait);
         }
     });
 }
@@ -529,6 +536,8 @@ impl Desk {
     /// Retire le prix du presse-papiers, sauf si le joueur a copié autre chose depuis.
     fn clear(&mut self) {
         let Some((text, _)) = &self.held else { return self.wipe = None };
+        let copying = self.handle.state::<Copying>();
+        let mut price = lock(&copying.price);
         let gone = match clipboard::read() {
             Some(now) if now == *text => clipboard::copy("").is_ok(),
             Some(_) => true,
@@ -538,6 +547,7 @@ impl Desk {
         let since = *self.wipe.get_or_insert_with(Instant::now);
         if gone || since.elapsed() > Duration::from_secs(2) {
             (self.held, self.wipe) = (None, None);
+            price.held = None;
         }
     }
 
@@ -587,11 +597,15 @@ impl Desk {
                 return false;
             }
             let text = price.to_string();
+            let copying = self.handle.state::<Copying>();
+            let mut shared = lock(&copying.price);
             if let Err(e) = clipboard::copy(&text) {
                 self.app.warn(e);
                 self.log(|a| a.reach(Stop::Clipboard));
                 return false;
             }
+            (shared.held, shared.given) = (Some(item), shared.given + 1);
+            drop(shared);
             (self.held, self.wipe) = (Some((text, Instant::now())), None);
             if let Some(lot) = lot {
                 self.given.push((self.account.clone(), Key { item, lot, price }, Instant::now()));
@@ -621,28 +635,32 @@ impl Desk {
         true
     }
 
-    /// Le montre un instant près de la souris.
     fn tell(&self, copied: &Copied) {
-        let Some(overlay) = self.handle.get_webview_window(OVERLAY).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize) else { return };
-        let Some((x, y)) = reader::cursor() else { return };
-        let handle = self.handle.clone();
-        let copied = copied.clone();
-        let copying = self.handle.state::<Copying>();
-        copying.telling.store(true, Ordering::Relaxed);
-        let turn = copying.told.fetch_add(1, Ordering::Relaxed) + 1;
-        thread::spawn(move || {
-            let _ = handle.emit_to(OVERLAY, "copied", Some(&copied));
-            reader::float(overlay, x + 22, y + 22);
-            // Le temps que la fenêtre se dessine.
-            thread::sleep(Duration::from_millis(30));
-            reader::set_seen(overlay, true);
-            thread::sleep(SHOWN);
-            let copying = handle.state::<Copying>();
-            if copying.told.load(Ordering::Relaxed) == turn {
-                copying.telling.store(false, Ordering::Relaxed);
-                reader::set_seen(overlay, false);
-                let _ = handle.emit_to(OVERLAY, "copied", None::<Copied>);
-            }
-        });
+        tell(&self.handle, copied);
     }
+}
+
+/// Montre une annonce un instant près de la souris.
+pub fn tell<T: serde::Serialize + Clone + Send + 'static>(handle: &AppHandle, what: &T) {
+    let Some(overlay) = handle.get_webview_window(OVERLAY).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize) else { return };
+    let Some((x, y)) = reader::cursor() else { return };
+    let what = what.clone();
+    let copying = handle.state::<Copying>();
+    copying.telling.store(true, Ordering::Relaxed);
+    let turn = copying.told.fetch_add(1, Ordering::Relaxed) + 1;
+    let handle = handle.clone();
+    thread::spawn(move || {
+        let _ = handle.emit_to(OVERLAY, "copied", Some(&what));
+        reader::float(overlay, x + 22, y + 22);
+        // Le temps que la fenêtre se dessine.
+        thread::sleep(Duration::from_millis(30));
+        reader::set_seen(overlay, true);
+        thread::sleep(SHOWN);
+        let copying = handle.state::<Copying>();
+        if copying.told.load(Ordering::Relaxed) == turn {
+            copying.telling.store(false, Ordering::Relaxed);
+            reader::set_seen(overlay, false);
+            let _ = handle.emit_to(OVERLAY, "copied", None::<Copied>);
+        }
+    });
 }

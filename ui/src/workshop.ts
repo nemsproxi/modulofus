@@ -127,6 +127,15 @@ export interface Idea {
 }
 export interface IdeaFilter { sort: 'profit' | 'margin' | 'selling'; ready: boolean; budget: number | null; real: boolean }
 
+/** Étape d'une tournée. `price` : d'un seul lot. */
+export interface Leg {
+  item: Item; quantity: number; lots: { size: number; count: number; price: number | null }[]; total: number | null; estimated: boolean; old: boolean
+}
+/** Tournée en cours. Le nom de la première étape est dans le presse-papiers. */
+export interface Round { legs: Leg[] }
+/** Annonce d'une tournée près de la souris. Sans étape, elle est finie. */
+export interface Notice { leg: Leg | null }
+
 /** Prix à mettre pour un lot. Une clé par cas, comme dans le moteur. */
 export type Advice = { put: number } | { low: number } | { high: number } | { blind: number } | { unchecked: number } | { alone: number } | 'noOffer' | 'unread' | { tooLow: number } | { tooHigh: number }
 /** Le même lot, déjà en vente : son retard sur le moins cher, et la taxe d'un changement de prix. */

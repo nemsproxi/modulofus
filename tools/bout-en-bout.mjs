@@ -32,6 +32,7 @@ const demo = JSON.parse(readFileSync(join(root, 'ui/src/test/demo.json'), 'utf8'
 const now = Math.floor(Date.now() / 1000)
 /** Ce que demo.json ne contient pas : mêmes formes que dans `src-tauri/src`. */
 const more = {
+  round_get: null,
   copy_status: [
     { name: 'Sable Fin', item: 1, lot: 100, lowest: 5000, advice: { put: 4999 }, at: now },
     { name: 'Fer', item: 312, lot: null, lowest: null, advice: null, at: now - 60 },
@@ -61,7 +62,7 @@ function change(value, how, key = '') {
 const answers = {
   demo: replies,
   vide: { ...change(replies, 'vide'), ganymede_step: null, craft_jobs: demo.craft_jobs },
-  long: change(replies, 'long'),
+  long: { ...change(replies, 'long'), round_get: change(demo.round, 'long') }, // une tournée en cours
   muet: {},
   refus: null,
 }

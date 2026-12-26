@@ -2,10 +2,12 @@
 
 use crate::copy::Copying;
 use crate::net::Net;
+use crate::round;
 use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::accounts::WindowId;
+use modulofus_core::round::just_bought;
 use modulofus_core::screen::{self, agree, chat_areas, confirmed, list_area, market_area, pointed, read_chat, sentence, ChatTrade, Kind, Line, Pinned, Seen};
 use modulofus_core::sell;
 use modulofus_core::settings::ModuleId;
@@ -420,7 +422,16 @@ impl Scan {
         if !sure.is_empty() {
             let tax = self.watcher.handle.state::<Shop>().lock().prefs().tax;
             let now = now();
-            let noted = self.watcher.handle.state::<Book>().lock().follow_chat(&sure, account, tax, now, reader::local_seconds(now));
+            let local = reader::local_seconds(now);
+            let book = self.watcher.handle.state::<Book>();
+            let (noted, bought) = {
+                let mut book = book.lock();
+                let before = book.all().len();
+                (book.follow_chat(&sure, account, tax, now, local), just_bought(&book.all()[before..], &sure, local))
+            };
+            if let Err(e) = round::bought(&self.watcher.handle, account, &bought) {
+                self.watcher.app.warn(e);
+            }
             match noted {
                 Ok(0) => {}
                 Ok(n) => {

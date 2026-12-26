@@ -2,6 +2,7 @@
 
 use crate::crush::{Mill, Stands};
 use crate::purse::Purses;
+use crate::round;
 use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
@@ -472,6 +473,7 @@ impl Desk {
                 }
                 lock(&net.stocks).add(account, item, quantity as i64)?;
                 self.restock()?;
+                round::bought(&self.handle, account, &[(item, quantity)])?;
                 book.lock().bought(item, quantity, price, now)?;
                 self.note("bought", item, quantity, price);
                 Ok(true)
