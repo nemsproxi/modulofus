@@ -21,7 +21,8 @@ const KEPT: i64 = 30 * 86_400;
 /// Un dépôt retiré sert encore à la courbe des jours où il était en banque.
 const SHOWN: i64 = 100 * 86_400;
 /// Sans réponse après ce temps, des kamas sortis d'un sac passent pour dépensés : mieux vaut en oublier que d'en inventer.
-const ASKED: i64 = 7 * 86_400;
+/// Assez long pour des vacances : la question attend le retour du joueur.
+const ASKED: i64 = 30 * 86_400;
 /// Sans rien de nouveau, le fichier n'est pas réécrit plus souvent.
 const REWRITTEN: i64 = 3600;
 
@@ -371,19 +372,28 @@ impl Saved {
             return self.back(*i, amount, n);
         }
         // Ce que chacun a en banque, et les dépôts de chacun. Un petit gain ne vient pas d'un dépôt, sauf s'il vide tout.
-        let sales = |who: &str| self.amounts.get(who).copied().unwrap_or(0);
-        let put = |who: &str| lots.iter().map(|i| &self.outs[*i]).filter(|o| o.name == who).map(|o| o.amount).sum::<u64>();
         let mut names: Vec<&str> = self.amounts.keys().map(String::as_str).chain(lots.iter().map(|i| self.outs[*i].name.as_str())).filter(|who| !apart(who)).collect();
         names.sort_unstable_by_key(|who| (*who != name, *who));
         names.dedup();
         names.truncate(12);
+        // Comptés une fois pour toutes : les ventes seules, avec les dépôts confirmés, puis avec ce qui attend une réponse.
+        let total = |known: &dyn Fn(&Out) -> bool| -> Vec<u64> {
+            let put = |who: &str| lots.iter().map(|i| &self.outs[*i]).filter(|o| o.name == who && known(o)).map(|o| o.amount).sum::<u64>();
+            names.iter().map(|who| self.amounts.get(*who).copied().unwrap_or(0).saturating_add(put(who))).collect()
+        };
+        let (sales, sure, all) = (total(&|_| false), total(&|o| o.banked.is_some()), total(&|_| true));
         // Le compte est vidé : les personnages dont la somme tombe juste, sinon s'en approche le plus, lui d'abord.
-        let sum = |set: u32, put: &dyn Fn(&str) -> u64| names.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1).map(|(_, who)| sales(who) + put(who)).sum::<u64>();
+        let sum = |set: u32, each: &[u64]| each.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1).fold(0_u64, |n, (_, kamas)| n.saturating_add(*kamas));
         let own = u32::from(names.first() == Some(&name));
-        let sets = || (1..1u32 << names.len()).filter(|set| set & own == own);
-        let nearest = |put: &dyn Fn(&str) -> u64| sets().filter(|set| sum(*set, put) <= amount).max_by_key(|set| (sum(*set, put), Reverse(set.count_ones())));
-        let exact = nearest(&put).filter(|set| sum(*set, &put) == amount);
-        let (set, big) = (exact.or_else(|| if amount < BIG { nearest(&|_| 0) } else { nearest(&put) }).unwrap_or(own), amount >= BIG || exact.is_some());
+        let nearest = |each: &[u64]| {
+            let sets = (1..1_u32 << names.len()).filter(|set| set & own == own).map(|set| (sum(set, each), Reverse(set.count_ones()), set));
+            // À égalité, la dernière.
+            sets.filter(|(kamas, ..)| *kamas <= amount).max().map(|(kamas, _, set)| (kamas, set))
+        };
+        // Ce qui est sûr passe avant ce qui attend une réponse : la question reste posée.
+        let exact = [&sales, &sure, &all].into_iter().find_map(|each| nearest(each).filter(|(kamas, _)| *kamas == amount));
+        let near = exact.or_else(|| nearest(if amount < BIG { &sales } else { &all }));
+        let (set, big) = (near.map_or(own, |(_, set)| set), amount >= BIG || exact.is_some());
         let near: Vec<String> = names.iter().enumerate().filter(|(i, _)| set >> i & 1 == 1).map(|(_, who)| who.to_string()).collect();
         let mut left = amount;
         for who in &near {
@@ -395,7 +405,7 @@ impl Saved {
         if !big {
             return;
         }
-        lots.sort_by_key(|i| !near.contains(&self.outs[*i].name));
+        lots.sort_by_key(|i| (self.outs[*i].banked.is_none(), !near.contains(&self.outs[*i].name)));
         for i in lots {
             let part = left.min(self.outs[i].amount);
             if part > 0 {
@@ -724,9 +734,44 @@ mod tests {
         assert_eq!((b.put(NOW + 1003), b.see(NOW + 1003).asks), ([0, 5_000_000], asks[..1].to_vec()));
         b.vault.settle(asks[1].n, None).unwrap();
         assert_eq!((b.put(NOW + 1004), b.see(NOW + 1004).asks), ([0, 5_600_000], asks));
-        // Une semaine sans réponse : dépensés.
-        assert_eq!(b.put(NOW + 6 * 86_400), [0, 5_600_000]);
-        assert_eq!((b.put(NOW + 8 * 86_400), b.see(NOW + 8 * 86_400).asks), ([0, 0], vec![]));
+        // Un mois sans réponse : dépensés.
+        assert_eq!(b.put(NOW + 29 * 86_400), [0, 5_600_000]);
+        assert_eq!((b.put(NOW + 31 * 86_400), b.see(NOW + 31 * 86_400).asks), ([0, 0], vec![]));
+    }
+    #[test]
+    fn un_retrait_vide_d_abord_ce_qui_est_sur() {
+        let mut b = bench();
+        b.purse.record("Fraise", 100_000_000, NOW).unwrap();
+        for (name, amount, at) in [("Kiwi-Bleu", 5_000_000, 200), ("Fraise", 3_000_000, 500), ("Prune", 3_000_000, 800)] {
+            b.kamas(name, -amount, NOW + at);
+        }
+        b.settle(NOW + 1200, true);
+        assert_eq!(b.put(NOW + 1201), [11_000_000, 0]);
+        // Une dépense hors HDV, pas encore expliquée, puis tout est retiré : 11 millions tout juste, et la question reste.
+        b.kamas("Prune", -800_000, NOW + 1500);
+        b.kamas("Kiwi-Bleu", 11_000_000, NOW + 2000);
+        assert_eq!(b.put(NOW + 2500), [0, 800_000]);
+        assert_eq!(b.see(NOW + 2500).asks.len(), 1);
+    }
+    #[test]
+    fn beaucoup_de_personnages_et_de_depots_ne_ralentissent_pas() {
+        let mut b = bench();
+        let names: Vec<String> = (0..12).map(|i| format!("Perso{}", ["un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze"][i])).collect();
+        for (i, name) in names.iter().enumerate() {
+            b.purse.record(name, 900_000_000, NOW + i as i64).unwrap();
+            b.sell(name, 1000 + i as u64, NOW + 20 + i as i64);
+        }
+        for i in 0..240 {
+            b.kamas(&names[i % 12], -100_001 - i as i64, NOW + 100 + 200 * i as i64);
+        }
+        let end = NOW + 60_000;
+        b.settle(end, true);
+        for i in 0..50 {
+            b.kamas(&names[i % 12], 37, end + 10 + 100 * i as i64);
+        }
+        let start = std::time::Instant::now();
+        b.see(end + 9000);
+        assert!(start.elapsed().as_millis() < 300, "{:?}", start.elapsed());
     }
     #[test]
     fn tout_retire_se_defait() {
