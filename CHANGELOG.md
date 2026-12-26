@@ -1,5 +1,12 @@
 # Versions de ModuloFus
 
+## 0.1.34
+- Tournée de courses : « Faire les courses » copie le nom du prochain objet à chercher dans l'HDV. Dès que ton achat est vu, le suivant est copié, avec les lots à prendre et leur prix près de la souris
+- Tournée de vente : dans Mon stock, « Faire les ventes » copie le nom de ce que ton personnage peut vendre, le plus de valeur d'abord, et passe au suivant quand c'est en vente
+- Fortune, dans Session : kamas, stock et ventes en cours de tous tes personnages, le gain depuis hier et sur 7 jours, et la courbe jour par jour
+- Prix copié sans l'Écoute réseau : un prix lu à moitié, comme 7 au lieu de 7 905, est refusé
+- Les objets au nom très court, comme Fer, sont reconnus plus souvent
+
 ## 0.1.33
 - Prix copié dans l'HDV : la fin des noms larges n'est plus coupée, et les lots de 10 et de 100 sont reconnus à leur dessin
 - Prix à mettre : derrière le « ? », « Copier le journal » donne ce qui s'est passé à chaque clic dans l'onglet Vente. Rien n'est envoyé, et il ne contient ni personnage ni kamas

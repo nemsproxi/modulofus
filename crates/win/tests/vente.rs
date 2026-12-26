@@ -32,8 +32,8 @@ const LOTS: [u32; 4] = [1, 10, 100, 1000];
 const WINDOWS: [(i32, i32, f32); 3] = [(1280, 720, 0.85), (1600, 900, 1.0), (1920, 1080, 1.15)];
 const INTERFACES: [f32; 2] = [0.9, 1.05];
 /// Sur les vrais écrans relevés, tout est lu. En dessous de cette part, ce n'est plus une police un peu différente : la lecture
-/// est cassée. À remonter après la première mesure.
-const FLOOR: usize = 40;
+/// est cassée. Première mesure sur un vrai Windows : 98 %.
+const FLOOR: usize = 90;
 /// Par réglage : le tout tient en moins d'une minute, même sur une machine lente.
 const BUDGET: Duration = Duration::from_secs(6);
 
@@ -171,6 +171,8 @@ impl Pen {
         self.write("22j", 30.0, 282.0, 10.6, LIGHT);
         self.write("PRIX MOYEN", 30.0, 314.0, 9.8, SOFT);
         self.write(&price(case.average), 29.0, 340.0, 10.8, LIGHT);
+        let wide = self.text(&price(case.average), 0.0, 0.0, 10.8, 0, false);
+        self.kama(29.0 + wide + 7.0, 340.0);
         self.fill(28.0, 361.0, 104.0, 36.0, 0x30_30_90);
         self.write("RETIRER", 51.0, 375.0, 9.0, LIGHT);
         self.fill(142.0, 361.0, 104.0, 36.0, 0x30_80_50);
@@ -284,6 +286,7 @@ struct Look {
 /// Mêmes étapes, échelles et règles que `Desk::read` dans `src-tauri/src/copy.rs`. `asked` : l'objet annoncé par le jeu.
 fn look(shot: &Image, catalog: &Catalog, asked: Option<u32>, mut lines: impl FnMut(f32) -> Vec<Line>) -> Look {
     let (mut out, mut reads, mut sure) = (Look::default(), Vec::<Chosen>::new(), false);
+    let mut exact = None;
     for scale in [2.0, 2.7, 3.4, 1.5] {
         let lines = lines(scale);
         out.table = out.table.or_else(|| sell::shown_area(&lines));
@@ -298,10 +301,13 @@ fn look(shot: &Image, catalog: &Catalog, asked: Option<u32>, mut lines: impl FnM
             sure = true;
             break;
         }
+        if exact.is_none() && sell::exactly(&lines, catalog, read.item) {
+            exact = Some(read.item);
+        }
         reads.push(read);
     }
     let gear = |item| catalog.item(item).is_some_and(|i| i.equipment);
-    out.sight = reads.into_iter().find(|r| sure || asked == Some(r.item)).map(|r| Chosen { lot: r.lot.filter(|l| sure || out.drawn == Some(*l)).or(gear(r.item).then_some(1)), ..r });
+    out.sight = reads.into_iter().find(|r| sure || asked == Some(r.item) || exact == Some(r.item)).map(|r| Chosen { lot: r.lot.filter(|l| sure || out.drawn == Some(*l)).or(gear(r.item).then_some(1)), ..r });
     out
 }
 
@@ -313,7 +319,7 @@ fn search(reader: &Reader, shot: &Image) -> Option<Area> {
 
 /// Tableau « Actuellement en vente », comme `Desk::table`.
 fn table(reader: &Reader, shot: &Image, area: Area) -> (Vec<(u32, u64)>, Option<u64>) {
-    let reads: Vec<_> = [2.0, 2.7, 3.4].iter().filter_map(|scale| sell::shown(&reader.read(shot, area, *scale))).collect();
+    let reads: Vec<_> = [2.0, 2.7, 3.4, 1.5].iter().filter_map(|scale| sell::shown(&reader.read(shot, area, *scale))).collect();
     let all = sell::agreed(&reads).complete(shot);
     (all.prices(), all.average)
 }
@@ -338,6 +344,20 @@ fn reconnait_l_onglet_vente_dessine() {
             letter = found.letter.unwrap_or(letter);
             good[LOTS.iter().position(|l| *l == case.lot).unwrap()] += usize::from(found.drawn == Some(case.lot));
             wrong += usize::from(found.drawn.is_some_and(|l| l != case.lot));
+            // Le tableau entier est gardé ; un nombre dont la fin n'est pas lue ne l'est jamais.
+            let read = |lines: &[Line]| sell::agreed(&[sell::shown(lines).unwrap(), sell::shown(lines).unwrap()]).complete(&shot);
+            let whole = read(&words);
+            assert_eq!((whole.prices(), whole.average), (case.offers.clone(), Some(case.average)), "{}", case.item.name);
+            let mut cut = words.clone();
+            for line in &mut cut {
+                let last = line.iter().filter(|w| w.text.len() == 3 && w.text.chars().all(|c| c.is_ascii_digit())).map(|w| w.x).fold(f32::MIN, f32::max);
+                if line.iter().filter(|w| w.text.chars().all(|c| c.is_ascii_digit())).count() > 1 {
+                    line.retain(|w| w.x != last);
+                }
+            }
+            let part = read(&cut);
+            assert!(part.prices().iter().all(|row| case.offers.contains(row)), "{} : {:?} pour {:?}", case.item.name, part.prices(), case.offers);
+            assert!(part.average.is_none_or(|a| a == case.average), "{} : moyen {:?} pour {}", case.item.name, part.average, case.average);
         }
         let parts: Vec<String> = LOTS.iter().zip(good).map(|(lot, n)| format!("×{lot} {n} sur {}", cases.iter().filter(|c| c.lot == *lot).count())).collect();
         say!("{}x{} | {:.0} % | {letter:.1} | {}, {wrong} fausses", setup.size.0, setup.size.1, 100.0 * setup.interface, parts.join(", "));
@@ -357,6 +377,7 @@ fn lit_l_onglet_vente() {
     let mut misses = Vec::new();
     // Essais, noms, quantités, quantités fausses.
     let mut total = [0; 4];
+    let mut false_prices = 0;
     say!("fenêtre | interface | lettre | noms | quantités | noms avec les offres du jeu | tableaux | temps par objet");
     for (n, setup) in Setup::all().enumerate() {
         let started = Instant::now();
@@ -409,6 +430,7 @@ fn lit_l_onglet_vente() {
             if let Some(place) = found.table.filter(|_| turn % 3 == 0) {
                 let read = table(&reader, &shot, place);
                 let right = read == (case.offers.clone(), Some(case.average));
+                false_prices += read.0.iter().filter(|row| !case.offers.contains(row)).count() + usize::from(read.1.is_some_and(|a| a != case.average));
                 tables = [tables[0] + 1, tables[1] + usize::from(right)];
                 if !right {
                     misses.push(format!("tableau de {} | {}x{} à {:.0} % | attendu {:?} moyen {} | lu {:?} moyen {:?}", case.item.name, setup.size.0, setup.size.1, 100.0 * setup.interface, case.offers, case.average, read.0, read.1));
@@ -424,6 +446,8 @@ fn lit_l_onglet_vente() {
         say!("raté : {miss}");
     }
     let [done, names, lots, wrong] = total;
-    say!("TOTAL : {names} noms et {lots} quantités sur {done}, {wrong} quantités fausses");
+    say!("TOTAL : {names} noms et {lots} quantités sur {done}, {wrong} quantités fausses, {false_prices} prix faux");
+    // Un prix raté se voit, un prix faux se paie.
+    assert!(wrong == 0 && false_prices <= 1, "{wrong} quantités fausses, {false_prices} prix faux");
     assert!(names * 100 >= FLOOR * done && lots * 100 >= FLOOR * done, "moins de {FLOOR} % : {names} noms et {lots} quantités sur {done}");
 }

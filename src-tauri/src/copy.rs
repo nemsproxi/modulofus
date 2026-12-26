@@ -430,7 +430,7 @@ impl Desk {
         let (_, _, shot, _) = self.view.as_ref().filter(|(window, ..)| *window == id)?;
         let (area, known) = self.table.as_mut().filter(|_| self.still || force)?;
         if known.is_none() {
-            let reads: Vec<Shown> = [2.0, 2.7, 3.4].iter().filter_map(|scale| sell::shown(&self.reader.read(shot, *area, *scale))).collect();
+            let reads: Vec<Shown> = [2.0, 2.7, 3.4, 1.5].iter().filter_map(|scale| sell::shown(&self.reader.read(shot, *area, *scale))).collect();
             *known = Some(sell::agreed(&reads).complete(shot));
         }
         known.clone()
@@ -474,6 +474,8 @@ impl Desk {
         let (mut field, mut table, mut sure, mut drawn) = (None, None, false, None);
         let asked = lock(&self.handle.state::<Copying>().heard).get(&self.account).filter(|(_, at)| *at + JUST_BEFORE > self.stirred).map(|(item, _)| *item);
         let mut reads: Vec<Chosen> = Vec::new();
+        // Un nom très court échappe souvent à une lecture sur deux.
+        let mut exact = None;
         let mut glimpse = Glimpse { window: (shot.w, shot.h), ..Glimpse::default() };
         for scale in [2.0, 2.7, 3.4, 1.5] {
             let lines = self.reader.read(&shot, area, scale);
@@ -507,6 +509,9 @@ impl Desk {
                 sure = true;
                 break;
             }
+            if exact.is_none() && sell::exactly(&lines, &self.catalog, read.item) {
+                exact = Some(read.item);
+            }
             reads.push(read);
         }
         self.log(|a| a.look(glimpse));
@@ -516,7 +521,7 @@ impl Desk {
             self.table = Some((table, None));
         }
         let gear = |item| self.catalog.item(item).is_some_and(|i| i.equipment);
-        let seen = reads.into_iter().find(|r| sure || asked == Some(r.item)).map(|r| Chosen {
+        let seen = reads.into_iter().find(|r| sure || asked == Some(r.item) || exact == Some(r.item)).map(|r| Chosen {
             // Un équipement se vend à la pièce, sauf si l'écran dit clairement autre chose.
             lot: r.lot.filter(|l| sure || drawn == Some(*l)).or(gear(r.item).then_some(1)),
             ..r

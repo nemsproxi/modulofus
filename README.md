@@ -7,7 +7,7 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Fenêtres & souris | passer d'un compte à l'autre, ranger les fenêtres à l'écran, aller à celle qui appelle, répéter un clic |
 | Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ ; un bouton installe [Npcap](https://npcap.com), le pilote gratuit nécessaire) |
-| Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses |
+| Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses et tournée d'achats objet par objet |
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
 | Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet, liste les ventes à revoir, et garde un journal à copier quand un prix rate. Demande l'Écoute réseau |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
@@ -26,8 +26,8 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Almanax | offrande du jour et des suivants pour toute l'équipe, moins ton stock, avec son coût |
 | Pense-bête | notes et tâches quotidiennes ou hebdomadaires |
 | Minuteurs | un son et un bandeau quand c'est fini |
-| Session | kamas gagnés par heure, par personnage et par jour, sans rien taper avec l'Écoute réseau |
-| Mon stock | quoi vendre, briser ou fabriquer avec ce que tu possèdes |
+| Session | kamas gagnés par heure, et ta fortune : kamas, stock et ventes en cours de tous tes personnages, jour par jour |
+| Mon stock | quoi vendre, briser ou fabriquer avec ce que tu possèdes, et une tournée de vente objet par objet |
 
 Les prix se relèvent tout seuls : ModuloFus lit l'image de tes fenêtres Dofus, avec la reconnaissance de texte de Windows. Rien n'est cliqué, rien n'est envoyé, aucune image n'est gardée. Ankama n'a pas validé ce type d'outil.
 

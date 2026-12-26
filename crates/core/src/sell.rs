@@ -320,6 +320,15 @@ pub fn lot_read(lines: &[Line]) -> Option<u32> {
     quantity(&side, h)
 }
 
+/// Le nom et le niveau lus sont exactement ceux de cet objet : une seule lecture suffit.
+pub fn exactly(lines: &[Line], catalog: &Catalog, item: ItemId) -> bool {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let Some((title, h)) = price_title(&words) else { return false };
+    let side: Vec<&Word> = words.into_iter().filter(|w| w.x < title.x + 26.0 * h && w.x > title.x - 3.0 * h).collect();
+    let same = |i: &crate::catalog::Item| label(&side, h).is_some_and(|(name, level)| i.folded == fold(&name) && level == Some(i.level));
+    catalog.item(item).is_some_and(same) && catalog.items().filter(|i| same(i)).count() == 1
+}
+
 /// Nom affiché à gauche de l'onglet Vente, tel qu'il est lu, reconnu ou non.
 pub fn chosen_name(lines: &[Line]) -> Option<String> {
     let words: Vec<&Word> = lines.iter().flatten().collect();
@@ -360,6 +369,8 @@ pub struct Shown {
     pub loose: Vec<Loose>,
     /// Aucun nombre sous « Actuellement en vente » : personne n'en vend.
     pub empty: bool,
+    /// Ce qui suit chaque nombre à l'écran : le symbole du kama, ou la fin d'un nombre lu à moitié.
+    pub tails: Vec<(u64, Area)>,
     pub average: Option<u64>,
     /// L'objet choisi est déjà en vente.
     pub listed: bool,
@@ -385,10 +396,11 @@ pub fn shown(lines: &[Line]) -> Option<Shown> {
         list.sort_by(|a, b| a.x.total_cmp(&b.x));
         list
     };
+    let mut tails = Vec::new();
     // Aligné sur « Prix moyen » : plus loin, le premier groupe de chiffres manque.
     let average = side.iter().find(|w| is(w, "moyen")).and_then(|w| {
         let line = row(w.y + 1.8 * h, w.y + 4.4 * h);
-        number(&line).filter(|_| line[0].x < title.x + 1.0 * h && line[0].text.starts_with(|c: char| c.is_ascii_digit()))
+        number(&line).filter(|_| line[0].x < title.x + 1.0 * h && line[0].text.starts_with(|c: char| c.is_ascii_digit())).inspect(|n| tails.push((*n, tail(&line, h))))
     });
     let field: Vec<&Word> = row(title.y + 1.6 * h, title.y + 4.4 * h).into_iter().filter(|w| w.x < title.x + 13.0 * h && w.h < 2.2 * h).collect();
     let listed = side.iter().any(|w| is(w, "retirer"));
@@ -408,6 +420,7 @@ pub fn shown(lines: &[Line]) -> Option<Shown> {
             let y = middle(cost);
             let (left, right): (Vec<&Word>, Vec<&Word>) = row(y - 0.9 * h, y + 0.9 * h).into_iter().filter(|w| w.x > head.x - 3.0 * h).partition(|w| w.x < split);
             let (Some(price), Some(first)) = (number(&right), right.first()) else { continue };
+            tails.push((price, tail(&right, h)));
             let gap = |from: f32| (from, first.y, (first.x - 0.4 * h - from).max(1.0), first.h);
             let lot = number(&left).filter(|_| !left.iter().any(|w| w.text.contains(char::is_alphabetic))).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
             match lot {
@@ -419,7 +432,41 @@ pub fn shown(lines: &[Line]) -> Option<Shown> {
     }
     let table = side.iter().find(|w| fold(&w.text).starts_with("actuellement"));
     let empty = table.is_some_and(|t| !side.iter().any(|w| w.y > t.y + 1.5 * h && w.y < t.y + 30.0 * h && digit(w)));
-    Some(Shown { offers, loose, empty, average, listed, price })
+    Some(Shown { offers, loose, empty, tails, average, listed, price })
+}
+
+/// Place qui suit le dernier chiffre d'un nombre.
+fn tail(words: &[&Word], h: f32) -> Area {
+    let last = words.iter().filter(|w| w.text.chars().all(|c| c.is_ascii_digit())).max_by(|a, b| a.x.total_cmp(&b.x)).or(words.last());
+    last.map_or((0.0, 0.0, 0.0, 0.0), |w| (w.x + w.w + 0.15 * h, middle(w) - 0.6 * h, 7.0 * h, 1.2 * h))
+}
+
+/// Le nombre est lu en entier : il n'est suivi que du symbole du kama, bien plus étroit que trois chiffres.
+fn ended(image: &Image, (x, y, w, tall): Area) -> bool {
+    let h = tall / 1.2;
+    let (left, right) = (x.max(0.0) as usize, ((x + w) as usize).min(image.w));
+    let (top, bottom) = (y.max(0.0) as usize, ((y + tall) as usize).min(image.h));
+    if left >= right || top >= bottom {
+        return false;
+    }
+    let at = |x: usize, y: usize| image.pixels[(y * image.w + x) * 4..][..3].iter().map(|v| i32::from(*v)).sum::<i32>();
+    let mut all: Vec<i32> = (left..right).flat_map(|x| (top..bottom).map(move |y| (x, y))).map(|(x, y)| at(x, y)).collect();
+    // Le fond couvre plus de la moitié de la place.
+    let middle = all.len() / 2;
+    let ground = *all.select_nth_unstable(middle).1;
+    let (mut first, mut last) = (None, 0);
+    for x in left..right {
+        if !(top..bottom).any(|y| (at(x, y) - ground).abs() > 90) {
+            continue;
+        }
+        // Un grand vide : la suite n'est plus ce nombre.
+        if first.is_some() && (x - last) as f32 > 1.5 * h {
+            break;
+        }
+        first = first.or(Some(x));
+        last = x;
+    }
+    first.is_none_or(|first| ((last - first + 1) as f32) < 2.4 * h)
 }
 
 /// Ligne du tableau dont la taille de lot n'a pas été lue.
@@ -443,7 +490,9 @@ impl Shown {
             }
         }
         self.offers.sort_by_key(|o| o.0);
-        self.offers.retain(|(_, _, gap)| ink(image, *gap) <= TRACE);
+        let whole = |price: u64| self.tails.iter().find(|t| t.0 == price).is_some_and(|t| ended(image, t.1));
+        self.offers.retain(|(_, price, gap)| ink(image, *gap) <= TRACE && whole(*price));
+        self.average = self.average.filter(|a| whole(*a));
         self
     }
     pub fn prices(&self) -> Vec<(u32, u64)> {
@@ -476,7 +525,8 @@ pub fn agreed(reads: &[Shown]) -> Shown {
         }
     }
     let empty = !reads.is_empty() && reads.iter().all(|r| r.empty);
-    Shown { offers, loose, empty, average: twice(reads.iter().filter_map(|r| r.average)), listed: reads.iter().any(|r| r.listed), price: twice(reads.iter().filter_map(|r| r.price)) }
+    let tails = reads.iter().flat_map(|r| r.tails.iter().copied()).collect();
+    Shown { offers, loose, empty, tails, average: twice(reads.iter().filter_map(|r| r.average)), listed: reads.iter().any(|r| r.listed), price: twice(reads.iter().filter_map(|r| r.price)) }
 }
 
 /// Nom de l'objet : les lignes au-dessus de « Niv. ».
