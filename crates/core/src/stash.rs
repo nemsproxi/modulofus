@@ -364,7 +364,7 @@ mod tests {
         let runes = b.stash(&[]).rows[0].value;
         assert_eq!((b.stash(&[]).rows.len(), b.stash(&[]).rows[0].outlet), (1, Outlet::Crush), "les runes valent plus que 100 kamas");
         let stall = |price, force| Stall { price, effects: vec![(118, force)] };
-        let stalls = [stall(101, 15), stall(102, 15), stall(runes + 1, 15), stall(runes + 1, 25), stall(runes + 2, 25)];
+        let stalls = [stall(101, 15), stall(102, 15), stall(103, 15), stall(runes + 1, 15), stall(runes + 1, 25), stall(runes + 2, 25)];
         let board = fair::Board::new(&b.mill, ring, &stalls, [], Some(runes), NOW);
         b.mill.note(0, ring, &board, &|_| true, NOW).unwrap();
         let rows = b.stash(&[]).rows;

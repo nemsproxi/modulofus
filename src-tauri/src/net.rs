@@ -120,7 +120,8 @@ impl Net {
             Phase::Listening if s.traffic => "Dofus est entendu",
             Phase::Listening => "rien ne vient de Dofus",
         };
-        format!("{phase}, {} objets en stock, {} prix moyens{}", s.stock, s.averages, s.error.as_ref().map(|e| format!(", {e}")).unwrap_or_default())
+        // Ni combien d'objets, ni combien de kamas : ce texte se confie à quelqu'un d'autre.
+        format!("{phase}, stock {}, {} prix moyens{}", if s.stock > 0 { "reçu" } else { "pas reçu" }, s.averages, s.error.as_ref().map(|e| format!(", {e}")).unwrap_or_default())
     }
     /// Le jeu est écouté et compris : les offres d'un objet choisi vont arriver.
     pub fn hears(&self) -> bool {

@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.39
+- Correctif : ouvrir dans l'HDV un équipement que tu possèdes pouvait fermer ModuloFus
+- Jets égaux : une ou deux annonces bien trop basses, erreur ou piège, ne donnent plus le prix
+- Diagnostic : le nombre d'objets de ton stock n'y est plus
+
 ## 0.1.38
 - Équipements bien jetés : « Jets égaux : 45 000 » s'affiche près de la souris et dans Prix à mettre quand ton objet vaut nettement plus que le moins cher. Un clic dans Prix à mettre copie ce prix, celui copié tout seul ne change pas. Sans certitude : « Regarde ses jets »
 - Déjà en vente : « Attends » ou « Rien à changer » en bleu, pour ne pas payer la taxe pour rien

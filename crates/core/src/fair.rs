@@ -25,6 +25,7 @@ const ABSURD: u64 = 5;
 const ALONE: u64 = 3;
 /// Tant de fois moins que la suivante et que le prix moyen : une erreur ou un piège.
 const TRAP: u64 = 3;
+const CHASM: u64 = 10;
 /// Écart avec le prix copié à partir duquel ça vaut d'être dit, en pour cent.
 const CLEAR: u64 = 15;
 /// Plusieurs exemplaires dont les prix sont aussi proches, en pour cent : peu importe lequel est à l'écran.
@@ -104,26 +105,37 @@ impl Board {
     fn low(&self, price: u64) -> bool {
         self.average.is_some_and(|usual| price.saturating_mul(TRAP) < usual)
     }
-    /// Prix du milieu des autres annonces, sans celles qui sont bien trop basses.
-    fn middle(&self, but: usize) -> Option<u64> {
-        let from = self.list.partition_point(|(price, _)| self.low(*price));
+    /// Prix du milieu des autres annonces, sans celles qui sont bien trop basses ni les `baits` premières.
+    fn middle(&self, but: usize, baits: usize) -> Option<u64> {
+        let from = self.list.partition_point(|(price, _)| self.low(*price)).max(baits);
         let left = (self.list.len() - from).checked_sub(usize::from(but >= from))?;
         let at = from + left.checked_sub(1)? / 2;
-        Some(self.list[at + usize::from(at >= but)].0)
+        self.list.get(at + usize::from(but >= from && at >= but)).map(|(price, _)| *price)
     }
 
     pub fn worth(&self, mine: &Rate) -> Fair {
         let good: Vec<usize> = (0..self.list.len()).filter(|i| self.list[*i].1.covers(mine)).collect();
         let worse = self.list.iter().filter(|(_, r)| !r.covers(mine) && mine.covers(r)).count();
         let price = |i: &usize| self.list[*i].0;
+        // Une ou deux annonces bien trop basses devant toutes les autres, alors que leurs jets les valent : des pièges. De mauvais
+        // jets, eux, sont vraiment moins chers.
+        let bait = |n: &usize| self.list.get(*n).is_some_and(|next| {
+            let (last, rate) = &self.list[n - 1];
+            if !rate.covers(&next.1) {
+                return false;
+            }
+            // Sans prix moyen, de mauvais jets peuvent valoir trois fois moins : il faut un gouffre.
+            if self.average.is_some() { self.low(*last) && last.saturating_mul(TRAP) < next.0 } else { last.saturating_mul(CHASM) < next.0 }
+        });
+        let baits = [2, 1].into_iter().find(bait).unwrap_or(0);
         // Une erreur ou un piège : bien trop bas, et personne d'aussi bon ne demande un prix proche.
         let trap = |at: usize| good.get(at + 1).is_some_and(|next| price(&good[at]).saturating_mul(TRAP) < price(next)) && (self.average.is_none() || self.low(price(&good[at])));
-        let mut honest = (0..good.len()).skip_while(|at| trap(*at)).map(|at| good[at]);
+        let mut honest = (0..good.len()).skip_while(|at| good[*at] < baits || trap(*at)).map(|at| good[at]);
         let first = honest.next();
         let sure = first.zip(honest.next()).is_some_and(|(a, b)| price(&b) <= price(&a).saturating_mul(2));
         let price = first.and_then(|ref i| {
             let most = if sure { ABSURD } else { ALONE };
-            let limit = self.average.into_iter().chain(self.middle(*i)).min()?.saturating_mul(most);
+            let limit = self.average.into_iter().chain(self.middle(*i, baits)).min()?.saturating_mul(most);
             (price(i) <= limit).then(|| price(i).saturating_sub(1).max(1))
         });
         Fair { price, sure: sure && price.is_some(), better: good.len(), worse, at: self.at }
@@ -279,6 +291,42 @@ mod tests {
         assert_eq!(b.worth(5, &plus(&[stall(50_000, 25), stall(60_000, 25)]), Some(40_000)).price, Some(9_999));
         // Une erreur ou un piège n'est pas un prix : la suivante compte.
         assert_eq!(b.worth(25, &[stall(100, 25), stall(30_000, 25), stall(31_000, 25)], Some(30_000)).price, Some(29_999));
+    }
+    #[test]
+    fn une_annonce_bien_trop_basse_ne_fait_pas_tomber_le_calcul() {
+        let b = bench();
+        let high = Some(100_000);
+        assert_eq!(b.worth(25, &[stall(20_000, 25), stall(90_000, 5)], high).price, None, "un piège, et rien d'aussi bon");
+        assert_eq!(b.worth(25, &[stall(20_000, 25), stall(25_000, 25), stall(90_000, 25)], high).price, Some(89_999));
+        // Tous les cas de petites listes : jamais d'arrêt, et jamais au-dessus de la plus chère des annonces aussi bonnes.
+        let mut dice = 7_u64;
+        let mut roll = |most: u64| {
+            dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (dice >> 33) % most
+        };
+        for _ in 0..20_000 {
+            let stalls: Vec<Stall> = (0..roll(7)).map(|_| stall([0, 1, 100, 9_000, 30_000, 31_000, 90_000, 900_000, u64::MAX][roll(9) as usize], [5, 25][roll(2) as usize])).collect();
+            let average = [None, Some(0), Some(1), Some(30_000), Some(100_000), Some(u64::MAX)][roll(6) as usize];
+            let fair = b.worth(25, &stalls, average);
+            let most = stalls.iter().filter(|s| s.effects[0].1 == 25).map(|s| s.price).max();
+            assert!(fair.price.is_none_or(|p| p <= most.unwrap().max(1)), "{stalls:?} {average:?} {fair:?}");
+            assert!(!fair.sure || fair.price.is_some());
+        }
+    }
+    #[test]
+    fn un_ou_deux_pieges_ne_font_pas_un_prix() {
+        let b = bench();
+        let bad = [stall(30_000, 5), stall(31_000, 5), stall(32_000, 5)];
+        let good = [stall(30_000, 25), stall(31_000, 25), stall(32_000, 25)];
+        let plus = |more: &[Stall], rest: &[Stall]| [more, rest].concat();
+        for average in [Some(30_000), None] {
+            assert_eq!(b.worth(25, &plus(&[stall(100, 25)], &bad), average).price, None, "seule aussi bonne");
+            assert_eq!(b.worth(25, &plus(&[stall(100, 25), stall(110, 25)], &good), average).price, Some(29_999));
+            assert_eq!(b.worth(25, &plus(&[stall(100, 5), stall(110, 25)], &good), average).price, Some(29_999));
+        }
+        // Deux mauvais loin sous le prix moyen : le prix d'un mauvais reste le leur.
+        let mixed = [stall(20_000, 5), stall(22_000, 5), stall(90_000, 25), stall(95_000, 25)];
+        assert_eq!([5, 25].map(|force| b.worth(force, &mixed, Some(100_000)).price), [Some(19_999), Some(89_999)]);
     }
     #[test]
     fn malus_exotiques_et_effets_a_part() {
