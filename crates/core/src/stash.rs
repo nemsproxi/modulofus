@@ -145,7 +145,7 @@ fn weigh(
     let spare = |item: &ItemId| stock.get(item).copied().unwrap_or(0).saturating_sub(busy.get(item).copied().unwrap_or(0));
     let mut better: HashMap<ItemId, Better> = HashMap::new();
     for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i, now), demands, now) {
-        let Some(recipe) = shop.catalog.recipe(idea.item.id) else { continue };
+        let Some(recipe) = shop.catalog.recipe(idea.item.id).filter(|r| shop.able(r)) else { continue };
         let ready = recipe.ingredients.iter().map(|(i, n)| spare(i) / (*n).max(1)).min().unwrap_or(0);
         for (ingredient, _) in recipe.ingredients.iter().filter(|_| ready > 0) {
             let new = Better { id: idea.item.id, name: idea.item.name.clone(), profit: idea.profit, ready, demand: idea.demand };
@@ -405,6 +405,11 @@ mod tests {
             assert_eq!((craft.id, craft.ready), (ring, 2));
             assert!(craft.profit > 0);
         }
+        // Pas à garder pour un métier trop bas.
+        let (job, level) = b.shop.catalog.recipe(ring).map(|r| (r.job, r.level)).unwrap();
+        b.shop.apply(Change::JobLevel { job, level: level - 1 });
+        assert!(b.stash(&[]).rows.iter().all(|r| r.craft.is_none()));
+        b.shop.apply(Change::JobLevel { job, level });
         // Tout est déjà pris par la liste de courses.
         b.shop.set_basket(ring, 2);
         assert!(b.stash(&[]).rows.is_empty());

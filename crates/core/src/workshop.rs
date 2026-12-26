@@ -1083,6 +1083,11 @@ impl Workshop {
         Calculator { catalog: &self.catalog, journal: &self.journal, jobs, yields: &self.prefs.yields, forced: &self.prefs.forced, own: false }
     }
 
+    /// Faux au-dessus d'un niveau de métier donné par le joueur.
+    pub(crate) fn able(&self, recipe: &Recipe) -> bool {
+        self.calc().can_craft(recipe) && self.prefs.job_levels.get(&recipe.job).is_none_or(|level| *level >= recipe.level)
+    }
+
     fn view(&self, item: &Item) -> ItemView {
         ItemView {
             id: item.id,

@@ -146,7 +146,8 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
         let slow = i.demand.is_some_and(|d| d.verdict == Verdict::Slow);
         let sure = !i.old && !i.estimated && !i.careful && !slow && i.ready > 0;
         // Un ingrédient au plus haut se vend tel quel.
-        let better = shop.catalog.recipe(i.item.id).is_some_and(|r| r.ingredients.iter().any(|(id, _)| high.iter().any(|m| m.item.id == *id)));
+        let recipe = shop.catalog.recipe(i.item.id).filter(|r| shop.able(r))?;
+        let better = recipe.ingredients.iter().any(|(id, _)| high.iter().any(|m| m.item.id == *id));
         // Le relevé d'un autre joueur ne décide de rien.
         let lent = i.shared || shop.offers(i.item.id).iter().any(|o| o.shared);
         if !sure || better || lent || stuck.contains(&i.item.id) || falls(i.item.id) {
@@ -290,6 +291,16 @@ mod tests {
         b.review[0].ending = 1;
         let steps = b.rank();
         assert_eq!(steps.iter().map(|s| (s.kind, s.count, s.value)).collect::<Vec<_>>(), [(Kind::Behind, 38, Some(38 * 4410)), (Kind::Back, 1, Some(4900))]);
+    }
+    #[test]
+    fn un_craft_au_dessus_de_son_niveau_ne_se_propose_pas() {
+        let mut b = Bench::new();
+        b.craftable(3);
+        let (job, level) = b.shop.catalog.recipe(b.ring).map(|r| (r.job, r.level)).unwrap();
+        b.shop.apply(crate::workshop::Change::JobLevel { job, level });
+        assert_eq!(b.kinds(), [Kind::Craft]);
+        b.shop.apply(crate::workshop::Change::JobLevel { job, level: level - 1 });
+        assert!(b.kinds().is_empty());
     }
     #[test]
     fn les_kamas_par_geste_decident() {

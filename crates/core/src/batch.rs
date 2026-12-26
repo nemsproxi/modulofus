@@ -105,8 +105,7 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         let goal = prefs.goals.get(&job).map(|g| g.0).into_iter().chain((prefs.job.job == job).then_some(prefs.job.from));
         prefs.job_levels.get(&job).copied().into_iter().chain(goal.filter(|level| *level > 1)).max()
     };
-    // Au-dessus d'un niveau donné dans Calcul, il ne pourrait pas le fabriquer.
-    let able = |r: &Recipe| calc.can_craft(r) && prefs.job_levels.get(&r.job).is_none_or(|level| *level >= r.level);
+    let able = |r: &Recipe| shop.able(r);
     let pick = |recipe: &Recipe, rules: Rules| {
         let (item, view) = (recipe.item, shop.view_id(recipe.item)?);
         let usual = shop.average(item);
