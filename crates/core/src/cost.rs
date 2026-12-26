@@ -176,6 +176,8 @@ pub struct Calculator<'a> {
     /// Quantité produite par fabrication, quand ce n'est pas 1.
     pub yields: &'a BTreeMap<ItemId, u64>,
     pub forced: &'a BTreeMap<ItemId, Force>,
+    /// Seulement les offres vues par le joueur lui-même.
+    pub own: bool,
 }
 
 impl Calculator<'_> {
@@ -189,7 +191,7 @@ impl Calculator<'_> {
 
     /// Achat seul, au prix des lots ou à défaut au prix moyen.
     pub fn purchase(&self, item: ItemId, quantity: u64) -> Cost {
-        let offers = self.journal.known(item);
+        let offers = if self.own { self.journal.own(item) } else { self.journal.known(item) };
         let mut cost = Cost::empty(Way::Buy);
         if let Some(p) = buy(&offers, quantity) {
             let used = |o: &&Offer| p.lots.iter().any(|(lot, _)| *lot == o.lot);
@@ -392,7 +394,7 @@ mod tests {
             self.journal.record(Reading { item, lot, price: Some(price), at: 50, source: Source::Manual, world: 0 }).unwrap();
         }
         fn calc(&self) -> Calculator<'_> {
-            Calculator { catalog: &self.catalog, journal: &self.journal, jobs: None, yields: &EMPTY, forced: &FREE }
+            Calculator { catalog: &self.catalog, journal: &self.journal, jobs: None, yields: &EMPTY, forced: &FREE, own: false }
         }
         /// Donne à chaque ingrédient du Substrat un prix de `price` pour la quantité voulue.
         fn substrat_ingredients(&mut self, price: u64) -> u64 {

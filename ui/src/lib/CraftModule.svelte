@@ -43,7 +43,7 @@
   let round = $state.raw<Round | null>(null)
   let review = $state.raw<Review[] | null>(null)
   let everything = $state(false)
-  const reasons = { missing: 'prix ?', suspicious: 'à vérifier', average: '≈', old: 'ancien' }
+  const reasons = { missing: 'prix ?', suspicious: 'à vérifier', average: '≈', shared: 'vu par un autre', old: 'ancien' }
 
   $effect(() => {
     void live.count

@@ -271,9 +271,16 @@ impl Journal {
 
     /// Comme `offers`, sans rien allouer.
     pub(crate) fn known(&self, item: ItemId) -> Offers {
+        self.read(item, true)
+    }
+    /// Les offres que le joueur a vues lui-même.
+    pub(crate) fn own(&self, item: ItemId) -> Offers {
+        self.read(item, false)
+    }
+    fn read(&self, item: ItemId, borrow: bool) -> Offers {
         let mut all = Offers::default();
         let own = self.latest.get(&item);
-        let theirs = self.shared.get(&self.world).filter(|t| !t.is_empty());
+        let theirs = self.shared.get(&self.world).filter(|t| borrow && !t.is_empty());
         if own.is_none() && theirs.is_none() {
             return all;
         }

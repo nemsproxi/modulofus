@@ -348,6 +348,8 @@ pub enum Reason {
     Suspicious,
     /// Jamais vu en HDV : seul son prix moyen est connu.
     Average,
+    /// Vu seulement par un autre joueur.
+    Shared,
     Old,
 }
 
@@ -697,6 +699,11 @@ impl Workshop {
         self.journal.offers(item)
     }
 
+    /// Les offres que le joueur a vues lui-même.
+    pub fn own_offers(&self, item: ItemId) -> Vec<Offer> {
+        self.journal.own(item).to_vec()
+    }
+
     /// Un chiffre perdu ou en trop, sans doute.
     pub fn suspicious(&self, item: ItemId, lot: u32) -> bool {
         self.journal.suspicious(item, lot)
@@ -850,7 +857,7 @@ impl Workshop {
 
     pub(crate) fn calc(&self) -> Calculator<'_> {
         let jobs = self.prefs.only_my_jobs.then_some(&self.prefs.job_levels);
-        Calculator { catalog: &self.catalog, journal: &self.journal, jobs, yields: &self.prefs.yields, forced: &self.prefs.forced }
+        Calculator { catalog: &self.catalog, journal: &self.journal, jobs, yields: &self.prefs.yields, forced: &self.prefs.forced, own: false }
     }
 
     fn view(&self, item: &Item) -> ItemView {
@@ -1084,14 +1091,17 @@ impl Workshop {
             }
         }
         let look = |(id, (uses, place)): (ItemId, (usize, usize))| {
-            let offers = self.journal.offers(id);
+            let offers = self.journal.own(id).to_vec();
+            let lent = offers.is_empty() && !self.journal.known(id).is_empty();
             // Le prix moyen ne se relit pas dans l'HDV : il ne compte que faute d'offre.
             let known = if offers.is_empty() { self.journal.average(id).into_iter().collect() } else { offers.clone() };
             let looked = self.looked.get(&(self.prefs.world, id)).is_some_and(|at| now - at < LOOKED);
             let at = known.iter().map(|o| o.at).min();
             // Le classement veut un prix à l'unité pour un objet suivi.
             let unranked = self.prefs.followed.contains(&id) && self.unit_price(id).is_none();
-            let reason = if known.is_empty() || unranked {
+            let reason = if lent {
+                Reason::Shared
+            } else if known.is_empty() || unranked {
                 Reason::Missing
             } else if known.iter().any(|o| self.journal.suspicious(id, o.lot)) {
                 Reason::Suspicious
@@ -1381,6 +1391,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn un_prix_vu_par_un_autre_est_a_revoir() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        b.w.follow(ring, true);
+        let theirs = |b: &mut Bench, at| b.w.set_shared(HashMap::from([(b.w.market(), HashMap::from([((ring, 1), Offer { lot: 1, price: 41_000, at, shared: true })]))]));
+        theirs(&mut b, 1000);
+        let reason = |b: &Bench, now| b.w.review(&[], now).into_iter().find(|r| r.item.id == ring).map(|r| r.reason);
+        assert_eq!(reason(&b, 1000), Some(Reason::Shared));
+        // Vu par le joueur dans la journée : un relevé plus récent d'un autre n'y change rien.
+        b.w.exact(ring, &[(1, Some(40_000))].into(), None, 1000).unwrap();
+        theirs(&mut b, 1000 + 5 * 3600);
+        assert!(b.w.offers(ring)[0].shared);
+        assert_eq!(reason(&b, 1000 + 5 * 3600), None);
+        assert_eq!(reason(&b, 1000 + 25 * 3600), Some(Reason::Old));
+    }
     #[test]
     fn revoir_les_prix_a_une_fin() {
         let mut b = bench();
