@@ -13,6 +13,7 @@ use modulofus_core::attempts::{Attempts, Cause, Glimpse, Path, Stop};
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::demand::{Demand, Demands};
 use modulofus_core::fair::{self, Board, Fair};
+use modulofus_core::figures::Figures;
 use modulofus_core::mishap::{attempt, forever};
 use modulofus_core::paste::{Follow, Step, Tables, GIVE_UP};
 use modulofus_core::round::Price;
@@ -155,7 +156,7 @@ pub fn watch(handle: AppHandle) {
         let now = Instant::now();
         let mut desk = Desk {
             handle, app, reader, catalog: Catalog::shared(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
-            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, place: None, arrived: false, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
+            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, place: None, arrived: false, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, figures: Figures::default(), stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
         forever(|| {
             let wait = attempt(|| desk.turn()).unwrap_or_else(|| {
@@ -229,6 +230,8 @@ struct Desk {
     typed: bool,
     /// Tableau dont vient le prix donné.
     based: Option<Shown>,
+    /// Dessins des chiffres du jeu, appris des nombres bien lus. Gardés d'un personnage à l'autre.
+    figures: Figures,
     /// Dernier clic, ou dernières offres.
     stirred: Instant,
     /// Noms rattrapés grâce au jeu : ils se liront pareil la prochaine fois.
@@ -418,6 +421,7 @@ impl Desk {
                 }
                 let Some(shown) = self.table(id, true, age > MOVING) else { return };
                 self.tables.see(item, &shown);
+                self.log(|a| a.table((shown.offers.len(), shown.rows, self.figures.ready())));
                 let sure = self.tables.sure(age, usual(USUAL));
                 // Le temps de se remplir ou d'être mieux lu, puis on fait avec.
                 let ready = shown.empty || shown.offers.iter().any(|o| o.0 == lot);
@@ -469,7 +473,7 @@ impl Desk {
         let (area, known) = self.table.as_mut().filter(|_| still || force)?;
         if known.is_none() || field && self.typed {
             let area = sell::moved(*area, back(view.at));
-            *known = Some(sell::table(&view.image, |scale| self.reader.read(&view.image, area, scale)));
+            *known = Some(sell::table(&view.image, &mut self.figures, |scale| self.reader.read(&view.image, area, scale)));
             self.typed = false;
         }
         known.clone()

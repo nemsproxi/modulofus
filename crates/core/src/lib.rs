@@ -24,6 +24,7 @@ pub mod deals;
 pub mod fair;
 pub mod shared;
 pub mod sell;
+pub mod figures;
 pub mod paste;
 pub mod attempts;
 pub mod ganymede;

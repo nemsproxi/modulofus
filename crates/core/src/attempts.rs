@@ -98,11 +98,15 @@ pub struct Glimpse {
     pub drawn: Option<u32>,
 }
 
+/// Tableau affiché : lignes lues, lignes dessinées, et si les dix chiffres sont connus à leur dessin.
+type Rows = (usize, Option<usize>, bool);
+
 struct Attempt {
     cause: Cause,
     ms: u128,
     path: Option<Path>,
     stop: Stop,
+    table: Option<Rows>,
     seen: Glimpse,
     /// Fois de suite où l'onglet n'a pas été trouvé.
     times: usize,
@@ -112,6 +116,7 @@ struct Open {
     cause: Cause,
     at: Instant,
     stop: Stop,
+    table: Option<Rows>,
 }
 
 #[derive(Default)]
@@ -133,7 +138,7 @@ impl Attempts {
                 self.close(now);
             }
         }
-        self.open = Some(Open { cause, at: now, stop: Stop::Early });
+        self.open = Some(Open { cause, at: now, stop: Stop::Early, table: None });
     }
 
     pub fn look(&mut self, seen: Glimpse) {
@@ -155,13 +160,19 @@ impl Attempts {
         }
     }
 
+    pub fn table(&mut self, rows: Rows) {
+        if let Some(open) = &mut self.open {
+            open.table = Some(rows);
+        }
+    }
+
     pub fn end(&mut self, stop: Stop, path: Option<Path>, now: Instant) {
         let Some(open) = self.open.take() else { return };
         if let Some(last) = self.past.front_mut().filter(|l| stop == Stop::NoTab && (l.stop, l.cause) == (stop, open.cause)) {
             last.times += 1;
             return;
         }
-        self.past.push_front(Attempt { cause: open.cause, ms: now.saturating_duration_since(open.at).as_millis(), path, stop, seen: self.seen.clone(), times: 1 });
+        self.past.push_front(Attempt { cause: open.cause, ms: now.saturating_duration_since(open.at).as_millis(), path, stop, table: open.table, seen: self.seen.clone(), times: 1 });
         self.past.truncate(KEPT);
     }
     /// L'essai en cours s'arrête là où il en est.
@@ -245,7 +256,10 @@ impl Attempt {
         let size = |lot: Option<u32>| lot.map_or("?".into(), |l| l.to_string());
         let stop = if self.stop == Stop::Name && self.seen.known { "nom lu une seule fois" } else { self.stop.text() };
         let letter = self.seen.letter.map_or("?".into(), |h| format!("{h:.1}"));
-        format!("{} ms | {cause} | {path} | {name} | lue {}{}, dessinée {} | {stop} | {window}, lettre {letter}", self.ms, size(self.seen.lot), if self.seen.cut { " coupée" } else { "" }, size(self.seen.drawn))
+        let table = self.table.map_or(String::new(), |(read, drawn, known)| {
+            format!(" | tableau {read} sur {}, chiffres {}", drawn.map_or("?".into(), |n| n.to_string()), if known { "connus" } else { "à apprendre" })
+        });
+        format!("{} ms | {cause} | {path} | {name} | lue {}{}, dessinée {} | {stop} | {window}, lettre {letter}{table}", self.ms, size(self.seen.lot), if self.seen.cut { " coupée" } else { "" }, size(self.seen.drawn))
     }
 }
 
@@ -292,6 +306,18 @@ mod tests {
         assert!(lines[5].contains("| rien de lu |"), "{}", lines[5]);
         assert!(lines[6].contains("| Fer | lue 1, dessinée 1 | nom lu une seule fois |"), "{}", lines[6]);
         assert_eq!(lines.len(), 9);
+    }
+
+    #[test]
+    fn le_tableau_affiche_dit_ce_qui_en_est_lu() {
+        let (mut a, now) = (Attempts::default(), Instant::now());
+        a.look(seen("Fer", true, Some(1)));
+        a.begin(Cause::Click, now);
+        a.table((3, Some(4), false));
+        a.end(Stop::Table, Some(Path::Table), now + 2500 * MS);
+        assert!(a.lines().ends_with(", lettre 9.1 | tableau 3 sur 4, chiffres à apprendre\n"), "{}", a.lines());
+        play(&mut a, now, 300, Stop::Copied);
+        assert!(!a.lines().starts_with("300 ms | clic | réseau | Fer | lue 1, dessinée 1 | copié | 1920x1080, lettre 9.1 |"), "celui d'avant ne revient pas");
     }
 
     #[test]

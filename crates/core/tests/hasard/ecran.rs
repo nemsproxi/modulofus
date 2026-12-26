@@ -4,6 +4,7 @@ use crate::{times, Dice};
 use modulofus_core::accounts::{character_name, game_version, title_told, without_names};
 use modulofus_core::attempts::{Attempts, Cause, Stop};
 use modulofus_core::catalog::{fold, Catalog};
+use modulofus_core::figures::Figures;
 use modulofus_core::paste::{Follow, Tables};
 use modulofus_core::prices::LOTS;
 use modulofus_core::screen::{self, chat_areas, identify, list_area, market_area, read_chat, sentence, Image, Line, Word};
@@ -79,7 +80,7 @@ fn spoil(d: &mut Dice, lines: &mut Vec<Line>) {
 fn ecrans_abimes() {
     let (mut d, catalog, all) = (Dice::new(10), Catalog::shared(), screens());
     let image = Image { w: 300, h: 200, pixels: (0..300 * 200 * 4).map(|_| if d.one_in(9) { 250 } else { 20 }).collect() };
-    let mut read = 0;
+    let (mut read, mut figures) = (0, Figures::default());
     for turn in 0..times(260) {
         let mut lines = all[turn % all.len()].clone();
         spoil(&mut d, &mut lines);
@@ -101,7 +102,7 @@ fn ecrans_abimes() {
             sell::agree(tab.clone(), &tab);
         }
         let mut again = lines.clone();
-        let shown = sell::table(&image, |_| {
+        let shown = sell::table(&image, &mut figures, |_| {
             if d.one_in(3) {
                 spoil(&mut d, &mut again);
             }
