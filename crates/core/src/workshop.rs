@@ -65,6 +65,8 @@ pub struct Prefs {
     pub job_levels: BTreeMap<JobId, u16>,
     pub server: String,
     pub job: JobGoal,
+    /// L'Almanax est compté à part de `job.bonus`.
+    pub almanax: bool,
     /// Niveaux de départ et visé des métiers déjà regardés.
     pub goals: BTreeMap<JobId, (u16, u16)>,
     /// Serveur de jeu du marché suivi.
@@ -86,6 +88,7 @@ impl Default for Prefs {
             job_levels: BTreeMap::new(),
             server: String::new(),
             job: JobGoal::default(),
+            almanax: false,
             goals: BTreeMap::new(),
             world: 0,
         }
@@ -131,6 +134,12 @@ pub struct Backup {
 }
 
 impl Prefs {
+    /// Avant d'être compté tout seul, le bonus de l'Almanax se tapait à la main : gardé, il compterait deux fois. Vrai s'il a
+    /// été retiré.
+    fn once(&mut self) -> bool {
+        !std::mem::replace(&mut self.almanax, true) && std::mem::take(&mut self.job.bonus) > 0
+    }
+
     /// Ce que rapporte une vente, taxe déduite.
     pub fn after_tax(&self, price: u64) -> u64 {
         price * (10_000 - self.tax.min(10_000)) / 10_000
@@ -502,14 +511,15 @@ impl Workshop {
         });
         let mut warning = loaded.warning;
         let prices = dir.join("prix.jsonl");
-        let prefs = loaded.value.unwrap_or_default();
+        let mut prefs = loaded.value.unwrap_or_default();
+        let dirty = prefs.once();
         let mut journal = Journal::open_in(&prices, now, prefs.world).unwrap_or_else(|e| {
             let text = format!("Historique des prix inaccessible : {e}");
             warning = Some(warning.take().map_or(text.clone(), |w| format!("{w} {text}")));
             Journal::empty(&prices)
         });
         journal.set_world(prefs.world);
-        (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new(), looked: HashMap::new() }, warning)
+        (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty, writable: loaded.writable, doubt: HashMap::new(), looked: HashMap::new() }, warning)
     }
 
     /// Heure du PC, qui a pu être corrigée depuis les derniers relevés.
@@ -584,7 +594,10 @@ impl Workshop {
         let new = |r: &Reading| crate::prices::possible(r).is_ok() && !known.contains(&(r.item, r.lot, r.at, r.world));
         let prices: Vec<Reading> = backup.prices.into_iter().filter(new).collect();
         let before = self.prefs.clone();
-        self.change(|p| *p = backup.prefs);
+        self.change(|p| {
+            *p = backup.prefs;
+            p.once();
+        });
         let done = self.save().and_then(|()| self.journal.record_all(&prices));
         if done.is_err() {
             self.change(|p| *p = before);
@@ -1768,6 +1781,23 @@ mod tests {
         assert_eq!((s.ingredients[4].forced, s.craft.missing > 0), (Some(Force::Craft), true), "fabriqué, même s'il manque des prix");
         b.w.apply(Change::Force { item: sub, way: None });
         assert!(b.w.prefs().forced.is_empty());
+    }
+    #[test]
+    fn un_bonus_tape_avant_l_almanax_automatique_est_retire_une_fois() {
+        let mut b = bench();
+        let old = r#"{"job":{"job":28,"from":10,"to":20,"resale":true,"cap":30,"bonus":50,"pack":0}}"#;
+        std::fs::write(b.dir.path().join("atelier.json"), old).unwrap();
+        let bonus = |b: &mut Bench| {
+            b.w = Workshop::open(b.dir.path()).0;
+            (b.w.prefs().job.bonus, b.w.prefs().job.from)
+        };
+        assert_eq!(bonus(&mut b), (0, 10));
+        b.w.apply(Change::Goal(GoalChange { bonus: Some(30), ..Default::default() }));
+        b.w.save().unwrap();
+        assert_eq!(bonus(&mut b), (30, 10), "celui d'un événement, tapé depuis, reste");
+        let backup = Backup { prefs: serde_json::from_str(old).unwrap(), prices: Vec::new() };
+        b.w.restore(backup).unwrap();
+        assert_eq!(b.w.prefs().job.bonus, 0, "un ancien export non plus ne le ramène pas");
     }
     #[test]
     fn pack_et_bonus_de_metier() {

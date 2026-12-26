@@ -556,6 +556,7 @@
   ],
   "craft_prefs": {
     "alerts": {},
+    "almanax": true,
     "basket": {
       "18424": 2
     },
