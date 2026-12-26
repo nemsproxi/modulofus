@@ -51,7 +51,7 @@ test('un coefficient de plus d’un jour est compté avec prudence, puis oublié
   expect(plain()).toMatch(/213 % il y a 9 j, trop vieux pour compter, focus Portée dès 97,5 %/)
   await user.click(screen.getByRole('button', { name: ring.name }))
   expect(await screen.findByText('relevé il y a 3 j, à vérifier, compté à 100 %')).toBeInTheDocument()
-  expect(plain()).toContain('Gain par brisage≈ +620 kamas')
+  expect(plain()).toContain('Gain≈ +620 kamas')
 })
 test('runes : fusion et prix à voir', async () => {
   render(CrushModule, { state: sample() })
