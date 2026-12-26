@@ -150,7 +150,7 @@
   .r[aria-expanded='true']:focus-visible { outline-color: var(--bg); }
   .r.repeat { background: #ff563c; color: #1d0500; }
   .r.update { background: #c1e02b; color: #1a2008; }
-  .r.update :global(.ic) { animation: nudge 2.4s ease-in-out infinite; }
+  .r.update :global(.ic) { animation: nudge 2.4s ease-in-out 5; }
   .drawer { flex: 1; background: var(--bg); border: 1px solid var(--frame); border-left: 0; animation: open .18s ease-out; }
   header { display: flex; align-items: center; height: 40px; padding: 0 4px 0 14px; }
   h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
