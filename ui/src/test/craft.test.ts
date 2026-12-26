@@ -50,7 +50,7 @@ test('la fiche montre coût, décision et revente', async () => {
   await openRing()
   expect(plain(screen.getByTestId('decision'))).toMatch(/Crafter, 17 540 d'économie/)
   expect(plain(screen.getByTestId('total'))).toContain('23 960')
-  expect(plain(document.body)).toContain('Revente +16 710 (+70 %)')
+  expect(plain(document.body)).toMatch(/Brise ?\+28 280 ?Vends ?\+16 710 ?\(\+70 %\)/)
   expect(screen.getByText('à crafter')).toBeInTheDocument()
   expect(screen.getByTitle(/Au moins un prix date de plus de 24 h/)).toHaveTextContent('prix anciens')
 })

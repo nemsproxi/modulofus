@@ -12,7 +12,7 @@
   import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
-  import { old } from './marks'
+  import { old, outlets } from './marks'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -71,8 +71,8 @@
       <Few {list} by={(i) => i.item.id}>
         {#snippet children(i)}
           <Line key={i.item.id} bind:opened icon={i.item.icon} name={i.item.name} value={`${i.estimated ? '≈ ' : ''}${signed(i.profit)}`} good
-            tag={stale(i.coef) ? 'à vérifier' : slow(i.demand)} marks={[old(i.old)]}
-            line={`${i.outlay ? `Achète ${kamas(i.outlay)}` : 'Rien à acheter'}, ${i.outlet === 'crush' ? 'brise' : 'vends'} ${kamas(i.income)}`}>
+            tag={stale(i.coef) ? 'à vérifier' : slow(i.demand)} marks={[old(i.old)]} sign={outlets[i.outlet].icon}
+            line={`${outlets[i.outlet].name} ${kamas(i.income)}${i.outlay ? ` pour ${kamas(i.outlay)}` : ', rien à acheter'}`}>
             <Facts list={[
               ['Rentabilité', `${signed(Math.round(i.margin / 100))} %`],
               ['Métier', `${i.job} niv. ${i.item.level}`],

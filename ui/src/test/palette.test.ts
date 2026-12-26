@@ -135,7 +135,7 @@ test('un personnage ou un module, par son nom', async () => {
 test('un objet : prix, stock et bénéfice du craft sur sa ligne', async () => {
   show()
   await ask('ouro')
-  const row = await screen.findByRole('option', { name: /Anneau Ouroboulos.*41\s?500.*en stock\s*2.*craft\s*\+16\s?710/ })
+  const row = await screen.findByRole('option', { name: /Anneau Ouroboulos.*41\s?500.*en stock\s*2.*Brise\s*\+28\s?280/ })
   expect(row).toHaveAttribute('aria-selected', 'true')
 })
 test('rien de tapé : les actions courantes d’un clic, et le minuteur s’écrit tout seul', async () => {

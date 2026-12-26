@@ -20,7 +20,7 @@ const plain = () => document.body.textContent!.replace(/\s+/g, ' ')
 test('une idée : gain, dépense, fiche et courses', async () => {
   render(IdeasModule, { state: sample() })
   const line = await screen.findByRole('button', { name: /^Anneau Ouroboulos/ })
-  expect(line.textContent!.replace(/\s+/g, ' ')).toMatch(/Achète 19 860, brise 52 240 ?\+28 280/)
+  expect(line.textContent!.replace(/\s+/g, ' ')).toMatch(/Brise 52 240 pour 19 860 ?\+28 280/)
   expect(screen.queryByText('Métier'), 'le reste attend un clic').toBeNull()
   await user.click(line)
   expect(plain(), 'l’âge du coefficient').toMatch(/MétierBijoutier niv. 80 ?Coefficient213 % il y a /)

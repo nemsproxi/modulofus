@@ -23,6 +23,7 @@
   import type { IconName } from './icons'
   import ItemPic from './ItemPic.svelte'
   import { readKept } from './kept'
+  import { gains } from './marks'
   import { type Desk, spoken } from './desk'
   import { placeOf } from './modules'
   import { changes, onTarget } from './live.svelte'
@@ -42,7 +43,7 @@
     /** Où trouver cet objet. */
     where?: () => Promise<unknown>
   }
-  interface Detail { id: number; icon: number; market: number | null; average: number | null; craft: number | null; profit?: number | null; stock?: number }
+  interface Detail { id: number; icon: number; market: number | null; average: number | null; craft: number | null; profit?: number | null; crush?: number | null; stock?: number }
   const live = changes()
   const EACH = 6
   /** Lignes montrées d'abord. */
@@ -207,6 +208,7 @@
 <div id="results" role="listbox" aria-label="Résultats">
   {#each shown as r, i (r.id)}
     {let found = $derived(r.item ? details.get(r.item) : undefined)}
+    {let best = $derived(gains(found?.profit, found?.crush)[0])}
     {let price = $derived(r.priced ? (found?.market ?? found?.average ?? null) : null)}
     <div class={['line', { on: i === at }]} data-group={r.tone}>
       <button id={`result-${i}`} role="option" tabindex="-1" aria-selected={i === at} class="hit" onclick={() => once(r.run)} onpointermove={() => (at = i)}>
@@ -215,7 +217,7 @@
         {#if r.value}<span class="worth"><b class="num good">{r.value}</b></span>{/if}
         {#if price !== null}<span class="worth"><b class="num">{found!.market === null ? '≈ ' : ''}{kamas(price)}</b><span class="facts">
           {#if found!.stock}<span class="fact num" title="En stock"><Icon name="stock" /><span class="sr">en stock </span>{kamas(found!.stock)}</span>{/if}
-          {#if found!.profit != null}<span class={['fact num', { good: found!.profit > 0 }]} title="Bénéfice du craft"><Icon name="craft" /><span class="sr">craft </span>{signed(found!.profit)}</span>{/if}</span></span>{/if}
+          {#if best}<span class={['fact num', { good: best.gain > 0 }]} title={`Fabrique et ${best.name.toLowerCase()}`}><Icon name={best.icon} /><span class="sr">{best.name} </span>{signed(best.gain)}</span>{/if}</span></span>{/if}
       </button>
       {#if r.where}<button class="where" tabindex="-1" aria-label={`Où trouver ${r.name}`} title="Où le trouver (Ctrl + Entrée)" onclick={() => once(r.where!)}><Icon name="loot" /></button>{/if}
     </div>

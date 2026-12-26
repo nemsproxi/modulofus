@@ -454,6 +454,12 @@ impl Crusher {
         self.sheet(shop, item, now).map(|c| (c.best, coef))
     }
 
+    /// Bénéfice en le fabriquant pour le briser, compté comme dans les idées de craft.
+    pub fn gain(&self, shop: &Workshop, item: ItemId, now: i64) -> Option<i64> {
+        let (runes, _) = self.worth(shop, item, now)?;
+        Some(runes as i64 - shop.found(item, now)?.craft? as i64)
+    }
+
     /// Comme `worth`, sauf si le prix d'une de ses runes vient d'un autre joueur.
     pub fn sure(&self, shop: &Workshop, item: ItemId, now: i64) -> Option<(u64, Coef)> {
         let lent = |rune: ItemId| shop.offers(rune).iter().min_by_key(|o| o.price.saturating_mul(1000) / u64::from(o.lot.max(1))).is_some_and(|o| o.shared);
@@ -669,6 +675,23 @@ mod tests {
         // Un inventaire sans tenue, celui d'une banque par exemple, n'efface rien.
         b.crusher.set_worn("Kiwi", &[], 60).unwrap();
         assert_eq!(b.crusher.saved.worn["Kiwi"].0, 50);
+    }
+    #[test]
+    fn le_meme_gain_que_dans_les_idees() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        b.price("Rune Fo", 1, 100_000);
+        b.price("Anneau Ouroboulos", 1, 50);
+        let parts: Vec<ItemId> = b.shop.catalog.recipe(ring).unwrap().ingredients.iter().map(|(i, _)| *i).collect();
+        for part in parts {
+            b.shop.set_price(part, 1, Some(100), 1000).unwrap();
+        }
+        assert_eq!(b.crusher.gain(&b.shop, ring, 1000), None, "coefficient jamais relevé : rien de sûr à montrer");
+        b.crusher.saved.coefs.insert(ring, Coef { value: 100.0, at: 1000 });
+        let ideas = b.shop.ideas(&crate::workshop::IdeaFilter::default(), |i| b.crusher.worth(&b.shop, i, 1000), &crate::demand::Demands::read(&[], 1000), 1000);
+        let idea = ideas.iter().find(|i| i.item.id == ring).unwrap();
+        assert_eq!(idea.outlet, crate::workshop::Outlet::Crush);
+        assert_eq!(b.crusher.gain(&b.shop, ring, 1000), Some(idea.profit));
     }
     #[test]
     fn focus_seuil_et_gain() {

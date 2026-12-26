@@ -12,6 +12,7 @@
   import ItemPic from './ItemPic.svelte'
   import { jets } from './jets'
   import { changes } from './live.svelte'
+  import { gains } from './marks'
   import PriceEditor from './PriceEditor.svelte'
 
   let { id, oldAfter }: { id: number; oldAfter: number } = $props()
@@ -20,11 +21,15 @@
   let demand = $state.raw<Demand | null | undefined>()
   let fair = $state.raw<Fair[] | null>(null)
   let editing = $state<number | null>(null)
+  /** Bénéfice en le brisant, si son coefficient est récent. */
+  let crush = $state<number | null>(null)
 
   $effect(() => {
     void live.count
     const wanted = id
-    void backend.invoke<Sheet | null>('craft_sheet', { id: wanted }).then((r) => { if (wanted === id) s = r })
+    // Ensemble : la fiche ne grandit pas d'une ligne juste après son arrivée.
+    const broken = backend.invoke<{ id: number; crush: number | null }[]>('search_details', { items: [wanted] }).catch(() => null)
+    void Promise.all([backend.invoke<Sheet | null>('craft_sheet', { id: wanted }), broken]).then(([r, l]) => { if (wanted === id) [s, crush] = [r, l?.find((d) => d.id === wanted)?.crush ?? null] })
     void backend.invoke<Demand | null>('craft_demand', { id: wanted }).then((d) => { if (wanted === id) demand = d ?? null })
     void backend.invoke<Fair[]>('gear_worth', { id: wanted }).then((f) => { if (wanted === id) fair = f ?? null })
   })
@@ -47,6 +52,7 @@
   }
 </script>
 
+{#snippet rate()}{#if sells(demand)}<span class={['sells', demand!.verdict === 'slow' ? 'warn' : 'mut']} title={sells(demand)}>{pace(demand)}</span>{/if}{/snippet}
 {#if s}
   <div class="head">
     <ItemPic icon={s.item.icon} size={36} />
@@ -77,8 +83,8 @@
       {:else if s.decision === 'noPrice'}<b>Il manque le prix HDV</b>
       {:else if s.saving === 0}<b>Même prix</b>
       {:else}<b>{s.decision === 'craft' ? 'Crafter' : 'Acheter'}, {kamas(Math.abs(s.saving!))} d'économie</b>{/if}
-      {#if s.profit !== null}<span class="mut">Revente {signed(s.profit)}{s.margin !== null ? ` (${signed(Math.round(s.margin / 100))} %)` : ''}</span>{/if}
-      {#if sells(demand)}<span class={['sells', demand!.verdict === 'slow' ? 'warn' : 'mut']} title={sells(demand)}>{pace(demand)}</span>{/if}
+      {#each gains(s.profit, crush) as g, i (g.way)}<span class={['gain num', { best: !i && g.gain > 0 }]} title={`Fabrique et ${g.name.toLowerCase()}, après taxe`}><Icon name={g.icon} />{g.name}<b>{signed(g.gain)}</b>{#if g.way === 'sell' && s.margin !== null}({signed(Math.round(s.margin / 100))} %){/if}{#if g.way === 'sell'}{@render rate()}{/if}</span>{/each}
+      {#if s.profit === null}{@render rate()}{/if}
     </div>
     <Flags suspicious={s.craft.suspicious || s.priceSuspicious} estimated={s.craft.estimated || s.priceEstimated} old={s.craft.old || s.priceOld} {oldAfter} />
   {:else if sells(demand)}<p class={demand!.verdict === 'slow' ? 'warn' : 'mut'} title={sells(demand)}>{pace(demand)}</p>{/if}
@@ -135,6 +141,11 @@
   .duel .won span { color: inherit; font-weight: 600; }
   .duel .won .price { border-color: currentColor; color: inherit; }
   .decision { margin-bottom: 8px; }
+  .gain { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--mut); }
+  .gain :global(.ic) { width: 16px; height: 16px; }
+  .decision .gain b { font-size: 14px; }
+  .best { color: var(--ac); }
+  .gain .sells { margin-left: auto; }
   .decision .sells { display: block; padding: 0; }
   .decision b { display: block; font-size: 15px; font-weight: 600; }
 </style>

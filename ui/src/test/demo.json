@@ -3268,6 +3268,7 @@
     {
       "average": null,
       "craft": 23960,
+      "crush": 28280,
       "icon": 9321,
       "id": 18424,
       "market": 41500,
@@ -3277,6 +3278,7 @@
     {
       "average": null,
       "craft": null,
+      "crush": null,
       "icon": 59653,
       "id": 18368,
       "market": 820,
@@ -3286,6 +3288,7 @@
     {
       "average": null,
       "craft": 180,
+      "crush": null,
       "icon": 26018,
       "id": 2543,
       "market": 3900,
@@ -3295,6 +3298,7 @@
     {
       "average": null,
       "craft": null,
+      "crush": null,
       "icon": 9047,
       "id": 2469,
       "market": null,
