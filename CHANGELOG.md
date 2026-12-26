@@ -1,5 +1,25 @@
 # Versions de ModuloFus
 
+## 0.1.43
+- Prix copié sans l'Écoute réseau : les prix que la lecture perdait à moitié, comme « 7 905 » lu « 905 », sont retrouvés au dessin des chiffres. ModuloFus les apprend sur tes premiers objets
+- Personne ne vend ta taille de lot : c'est dit, et un prix estimé est copié, même sans l'Écoute réseau
+- Noms mal lus en petite fenêtre, comme Bave de Mol Usk : ils sont reconnus
+- Fournée du jour : un clic lance les courses. Ensuite, la fenêtre montre quoi rassembler, chez qui, et quoi fabriquer
+- Courses : ce que tu as fabriqué quitte la liste à ta prochaine ouverture de l'HDV. C'est dit en une ligne, et « Annuler » le remet
+- J'ai tout fabriqué : ce qui a servi quitte aussi ton stock
+- La suite : une tournée finie propose l'étape d'après, d'un seul bouton
+- Où trouver : cherche une ressource, Ctrl + Entrée, et le trajet vers la zone la plus fournie est copié
+- Ventes : un nombre sur l'icône quand des lots sont partis pendant ton absence
+- Almanax : « Tout cocher » quand toute l'équipe a fait l'offrande
+- Banque : la question se répond par Oui ou Non, et plus rien ne bouge sous ta souris
+- Des mots plus clairs : « Vendre » lance la tournée, « Manquants » dit ce qu'il reste à acheter, « Prix » ceux à revoir
+- Ventes, correction : un lot repris ou changé de prix juste après la vente d'un lot identique n'est plus compté comme vendu
+- Ce que ta liste de courses ou l'offrande du jour demandent n'est plus proposé à la vente, et ne bloque plus la vente du reste
+- Que faire maintenant : plus de craft au-dessus de ton niveau, ni de ce que tu as déjà en trop, et « Vends » lance toujours la vente
+- Prix qui bougent : un prix revenu à la normale après une flambée n'est plus une bonne affaire
+- Brisage : un coefficient vu sur un serveur ne sert plus sur un autre
+- Crafts et fournée : ton propre lot vendu très bas n'est plus pris pour le prix d'achat d'un ingrédient
+
 ## 0.1.42
 - Prix copié : il l'est aussi quand le moins cher est bien au-dessus du prix moyen. L'annonce orange te prévient, à toi de voir
 
