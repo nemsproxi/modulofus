@@ -1,9 +1,11 @@
 //! Commandes du module Brisage. Le calcul est dans `modulofus_core::crush`.
 
 use crate::net::Net;
+use crate::purse::Purses;
 use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
+use modulofus_core::batch::{batch, Batch};
 use modulofus_core::catalog::ItemId;
 use modulofus_core::crush::{Crushed, Crusher, Fusion};
 use modulofus_core::demand::Demands;
@@ -98,6 +100,19 @@ pub async fn craft_ideas(shop: State<'_, Shop>, mill: State<'_, Mill>, book: Sta
     let mill = mill.lock();
     let now = now();
     Ok(shop.ideas(&filter, |item| mill.worth(&shop, item, now), &demands, now))
+}
+/// Part des kamas du plus riche que la fournée peut dépenser.
+const SPENT: u64 = 2;
+
+/// Quoi fabriquer aujourd'hui, et combien.
+#[tauri::command]
+pub async fn craft_batch(shop: State<'_, Shop>, book: State<'_, Book>, sharing: State<'_, Sharing>, purses: State<'_, Purses>) -> Reply<Batch> {
+    let market = shop.lock().market();
+    let trades = book.here(market, &sharing);
+    let near = sharing.near(market);
+    let now = now();
+    let purse = purses.lock().view(now, 0).hands.into_iter().filter(|h| near(&h.name)).map(|h| h.kamas / SPENT).max();
+    Ok(batch(&shop.lock(), &trades, &Demands::read(&trades, now), purse, now))
 }
 /// Annonces à saisir et lots à redécouper, d'après les prix des dernières 24 heures.
 #[tauri::command]

@@ -136,6 +136,42 @@
       }
     ]
   },
+  "craft_batch": {
+    "outlay": 33610,
+    "picks": [
+      {
+        "demand": null,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
+        },
+        "lot": 1,
+        "profit": 31059,
+        "quantity": 1
+      },
+      {
+        "demand": null,
+        "item": {
+          "craftable": true,
+          "equipment": false,
+          "icon": 26018,
+          "id": 2543,
+          "kind": "Substrat",
+          "level": 80,
+          "name": "Substrat de Fascine"
+        },
+        "lot": 10,
+        "profit": 12259,
+        "quantity": 10
+      }
+    ],
+    "profit": 43318
+  },
   "craft_costs": [
     {
       "blocked": false,

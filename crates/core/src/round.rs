@@ -406,6 +406,7 @@ impl Checking {
                 list.push(item);
             }
         }
+        list.truncate(MOST);
         let mut order: Vec<House> = Vec::new();
         for item in &list {
             if !order.contains(&house(item)) {
@@ -413,7 +414,6 @@ impl Checking {
             }
         }
         list.sort_by_key(|i| order.iter().position(|h| *h == house(i)));
-        list.truncate(MOST);
         Self { list, market: shop.market(), since: now }
     }
 

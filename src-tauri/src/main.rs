@@ -122,6 +122,7 @@ fn main() {
             crush::market_deals,
             crush::stock_advice,
             crush::craft_gather,
+            crush::craft_batch,
             crush::crush_owned,
             crush::crush_ranking,
             crush::crush_sheet,

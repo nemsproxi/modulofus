@@ -840,7 +840,7 @@ impl Workshop {
         self.journal.history(item)
     }
 
-    fn calc(&self) -> Calculator<'_> {
+    pub(crate) fn calc(&self) -> Calculator<'_> {
         let jobs = self.prefs.only_my_jobs.then_some(&self.prefs.job_levels);
         Calculator { catalog: &self.catalog, journal: &self.journal, jobs, yields: &self.prefs.yields, forced: &self.prefs.forced }
     }
@@ -1060,19 +1060,21 @@ impl Workshop {
     /// moment (`crafts`) et ce que le stock a de plus cher.
     pub fn review(&self, crafts: &[ItemId], now: i64) -> Vec<Review> {
         let calc = self.calc();
-        let mut uses: HashMap<ItemId, usize> = self.dearest().into_iter().map(|id| (id, 1)).collect();
-        let targets: std::collections::BTreeSet<ItemId> =
-            self.prefs.followed.iter().chain(self.prefs.basket.keys()).chain(crafts).copied().collect();
-        for target in targets {
+        // Combien d'objets en dépendent, et la place du premier : tout ce qu'il faut pour un craft passe avant le craft suivant.
+        let mut uses: HashMap<ItemId, (usize, usize)> = self.dearest().into_iter().map(|id| (id, (1, usize::MAX))).collect();
+        let mine: std::collections::BTreeSet<ItemId> = self.prefs.followed.iter().chain(self.prefs.basket.keys()).copied().collect();
+        let ranked = crafts.iter().filter(|c| !mine.contains(c)).enumerate().map(|(i, c)| (i + 1, *c));
+        for (place, target) in mine.iter().map(|c| (0, *c)).chain(ranked) {
             let direct = self.catalog.recipe(target).map_or(&[][..], |r| &r.ingredients).iter().map(|(i, _)| *i);
             // Un sous-craft choisi peut manquer de prix plus loin dans ses propres ingrédients.
             let deep = calc.craft(target, 1).map(|c| c.missing).unwrap_or_default();
             let all: std::collections::BTreeSet<ItemId> = std::iter::once(target).chain(direct).chain(deep).collect();
             for item in all {
-                *uses.entry(item).or_default() += 1;
+                let (count, first) = uses.entry(item).or_insert((0, usize::MAX));
+                (*count, *first) = (*count + 1, place.min(*first));
             }
         }
-        let look = |(id, uses): (ItemId, usize)| {
+        let look = |(id, (uses, place)): (ItemId, (usize, usize))| {
             let offers = self.journal.offers(id);
             let known: Vec<Offer> = offers.iter().copied().chain(self.journal.average(id)).collect();
             let at = known.iter().map(|o| o.at).min();
@@ -1089,13 +1091,13 @@ impl Workshop {
             } else {
                 return None;
             };
-            Some(Review { item: self.view_id(id)?, reason, uses, at })
+            Some((reason >= Reason::Average, place, Review { item: self.view_id(id)?, reason, uses, at }))
         };
-        let mut list: Vec<Review> = uses.into_iter().filter_map(look).collect();
-        list.sort_by(|a, b| {
-            (a.reason, std::cmp::Reverse(a.uses), a.at, &a.item.name).cmp(&(b.reason, std::cmp::Reverse(b.uses), b.at, &b.item.name))
+        let mut list: Vec<(bool, usize, Review)> = uses.into_iter().filter_map(look).collect();
+        list.sort_by(|(ka, pa, a), (kb, pb, b)| {
+            (ka, pa, a.reason, std::cmp::Reverse(a.uses), a.at, &a.item.name).cmp(&(kb, pb, b.reason, std::cmp::Reverse(b.uses), b.at, &b.item.name))
         });
-        list
+        list.into_iter().map(|(.., r)| r).collect()
     }
 
     /// Ressources du stock qui valent le plus. Un équipement se vend selon ses jets : son prix se regarde avant de le vendre.
@@ -1339,6 +1341,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_revoir_un_craft_entier_avant_le_suivant() {
+        let (mut b, ring) = bench().ring();
+        let (late, gelano) = (1000 + 25 * 3600, b.id("Gelano"));
+        for (item, _) in b.w.catalog.recipe(gelano).unwrap().ingredients.clone().into_iter().chain([(gelano, 1), (ring, 1)]) {
+            b.w.exact(item, &BTreeMap::new(), Some(500), late).unwrap();
+        }
+        let r = b.w.review(&[ring, gelano], late);
+        let own = 1 + b.w.catalog.recipe(ring).unwrap().ingredients.len();
+        assert_eq!((r[0].item.id, r[0].reason), (ring, Reason::Average));
+        assert!(r[1..own].iter().all(|x| x.reason == Reason::Old), "ses ingrédients, vieux d'un jour, avant l'autre anneau");
+        assert_eq!(r[own].reason, Reason::Average);
+    }
     #[test]
     fn a_revoir_les_meilleurs_crafts_et_ce_que_le_stock_a_de_plus_cher() {
         let (mut b, ring) = bench().ring();

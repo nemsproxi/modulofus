@@ -197,6 +197,15 @@ fn main() {
     }
     let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
     out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &|_| true, &demands, now));
+    out["craft_batch"] = {
+        let mut other = Workshop::open(&dir.join("fournee")).0;
+        for (item, count) in [ring, sub].iter().flat_map(|i| w.catalog.recipe(*i).unwrap().ingredients.clone()) {
+            other.exact(item, &[(1, Some(1200_u64.div_ceil(count)))].into(), None, now - 60).unwrap();
+        }
+        other.exact(ring, &[(1, Some(41_500))].into(), None, now - 60).unwrap();
+        other.exact(sub, &[(1, Some(3900)), (10, Some(37_000))].into(), None, now - 60).unwrap();
+        json!(modulofus_core::batch::batch(&other, &[], &demands, None, now))
+    };
     let held = |item| if item == scale { vec![place("Prune", true, 40), place("Kiwi-Bleu", false, 5)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock.get(&item).copied().unwrap_or(0))] };
     out["craft_gather"] = json!(modulofus_core::gather::gather(&w, held, &|_| true, now));
     // Une ligne par source : ventes à reprendre et dépassées, prix haut, craft tout prêt, offrande. Dans un atelier à part.

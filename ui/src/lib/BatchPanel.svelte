@@ -1,0 +1,59 @@
+<script lang="ts">
+  import { backend } from '../api'
+  import type { Batch } from '../workshop'
+  import { pace } from './demand'
+  import Few from './Few.svelte'
+  import { kamas, signed } from './format'
+  import Icon from './Icon.svelte'
+  import Line from './Line.svelte'
+  import { changes } from './live.svelte'
+
+  /** Fournée du jour : prête d'un clic, mise aux courses d'un autre. Sans prix sûrs, elle propose de les revoir. */
+  const live = changes()
+  let batch = $state.raw<Batch | null>(null)
+  let open = $state(false)
+  let error = $state('')
+  /** Le jeu prévient sans arrêt, et ce calcul lit toutes les recettes. */
+  const EVERY = 5000
+  let last = -EVERY
+  $effect(() => {
+    void live.count
+    const ask = () => { last = performance.now(); void backend.invoke<Batch>('craft_batch').then((b) => (batch = b ?? null)) }
+    const wait = setTimeout(ask, Math.max(0, last + EVERY - performance.now()))
+    return () => clearTimeout(wait)
+  })
+  const show = (tab: string) => backend.invoke('open_on', { id: 'craft', target: tab })
+  async function shop() {
+    await backend.invoke('craft_add_basket', { items: batch!.picks.map((p) => [p.item.id, p.quantity]) })
+    // La même fournée ne part pas deux fois.
+    ;[open, batch] = [false, null]
+    live.bump()
+    await show('shopping')
+  }
+  async function check() {
+    error = ''
+    try { await backend.invoke('round_check'); await show('review') } catch (e) { error = String(e) }
+  }
+</script>
+
+{#if batch?.picks.length}
+  <button class={['btn toggle', open ? 'wide' : 'main']} aria-expanded={open} onclick={() => (open = !open)}><Icon name="craft" />Fournée du jour<b>{signed(batch.profit)}</b></button>
+  {#if open}
+    <section aria-label="Fournée du jour">
+      <Few list={batch.picks} by={(p) => p.item.id}>
+        {#snippet children(p)}
+          <Line icon={p.item.icon} name={p.item.name} count={`×${kamas(p.quantity)}`} value={signed(p.profit)} good line={pace(p.demand) || 'Pour essayer'} run={() => show(String(p.item.id))} />
+        {/snippet}
+      </Few>
+      <p class="sum"><b>À acheter</b><b class="num">{kamas(batch.outlay)}</b></p>
+      <button class="btn main" onclick={shop}><Icon name="deals" />Mettre aux courses</button>
+    </section>
+  {/if}
+{:else if batch}<button class="btn wide" title="La fournée du jour demande des prix vus en HDV depuis moins d'un jour" onclick={check}><Icon name="review" />Revoir les prix</button>{/if}
+{#if error}<p class="warn" role="alert">{error}</p>{/if}
+
+<style>
+  .toggle { display: flex; align-items: center; gap: 10px; }
+  .toggle b { margin-left: auto; color: inherit; font-variant-numeric: tabular-nums; }
+  section { margin-bottom: 14px; }
+</style>

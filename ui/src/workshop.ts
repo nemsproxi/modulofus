@@ -48,6 +48,8 @@ export interface CraftRow {
 }
 export interface AllCrafts { rows: CraftRow[]; complete: number; incomplete: number }
 export interface Review { item: Item; reason: 'missing' | 'suspicious' | 'average' | 'old'; uses: number; at: number | null }
+/** Quoi fabriquer aujourd'hui pour le vendre par `lot`, et combien. `outlay` : à acheter pour tout faire. */
+export interface Batch { picks: { item: Item; quantity: number; lot: number; profit: number; demand: Demand | null }[]; outlay: number; profit: number }
 /** Où prendre des ingrédients déjà possédés. `bank` : banque ou havre-sac de ce personnage. */
 export interface Stop { name: string; bank: boolean; items: { item: Item; quantity: number }[] }
 export interface Pasted { found: Count[]; /** Combien le joueur en a déjà. */ owned: Record<string, number>; unknown: string[] }

@@ -101,6 +101,8 @@ pub struct Cost {
     pub uncompared: bool,
     /// Un sous-craft serait moins cher, mais les métiers du joueur ne le permettent pas.
     pub blocked: bool,
+    /// Une offre utilisée a été vue par un autre joueur.
+    pub shared: bool,
 }
 
 impl Cost {
@@ -121,6 +123,7 @@ impl Cost {
             shared: false,
             uncompared: false,
             blocked: false,
+            shared: false,
         }
     }
 
@@ -131,6 +134,7 @@ impl Cost {
         self.shared |= other.shared;
         self.uncompared |= other.uncompared;
         self.blocked |= other.blocked;
+        self.shared |= other.shared;
         self.oldest = self.oldest.into_iter().chain(other.oldest).min();
         for item in &other.missing {
             if !self.missing.contains(item) {

@@ -5,7 +5,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use modulofus_core::catalog::{ItemId, JobId};
 use modulofus_core::prices::Reading;
-use modulofus_core::workshop::{AllCrafts, Change, CostView, Filter, Found, IdeaFilter, ItemView, JobView, Pasted, Prefs, Review, Sheet, Shopping, Workshop};
+use modulofus_core::workshop::{AllCrafts, Change, CostView, Filter, Found, IdeaFilter, IdeaSort, ItemView, JobView, Pasted, Prefs, Review, Sheet, Shopping, Workshop};
 use modulofus_win::engine::App;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -115,7 +115,7 @@ pub async fn craft_all(shop: Shared<'_>, filter: Filter) -> Reply<AllCrafts> {
     Ok(shop.lock().all_crafts(&filter, now()))
 }
 /// Crafts du moment dont les prix sont à garder à jour.
-const BEST: usize = 10;
+const BEST: usize = 5;
 
 pub fn review(handle: &AppHandle) -> Vec<Review> {
     let shop = handle.state::<Shop>();
@@ -125,7 +125,7 @@ pub fn review(handle: &AppHandle) -> Vec<Review> {
     let best: Vec<ItemId> = {
         let mill = handle.state::<Mill>();
         let mill = mill.lock();
-        shop.ideas(&IdeaFilter::default(), |item| mill.worth(&shop, item, now), &demands, now).iter().take(BEST).map(|i| i.item.id).collect()
+        shop.ideas(&IdeaFilter { sort: IdeaSort::Selling, ..IdeaFilter::default() }, |item| mill.worth(&shop, item, now), &demands, now).iter().take(BEST).map(|i| i.item.id).collect()
     };
     shop.review(&best, now)
 }
