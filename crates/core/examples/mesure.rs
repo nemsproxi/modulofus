@@ -15,11 +15,13 @@ use modulofus_core::wire::Stall;
 use modulofus_core::workshop::{Change, Filter, GoalChange, IdeaFilter, Workshop};
 use modulofus_core::{relist, sell, stash};
 use serde_json::json;
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::{Debug, Write};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::hint::black_box;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
 
 const NOW: i64 = 1_798_200_000;
@@ -36,11 +38,31 @@ impl Dice {
     }
 }
 
-/// Mémoire du programme, en Mo.
-fn memory() -> f64 {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let line = status.lines().find(|l| l.starts_with("VmRSS")).unwrap_or_default();
-    line.split_whitespace().nth(1).and_then(|n| n.parse::<f64>().ok()).unwrap_or(0.0) / 1024.0
+/// Compte la mémoire demandée : celle du programme dépend trop de ce que le système garde sous la main.
+struct Counted;
+static USED: AtomicUsize = AtomicUsize::new(0);
+static MOST: AtomicUsize = AtomicUsize::new(0);
+unsafe impl GlobalAlloc for Counted {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        MOST.fetch_max(USED.fetch_add(layout.size(), Relaxed) + layout.size(), Relaxed);
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        USED.fetch_sub(layout.size(), Relaxed);
+        unsafe { System.dealloc(at, layout) }
+    }
+}
+#[global_allocator]
+static MEMORY: Counted = Counted;
+
+/// Mémoire gardée par ce que rend `work`, et le plus qu'il en a fallu, en Mo.
+fn weigh<T>(name: &str, work: impl FnOnce() -> T) -> T {
+    let before = USED.load(Relaxed);
+    MOST.store(before, Relaxed);
+    let made = work();
+    let size = |n: usize| (n - before.min(n)) as f64 / 1e6;
+    println!("{name:<44}{:>12.1} Mo   {:.1} au plus fort", size(USED.load(Relaxed)), size(MOST.load(Relaxed)));
+    made
 }
 
 struct Bench(Vec<String>);
@@ -104,16 +126,14 @@ fn main() {
     let bench = Bench(std::env::args().skip(1).collect());
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let catalog = Catalog::embedded();
+    let catalog = weigh("mémoire : catalogue", Catalog::embedded);
     fill(dir, &catalog);
 
-    println!("Mémoire au départ {:.1} Mo", memory());
     bench.run("catalogue : ouvrir", || Catalog::embedded().items().count());
     bench.run("atelier : ouvrir un an de prix", || Workshop::open_at(dir, NOW).0.prefs().stock.len());
-    let mut shop = Workshop::open_at(dir, NOW).0;
-    println!("Mémoire avec l'atelier {:.1} Mo", memory());
-    let mut mill = Crusher::open(dir);
-    let mut book = Trades::open(dir).0;
+    let mut shop = weigh("mémoire : atelier et un an de prix", || Workshop::open_at(dir, NOW).0);
+    let mut mill = weigh("mémoire : brisage", || Crusher::open(dir));
+    let mut book = weigh("mémoire : 2 000 ventes", || Trades::open(dir).0);
     let gear: Vec<ItemId> = { let mut l: Vec<ItemId> = catalog.items().filter(|i| i.equipment && mill.breakable(i.id)).map(|i| i.id).collect(); l.sort_unstable(); l };
     let own = |i: usize| Own { uid: i as u64, item: gear[i * 13 % gear.len()], effects: vec![(118, 20 + i as u32 % 10), (125, 40)], worn: i.is_multiple_of(10) };
     mill.set_gear("Kiwi-Bleu", (0..200).map(own).collect()).unwrap();
@@ -155,7 +175,8 @@ fn main() {
     let ring = catalog.named("Gelano").unwrap().id;
     bench.run("fiche d'un objet", || shop.sheet(ring, NOW));
     bench.run("petite fenêtre au survol", || shop.glance(ring, NOW));
-    bench.run("relevés à partager", || shop.readings());
+    bench.run("tous les relevés", || shop.readings());
+    bench.run("relevés à partager", || shop.readings_since(NOW - DAY));
     let busy = shop.readings().iter().map(|r| r.item).next().unwrap();
     bench.run("prix reçu, déjà connu", || { let o = shop.offers(busy); shop.exact(busy, &o.iter().map(|o| (o.lot, Some(o.price))).collect(), None, NOW).unwrap() });
 
@@ -186,5 +207,4 @@ fn main() {
         book.listed(&new, "Kiwi-Bleu|1f", 200, NOW).unwrap();
         book.removed(uid, NOW).unwrap();
     });
-    println!("Mémoire à la fin {:.1} Mo", memory());
 }

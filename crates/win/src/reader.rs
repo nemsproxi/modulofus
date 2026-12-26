@@ -40,6 +40,12 @@ impl Shot {
     }
 }
 
+/// Ce fil passe après le jeu quand le processeur est chargé. Pour ce que personne n'attend.
+pub fn give_way() {
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+}
+
 pub fn cursor() -> Option<(i32, i32)> {
     let mut p = POINT::default();
     unsafe { GetCursorPos(&mut p) }.ok().map(|_| (p.x, p.y))

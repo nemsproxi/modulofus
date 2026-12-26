@@ -381,7 +381,9 @@ impl App {
         let settings = self.settings();
         let path = settings.companion.path.as_deref();
         let asked = settings.companion.auto == Some(true) || lock(&self.inner).called;
-        let guest = (asked && settings.panels[&ModuleId::Ganymede].enabled).then(|| companion::find(path)).flatten();
+        let known = lock(&self.inner).guest;
+        let look = || known.filter(|id| companion::still(*id, path)).or_else(|| companion::find(path));
+        let guest = (asked && settings.panels[&ModuleId::Ganymede].enabled).then(look).flatten();
         let before = std::mem::replace(&mut lock(&self.inner).guest, guest);
         if guest != before {
             snap::follow(guest);
@@ -447,27 +449,38 @@ impl App {
 
     // --- Souris et clavier ---
 
-    /// Les crochets n'existent que s'ils servent : le module, ou le raccourci de la recherche.
+    /// Les crochets n'existent que s'ils servent : le module, ou le raccourci de la recherche. Celui de la souris, que chaque
+    /// mouvement traverse, à part.
     pub fn update_hooks(self: &Arc<Self>) {
-        let (active, wanted) = {
+        let (active, wanted, mouse) = {
             let mut inner = lock(&self.inner);
             let active = inner.settings.panels[&ModuleId::Windows].enabled;
             inner.router.set_only_search(!active);
-            (active, active || inner.capture.is_some() || inner.settings.bindings.iter().any(|(_, a)| *a == Action::Search))
+            let all = active || inner.capture.is_some();
+            let mut search = inner.settings.bindings.iter().filter(|(_, a)| *a == Action::Search).map(|(t, _)| t).peekable();
+            (active, all || search.peek().is_some(), all || search.any(|t| matches!(t, Trigger::Mouse(_))))
         };
         if !active {
             self.set_repeat(false);
         }
         let mut hooks = lock(&self.hooks);
+        if hooks.as_ref().is_some_and(|h| h.mouse != mouse) {
+            *hooks = None;
+        }
         if wanted && hooks.is_none() {
             let app = self.clone();
-            match Hooks::start(move |event| app.on_input(event)) {
+            match Hooks::start(mouse, move |event| app.on_input(event)) {
                 Ok(h) => *hooks = Some(h),
                 Err(e) => lock(&self.inner).warning = Some(e),
             }
         } else if !wanted {
             *hooks = None;
         }
+    }
+
+    /// Ce qui est écouté : rien, le clavier seul (faux), ou la souris aussi (vrai).
+    pub fn listens(&self) -> Option<bool> {
+        lock(&self.hooks).as_ref().map(|h| h.mouse)
     }
 
     /// Appelé par Windows à chaque clic ou touche : doit répondre tout de suite.

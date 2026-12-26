@@ -113,6 +113,7 @@ pub fn watch(handle: AppHandle) {
         }
     });
     thread::spawn(move || {
+        reader::give_way();
         if let Some(watcher) = Watcher::new(other, false) {
             Scan { watcher, trades: HashMap::new(), chat: HashMap::new(), market: None, last_market: None }.run();
         }

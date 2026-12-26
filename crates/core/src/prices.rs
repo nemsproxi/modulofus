@@ -150,17 +150,28 @@ impl Journal {
 
     /// Sans se fier aux dates encore à venir.
     pub fn open_at(path: &Path, now: i64) -> io::Result<Self> {
+        Self::open_in(path, now, 0)
+    }
+
+    /// Sur ce marché tout de suite, comme avec `set_world` : un long historique n'est rangé qu'une fois.
+    pub fn open_in(path: &Path, now: i64, world: World) -> io::Result<Self> {
         let text = match crate::files::read(path) {
-            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(e),
         };
         // Abîmé ou absent : le jeu renverra cette liste.
         let mut averages: Averages = fs::read(path.with_file_name("moyens.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let mut list: Vec<Reading> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).filter(|r| possible(r).is_ok()).collect();
+        let mut list: Vec<Reading> = text.split(|b| *b == b'\n').filter_map(|line| serde_json::from_slice(line).ok()).filter(|r| possible(r).is_ok()).collect();
+        let needs_newline = text.last().is_some_and(|b| *b != b'\n');
+        drop(text);
         let first = redate(&mut list, now);
         averages.redate(now, first.unwrap_or(0));
-        let mut journal = Self { needs_newline: !text.is_empty() && !text.ends_with('\n'), newest: averages.newest(), averages, ..Self::empty(path) };
+        let mut journal = Self { needs_newline, newest: averages.newest(), averages, world, ..Self::empty(path) };
+        // Des milliers d'objets : la place exacte évite d'en réserver un tiers pour rien.
+        let mut counts: ByItem<usize> = ByItem::default();
+        list.iter().filter(|r| journal.shows(r.world)).for_each(|r| *counts.entry(r.item).or_default() += 1);
+        journal.history = counts.into_iter().map(|(item, count)| (item, Vec::with_capacity(count))).collect();
         list.into_iter().for_each(|r| journal.keep(r));
         Ok(journal)
     }
@@ -312,7 +323,13 @@ impl Journal {
 
     /// Toutes les lectures, tous marchés confondus, de la plus ancienne à la plus récente.
     pub fn all(&self) -> Vec<Reading> {
-        let mut all: Vec<Reading> = self.history.values().flatten().chain(&self.hidden).copied().collect();
+        self.since(i64::MIN)
+    }
+
+    /// Pareil, à partir d'une date : un an d'historique n'est pas copié pour quelques heures.
+    pub fn since(&self, from: i64) -> Vec<Reading> {
+        let shown = self.history.values().flat_map(|list| &list[list.partition_point(|r| r.at < from)..]);
+        let mut all: Vec<Reading> = shown.chain(self.hidden.iter().filter(|r| r.at >= from)).copied().collect();
         all.sort_by_key(|r| (r.at, r.item, r.lot));
         all
     }
@@ -351,6 +368,14 @@ mod tests {
         assert_eq!(j.offers(7)[0].price, 900, "sans serveur choisi, tout compte");
         j.set_world(352);
         assert_eq!((j.offers(7)[0].price, j.history(7).len(), j.all().len()), (100, 2, 3));
+        for from in [5, 6, 20, 21] {
+            assert_eq!(j.since(from), j.all().into_iter().filter(|r| r.at >= from).collect::<Vec<_>>(), "depuis {from}");
+        }
+        for world in [0, 295, 352] {
+            j.set_world(world);
+            let direct = Journal::open_in(&path, i64::MAX, world).unwrap();
+            assert_eq!((direct.offers(7), direct.history(7), direct.all()), (j.offers(7), j.history(7), j.all()), "marché {world}");
+        }
         j.record(Reading { item: 7, lot: 1, price: Some(950), at: 30, source: Source::Network, world: 295 }).unwrap();
         assert_eq!(j.offers(7)[0].price, 100, "un autre personnage, ailleurs");
         j.set_averages([(8, 5)], 40, 295).unwrap();

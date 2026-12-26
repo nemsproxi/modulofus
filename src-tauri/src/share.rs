@@ -3,7 +3,7 @@
 use crate::workshop::{now, Shop};
 use modulofus_core::prices::Reading;
 use modulofus_core::settings::ModuleId;
-use modulofus_core::shared::{Shared, Summary};
+use modulofus_core::shared::{Shared, Summary, FRESH};
 use modulofus_update::share;
 use modulofus_win::engine::App;
 use std::sync::mpsc::{channel, Sender};
@@ -128,7 +128,7 @@ fn exchange(handle: &AppHandle) -> Result<bool, String> {
     if rooms.is_empty() {
         return Ok(false);
     }
-    let readings = handle.state::<Shop>().lock().readings();
+    let readings = handle.state::<Shop>().lock().readings_since(now() - FRESH);
     // Un envoi refusé n'empêche pas de recevoir.
     let mut failed = None;
     for (world, mut since) in rooms {

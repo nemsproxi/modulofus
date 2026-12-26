@@ -480,13 +480,12 @@ impl Workshop {
         });
         let mut warning = loaded.warning;
         let prices = dir.join("prix.jsonl");
-        let journal = Journal::open_at(&prices, now).unwrap_or_else(|e| {
+        let prefs = loaded.value.unwrap_or_default();
+        let mut journal = Journal::open_in(&prices, now, prefs.world).unwrap_or_else(|e| {
             let text = format!("Historique des prix inaccessible : {e}");
             warning = Some(warning.take().map_or(text.clone(), |w| format!("{w} {text}")));
             Journal::empty(&prices)
         });
-        let prefs = loaded.value.unwrap_or_default();
-        let mut journal = journal;
         journal.set_world(prefs.world);
         (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
     }
@@ -726,9 +725,12 @@ impl Workshop {
         self.prefs.world
     }
 
-    /// Relevés du joueur, pour les partager.
     pub fn readings(&self) -> Vec<Reading> {
         self.journal.all()
+    }
+    /// Relevés du joueur depuis une date, pour les partager.
+    pub fn readings_since(&self, from: i64) -> Vec<Reading> {
+        self.journal.since(from)
     }
 
     pub fn set_shared(&mut self, offers: HashMap<World, HashMap<(ItemId, u32), Offer>>) {

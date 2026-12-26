@@ -11,11 +11,19 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const PROCESS: &str = "ganymede.exe";
 
+fn known(process: &str, chosen: Option<&Path>) -> bool {
+    let name = chosen.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
+    process.eq_ignore_ascii_case(PROCESS) || name.is_some_and(|n| process.eq_ignore_ascii_case(&n))
+}
+
 /// `chosen` : programme désigné par le joueur, qui peut porter un autre nom.
 pub fn find(chosen: Option<&Path>) -> Option<WindowId> {
-    let name = chosen.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned());
-    let known = |p: &str| p.eq_ignore_ascii_case(PROCESS) || name.as_ref().is_some_and(|n| p.eq_ignore_ascii_case(n));
-    game::list(known).first().map(|w| w.id)
+    game::list(|p| known(p, chosen)).first().map(|w| w.id)
+}
+
+/// Cette fenêtre est toujours la sienne. Bien plus léger que d'interroger de nouveau tous les programmes ouverts.
+pub fn still(id: WindowId, chosen: Option<&Path>) -> bool {
+    game::shown(id) && game::program(id).is_some_and(|p| known(&p, chosen))
 }
 
 /// Endroit où son installeur la place.

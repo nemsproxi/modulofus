@@ -5,7 +5,7 @@ use modulofus_core::input::{InputEvent, MouseButton, Trigger};
 use std::{cell::RefCell, sync::mpsc, thread};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -18,35 +18,47 @@ thread_local! {
 
 /// Les crochets restent en place tant que cette valeur existe.
 pub struct Hooks {
+    /// La souris est écoutée aussi.
+    pub mouse: bool,
     thread_id: u32,
     thread: Option<thread::JoinHandle<()>>,
 }
 
 impl Hooks {
-    pub fn start(callback: impl FnMut(&InputEvent) -> bool + Send + 'static) -> Result<Self, String> {
+    /// Sans `mouse`, seul le clavier passe par ici : chaque mouvement de la souris n'attend pas ModuloFus pour rien.
+    pub fn start(mouse: bool, callback: impl FnMut(&InputEvent) -> bool + Send + 'static) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel();
         let thread = thread::spawn(move || unsafe {
             CALLBACK.with(|c| *c.borrow_mut() = Some(Box::new(callback)));
+            // Avec plusieurs Dofus ouverts, un fil ordinaire attend parfois son tour, et la souris de tout le PC avec lui.
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
             // Crée la file de messages avant d'annoncer le fil prêt.
             let mut msg = MSG::default();
             let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE);
             let module = GetModuleHandleW(None).ok().map(Into::into);
-            let hooks = SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), module, 0)
-                .and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), module, 0).map(|k| (m, k)));
-            let (mouse, keyboard) = match hooks {
-                Ok(h) => h,
+            let mut hooks = Vec::new();
+            let set = (|| -> windows::core::Result<()> {
+                hooks.push(SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), module, 0)?);
+                if mouse {
+                    hooks.push(SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), module, 0)?);
+                }
+                Ok(())
+            })();
+            let remove = |hooks: Vec<HHOOK>| hooks.into_iter().for_each(|h| drop(UnhookWindowsHookEx(h)));
+            match set {
+                Ok(()) => {}
                 Err(e) => {
+                    remove(hooks);
                     let _ = tx.send(Err(format!("Écoute de la souris impossible : {e}")));
                     return;
                 }
-            };
+            }
             let _ = tx.send(Ok(GetCurrentThreadId()));
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
-            let _ = UnhookWindowsHookEx(mouse);
-            let _ = UnhookWindowsHookEx(keyboard);
+            remove(hooks);
         });
         let thread_id = rx.recv().map_err(|_| "Écoute de la souris interrompue".to_string())??;
-        Ok(Self { thread_id, thread: Some(thread) })
+        Ok(Self { mouse, thread_id, thread: Some(thread) })
     }
 }
 

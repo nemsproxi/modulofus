@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Un prix vu il y a plus d'un jour ne dit plus rien du marché.
-const FRESH: i64 = 86_400;
+pub const FRESH: i64 = 86_400;
 /// Ses propres empreintes à retenir : une par jour.
 const MINE: usize = 3;
 

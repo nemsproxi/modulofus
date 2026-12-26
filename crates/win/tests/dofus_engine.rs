@@ -355,6 +355,7 @@ fn module_coupe_plus_de_repetition() {
     assert!(b.app.view().repeat);
     b.app.change(|s| s.panels.get_mut(&ModuleId::Windows).unwrap().enabled = false);
     b.app.update_hooks();
+    assert_eq!(b.app.listens(), Some(false), "reste la recherche, au clavier");
     assert!(!b.app.view().repeat);
     b.app.set_repeat(true);
     assert!(!b.app.view().repeat);

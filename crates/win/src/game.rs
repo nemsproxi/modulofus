@@ -52,7 +52,7 @@ fn find(title_ok: impl Fn(&str) -> bool, process_ok: impl Fn(&str) -> bool) -> V
     unsafe {
         let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut _ as isize));
         all.into_iter()
-            .filter(|&h| IsWindowVisible(h).as_bool() && GetWindow(h, GW_OWNER).is_err())
+            .filter(|&h| shown(h.0 as WindowId))
             .filter_map(|h| {
                 let title = text(|buffer| GetWindowTextW(h, buffer));
                 if title.is_empty() || !title_ok(&title) {
@@ -76,6 +76,16 @@ fn find(title_ok: impl Fn(&str) -> bool, process_ok: impl Fn(&str) -> bool) -> V
             })
             .collect()
     }
+}
+
+/// Fenêtre principale visible.
+pub fn shown(id: WindowId) -> bool {
+    unsafe { IsWindowVisible(hwnd(id)).as_bool() && GetWindow(hwnd(id), GW_OWNER).is_err() }
+}
+
+/// Nom du fichier de son programme, sans dossier.
+pub fn program(id: WindowId) -> Option<String> {
+    unsafe { process_of(hwnd(id)) }.map(|(name, _)| name)
 }
 
 fn text(read: impl Fn(&mut [u16]) -> i32) -> String {

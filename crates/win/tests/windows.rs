@@ -92,7 +92,7 @@ fn arret_demande_aucun_clic() {
 fn crochet_voit_les_touches_et_les_clics_simules() {
     let _g = start();
     let (tx, rx) = mpsc::channel::<InputEvent>();
-    let hooks = hook::Hooks::start(move |e| {
+    let hooks = hook::Hooks::start(true, move |e| {
         tx.send(*e).unwrap();
         true
     })
@@ -114,6 +114,13 @@ fn crochet_voit_les_touches_et_les_clics_simules() {
     while rx.try_recv().is_ok() {}
     unsafe { SendInput(&[key(Default::default()), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
     assert!(rx.recv_timeout(Duration::from_millis(400)).is_err(), "crochet retiré");
+    // Le clavier seul.
+    let (tx, rx) = mpsc::channel::<InputEvent>();
+    let _hooks = hook::Hooks::start(false, move |e| tx.send(*e).is_ok()).unwrap();
+    click::press_left(10, 10);
+    unsafe { SendInput(&[key(Default::default()), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32) };
+    let first = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert!(matches!(first.trigger, Trigger::Key { vk: 0x77, .. }), "le clic n'est pas passé par ici : {first:?}");
 }
 
 fn move_cursor(x: i32, y: i32) {
@@ -168,7 +175,11 @@ fn une_fenetre_d_un_autre_programme_suit_le_groupe() {
     assert!(wait_for(|| companion::is_topmost(other.0)));
     companion::set_topmost(other.0, false);
     assert!(wait_for(|| !companion::is_topmost(other.0)));
+    let mine = std::env::current_exe().unwrap();
+    assert!(companion::still(other.0, Some(&mine)) && !companion::still(other.0, None), "reconnue à son programme");
+    assert!(companion::find(Some(&mine)).is_some());
     other.close();
+    assert!(!companion::still(other.0, Some(&mine)));
     companion::place_beside(other.0, main.0);
 }
 
