@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { backend } from '../api'
+  import { type AppState, backend } from '../api'
   import type { Batch } from '../workshop'
   import { pace } from './demand'
   import Few from './Few.svelte'
@@ -7,9 +7,10 @@
   import Icon from './Icon.svelte'
   import Line from './Line.svelte'
   import { changes } from './live.svelte'
+  import { offering } from './todo'
 
   /** `open` : ouverte, elle prend la place des idées. `ready` : il y a des idées. Demandée en même temps qu'elles, elle ne les pousse pas ensuite. */
-  let { open = $bindable(false), ready }: { open?: boolean; ready: boolean } = $props()
+  let { state: app, open = $bindable(false), ready }: { state: AppState; open?: boolean; ready: boolean } = $props()
   /** Fournée du jour : prête d'un clic, mise aux courses d'un autre. Sans prix sûrs, elle propose de les revoir. */
   const live = changes()
   let batch = $state.raw<Batch | null>(null)
@@ -20,7 +21,7 @@
   let last = -EVERY
   $effect(() => {
     void live.count
-    const ask = () => { last = performance.now(); void backend.invoke<Batch>('craft_batch').then((b) => (batch = b ?? null)) }
+    const ask = () => { last = performance.now(); void offering(app).then((offering) => backend.invoke<Batch>('craft_batch', { offering })).then((b) => (batch = b ?? null)) }
     const wait = setTimeout(ask, Math.max(0, last + EVERY - performance.now()))
     return () => clearTimeout(wait)
   })

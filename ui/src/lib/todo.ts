@@ -6,7 +6,7 @@ import { kamas, plural } from './format'
 import { readKept } from './kept'
 
 /** Offrande du jour, si quelqu'un doit encore la faire. */
-async function offering(app: AppState) {
+export async function offering(app: AppState) {
   if (!app.settings.panels.almanax.enabled) return null
   const today = almanaxDay(new Date())
   const [{ default: data }, desk, purse] = await Promise.all([import('../data/almanax.json'), backend.invoke<Desk>('desk_get'), backend.invoke<Purse>('purse_get')])

@@ -52,7 +52,7 @@
 
 <Frame title="Idées de craft" state={app} pinned={app.settings.panels.ideas.pinned}
   help="Fournée du jour : ce que tes ventes peuvent absorber, moins ce que tu as déjà, d'après tes prix du jour et avec la moitié de tes kamas au plus. Bénéfice par fabrication, après taxe, ton stock compté à sa valeur. ≈ : prix moyen, à vérifier en HDV. « Ce qui part » suit tes propres ventes.">
-  <BatchPanel bind:open={batch} ready={!!list?.length} />
+  <BatchPanel state={app} bind:open={batch} ready={!!list?.length} />
   {#if !batch || !list?.length}
     <div class="pick" role="radiogroup" aria-label="Classer par">
       <label><input type="radio" name="sort" checked={filter.sort === 'profit'} onchange={() => change({ sort: 'profit' })} />Bénéfice</label>

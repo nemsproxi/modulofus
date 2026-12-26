@@ -66,6 +66,11 @@ pub struct Offering {
     pub heads: u64,
 }
 
+/// Combien l'offrande du jour prendra de cet objet.
+pub fn given(offering: Option<Offering>, item: ItemId) -> u64 {
+    offering.filter(|o| o.item == item).map_or(0, |o| o.quantity.saturating_mul(o.heads))
+}
+
 pub struct Sources<'a> {
     /// Toutes les ventes à revoir.
     pub review: &'a [relist::Line],
@@ -109,8 +114,7 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
 
     let high: Vec<&Move> = from.moves.iter().filter(|m| m.up).collect();
     // Il en faut aujourd'hui pour l'offrande.
-    let given = from.offering.filter(|o| o.heads > 0).map(|o| o.item);
-    let sold = |m: &&&Move| !stuck.contains(&m.item.id) && given != Some(m.item.id);
+    let sold = |m: &&&Move| !stuck.contains(&m.item.id) && given(from.offering, m.item.id) == 0;
     steps.extend(high.iter().filter(sold).map(|m| {
         let size = u64::from(m.lot.max(1));
         let value = tax(m.price.saturating_mul(m.count) / size);
@@ -127,7 +131,7 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
             let crafts = list.craft.iter().filter(|c| c.item.id != id).filter_map(|c| Some((c.quantity, shop.catalog.recipe(c.item.id)?)));
             let used: u64 = crafts.flat_map(|(times, r)| r.ingredients.iter().filter(|(i, _)| *i == part).map(move |(_, n)| n * times)).sum();
             let asked = shop.prefs().basket.get(&part).copied().unwrap_or(0);
-            used + asked + from.offering.filter(|o| o.item == part).map_or(0, |o| o.quantity.saturating_mul(o.heads))
+            used + asked + given(from.offering, part)
         };
         let left = |part: ItemId| shop.prefs().stock.get(&part).copied().unwrap_or(0).saturating_sub(taken(part));
         shop.catalog.recipe(id).and_then(|r| r.ingredients.iter().map(|(i, n)| left(*i) / (*n).max(1)).min()).unwrap_or(0)

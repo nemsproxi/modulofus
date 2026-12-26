@@ -12,6 +12,7 @@ use modulofus_core::demand::Demands;
 use modulofus_core::deals::{Deal, Market};
 use modulofus_core::gather::{gather, Stop};
 use modulofus_core::stash::{self, Stash};
+use modulofus_core::todo::Offering;
 use modulofus_core::workshop::{Idea, IdeaFilter, Split};
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
@@ -104,15 +105,15 @@ pub async fn craft_ideas(shop: State<'_, Shop>, mill: State<'_, Mill>, book: Sta
 /// Part des kamas du plus riche que la fournée peut dépenser.
 const SPENT: u64 = 2;
 
-/// Quoi fabriquer aujourd'hui, et combien.
+/// Quoi fabriquer aujourd'hui, et combien. `offering` : offrande du jour, si quelqu'un doit encore la faire.
 #[tauri::command]
-pub async fn craft_batch(shop: State<'_, Shop>, book: State<'_, Book>, sharing: State<'_, Sharing>, purses: State<'_, Purses>) -> Reply<Batch> {
+pub async fn craft_batch(shop: State<'_, Shop>, book: State<'_, Book>, sharing: State<'_, Sharing>, purses: State<'_, Purses>, offering: Option<Offering>) -> Reply<Batch> {
     let market = shop.lock().market();
     let trades = book.here(market, &sharing);
     let near = sharing.near(market);
     let now = now();
     let purse = purses.lock().view(now, 0).hands.into_iter().filter(|h| near(&h.name)).map(|h| h.kamas / SPENT).max();
-    Ok(batch(&shop.lock(), &trades, &Demands::read(&trades, now), purse, now))
+    Ok(batch(&shop.lock(), &trades, &Demands::read(&trades, now), purse, offering, now))
 }
 /// Annonces à saisir et lots à redécouper, d'après les prix des dernières 24 heures.
 #[tauri::command]

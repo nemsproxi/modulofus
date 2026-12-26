@@ -113,3 +113,10 @@ test('fournée vide pour une autre raison : elle est dite, sans prix à revoir',
   expect(await screen.findByText('Fournée du jour : pas assez de kamas, courses comprises')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Revoir les prix/ })).toBeNull()
 })
+test('la fournée garde ce qu’il faut pour l’offrande du jour', async () => {
+  const state = sample()
+  state.settings.panels.almanax.enabled = true
+  render(IdeasModule, { state })
+  await screen.findByRole('button', { name: /^Fournée du jour/ })
+  expect(invoke).toHaveBeenCalledWith('craft_batch', { offering: expect.objectContaining({ item: expect.any(Number), quantity: expect.any(Number), heads: expect.any(Number) }) })
+})
