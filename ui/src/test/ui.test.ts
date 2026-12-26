@@ -323,6 +323,18 @@ test('changer un raccourci', async () => {
   await user.click(screen.getByRole('button', { name: 'Fenêtre suivante : Souris 5' }))
   expect(invoke).toHaveBeenCalledWith('set_binding', { action: 'next', trigger: { mouse: 'middle' } })
 })
+test('raccourcis : la recherche d’abord, ceux qui servent ensuite, les autres repliés', async () => {
+  const { container, rerender } = show(Settings)
+  const names = (inside: boolean) => [...container.querySelectorAll('button.key')].filter((b) => !!b.closest('details') === inside).map((b) => b.getAttribute('aria-label'))
+  expect(names(false)).toEqual(['Recherche globale : aucun', 'Fenêtre suivante : Souris 5', 'Fenêtre précédente : Souris 4', 'Couper le même clic : F8'])
+  expect(names(true)).toEqual(['Premier personnage', 'Revenir au précédent affiché', "Fenêtre qui m'appelle", 'Kiwi-Bleu', 'Prune'].map((n) => `${n} : aucun`))
+  expect(container.querySelector('details')!.open).toBe(false)
+  // Une fois choisi, il rejoint les autres.
+  const state = sample()
+  state.settings.bindings.push([{ mouse: 'middle' }, { account: 'Prune' }])
+  await rerender({ state })
+  expect(names(false)).toContain('Prune : Molette')
+})
 test('Échap laisse le raccourci en place', async () => {
   invoke.mockResolvedValue(null as never)
   show(Settings)

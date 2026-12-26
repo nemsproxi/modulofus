@@ -1,6 +1,7 @@
 <script lang="ts">
   import { open, save } from '@tauri-apps/plugin-dialog'
   import BackgroundSettings from './BackgroundSettings.svelte'
+  import Icon from './Icon.svelte'
   import Switch from './Switch.svelte'
   import { themes } from './themes'
   import UpdateNotice from './UpdateNotice.svelte'
@@ -18,12 +19,12 @@
   ])])
   let active = $derived(app.settings.panels.windows.enabled)
   let rows = $derived<{ name: string; action: Action }[]>([
+    { name: 'Recherche globale', action: 'search' },
     { name: 'Fenêtre suivante', action: 'next' },
     { name: 'Fenêtre précédente', action: 'previous' },
     { name: 'Premier personnage', action: 'first' },
     { name: 'Revenir au précédent affiché', action: 'back' },
     { name: "Fenêtre qui m'appelle", action: 'nextAlert' },
-    { name: 'Recherche globale', action: 'search' },
     { name: 'Couper le même clic', action: 'stopRepeat' },
     ...names.map((account) => ({ name: account, action: { account } as Action })),
   ])
@@ -32,6 +33,10 @@
     { id: 'background', name: 'En arrière-plan', help: "Rapide, mais Dofus 3 l'ignore souvent" },
   ]
   const current = (action: Action) => app.settings.bindings.find(([, a]) => sameAction(a, action))?.[0]
+
+  /** La recherche reste visible même sans raccourci : elle sert partout. */
+  const shown = (r: { action: Action }) => r.action === 'search' || !!current(r.action)
+  let folded = $derived(rows.filter((r) => !shown(r)))
 
   async function change(name: string, action: Action) {
     if (waiting) return
@@ -74,22 +79,28 @@
 <BackgroundSettings state={app} />
 
 <h2>Raccourcis</h2>
-{#if !active}<p class="mut">Active « Fenêtres & souris » pour changer les autres raccourcis que la recherche.</p>{/if}
-{#each rows as { name, action } (name)}
+{#snippet shortcut(name: string, action: Action)}
   {let trigger = $derived(current(action))}
   <div class="row">
     <span class="grow">{name}</span>
     {#if waiting === name}
       <span class="mut">Appuie sur un bouton ou une touche</span>
     {:else}
-      <button class="key" disabled={!active && action !== 'search'} aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
-        {trigger ? triggerName(trigger) : 'aucun'}
+      <button class={['key', { none: !trigger }]} disabled={!active && action !== 'search'} aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
+        {trigger ? triggerName(trigger) : 'Choisir'}
       </button>
-      {#if trigger}<button class="mut link" aria-label={`Retirer : ${name}`} title="Retirer" onclick={() => remove(action)}>✕</button>{/if}
+      {#if trigger}<button class="x" aria-label={`Retirer : ${name}`} title="Retirer" onclick={() => remove(action)}><Icon name="close" /></button>{/if}
     {/if}
   </div>
   {#if error?.name === name}<p class="warn">{error.text}</p>{/if}
-{/each}
+{/snippet}
+{#each rows.filter(shown) as r (r.name)}{@render shortcut(r.name, r.action)}{/each}
+{#if folded.length}
+  <details><summary>Ajouter un raccourci <span class="mut">{folded.length}</span></summary>
+    {#each folded as r (r.name)}{@render shortcut(r.name, r.action)}{/each}
+  </details>
+{/if}
+{#if !active}<p class="mut">Active « Fenêtres & souris » pour changer les autres raccourcis que la recherche.</p>{/if}
 
 <h2>Même clic partout</h2>
 {#each methods as m (m.id)}
@@ -124,6 +135,8 @@
 <style>
   h2 { font-size: 16px; font-weight: 600; margin: 20px 0 2px; }
   h2:first-child { margin-top: 4px; }
+  .key:disabled { opacity: .5; cursor: default; }
+  .none { color: var(--mut); border-color: var(--edge); }
   .even { grid-auto-columns: auto; }
   label.row { line-height: 1.3; padding-block: 5px; cursor: pointer; }
 </style>
