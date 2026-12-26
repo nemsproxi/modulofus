@@ -16,3 +16,7 @@ export function sells(d: Demand | null | undefined): string | null {
 export const sellsOrNot = (d: Demand | null) =>
   sells(d) ?? (d ? `${d.sold ? plural(d.sold, 'vendu') : plural(d.unsold + d.waiting, 'invendu')}${per(d)} en 3 mois : ${d.sold < 3 ? 'trop peu pour dire si ça part vite' : 'délai inconnu'}`
     : "Pas vendu par toi depuis 3 mois : impossible de dire si ça part vite")
+/** Une étiquette de deux mots, seulement quand il faut se méfier. */
+export const slow = (d: Demand | null | undefined) => d?.verdict === 'slow' && 'part mal'
+/** Pareil que `sells`, en deux mots : le détail est au survol. */
+export const pace = (d: Demand | null | undefined) => sells(d)?.split(' : ')[0] ?? ''

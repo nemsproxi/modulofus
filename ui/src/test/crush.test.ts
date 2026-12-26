@@ -15,14 +15,14 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(demo.now * 1000)
 })
 const plain = () => document.body.textContent!.replace(/\s+/g, ' ')
+const line = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) })
 const ring = demo.crush_sheet!.item
 
 test('mes objets : briser ou vendre', async () => {
   render(CrushModule, { state: sample() })
-  expect(await screen.findByRole('button', { name: ring.name })).toBeInTheDocument()
-  expect(plain()).toContain('213 % il y a 2 h')
   // Les runes valent moins que l'objet : la ligne le dit au lieu de laisser lire un signe moins.
-  expect(plain()).toMatch(/−9 986 ?à vendre/)
+  expect((await line(ring.name)).textContent!.replace(/\s+/g, ' ')).toMatch(/À vendre.*−9 986/)
+  expect((await line('Gelano')).textContent!).toMatch(/Coefficient inconnu.*prix \?/s)
 })
 test('mes objets : ceux d’un autre serveur ne comptent pas, et ça se dit', async () => {
   replies.crush_owned = { ...demo.crush_owned, elsewhere: true }
@@ -36,14 +36,14 @@ test('mes objets : ceux d’un autre serveur ne comptent pas, et ça se dit', as
 })
 test('la fiche : focus conseillé, seuil et coefficient', async () => {
   render(CrushModule, { state: sample() })
-  await user.click(await screen.findByRole('button', { name: ring.name }))
+  await user.click(await line(ring.name))
   expect(await screen.findByText('à choisir')).toBeInTheDocument()
-  expect(plain()).toContain("Avec focus52 240 Sans focus34 473 L'objet coûte23 960 Gain+28 280 kamas")
-  expect(plain(), 'le meilleur focus en premier').toMatch(/Selon le focus choisi ?Portéeà choisir/)
+  expect(plain()).toContain("Avec focus52 240 Sans focus34 473 Coût23 960 Gain+28 280 kamas")
+  expect(plain(), 'le meilleur focus en premier').toMatch(/Focus ?Portéeà choisir/)
   expect(screen.queryByText('Dommage')).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Voir les 7 focus' }))
+  await user.click(screen.getByRole('button', { name: 'Voir plus' }))
   expect(screen.getByText('Dommage')).toBeInTheDocument()
-  expect(plain()).toMatch(/Rentable à partir de [\d ,]+ %/)
+  expect(plain()).toMatch(/Rentable dès [\d ,]+ %/)
   const field = screen.getByLabelText('Coefficient (%)')
   await user.clear(field)
   await user.type(field, '87,5{Enter}')
@@ -56,11 +56,11 @@ test('un coefficient de plus d’un jour est compté avec prudence, puis oublié
   replies.crush_sheet = old
   render(CrushModule, { state: sample() })
   await user.click(await screen.findByRole('tab', { name: 'À briser' }))
-  await screen.findByRole('button', { name: 'Gelano' })
-  expect(plain()).toMatch(/213 % il y a 3 j, à vérifier, compté à 100 %, focus Portée ≈ \+620/)
-  expect(plain()).toMatch(/213 % il y a 9 j, trop vieux pour compter, focus Portée dès 97,5 %/)
-  await user.click(screen.getByRole('button', { name: ring.name }))
-  expect(await screen.findByText('relevé il y a 3 j, à vérifier, compté à 100 %')).toBeInTheDocument()
+  expect((await line('Gelano')).textContent!).toMatch(/Coefficient trop vieux.*dès 97,5/s)
+  const old100 = await line(ring.name)
+  expect(old100.textContent!).toMatch(/213\s%, à vérifier.*≈ \+620/s)
+  await user.click(old100)
+  expect(await screen.findByText('il y a 3 j, compté à 100 %')).toHaveClass('warn')
   expect(plain()).toContain('Gain≈ +620 kamas')
 })
 test('runes : fusion et prix à voir', async () => {
@@ -73,7 +73,7 @@ test('runes : fusion et prix à voir', async () => {
 test('rien encore : on explique comment ça se remplit', async () => {
   replies.crush_owned = { list: [], elsewhere: false }
   render(CrushModule, { state: sample() })
-  expect(await screen.findByText(/tes équipements arrivent ici/)).toBeInTheDocument()
+  expect(await screen.findByText('Aucun équipement vu en HDV')).toBeInTheDocument()
 })
 test('recliquer sur l’onglet ouvert ne vide pas la liste', async () => {
   render(CrushModule, { state: sample() })

@@ -4,6 +4,7 @@
   import { left, perHour, type Desk, type Session } from './desk'
   import type { Purse } from '../workshop'
   import { kamas as format, parsePrice, signed } from './format'
+  import Few from './Few.svelte'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import ListenHelp from './ListenHelp.svelte'
@@ -62,10 +63,11 @@
 
 {#snippet sales(s: Session)}
   {let sold = $derived(purse?.sold[s.startedAt])}
-  {#if s.auto && sold}<div class="mut">Vendu en HDV pendant ce temps : {format(sold)}, versés en banque</div>{/if}
+  {#if s.auto && sold}<div class="mut">Vendu en HDV : {format(sold)}</div>{/if}
 {/snippet}
 
-<Frame title="Session" state={app} pinned={app.settings.panels.session.pinned}>
+<Frame title="Session" state={app} pinned={app.settings.panels.session.pinned}
+  help="Kamas portés par tes personnages. L'argent des ventes et ce que tu mets en banque n'y sont pas.">
   <form onsubmit={submit}>
     {#if open && auto}
       {let rate = $derived(perHour(0, won, now - open.startedAt))}
@@ -74,7 +76,7 @@
       {#each purse?.run?.gains.filter(([, n]) => n) ?? [] as [name, n] (name)}
         <div class="row"><span class="grow">{name}</span><span class="num">{signed(n)}</span></div>
       {/each}
-      {#if waiting.length}<p class="mut">Pas encore suivi : {waiting.join(', ')}. Compté dès le prochain changement de kamas.</p>{/if}
+      {#if waiting.length}<p class="mut" title="Comptés dès leur prochain changement de kamas">Pas encore comptés : {waiting.join(', ')}</p>{/if}
       {@render sales(open)}
       <button class="btn main">Terminer</button>
     {:else if open}
@@ -87,8 +89,8 @@
         {#if !auto}<label>Kamas au départ<input inputmode="decimal" autocomplete="off" aria-label="Kamas au départ" bind:value={amount} /></label>{/if}
       </div>
       <button class="btn main">Démarrer</button>
-      {#if auto}<p class="mut">Tes kamas se comptent tout seuls. <button type="button" class="small-link" onclick={() => (typing = true)}>Les taper moi-même</button></p>
-      {:else if !app.settings.panels.network.enabled}<p class="mut">Avec l'écoute réseau, tes kamas se comptent tout seuls.</p><ListenHelp state={app} />{/if}
+      {#if auto}<button type="button" class="small-link" onclick={() => (typing = true)}>Taper mes kamas</button>
+      {:else if !app.settings.panels.network.enabled}<ListenHelp state={app} />{/if}
     {/if}
   </form>
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
@@ -96,7 +98,7 @@
     <h3>Tes kamas</h3>
     <div class="list">
       {#each purse.hands as h (h.name)}
-        <div class="row"><span class="grow">{h.name}{#if h.today}<span class="mut">, {signed(h.today)} aujourd'hui</span>{/if}</span><span class="num">{format(h.kamas)}</span></div>
+        <div class="row"><span class="grow">{h.name}{#if h.today}<span class={['today', h.today > 0 ? 'gain' : 'mut']} title="Aujourd'hui">{signed(h.today)}</span>{/if}</span><span class="num">{format(h.kamas)}</span></div>
       {/each}
     </div>
     {#if purse.hands.length > 1}<p class="sum"><b>Total</b><b class="num">{format(total)}</b></p>{/if}
@@ -104,24 +106,24 @@
       {#each purse.days as d (d.at)}
         <div class="row"><span class="grow">{weekday(d.at)}</span><span class={['num', { gain: d.gain > 0 }]}>{signed(d.gain)}</span></div>
       {/each}
-      <p class="mut">Kamas portés par tes personnages. L'argent des ventes et ce que tu mets en banque n'y sont pas.</p>
     </details>
   {/if}
   {#if past.length}
     <h3>Sessions passées</h3>
-    <div class="list">
-      {#each past as s (s.startedAt)}
+    <Few list={past} most={4} by={(s) => s.startedAt}>
+      {#snippet children(s)}
         {let rate = $derived(hourly(s))}
         <div class="row"><span class="grow text">{s.text || 'Session'}<br /><span class="mut">{date(s.startedAt)}, {left(s.endedAt! - s.startedAt)}</span>{@render sales(s)}</span>
-          <span class="num right"><b class={{ gain: s.after! > s.before }}>{signed(s.after! - s.before)} kamas</b>{#if rate !== null}<br /><span class="mut">{signed(rate)} par heure</span>{/if}</span>
+          <span class="num right"><b class={{ gain: s.after! > s.before }}>{signed(s.after! - s.before)}</b>{#if rate !== null}<br /><span class="mut">{signed(rate)} / h</span>{/if}</span>
           <button class="x" aria-label={`Retirer : ${s.text || 'Session'} du ${date(s.startedAt)}`} title="Retirer" onclick={() => change({ removeSession: s.startedAt })}><Icon name="close" /></button></div>
-      {/each}
-    </div>
+      {/snippet}
+    </Few>
   {/if}
 </Frame>
 
 <style>
   form { margin-bottom: 8px; }
+  .today { margin-left: 8px; font-size: 13px; }
   .one { grid-template-columns: 1fr; }
   .gain { color: var(--ac); }
   .row b { font-weight: 600; }

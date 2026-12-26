@@ -57,7 +57,7 @@ test('terminer une session, et voir les anciennes', async () => {
   sessions = [{ startedAt: now - 9000, endedAt: now - 5400, before: 1000, after: 61_000, text: 'Donjons' }, { startedAt: now - 1800, endedAt: null, before: 0, after: null, text: '' }]
   render(SessionModule, { state: sample() })
   expect(await screen.findByText(/^30:0\d$/)).toBeInTheDocument()
-  expect(plain(document.body)).toMatch(/Donjons.*\+60 000 kamas.*\+60 000 par heure/)
+  expect(plain(document.body)).toMatch(/Donjons.*\+60 000.*\+60 000 \/ h/)
   await user.type(screen.getByLabelText('Kamas maintenant'), '0{Enter}')
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { endSession: { kamas: 0 } } })
 })
@@ -90,8 +90,8 @@ test('avec l’écoute réseau, une session démarre et se termine sans rien tap
   render(SessionModule, { state })
   expect(plain(await screen.findByTestId('won'))).toContain('+100 000 kamas')
   expect(plain(document.body)).toMatch(/\+(200 000|199 \d{3}) par heure/)
-  expect(plain(document.body)).toContain('Pas encore suivi : Prune.')
-  expect(plain(document.body)).toContain('Vendu en HDV pendant ce temps : 45 000')
+  expect(plain(document.body)).toContain('Pas encore comptés : Prune')
+  expect(plain(document.body)).toContain('Vendu en HDV : 45 000')
   expect(screen.queryByLabelText('Kamas maintenant')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Terminer' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { endSession: { kamas: 1_500_000, before: 1_400_000 } } })
@@ -99,7 +99,7 @@ test('avec l’écoute réseau, une session démarre et se termine sans rien tap
 test('les kamas se tapent encore, si on préfère ou sans écoute réseau', async () => {
   const state = listening()
   const { unmount } = render(SessionModule, { state })
-  await user.click(await screen.findByRole('button', { name: 'Les taper moi-même' }))
+  await user.click(await screen.findByRole('button', { name: 'Taper mes kamas' }))
   expect(screen.getByLabelText('Kamas au départ')).toBeInTheDocument()
   unmount()
   // Coupée depuis : les derniers montants restent visibles, mais ne servent plus à compter.

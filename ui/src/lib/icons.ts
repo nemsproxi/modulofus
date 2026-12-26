@@ -33,6 +33,7 @@ export const icons = {
   copy: '<path d="M9 9h11v11H9zM15 9V4H4v11h5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   edit: '<path d="M5 19l1-4L16.5 4.5l3 3L9 18z"/>',
+  help: '<path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.1-1.5 2.3M12 18.5h.01"/>',
   play: '<path d="M8 5l11 7-11 7z"/>',
   stop: '<path d="M6.5 6.5h11v11h-11z"/>',
   out: '<path d="M10 5H5v14h5M10 12h10M16.5 8.5L20 12l-3.5 3.5"/>',

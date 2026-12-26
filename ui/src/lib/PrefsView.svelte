@@ -28,14 +28,14 @@
   }
 </script>
 
-<div class="row"><span class="grow">Taxe de vente (%)</span>
+<div class="row"><span class="grow">Taxe (%)</span>
   <Field label="Taxe de vente (%)" mode="decimal" value={String(prefs.tax / 100).replace('.', ',')} commit={tax} /></div>
-<div class="row"><span class="grow">Signaler un prix après (h)</span>
+<div class="row"><span class="grow">Prix ancien après (h)</span>
   <Field label="Signaler un prix après (h)" value={String(prefs.oldAfter)} commit={hours} /></div>
-<div class="row"><span class="grow">Seulement mes métiers<br /><span class="mut">N'utilise que les sous-crafts que tu peux faire</span></span>
+<div class="row"><span class="grow">Seulement mes métiers</span>
   <Switch label="Seulement mes métiers" on={prefs.onlyMyJobs} change={(onlyMyJobs) => change({ onlyMyJobs })} /></div>
 {#if prefs.onlyMyJobs}
-  <h3>Meilleur niveau, tous comptes confondus</h3>
+  <h3 title="Le meilleur de tous tes comptes">Tes niveaux</h3>
   {#each jobs as [id, name] (id)}
     <div class="row"><span class="grow">{name}</span>
       <Field label={`Niveau : ${name}`} value={String(prefs.jobLevels[id] ?? '')} commit={(text) => level(id, text)} /></div>

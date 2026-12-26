@@ -27,7 +27,7 @@
 {#if !on}
   <div class="help">
     <button type="button" class="btn" onclick={start}><Icon name="network" />Activer l'écoute réseau</button>
-    <p class="mut">Elle écoute Dofus sans rien envoyer. Ankama peut y voir une infraction : à toi de décider.</p>
+    <p class="mut">Ankama peut y voir une infraction</p>
     {#if error}<p class="warn" role="alert">{error}</p>{/if}
   </div>
 {:else if missing}<ModuleView id="network" state={app} embedded />{/if}

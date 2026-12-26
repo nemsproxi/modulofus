@@ -3,9 +3,10 @@
   import type { Copied } from '../workshop'
   import { lotOf, priceOf, resale, whyNot } from './advice'
   import { copy, toast } from './CopyName.svelte'
-  import { sells } from './demand'
+  import { sells, slow } from './demand'
+  import Few from './Few.svelte'
   import Field from './Field.svelte'
-  import { ago, kamas, parseCount } from './format'
+  import { kamas, parseCount } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import ListenHelp from './ListenHelp.svelte'
@@ -29,42 +30,40 @@
 
 {#snippet last(c: Copied)}
   {let price = $derived(priceOf(c))}
+  {let own = $derived(resale(c))}
   {#if price !== null}
     <button class="last" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
-      <span class="grow">{c.name}<br /><small>{lotOf(c)}, copié {ago(c.at)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
-  {:else}<div class="last no"><span class="grow">{c.name}<br /><small>{lotOf(c)}, {ago(c.at)}</small><br /><small class="warn">{whyNot(c)} : rien n'a été copié</small></span></div>{/if}
-  {#if resale(c)}<p class={['verdict', { mut: c.standing !== 'best' }]}>{resale(c)!.long}</p>{/if}
-  {#if sells(c.demand)}<p class={['verdict', c.demand!.verdict === 'slow' ? 'warn' : 'mut']}>{sells(c.demand)}</p>{/if}
+      <span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
+  {:else}<div class="last no"><span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small><small class="warn">Rien de copié. {whyNot(c)}</small></span></div>{/if}
+  {#if own}<p class={['verdict', { mut: c.standing !== 'best' }]} title={own.long}>{own.short}</p>{/if}
+  {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
 {/snippet}
 
-<Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}>
-  {#if !app.settings.panels.network.enabled}
-    <p class="empty"><b>Il manque les prix exacts</b>C'est l'écoute réseau qui les donne.</p>
-  {/if}
-  <ListenHelp state={app} />
+<Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}
+  help="1 kama sous le moins cher de la même quantité, ou ton prix si c'est déjà toi. Changer un prix coûte la taxe à chaque fois : si l'écart est plus petit, attends. Pour un équipement, compare les jets.">
+  {#if !app.settings.panels.network.enabled && !app.settings.panels.screen.enabled}<p class="empty"><b>Il manque les prix exacts</b></p>{/if}
   {#if recent.length}
     {#key `${recent[0].item}-${recent[0].lot}-${recent[0].at}`}{@render last(recent[0])}{/key}
-  {:else if app.settings.panels.network.enabled}
-    <p class="empty"><b>{app.settings.copy_price ? "Clique sur un objet dans l'onglet Vente" : 'La copie est coupée'}</b>{app.settings.copy_price ? 'Son prix est copié tout seul, 1 kama sous le moins cher de la même quantité : il ne reste qu\'à coller.' : 'Active-la pour avoir le prix à coller à chaque clic dans l\'onglet Vente.'}</p>
+  {:else if app.settings.panels.network.enabled || app.settings.panels.screen.enabled}
+    <p class="empty"><b>{app.settings.copy_price ? "Clique sur un objet à vendre" : 'La copie est coupée'}</b></p>
   {/if}
+  {#if !recent.length}<ListenHelp state={app} />{/if}
   {#if recent.length > 1}
     <h3>Juste avant</h3>
-    <div class="list">
-      {#each recent.slice(1) as c (`${c.item}-${c.lot}`)}
+    <Few list={recent.slice(1)} most={4} by={(c) => `${c.item}-${c.lot}`}>
+      {#snippet children(c)}
         {let price = $derived(priceOf(c))}
         {#if price !== null}
-          <button class="row go text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow">{c.name}<br /><span class="mut">{lotOf(c)}, {ago(c.at)}</span>{#if resale(c)}<br /><span class="mut">{resale(c)!.long}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
-        {:else}<div class="row text"><span class="grow">{c.name}<br /><span class="mut">{lotOf(c)}, {ago(c.at)}</span><br /><span class="warn">{whyNot(c)} : rien n'a été copié</span></span></div>{/if}
-      {/each}
-    </div>
+          <button class="row go text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow"><span class="cut">{c.name} <span class="mut">×{kamas(c.lot!)}</span></span>{#if resale(c)}<span class="mut cut" title={resale(c)!.long}>{resale(c)!.short}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
+        {:else}<div class="row text"><span class="grow"><span class="cut">{c.name}{#if c.lot}{' '}<span class="mut">×{kamas(c.lot)}</span>{/if}</span><span class="warn cut" title="Rien n'a été copié">{whyNot(c)}</span></span><span class="mut">rien</span></div>{/if}
+      {/snippet}
+    </Few>
   {/if}
-  {#if recent.length}<p class="mut">1 kama sous le moins cher de la même quantité. Si c'est toi le moins cher, c'est ton prix.{recent.some((c) => c.lot === 1) ? ' Pour un équipement, le moins cher peut avoir de moins bons jets que le tien.' : ''}</p>{/if}
-  <div class="row"><span class="grow">Copier le prix à chaque clic</span>
-    <Switch label="Copier le prix à chaque clic" on={app.settings.copy_price} change={(on) => backend.invoke('set_copy_price', { on })} /></div>
-  {#if recent.some((c) => c.standing)}<p class="mut">Changer un prix coûte la taxe à chaque fois. Tant que l'écart est plus petit qu'elle, mieux vaut attendre, sauf si rien ne part en 2 jours.</p>{/if}
-  <div class="row"><span class="grow">Jamais sous ce % du prix moyen</span><Field label="Jamais sous ce % du prix moyen" value={String(app.settings.price_floor)} commit={floor} /></div>
 
   <SalesReview />
+  <div class="row"><span class="grow">Copie automatique</span>
+    <Switch label="Copier le prix à chaque clic" on={app.settings.copy_price} change={(on) => backend.invoke('set_copy_price', { on })} /></div>
+  <div class="row" title="Jamais sous ce % du prix moyen"><span class="grow">Prix plancher (%)</span><Field label="Jamais sous ce % du prix moyen" value={String(app.settings.price_floor)} commit={floor} /></div>
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
@@ -73,7 +72,8 @@
   .last { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 10px 12px; line-height: 1.3; background: var(--h); color: var(--hink); font-weight: 600; animation: arrive .2s ease-out; }
   .last:hover { filter: brightness(1.08); }
   .last b { font-size: 22px; font-weight: 600; }
-  .last small { font-size: 13px; font-weight: 400; }
+  .last small { display: block; font-size: 13px; font-weight: 400; }
+  .warn { padding: 0; }
   .last :global(.ic) { width: 16px; height: 16px; }
   .no { background: var(--field); color: var(--ink); filter: none; }
   .text { min-height: 46px; line-height: 1.3; }

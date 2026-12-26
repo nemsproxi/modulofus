@@ -4,9 +4,11 @@
   import type { AllCrafts } from '../workshop'
   import Field from './Field.svelte'
   import { kamas, parseCount, plural, signed } from './format'
-  import ItemPic from './ItemPic.svelte'
+  import Few from './Few.svelte'
+  import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
+  import { old } from './marks'
 
   let { state: app, open }: { state: AppState; open: (id: number) => void } = $props()
   const live = changes()
@@ -37,25 +39,18 @@
   <span class="level"><Field label="Niveau maximum" value={String(filter.max)} commit={(t) => level(t, 'max')} /></span>
 </div>
 {#if all}
-  <div class="list">
-    {#each all.rows as r (r.item.id)}
-      <button class="row go" aria-label={r.item.name} onclick={() => open(r.item.id)}><ItemPic icon={r.item.icon} size={28} /><span class="grow text">{r.item.name}<br />
-          <span class="mut">{r.job}, coût {kamas(r.cost)}{#if r.suspicious}, <span class="warn">à vérifier</span>{:else if r.old}, prix anciens{/if}</span></span>
-        <span class="num"><b class={{ gain: r.profit > 0 }}>{r.estimated ? '≈ ' : ''}{signed(r.profit)}</b><br /><span class="mut">{signed(Math.round(r.margin / 100))} %</span></span></button>
-    {:else}<p class="empty"><b>Aucune recette dont tu connais tous les prix</b>Fais défiler l'HDV avec l'écoute réseau active : les prix s'ajoutent tout seuls.</p>{/each}
-  </div>
+  <Few list={all.rows} most={8} by={(r) => r.item.id}>
+    {#snippet children(r)}
+      <Line icon={r.item.icon} name={r.item.name} run={() => open(r.item.id)} value={`${r.estimated ? '≈ ' : ''}${signed(r.profit)}`} good={r.profit > 0}
+        tag={r.suspicious && 'à vérifier'} marks={[old(r.old)]} line={`Coût ${kamas(r.cost)}, ${signed(Math.round(r.margin / 100))} %`} />
+    {/snippet}
+  </Few>
+  {#if !all.rows.length}<p class="empty"><b>Pas encore assez de prix</b></p>{/if}
   {#if !all.rows.length}<ListenHelp state={app} />{/if}
-  {#if all.complete > all.rows.length}<p class="mut">Les {all.rows.length} meilleurs sur {kamas(all.complete)}</p>{/if}
-  {#if all.incomplete}<p class="mut">{plural(all.incomplete, 'recette')} {all.incomplete > 1 ? 'écartées' : 'écartée'}, il manque des prix</p>{/if}
+  {#if all.incomplete}<p class="mut">{plural(all.incomplete, 'recette')} sans tous les prix</p>{/if}
 {/if}
 
 <style>
   .filter { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
   .level :global(input) { width: 46px; }
-  .text { padding: 4px 0; }
-  .row { line-height: 1.3; }
-  .num { text-align: right; }
-  .num b { font-size: 16px; font-weight: 600; }
-  .warn { padding: 0; }
-  .gain { color: var(--ac); }
 </style>

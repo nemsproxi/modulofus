@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte'
+import { cleanup, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(demo.now * 1000)
 })
 const ring = demo.craft_sheet.item.id
+const ranked = () => screen.findAllByRole('button', { name: /^(Anneau Ouroboulos|Gelano)/ })
 /** Espaces fines et insécables ramenées à une espace. */
 const plain = (e: HTMLElement) => e.textContent!.replace(/\s+/g, ' ')
 
@@ -49,9 +50,9 @@ test('la fiche montre coût, décision et revente', async () => {
   await openRing()
   expect(plain(screen.getByTestId('decision'))).toMatch(/Crafter, 17 540 d'économie/)
   expect(plain(screen.getByTestId('total'))).toContain('23 960')
-  expect(plain(document.body)).toContain('Revente : +16 710 kamas après taxe')
+  expect(plain(document.body)).toContain('Revente +16 710 (+70 %)')
   expect(screen.getByText('à crafter')).toBeInTheDocument()
-  expect(screen.getByText(/Au moins un prix date de plus de 24 h/)).toBeInTheDocument()
+  expect(screen.getByTitle(/Au moins un prix date de plus de 24 h/)).toHaveTextContent('prix anciens')
 })
 test('la fiche dit si ça part, ou qu’on ne le sait pas', async () => {
   const cases: [unknown, string][] = [
@@ -118,11 +119,13 @@ test('les prix douteux, les surplus et les sous-crafts non comparés se voient',
   Object.assign(s.ingredients[4].cost, { craft: false, uncompared: true })
   replies.craft_sheet = s
   await openRing()
-  const text = plain(document.body)
-  expect(text).toContain('Un prix utilisé est très différent des précédents : vérifie-le')
-  expect(text).toContain('89 en trop')
-  expect(text).toContain('craft non comparé, il manque des prix')
+  expect(screen.getByTitle('Un prix utilisé est très différent des précédents : vérifie-le')).toHaveTextContent('prix à vérifier')
   expect(screen.getByTitle(/à vérifier/)).toBeInTheDocument()
+  // Le reste avec le prix, une fois ouvert.
+  await user.click(screen.getByRole('button', { name: "Prix de Écailles d'Ouroboulos" }))
+  expect(plain(document.body)).toContain('89 en trop')
+  await user.click(screen.getByRole('button', { name: 'Prix de Substrat de Fascine' }))
+  expect(plain(document.body)).toContain('craft non comparé, il manque des prix')
 })
 test('le classement signale les prix estimés ou douteux', async () => {
   const [a, b] = structuredClone(demo.craft_ranking)
@@ -130,7 +133,7 @@ test('le classement signale les prix estimés ou douteux', async () => {
   replies.craft_ranking = [a, b]
   render(CraftModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Classement' }))
-  const row = (await screen.findAllByRole('listitem'))[0]
+  const [row] = await ranked()
   expect(plain(row)).toContain('à vérifier')
   expect(plain(row)).toContain('≈ +16 710')
 })
@@ -141,7 +144,7 @@ test('le classement se trie aussi en pourcentage', async () => {
   render(CraftModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Classement' }))
   await user.click(await screen.findByRole('radio', { name: 'En %' }))
-  const rows = screen.getAllByRole('listitem')
+  const rows = await ranked()
   expect(plain(rows[0])).toContain('Gelano')
   expect(plain(rows[0])).toContain('+900 %')
 })
@@ -188,7 +191,7 @@ test('un objet suivi : le prix sous lequel être prévenu', async () => {
   replies.craft_sheet = { ...demo.craft_sheet, followed: true, alert: null, alertAuto: 31_125 }
   await openRing()
   const field = screen.getByLabelText<HTMLInputElement>("Me prévenir sous, à l'unité")
-  expect(plain(document.body)).toContain('Un quart sous son prix habituel')
+  expect(screen.getByTitle(/un quart sous son prix habituel/)).toHaveTextContent('Me prévenir sous')
   expect(field.placeholder.replace(/\s/g, ' ')).toBe('31 125')
   await user.type(field, '30k{Enter}')
   expect(invoke).toHaveBeenCalledWith('craft_change', { change: { alert: { item: ring, price: 30_000 } } })
@@ -199,11 +202,11 @@ test('un objet suivi : le prix sous lequel être prévenu', async () => {
 test('le classement ouvre la fiche', async () => {
   render(CraftModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Classement' }))
-  const rows = await screen.findAllByRole('listitem')
+  const rows = await ranked()
   expect(plain(rows[0])).toContain('Anneau Ouroboulos')
   expect(plain(rows[0])).toContain('+16 710')
-  expect(plain(rows[1])).toContain('incomplet')
-  await user.click(within(rows[0]).getByRole('button', { name: /Anneau Ouroboulos/ }))
+  expect(plain(rows[1])).toContain('prix manquants')
+  await user.click(rows[0])
   expect(await screen.findByRole('heading', { name: 'Anneau Ouroboulos' })).toBeInTheDocument()
 })
 test('courses : achats, lots, stock et sous-crafts', async () => {
@@ -265,23 +268,23 @@ test('plan de métier', async () => {
   render(JobsModule, { state: sample() })
   expect(plain(await screen.findByTestId('job-total'))).toContain('119 700')
   const text = plain(document.body)
-  expect(text).toContain('80 à 84 : 5 × Anneau Ouroboulos')
+  expect(text).toMatch(/5 × Anneau Ouroboulos ?80 à 84/)
   expect(text).toContain('XP estimée')
-  expect(text).toContain(`${demo.job_plan.incomplete} recettes écartées, il manque des prix`)
+  expect(text).toContain(`Prix manquants ${demo.job_plan.incomplete} recettes`)
   await user.selectOptions(screen.getByLabelText('Métier'), 'Alchimiste')
   expect(invoke).toHaveBeenCalledWith('craft_change', { change: { goal: { job: 26 } } })
 })
 test('objectif hors d’atteinte : le plan le dit', async () => {
   replies.job_plan = { ...demo.job_plan, reached: 82, goal: { ...demo.job_plan.goal, to: 100 } }
   render(JobsModule, { state: sample() })
-  expect(await screen.findByText('Le plan s’arrête au niveau 82 : plus assez de recettes avec un prix connu.')).toBeInTheDocument()
+  expect(await screen.findByText('Arrêt au niveau 82 : prix manquants')).toBeInTheDocument()
 })
 test('la revente estimée ou douteuse se voit dans le bilan', async () => {
   replies.job_plan = { ...demo.job_plan, resaleEstimated: true, suspicious: true }
   render(JobsModule, { state: sample() })
   await screen.findByTestId('job-total')
   expect(plain(document.body)).toContain('≈ +83 650 kamas')
-  expect(plain(document.body)).toContain('Un prix utilisé est très différent des précédents')
+  expect(screen.getByTitle(/^Un prix utilisé est très différent des précédents/)).toBeInTheDocument()
 })
 test('ajouter aux courses, puis changer d’objectif', async () => {
   render(JobsModule, { state: sample() })

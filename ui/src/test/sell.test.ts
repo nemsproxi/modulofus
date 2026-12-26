@@ -30,8 +30,7 @@ test('les derniers prix copiés, avec leur quantité, et la raison quand rien ne
   show()
   await user.click(await screen.findByRole('button', { name: /649.999, Bave de Mol Usk, lot de 100/ }))
   expect(await navigator.clipboard.readText()).toBe('649999')
-  expect(plain()).toContain('Quantité pas lue avec certitude : rien n\'a été copié')
-  expect(plain()).toContain('Le moins cher, 60, est anormalement bas : rien n\'a été copié')
+  expect(plain(), 'chaque quantité reste sous les yeux').toMatch(/Bave de Mol Usk ?à l'unité.*Bave de Mol Usk ×100.*Fer ?Quantité pas lue ?rien ?Orge ×10 ?60, anormalement bas ?rien/)
   expect(screen.queryByRole('button', { name: /Vérifier|Appliquer/ }), 'le changement automatique viendra plus tard').toBeNull()
 })
 test('réglages : couper la copie, changer le minimum', async () => {
@@ -45,11 +44,11 @@ test('réglages : couper la copie, changer le minimum', async () => {
 })
 test('rien de copié : il dit quoi faire', async () => {
   show()
-  expect(await screen.findByText("Clique sur un objet dans l'onglet Vente")).toBeInTheDocument()
+  expect(await screen.findByText('Clique sur un objet à vendre')).toBeInTheDocument()
 })
 test('sans l’écoute réseau, il le dit, et un clic l’active', async () => {
   show(false)
-  expect(plain()).toContain("C'est l'écoute réseau qui les donne")
+  expect(plain()).toContain('Ankama peut y voir une infraction')
   await user.click(screen.getByRole('button', { name: "Activer l'écoute réseau" }))
   expect(invoke).toHaveBeenCalledWith('set_enabled', { id: 'network', on: true })
 })
@@ -57,7 +56,7 @@ test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien'
   const { rerender } = render(CopiedView, { copied: line({ lot: 1000, advice: { put: 29_636 } }) })
   expect(plain()).toMatch(/29 636 copié ?lot de 1 000/)
   await rerender({ copied: line({ advice: 'noOffer', lowest: null }) })
-  expect(plain()).toMatch(/Rien de copié ?Personne n'en vend dans cette quantité/)
+  expect(plain()).toMatch(/Rien de copié ?Personne n'en vend$/)
 })
 
 test('ventes à revoir : la raison, et le prix à mettre quand il est sûr', async () => {
@@ -74,12 +73,18 @@ test('ventes à revoir : la raison, et le prix à mettre quand il est sûr', asy
   show(false)
   await user.click(await screen.findByRole('button', { name: /4.699, Fer, 2 lots de 100/ }))
   expect(await navigator.clipboard.readText()).toBe('4699')
-  expect(plain()).toContain('2 lots de 100, à 5 000, par PruneMoins cher : 4 700, vu il y a 1 h')
-  expect(plain()).toContain('Moins cher : 4 700, vu par un autre joueur il y a 1 h')
+  // Sans ouvrir : la raison, et ce dont il faut se méfier.
+  expect(plain()).toMatch(/Fer ?×100 ?Moins cher : 4 700 .*Orge ?×100 ?Moins cher, vu par un autre : 4 700 .*Gelano ?jets \?/)
+  await user.click(screen.getByRole('button', { name: /^Fer/ }))
+  expect(plain()).toMatch(/En vente2 lots de 100 à 5 000 ?ParPrune ?Moins cher4 700, vu il y a 1 h/)
+  await user.click(screen.getByRole('button', { name: /^Orge/ }))
+  expect(plain()).toContain('4 700, vu par un autre joueur il y a 1 h')
   expect(screen.queryByRole('button', { name: /Copier .*, Orge/ })).toBeNull()
-  expect(plain()).toContain("compare les jetsRevient aujourd'hui")
-  expect(plain()).toContain('Pas vendu depuis 9 jours, 60 % au-dessus du prix moyenLes 28 jours sont passés')
-  expect(plain()).toContain('2 objets en vente sans prix récent : ouvre-les en HDV')
+  await user.click(screen.getByRole('button', { name: /^Gelano/ }))
+  expect(plain()).toMatch(/À vérifiercompare les jets ?RetourAujourd'hui/)
+  await user.click(screen.getByRole('button', { name: /^Bois de Frêne/ }))
+  expect(plain()).toMatch(/Invendudepuis 9 jours ?Prix moyen60 % au-dessus ?RetourSans doute revenu/)
+  expect(plain()).toContain('2 à rouvrir en HDV')
 })
 test('aucune vente à revoir : rien ne s’affiche', async () => {
   review = { more: 0, unseen: 0, lines: [] }
@@ -98,21 +103,19 @@ test('déjà en vente : la taxe du changement, et le conseil d’attendre ou non
   show()
   await screen.findAllByRole('button', { name: /Bave de Mol Usk/ })
   const text = plain()
-  expect(text).toContain('Tu es déjà le moins cher : rien à changer')
-  expect(text).toContain('Le tien est à 7 900, 25 de trop. Changer coûte 158 de taxe : attends ton tour')
-  expect(text).toContain("Le tien, à 7 900, ne part pas depuis 3 jours. À changer, taxe 158")
-  expect(text).toContain('Le tien est à 9 000, 1 125 de trop. À changer, taxe 158')
+  expect(text).toMatch(/Tu es le moins cher.*Attends : écart 25, taxe 158.*Invendu depuis 3 j, taxe 158.*À changer, taxe 158/)
+  expect(screen.getByTitle(/^Le tien est à 7\s900, 25 de trop. Changer coûte 158 de taxe : attends ton tour$/)).toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: /Copier 7.87[45], / }), 'le prix reste copié').toHaveLength(4)
 })
 test('un lot qui part mal d’habitude est dit, un lot inconnu non', async () => {
   recent = [line({ lot: 100, demand: { lot: 100, sold: 1, unsold: 2, waiting: 1, half: null, verdict: 'slow' } })]
   const { unmount } = show()
-  expect(await screen.findByText('Se vend mal par 100 : 1 vendu, 3 invendus')).toBeInTheDocument()
+  expect(await screen.findByTitle('Se vend mal par 100 : 1 vendu, 3 invendus')).toHaveTextContent("D'habitude, part mal")
   unmount()
   recent = [line({ demand: { lot: 1, sold: 2, unsold: 0, waiting: 0, half: null, verdict: 'unsure' } })]
   show()
   await screen.findByRole('button', { name: /Bave de Mol Usk/ })
-  expect(plain()).not.toContain('2 vendus')
+  expect(plain()).not.toContain("D'habitude")
 })
 test('près de la souris, le conseil tient en deux lignes avec la quantité', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 100, standing: behind({}) }) })
@@ -120,5 +123,5 @@ test('près de la souris, le conseil tient en deux lignes avec la quantité', as
   await rerender({ copied: line({ standing: behind({ gap: 200_000, fee: 2_600_000 }) }) })
   expect(plain()).toMatch(/Attends : écart 200 k, taxe 2,6 M/)
   await rerender({ copied: line({ advice: { put: 7875 }, standing: 'best' }) })
-  expect(plain()).toMatch(/7 875 copié × 1 ?Tu es déjà le moins cher/)
+  expect(plain()).toMatch(/7 875 copié × 1 ?Tu es le moins cher/)
 })

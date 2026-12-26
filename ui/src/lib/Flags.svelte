@@ -4,8 +4,12 @@
     { suspicious?: boolean; estimated?: boolean; old?: boolean; oldAfter: number } = $props()
 </script>
 
-{#if suspicious}<p class="warn">Un prix utilisé est très différent des précédents : vérifie-le</p>{/if}
-{#if old}<p class="warn">Au moins un prix date de plus de {oldAfter} h</p>{/if}
-{#if estimated}<p class="mut flag">≈ : prix moyen, faute d'offre relevée</p>{/if}
+{#if suspicious || old || estimated}
+  <p>
+    {#if suspicious}<span class="tag soft" title="Un prix utilisé est très différent des précédents : vérifie-le">prix à vérifier</span>{/if}
+    {#if old}<span class="tag soft" title={`Au moins un prix date de plus de ${oldAfter} h`}>prix anciens</span>{/if}
+    {#if estimated}<span class="tag soft" title="Prix moyen, faute d'offre relevée">≈ prix moyen</span>{/if}
+  </p>
+{/if}
 
-<style>.flag { margin: 2px 0 6px; }</style>
+<style>p { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }</style>

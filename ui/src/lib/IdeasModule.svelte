@@ -1,13 +1,17 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
   import type { Idea, IdeaFilter } from '../workshop'
-  import { coefOf } from './coef'
-  import { sells } from './demand'
+  import { stale } from './coef'
+  import { sells, slow } from './demand'
+  import Facts from './Facts.svelte'
+  import Few from './Few.svelte'
   import Field from './Field.svelte'
-  import { kamas, parsePrice, signed } from './format'
+  import { ago, kamas, parsePrice, percent, signed } from './format'
   import Frame from './Frame.svelte'
-  import ItemPic from './ItemPic.svelte'
+  import Line from './Line.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
+  import { old } from './marks'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -24,7 +28,8 @@
   let filtered = $derived(filter.ready || filter.real || filter.budget !== null)
   // Ouverts au départ seulement : ils ne se referment pas sous la souris.
   // svelte-ignore state_referenced_locally
-  const wasFiltered = filtered
+  let filtering = $state(filtered)
+  let opened = $state<string | number | null>(null)
   $effect(() => {
     void live.count
     const wanted = filter
@@ -43,49 +48,52 @@
   const open = (i: Idea) => backend.invoke('open_on', { id: i.outlet === 'crush' ? 'crush' : 'craft', target: String(i.item.id) })
 </script>
 
-<Frame title="Idées de craft" state={app} pinned={app.settings.panels.ideas.pinned}>
+<Frame title="Idées de craft" state={app} pinned={app.settings.panels.ideas.pinned}
+  help="Bénéfice par fabrication, après taxe, ton stock compté à sa valeur. ≈ : prix moyen, à vérifier en HDV. « Ce qui part » suit tes propres ventes.">
   <div class="pick" role="radiogroup" aria-label="Classer par">
     <label><input type="radio" name="sort" checked={filter.sort === 'profit'} onchange={() => change({ sort: 'profit' })} />Bénéfice</label>
     <label><input type="radio" name="sort" checked={filter.sort === 'margin'} onchange={() => change({ sort: 'margin' })} />Rentabilité</label>
     <label title="D'après tes propres ventes"><input type="radio" name="sort" checked={filter.sort === 'selling'} onchange={() => change({ sort: 'selling' })} />Ce qui part</label>
   </div>
-  <details open={wasFiltered}><summary>Filtres{filtered ? ' actifs' : ''}</summary>
-    <label class="row"><span class="grow">Faisable avec mon stock</span><input type="checkbox" checked={filter.ready} onchange={(e) => change({ ready: e.currentTarget.checked })} /></label>
-    <label class="row"><span class="grow">Prix HDV vus seulement</span><input type="checkbox" checked={filter.real} onchange={(e) => change({ real: e.currentTarget.checked })} /></label>
-    <div class="row"><span class="grow">Dépense maximale par objet</span>
+  <details bind:open={filtering}><summary>Filtres{filtered ? ' actifs' : ''}</summary>
+    <label class="row"><span class="grow">Avec mon stock</span><input type="checkbox" aria-label="Faisable avec mon stock" checked={filter.ready} onchange={(e) => change({ ready: e.currentTarget.checked })} /></label>
+    <label class="row"><span class="grow" title="Sans les prix moyens">Prix HDV seulement</span><input type="checkbox" aria-label="Prix HDV vus seulement" checked={filter.real} onchange={(e) => change({ real: e.currentTarget.checked })} /></label>
+    <div class="row"><span class="grow">Dépense maximale</span>
       <span class="wide"><Field label="Dépense maximale par objet" small={false} mode="decimal" placeholder="aucune" value={filter.budget === null ? '' : kamas(filter.budget)} commit={budget} /></span></div>
   </details>
 
   {#if list}
-    <div class="list">
-      {#each list as i (i.item.id)}
-        <div class="idea">
-          <ItemPic icon={i.item.icon} size={28} />
-          <button class="link name" onclick={() => open(i)}>{i.item.name}</button>
-          <b class="num gain">{i.estimated ? '≈ ' : ''}{signed(i.profit)}</b>
-          <span class="all">{i.outlay === 0 ? 'Rien à acheter' : `Achète pour ${kamas(i.outlay)}`}, {i.outlet === 'crush' ? 'brise pour' : 'vends'} {kamas(i.income)}</span>
-          {#if sells(i.demand)}<span class={['all', i.demand!.verdict === 'slow' ? 'slow' : 'mut']}>{sells(i.demand)}</span>{/if}
-          <span class="mut">{signed(Math.round(i.margin / 100))} %, {i.job} niv. {i.item.level}{i.coef ? `, ${coefOf(i.coef)}` : ''}{i.ready ? `, ${kamas(i.ready)} faisable${i.ready > 1 ? 's' : ''} avec ton stock` : ''}{i.careful ? ', vendu plus cher en HDV, calcul prudent' : ''}{i.old ? ', prix anciens' : ''}</span>
-          <button class="small-link right" disabled={added.includes(i.item.id)} aria-label={`Ajouter aux courses : ${i.item.name}`} onclick={() => shop(i)}>{added.includes(i.item.id) ? 'ajouté' : '+ courses'}</button>
-        </div>
-      {:else}
-        <p class="empty">{#if filtered}<b>Aucun craft rentable avec ces filtres.</b>Retire un filtre pour en voir plus.{:else}<b>Pas encore assez de prix</b>Fais défiler la liste de l'HDV : les idées arrivent au fur et à mesure.{/if}</p>
-      {/each}
-    </div>
-    {#if filter.sort === 'selling' && list.length && !list.some((i) => sells(i.demand))}<p class="mut">Tu n'as pas encore vendu assez de ces objets pour savoir ce qui part : c'est l'ordre du bénéfice. Il faut 3 lots suivis du même objet.</p>{/if}
-    {#if list.length}<p class="mut">Bénéfice par fabrication, après taxe. Le stock est compté à sa valeur. ≈ : d'après des prix moyens, à vérifier en HDV avant de te lancer.</p>{/if}
+    {#if filter.sort === 'selling' && list.length && !list.some((i) => sells(i.demand))}<p class="mut">Pas assez de ventes : trié par bénéfice</p>{/if}
+    <Few {list} by={(i) => i.item.id}>
+      {#snippet children(i)}
+        <Line key={i.item.id} bind:opened icon={i.item.icon} name={i.item.name} value={`${i.estimated ? '≈ ' : ''}${signed(i.profit)}`} good
+          tag={stale(i.coef) ? 'à vérifier' : slow(i.demand)} marks={[old(i.old)]}
+          line={`${i.outlay ? `Achète ${kamas(i.outlay)}` : 'Rien à acheter'}, ${i.outlet === 'crush' ? 'brise' : 'vends'} ${kamas(i.income)}`}>
+          <Facts list={[
+            ['Rentabilité', `${signed(Math.round(i.margin / 100))} %`],
+            ['Métier', `${i.job} niv. ${i.item.level}`],
+            ['Faisable', i.ready > 0 && `${kamas(i.ready)} avec ton stock`],
+            ['Ventes', sells(i.demand), i.demand?.verdict === 'slow'],
+            ['Coefficient', i.coef && `${percent(i.coef.value)} ${ago(i.coef.at)}`, stale(i.coef)],
+            ['Prudence', i.careful && 'Vendu plus cher en HDV'],
+          ]} />
+          <div class="do">
+            <button class="btn" onclick={() => open(i)}>Voir la fiche</button>
+            <button class="btn" disabled={added.includes(i.item.id)} aria-label={`Ajouter aux courses : ${i.item.name}`} onclick={() => shop(i)}>{added.includes(i.item.id) ? 'Ajouté' : 'Aux courses'}</button>
+          </div>
+        </Line>
+      {/snippet}
+    </Few>
+    {#if !list.length}
+      {#if filtered}<p class="empty"><b>Rien avec ces filtres</b></p><button class="btn wide" onclick={() => { change({ ready: false, real: false, budget: null }); filtering = false }}>Retirer les filtres</button>
+      {:else}<p class="empty"><b>Pas encore assez de prix</b></p><ListenHelp state={app} />{/if}
+    {/if}
   {/if}
 </Frame>
 
 <style>
-  p { margin: 8px 0 0; }
-  .wide { width: 104px; flex: none; }
-  .wide :global(input) { width: 100%; }
-  .idea { display: grid; grid-template-columns: 28px 1fr auto; gap: 1px 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .name { font-weight: 600; font-size: 15px; }
-  .gain { color: var(--ac); font-size: 17px; font-weight: 600; text-align: right; }
-  .all { grid-column: 2 / -1; }
-  .idea > :global(.pic) { grid-row: 1 / span 3; align-self: start; margin-top: 3px; }
-  .slow { color: var(--warn); font-size: 13px; }
-  .right { justify-self: end; }
+  p { margin: 8px 0; }
+  span.wide { width: 104px; flex: none; }
+  .wide :global(input), .btn.wide { width: 100%; }
+  .btn.wide { text-align: center; }
 </style>

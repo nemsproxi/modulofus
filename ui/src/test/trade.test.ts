@@ -69,9 +69,9 @@ test('nouveaux raccourcis et thème', async () => {
 test('tous les crafts, filtrés par métier et niveau', async () => {
   show(CraftModule)
   await user.click(screen.getByRole('tab', { name: 'Classement' }))
-  await user.click(await screen.findByRole('radio', { name: 'Tous les crafts' }))
-  expect(await screen.findByRole('button', { name: 'Anneau Ouroboulos' })).toBeInTheDocument()
-  expect(plain(document.body)).toMatch(/recettes écartées, il manque des prix/)
+  await user.click(await screen.findByRole('radio', { name: 'Tous' }))
+  expect(await screen.findByRole('button', { name: /^Anneau Ouroboulos.*Coût 23.960, \+70/ })).toBeInTheDocument()
+  expect(plain(document.body)).toMatch(/recettes sans tous les prix/)
   await user.selectOptions(screen.getByRole('combobox', { name: 'Métier' }), 'Bijoutier')
   expect(invoke).toHaveBeenLastCalledWith('craft_all', { filter: { job: 16, min: 1, max: 200 } })
 })
@@ -97,6 +97,7 @@ test('forcer un ingrédient et copier le prix moins 1', async () => {
   show(CraftModule)
   await user.type(screen.getByRole('searchbox'), 'anneau')
   await user.click(await screen.findByRole('button', { name: /^Anneau Ouroboulos/ }))
+  await user.click(await screen.findByRole('button', { name: 'Prix de Substrat de Fascine' }))
   const choice = await screen.findByRole('combobox', { name: 'Substrat de Fascine' })
   await user.selectOptions(choice, 'Acheter')
   const sub = demo.craft_sheet.ingredients.find((l) => l.item.name === 'Substrat de Fascine')!.item.id
@@ -121,7 +122,7 @@ test('métiers : bonus et pack', async () => {
 test('achats et ventes : bilan, vendu, nouveau prix', async () => {
   show(TradesModule)
   expect(plain(await screen.findByTestId('balance'))).toMatch(/Bilan ?\+14 470 kamas/)
-  expect(plain(document.body)).toContain('En vente : 900 000 kamas')
+  expect(plain(document.body)).toContain('En attente900 000')
   await user.click(screen.getByRole('button', { name: 'Vendu : Gelano' }))
   expect(invoke).toHaveBeenCalledWith('trades_change', { change: { sold: 3 } })
   await user.click(screen.getByRole('button', { name: 'Changer le prix : Gelano' }))
@@ -137,7 +138,7 @@ test('beaucoup d’objets en vente : les derniers d’abord, le bilan reste à p
   show(TradesModule)
   expect(await screen.findAllByRole('button', { name: /^Vendu :/ })).toHaveLength(5)
   expect(plain(document.body)).toMatch(/En vente.*8 × Gelano.*7 × Gelano/)
-  await user.click(screen.getByRole('button', { name: 'Voir les 8 objets en vente' }))
+  await user.click(screen.getByRole('button', { name: 'Voir les 8' }))
   expect(screen.getAllByRole('button', { name: /^Vendu :/ })).toHaveLength(8)
 })
 test('une vente déduite peut être corrigée', async () => {

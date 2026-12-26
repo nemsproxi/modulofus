@@ -6,7 +6,9 @@
   import { placeOf } from './modules'
   import { FOLDED, getPlace, shell } from './shell.svelte'
 
-  let { title, state: app, pinned, children }: { title: string; state: AppState; pinned: boolean; children: Snippet } = $props()
+  /** `help` : ce qu'il faut savoir une fois, derrière le « ? ». */
+  let { title, state: app, pinned, help = '', children }: { title: string; state: AppState; pinned: boolean; help?: string; children: Snippet } = $props()
+  let asked = $state(false)
   const place = getPlace()
   const pane = place && placeOf(place.id)?.pane
   let name = $derived(pane?.name ?? title)
@@ -32,13 +34,18 @@
   })
 </script>
 
-{#if place?.embedded}<div class="inside">{@render children()}</div>
+{#snippet mark(style: string)}
+  <button class={style} aria-label="Aide" title="Aide" aria-expanded={asked} onclick={() => (asked = !asked)}><Icon name="help" /></button>
+{/snippet}
+{#if place?.embedded}<div class="inside">{@render children()}
+    {#if help}{@render mark('ask')}{#if asked}<p class="help" role="note">{help}</p>{/if}{/if}</div>
 {:else}
   <div class="win">
     <!-- La tranche déplace la fenêtre ; son icône la replie. -->
-    <header class="spine" data-tauri-drag-region>
+    <header class={['spine', { tall: help && !closed }]} data-tauri-drag-region>
       <button class="tool" aria-expanded={!closed} aria-label={closed ? `Déplier ${name}` : `Replier ${name}`} title={closed ? 'Déplier' : 'Replier'} onclick={() => keep(!closed)}><Icon name={(place?.id ?? 'grid') as IconName} /></button>
       <b data-tauri-drag-region>{name}</b>
+      {#if help && !closed}{@render mark('tool')}{/if}
       <button class="tool pin" aria-label="Garder par-dessus Dofus" title="Garder par-dessus Dofus" aria-pressed={pinned} onclick={() => backend.invoke('set_pinned', { on: !pinned })}><Icon name="pin" /></button>
       <button class="tool" aria-label="Masquer" title="Masquer" onclick={() => backend.invoke('hide_window')}><Icon name="close" /></button>
     </header>
@@ -55,6 +62,7 @@
           {#each pane.tabs as t (t.id)}<button role="tab" aria-selected={t.id === place!.id} onclick={() => place!.select?.(t.id)}>{t.name}</button>{/each}
         </div>
       {/if}
+      {#if help && asked}<p class="help" role="note">{help}</p>{/if}
       <main>{@render children()}</main>
     </div>
   </div>
@@ -64,6 +72,13 @@
   .win { display: flex; align-items: stretch; border: 1px solid var(--frame); background: var(--bg); }
   .spine { flex: none; display: flex; flex-direction: column; align-items: center; width: 36px; min-height: 236px; background: var(--h); color: var(--hink); }
   .spine b { flex: 1; width: 100%; padding-top: 6px; writing-mode: vertical-rl; line-height: 36px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .tall { min-height: 270px; }
+  .tool[aria-label='Aide'][aria-expanded='true'] { background: var(--hink); color: var(--h); }
+  .help { margin: 10px 12px 2px; padding: 9px 12px; background: var(--lift); line-height: 1.45; animation: arrive .16s ease-out; }
+  .inside .help { margin: 4px 0 0; }
+  .ask { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 4px; background: var(--field); color: var(--mut); }
+  .ask:hover, .ask[aria-expanded='true'] { color: var(--ink); background: var(--lift); }
+  .ask :global(.ic) { width: 16px; height: 16px; }
   .tool { width: 36px; height: 34px; display: grid; place-items: center; }
   .tool:hover { background: #0002; }
   .tool:focus-visible { outline-color: var(--hink); outline-offset: -3px; }

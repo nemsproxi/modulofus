@@ -1,9 +1,12 @@
 <script lang="ts">
   import { backend } from '../api'
   import type { Signal, Watched } from '../workshop'
-  import CopyName from './CopyName.svelte'
+  import { copy } from './CopyName.svelte'
+  import Facts from './Facts.svelte'
+  import Few from './Few.svelte'
   import { ago, kamas, plural } from './format'
-  import ItemPic from './ItemPic.svelte'
+  import Icon from './Icon.svelte'
+  import Line from './Line.svelte'
   import { changes } from './live.svelte'
 
   /** `visible` : la fenêtre est affichée. Une offre montrée ne compte plus sur la barre. */
@@ -18,31 +21,33 @@
     const shown = visible && (place.checkVisibility?.() ?? true)
     void backend.invoke<Watched>('watch_list', { shown }).then((w) => (watched = w ?? null))
   })
-  const size = (s: Signal) => (s.lot === 1 ? "À l'unité" : `Lot de ${kamas(s.lot)}`)
+  let opened = $state<string | number | null>(null)
+  /** Une offre d'un autre joueur est peut-être partie, et un équipement pas cher a souvent de mauvais jets. */
+  const doubt = (s: Signal) => (s.shared ? ', vu par un autre' : s.item.equipment ? ', regarde ses jets' : '')
 </script>
 
 <section bind:this={place}>
   {#if watched?.signals.length}
-    <h3>Tes objets suivis, à saisir</h3>
-    {#each watched.signals as s (s.item.id)}
-      <div class="signal">
-        <ItemPic icon={s.item.icon} size={28} /><CopyName name={s.item.name} />{#if s.usual && s.usual > s.price}<b class="num gain">−{Math.round(100 - (s.price * 100) / s.usual)} %</b>{:else}<b></b>{/if}
-        <span class="how">{size(s)} à <b class="num">{kamas(s.price)}</b>{#if s.usual}, d'habitude {kamas(s.usual)}{/if}{#if s.goal}, ton prix {kamas(s.goal)}{/if}</span>
-        <span class="mut how">{s.shared ? `Vu par un autre joueur ${ago(s.at)} : va voir` : `Vu ${ago(s.at)}`}{s.item.equipment ? ', regarde ses jets' : ''}</span>
-      </div>
-    {/each}
-  {:else if watched}
-    <p class="mut">{watched.followed ? `${plural(watched.followed, 'objet suivi', 'objets suivis')} : rien sous le prix habituel.` : "Mets l'étoile sur la fiche d'un objet : il apparaît ici quand il est vu nettement sous son prix habituel."}</p>
-  {/if}
+    <h3>Objets suivis</h3>
+    <Few list={watched.signals} most={4} by={(s) => s.item.id}>
+      {#snippet children(s)}
+        <Line key={s.item.id} bind:opened icon={s.item.icon} name={s.item.name} value={s.usual && s.usual > s.price ? `−${Math.round(100 - (s.price * 100) / s.usual)} %` : ''} good
+          count={s.lot > 1 ? `×${kamas(s.lot)}` : ''} line={`${kamas(s.price)}${doubt(s)}`}>
+          {#snippet side()}<button class="x" aria-label={`Copier ${s.item.name}`} title="Copier le nom" onclick={() => copy(s.item.name)}><Icon name="copy" /></button>{/snippet}
+          <Facts list={[
+            ["D'habitude", s.usual !== null && kamas(s.usual)],
+            ['Ton prix', s.goal !== null && kamas(s.goal)],
+            ['Vu', `${ago(s.at)}${s.shared ? ', par un autre joueur' : ''}`],
+            ['À vérifier', s.item.equipment && 'ses jets'],
+          ]} />
+        </Line>
+      {/snippet}
+    </Few>
+  {:else if watched?.followed}<p class="mut">{plural(watched.followed, 'suivi')}, rien à saisir</p>{/if}
 </section>
 
 <style>
-  section { margin-bottom: 10px; }
+  section:has(*) { margin-bottom: 10px; }
   h3 { margin-top: 0; }
   p { margin: 0; }
-  .signal { display: grid; grid-template-columns: 28px 1fr auto; gap: 1px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-  .signal > :global(.pic) { grid-row: 1 / span 3; margin-top: 3px; }
-  .how { grid-column: 2 / -1; }
-  .how b { font-weight: 600; }
-  .gain { color: var(--ac); font-weight: 600; }
 </style>

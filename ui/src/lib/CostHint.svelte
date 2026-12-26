@@ -11,4 +11,6 @@
   ].filter(Boolean))
 </script>
 
-{#if hints.length}<br /><span class="mut">{hints.join(', ')}</span>{/if}
+{#if hints.length}<p class="mut">{hints.join(', ')}</p>{/if}
+
+<style>p { margin: 4px 0; }</style>
