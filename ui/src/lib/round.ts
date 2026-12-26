@@ -1,6 +1,7 @@
-import type { Leg } from '../workshop'
+import type { Leg, Round } from '../workshop'
 import { kamas } from './format'
 
+export const said: Record<Round['kind'], string> = { buy: 'Courses finies', sell: 'Ventes finies', check: 'Prix revus' }
 const about = (l: Leg) => (l.estimated ? '≈ ' : '')
 /** « 3 × 10 » : ce qu'il faut prendre, sans le prix. */
 export const take = (l: Leg, { size, count }: Leg['lots'][number], alone = false) =>

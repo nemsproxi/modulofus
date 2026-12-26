@@ -129,4 +129,46 @@ test('près de la souris : le suivant, puis la fin', async () => {
   expect(plain()).toMatch(/Fer ?Prix à revoir/)
   await rerender({ next: { leg: null } })
   expect(plain()).toContain('Tournée finie')
+  await rerender({ next: { leg: null, kind: 'sell', next: null } })
+  expect(plain()).toMatch(/^ ?Ventes finies ?$/)
+  await rerender({ next: { leg: null, kind: 'buy', next: leg(1, 'Gelano').item } })
+  expect(plain(), 'et la suite').toMatch(/Courses finies ?À fabriquer : Gelano/)
+})
+
+/** Le moteur vient de finir la tournée, et l'atelier le dit : hors de l'appli, un onglet rouvert le relit. */
+const finish = async () => { round = null; await vi.advanceTimersByTimeAsync(60_000) }
+test('ventes finies : les courses s’il en reste, sinon la fournée, sinon rien', async () => {
+  const state = sample()
+  state.settings.panels.ideas.enabled = true
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const quick = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const sell = async () => { await quick.click(await screen.findByRole('button', { name: 'Faire les ventes' })); await screen.findByTestId('round') }
+    render(StockModule, { state })
+    await sell()
+    await finish()
+    await quick.click(await screen.findByRole('button', { name: 'Ventes finies Faire les courses' }))
+    expect(invoke).toHaveBeenCalledWith('round_buy')
+    expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' })
+    replies.craft_shopping = { ...demo.craft_shopping, buy: [] }
+    await sell()
+    expect(screen.queryByRole('button', { name: /^Ventes finies/ })).toBeNull()
+    await finish()
+    await quick.click(await screen.findByRole('button', { name: 'Ventes finies Fournée du jour' }))
+    expect(invoke).toHaveBeenCalledWith('open_on', { id: 'ideas', target: 'batch' })
+    replies.craft_batch = { picks: [], outlay: 0, profit: 0, lack: 'kamas' }
+    await sell()
+    await finish()
+    await screen.findByText('Valeur')
+    expect(screen.queryByRole('button', { name: /^Ventes finies/ }), 'aucune suite').toBeNull()
+  } finally { vi.useRealTimers() }
+})
+test('une tournée arrêtée n’enchaîne sur rien', async () => {
+  const state = sample()
+  state.settings.panels.ideas.enabled = true
+  render(StockModule, { state })
+  await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
+  await user.click(await screen.findByRole('button', { name: 'Arrêter' }))
+  await screen.findByText('Valeur')
+  expect(screen.queryByRole('button', { name: /^Ventes finies/ })).toBeNull()
 })

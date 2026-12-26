@@ -12,6 +12,7 @@ use modulofus_core::mishap::{attempt, forever};
 use modulofus_core::round::{Buying, Checking, Clip, Leg, Purpose, Round, Selling};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stash::{self, Row};
+use modulofus_core::workshop::ItemView;
 use modulofus_win::{clipboard, engine::App};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -52,6 +53,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Clone, serde::Serialize)]
 struct Notice {
     leg: Option<Leg>,
+    kind: Purpose,
+    /// Les courses sont faites : le premier objet à fabriquer.
+    next: Option<ItemView>,
 }
 
 #[derive(serde::Serialize)]
@@ -311,6 +315,10 @@ fn step(handle: &AppHandle) -> bool {
     round.settle(&shop, held);
     let leg = round.first(&shop, now());
     let who = round.who().unwrap_or_default().to_string();
+    let kind = round.purpose();
+    // Un objet passé reste à acheter : rien ne se fabrique encore.
+    let list = (leg.is_none() && matches!(kind, Purpose::Buy)).then(|| shop.shopping(now())).filter(|list| list.buy.is_empty());
+    let next = list.and_then(|list| list.craft.into_iter().next()).map(|line| line.item);
     drop(shop);
     let place = leg.as_ref().map(|l| (l.item.id, l.quantity));
     // Au départ et après « Passer », la fenêtre le montre déjà.
@@ -340,7 +348,7 @@ fn step(handle: &AppHandle) -> bool {
     if moved {
         let _ = handle.emit("workshop", ());
         if !quiet && handle.state::<Arc<App>>().front_account().is_some() {
-            copy::tell(handle, &Notice { leg });
+            copy::tell(handle, &Notice { leg, kind, next });
         }
     }
     true

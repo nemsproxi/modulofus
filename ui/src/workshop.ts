@@ -169,7 +169,8 @@ export interface Leg {
 export interface Round { kind: 'buy' | 'sell' | /** Prix à revoir : rien à acheter, `quantity` vaut zéro. */ 'check'; /** Personnage qui vend. */ who: string | null; legs: Leg[] }
 /** Annonce d'une tournée près de la souris. Sans étape, elle est finie. */
 /** `who` : personnage qui vend, dit au départ. */
-export interface Notice { leg: Leg | null; who?: string }
+/** `kind` : la tournée finie. `next` : ce que ses courses permettent de fabriquer. */
+export interface Notice { leg: Leg | null; who?: string; kind?: Round['kind']; next?: Item | null }
 /** Annonce demandée par la recherche flottante, une fois refermée. */
 export interface Said { big: string; line: string }
 

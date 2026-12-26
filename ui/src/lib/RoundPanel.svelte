@@ -13,7 +13,7 @@
   import { left, take, worth } from './round'
 
   /** Tournée en cours : l'objet dont le nom est copié, les lots à prendre, puis la suite. */
-  let { round, state: app, bump }: { round: Round; state: AppState; bump: () => void } = $props()
+  let { round, state: app, bump, stopped }: { round: Round; state: AppState; bump: () => void; /** Le joueur l'arrête : rien ne s'enchaîne. */ stopped?: () => void } = $props()
   let now = $derived(round.legs[0])
   let rest = $derived(left(round.legs))
   let fair = $state.raw<Fair[] | null>(null)
@@ -35,7 +35,7 @@
   </div>{/key}
   <div class="steer">
     <button class="btn" onclick={() => run('round_skip')}><Icon name="skip" />Passer</button>
-    <button class="btn" onclick={() => run('round_stop')}><Icon name="stop" />Arrêter</button>
+    <button class="btn" onclick={() => { stopped?.(); void run('round_stop') }}><Icon name="stop" />Arrêter</button>
   </div>
   {#if !app.settings.panels.network.enabled && !app.settings.panels.screen.enabled}<ListenHelp state={app} />{/if}
   {#if round.legs.length > 1}

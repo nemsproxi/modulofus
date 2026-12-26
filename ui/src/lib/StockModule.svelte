@@ -1,6 +1,7 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
   import type { Round, Stash, StockRow } from '../workshop'
+  import { rounds } from './after.svelte'
   import { stale } from './coef'
   import { copy, toast } from './CopyName.svelte'
   import { sells, slow } from './demand'
@@ -15,12 +16,14 @@
   import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
   import { old } from './marks'
+  import NextStep from './NextStep.svelte'
   import RoundPanel from './RoundPanel.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
   let stash = $state.raw<Stash | null>(null)
-  let round = $state.raw<Round | null>(null)
+  const tour = rounds('sell', () => app)
+  let round = $derived(tour.round)
   /** Objets que le joueur ne veut ni vendre ni briser. */
   let kept = $state.raw<number[]>(readKept())
 
@@ -31,7 +34,7 @@
   $effect(() => {
     void live.count
     const wanted = kept
-    void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
+    void backend.invoke<Round | null>('round_get').then((r) => tour.follow(r ?? null))
     void backend.invoke<Stash>('stock_advice', { kept: wanted }).then((s) => { if (wanted === kept) stash = s ?? null })
   })
   function what(r: StockRow): string {
@@ -57,8 +60,9 @@
 
 <Frame title="Mon stock" state={app} pinned={app.settings.panels.stock.pinned}
   help="Après taxe, sans ce que tu portes ni ce qu'il faut pour tes courses. ≈ : prix moyen. Un objet lié ne se vend pas. Faire les ventes : le nom à chercher dans ton sac est copié, puis le suivant dès que l'objet est en vente. Ça suit le personnage devant.">
-  {#if round?.who}<RoundPanel {round} state={app} bump={live.bump} />
+  {#if round?.who}<RoundPanel {round} state={app} bump={live.bump} stopped={tour.stop} />
   {:else if stash}
+    {#if tour.next}<NextStep next={tour.next} />{/if}
     {#if stash.rows.length}<p class="sum"><b>Valeur</b><b class="num">{kamas(stash.total)}</b></p>{/if}
     {#if ready}<button class="btn main" onclick={sell}><Icon name="play" />Faire les ventes</button>{/if}
     {#if error}<p class="warn" role="alert">{error}</p>{/if}

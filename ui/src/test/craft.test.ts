@@ -275,7 +275,9 @@ test('« J’ai tout acheté » remplit ce que tu possèdes, et se défait', asy
   expect(stock[scales]).toBe(5)
   expect(lines.filter((l) => l.id !== scales).every((l) => stock[l.id] === 0)).toBe(true)
 })
-test('tout est fabriqué : la liste se termine d’un clic, et se défait', async () => {
+test('tout est fabriqué : la liste se termine d’un clic, mène aux ventes, et se défait', async () => {
+  const state = sample()
+  state.settings.panels.network.enabled = true
   let basket = demo.craft_shopping.basket
   const base = invoke.getMockImplementation()!
   invoke.mockImplementation((async (c: string, a: { change: string | object }) => {
@@ -283,10 +285,19 @@ test('tout est fabriqué : la liste se termine d’un clic, et se défait', asyn
     if (c === 'craft_shopping') return { ...demo.craft_shopping, basket, buy: [], total: 0, craft: basket.length ? demo.craft_shopping.craft : [] }
     return base(c as never, a as never)
   }) as never)
-  render(CraftModule, { state: sample() })
+  render(CraftModule, { state })
   await user.click(screen.getByRole('tab', { name: 'Courses' }))
   await user.click(await screen.findByRole('button', { name: "J'ai tout fabriqué" }))
   expect(await screen.findByText('Liste de courses vide')).toBeInTheDocument()
+  let refusal: string | null = 'Rien à vendre dans les sacs de tes personnages.'
+  const now = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a: never) => { if (c === 'round_sell' && refusal) throw refusal; return now(c as never, a) }) as never)
+  const sell = await screen.findByRole('button', { name: 'Tout est fabriqué Faire les ventes' })
+  await user.click(sell)
+  expect(await screen.findByRole('alert')).toHaveTextContent("Ouvre l'HDV d'abord")
+  refusal = null
+  await user.click(sell)
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'stock', target: '' }))
   await user.click(screen.getByRole('button', { name: 'Annuler' }))
   expect(await screen.findByRole('button', { name: "J'ai tout fabriqué" })).toBeInTheDocument()
   expect(invoke).toHaveBeenCalledWith('craft_change', { change: { restoreBasket: { 18424: 2 } } })

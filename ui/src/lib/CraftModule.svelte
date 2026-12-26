@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
   import { backend, type AppState } from '../api'
+  import { type After, rounds } from './after.svelte'
   import type { Change, Draft, Item, Prefs, Review, Round, Sheet, Shopping } from '../workshop'
   import CopyName, { toast } from './CopyName.svelte'
   import CostHint from './CostHint.svelte'
@@ -17,11 +18,14 @@
   import Line from './Line.svelte'
   import { changes, onSeen, onTarget } from './live.svelte'
   import { old } from './marks'
+  import NextStep from './NextStep.svelte'
   import PasteList from './PasteList.svelte'
   import PrefsView from './PrefsView.svelte'
   import PriceEditor from './PriceEditor.svelte'
+  import { readKept } from './kept'
   import RoundPanel from './RoundPanel.svelte'
   import SheetView from './SheetView.svelte'
+  import { asleep } from './shell.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -42,8 +46,23 @@
   let ranking = $state.raw<Sheet[]>([])
   let shopping = $state.raw<Shopping | null>(null)
   const pasting = $state<Draft>({ open: false, text: '', gone: [] })
-  let round = $state.raw<Round | null>(null)
+  const tour = rounds('check', () => app)
+  let round = $derived(tour.round)
   let review = $state.raw<Review[] | null>(null)
+  /** Tout ce qui était à fabriquer l'est : vu dans le jeu, ou dit d'un clic. */
+  let made = $state(false)
+  let emptying = false
+  function list(s: Shopping | null) {
+    if (!s) return
+    if (s.basket.length) made = emptying = false
+    else if (shopping?.basket.length && shopping.craft.length && !emptying) made = true
+    shopping = s
+  }
+  $effect(() => { if (asleep()) made = false })
+  const selling: After = { done: 'Tout est fabriqué', name: 'Faire les ventes', icon: 'play', run: async () => {
+    try { await backend.invoke('round_sell', { kept: readKept() }) } catch (e) { throw String(e).startsWith('Rien à vendre') ? "Ouvre l'HDV d'abord : ton stock s'y met à jour" : e }
+    await backend.invoke('open_on', { id: 'stock', target: '' })
+  } }
   let everything = $state(false)
   const reasons = { missing: 'prix ?', suspicious: 'à vérifier', average: '≈', shared: 'vu par un autre', old: 'ancien' }
 
@@ -52,9 +71,9 @@
     void backend.invoke<Prefs>('craft_prefs').then((p) => (prefs = p))
     if (tab === 'ranking') void backend.invoke<Sheet[]>('craft_ranking').then((r) => (ranking = r))
     if (tab === 'review') void backend.invoke<Review[]>('craft_review').then((r) => (review = r))
-    if (tab === 'shopping') void backend.invoke<Shopping>('craft_shopping').then((s) => (shopping = s))
+    if (tab === 'shopping') void backend.invoke<Shopping>('craft_shopping').then(list)
     if (tab === 'shopping' || tab === 'review') {
-      void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
+      void backend.invoke<Round | null>('round_get').then((r) => tour.follow(r ?? null))
     }
   })
   $effect(() => {
@@ -78,6 +97,7 @@
   let soon: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => clearTimeout(soon))
   function empty(what: 'basket' | 'made' | 'stock') {
+    emptying = what === 'basket'
     emptied = what !== 'stock'
       ? { said: what === 'made' ? 'Liste terminée' : 'Liste vidée', back: { restoreBasket: Object.fromEntries(shopping!.basket.map((b) => [b.item.id, b.quantity])) } }
       : { said: 'Stock vidé', back: { restoreStock: shopping!.stock } }
@@ -157,8 +177,9 @@
     </Few>
     {#if !sorted.length}<p class="empty"><b>Aucun objet suivi</b></p>{/if}
     {/if}
-  {:else if tab === 'review' && round?.kind === 'check'}<RoundPanel {round} state={app} bump={live.bump} />
+  {:else if tab === 'review' && round?.kind === 'check'}<RoundPanel {round} state={app} bump={live.bump} stopped={tour.stop} />
   {:else if tab === 'review' && review}
+    {#if tour.next}<NextStep next={tour.next} />{/if}
     {#if review.length}<button class="btn main" onclick={() => backend.invoke('round_check').then(live.bump)}><Icon name="play" />Revoir les prix</button>{/if}
     {#if edited}
       <div class="head"><h2><CopyName name={edited.name} /></h2><button class="btn" onclick={() => (edited = null)}>Terminé</button></div>
@@ -190,7 +211,7 @@
         {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>{saving ? `Acheter : ${kamas(saving)} de moins` : `HDV : ${kamas(buyPrice)}`} <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}</div>
       {/each}
       <PasteList saved={live.bump} draft={pasting} /><button class="small-link" onclick={() => empty('basket')}>Vider la liste</button></details>
-    {:else}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} draft={pasting} />{/if}
+    {:else}{#if made && app.settings.panels.network.enabled}<NextStep next={selling} />{/if}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} draft={pasting} />{/if}
     {#if shopping.basket.length}
       {#if shopping.buy.length}<details name="courses" open><summary>Manquants <span class="mut">{shopping.buy.length}</span><span class="mut own-title">Possédé</span></summary>
       <Few list={shopping.buy} by={(line) => line.item.id}>
