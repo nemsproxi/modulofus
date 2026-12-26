@@ -91,6 +91,13 @@ pub fn free_place(wanted: Rect, others: &[Rect], screen: Rect) -> (i32, i32) {
     (0..=room).map(|i| (wanted.x + i * STEP, wanted.y + i * STEP)).find(|(x, y)| !used(*x, *y)).unwrap_or((wanted.x, wanted.y))
 }
 
+/// Écran où est le joueur : celui du jeu s'il est devant, sinon celui de la souris. Le bureau, lui, s'étend sur tous les écrans.
+pub fn player_screen(game: Option<Rect>, cursor: Option<(i32, i32)>, screens: &[Rect]) -> Option<Rect> {
+    let at = game.map(|r| (r.x + r.w / 2, r.y + r.h / 2)).or(cursor);
+    let holds = |s: &&Rect| at.is_some_and(|(x, y)| (s.x..s.right()).contains(&x) && (s.y..s.bottom()).contains(&y));
+    screens.iter().find(holds).or(screens.first()).copied()
+}
+
 pub fn bring_back(rect: Rect, screens: &[Rect]) -> Rect {
     const MARGIN: i32 = 16;
     let title = Rect { h: rect.h.min(40), ..rect };
@@ -212,6 +219,15 @@ mod tests {
         for (x, w) in [(0, 48), (1872, 48), (2500, 48), (3000, 38)] {
             assert_eq!(bring_back(r(x, 0, w, 600), &[S, second]), r(x, 0, w, 600));
         }
+    }
+    #[test]
+    fn ecran_du_joueur() {
+        let left = r(-1920, 0, 1920, 1080);
+        let at = |game, cursor| player_screen(game, cursor, &[S, left]).unwrap();
+        assert_eq!(at(Some(r(-1900, 10, 800, 600)), Some((5, 5))), left, "le jeu passe avant la souris");
+        assert_eq!(at(None, Some((-5, 5))), left);
+        assert_eq!(at(None, None), S);
+        assert_eq!(player_screen(None, Some((1, 1)), &[]), None);
     }
     #[test]
     fn rangements() {

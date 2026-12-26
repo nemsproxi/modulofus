@@ -1,6 +1,6 @@
 //! Fenêtres de ModuloFus : la principale et une par module.
 
-use modulofus_core::geometry::{bring_back, free_place, Rect};
+use modulofus_core::geometry::{bring_back, free_place, player_screen, Rect};
 use modulofus_core::settings::{ModuleId, PanelState, Settings};
 use modulofus_win::{engine::App, game, snap};
 use std::sync::Arc;
@@ -240,6 +240,7 @@ pub fn open_on(handle: &AppHandle, app: &Arc<App>, id: ModuleId, target: String)
 /// Recherche flottante demandée au clavier, au milieu de l'écran où est le joueur. Un deuxième appui la referme.
 pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
     let before = game::foreground();
+    let played = app.front_account().and_then(|(id, _)| snap::rect(id));
     let window = match handle.get_webview_window(PALETTE) {
         Some(window) => window,
         None => match palette(handle, app) {
@@ -252,11 +253,7 @@ pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
         return close_palette(handle, true);
     }
     *previous() = before.filter(|b| *b != id);
-    let around = before.and_then(snap::rect).or_else(|| modulofus_win::reader::cursor().map(|(x, y)| Rect { x, y, w: 1, h: 1 }));
-    let screens = game::screens();
-    let middle = around.map(|r| (r.x + r.w / 2, r.y + r.h / 2));
-    let holds = |s: &&Rect| middle.is_some_and(|(x, y)| (s.x..s.x + s.w).contains(&x) && (s.y..s.y + s.h).contains(&y));
-    if let Some(s) = screens.iter().find(holds).or(screens.first()) {
+    if let Some(s) = player_screen(played, modulofus_win::reader::cursor(), &game::screens()) {
         // Posée deux fois : d'un écran à l'autre, la première change l'échelle, donc la largeur.
         for _ in 0..2 {
             let w = (width(PALETTE) * window.scale_factor().unwrap_or(1.0)).round() as i32;
