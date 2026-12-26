@@ -54,8 +54,8 @@
       <p class="empty"><b>Aucune fenêtre choisie</b></p>
     {/each}
   </div>
-  <div class="row">
-    <span class="grow" title="Sur les personnages cochés">Même clic partout</span>
+  <div class="row two">
+    <span class="grow" title="Sur les personnages cochés">Même clic partout<span class="warn cut">Ankama peut te sanctionner pour ça</span></span>
     <Switch label="Même clic partout" on={app.repeat} change={(on) => backend.invoke('set_repeat', { on })} />
   </div>
   {#if app.accounts.length > 1}
@@ -73,6 +73,7 @@
   [role='listitem'] { border-bottom: 1px solid var(--line); }
   [role='listitem'] > .row { border: 0; margin: 0 -6px; padding: 0 6px; }
   [role='listitem'] > .row:hover { background: var(--lift); }
+  .warn.cut { padding: 0; }
   .active { background: var(--field); box-shadow: inset 3px 0 0 var(--h); }
   .active .who { color: var(--h); font-weight: 600; }
   .who { min-height: var(--one); font-size: 15px; }

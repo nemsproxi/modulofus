@@ -214,6 +214,7 @@ test("l'ordre se change au clavier et ignore les fenêtres sans nom", async () =
 })
 test('le même clic : interrupteur, comptes cochés et bandeau', async () => {
   const { rerender } = show(WindowsModule)
+  expect(screen.getByText('Ankama peut te sanctionner pour ça'), 'su avant de l’activer').toBeInTheDocument()
   await user.click(screen.getByRole('switch', { name: 'Même clic partout' }))
   expect(invoke).toHaveBeenCalledWith('set_repeat', { on: true })
   const on = { ...sample(), repeat: true }
