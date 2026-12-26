@@ -144,6 +144,7 @@ fn main() {
             ganymede::ganymede_step,
             ganymede::copy_text,
             copy::copy_status,
+            copy::copy_journal,
             copy::set_copy_price,
             copy::set_price_floor,
             sell::sell_status,

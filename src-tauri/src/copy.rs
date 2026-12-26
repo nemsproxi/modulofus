@@ -8,6 +8,7 @@ use crate::screen::OVERLAY;
 use crate::share::Sharing;
 use crate::trades::Book;
 use modulofus_core::accounts::WindowId;
+use modulofus_core::attempts::{Attempts, Cause, Glimpse, Path, Stop};
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::demand::{Demand, Demands};
 use modulofus_core::paste::{Follow, Step, Tables, GIVE_UP};
@@ -85,6 +86,8 @@ pub struct Copying {
     told: AtomicUsize,
     /// L'annonce est à l'écran.
     telling: AtomicBool,
+    /// Ce qui s'est passé à chaque clic, pour le diagnostic.
+    attempts: Mutex<Attempts>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -99,6 +102,11 @@ impl Copying {
     pub fn seen(&self, id: WindowId, area: Option<Area>) {
         *lock(&self.hint) = area.map(|a| (id, a, Instant::now()));
     }
+    /// Résumé des derniers essais, puis leur détail.
+    pub fn report(&self) -> (String, String) {
+        let attempts = lock(&self.attempts);
+        (attempts.summary(), attempts.lines())
+    }
     /// La petite fenêtre annonce un prix copié : le survol d'un objet n'y touche pas.
     pub fn telling(&self) -> bool {
         self.telling.load(Ordering::Relaxed)
@@ -108,6 +116,11 @@ impl Copying {
 #[tauri::command]
 pub async fn copy_status(copying: State<'_, Copying>) -> Result<Vec<Copied>, String> {
     Ok(lock(&copying.recent).iter().cloned().collect())
+}
+#[tauri::command]
+pub async fn copy_journal(handle: AppHandle, copying: State<'_, Copying>) -> Result<String, String> {
+    let (summary, lines) = copying.report();
+    Ok(format!("ModuloFus {}\n{summary}\n{lines}", handle.package_info().version))
 }
 #[tauri::command]
 pub async fn set_copy_price(app: State<'_, Arc<App>>, on: bool) -> Result<(), String> {
@@ -192,6 +205,10 @@ struct Desk {
 }
 
 impl Desk {
+    fn log(&self, note: impl FnOnce(&mut Attempts)) {
+        note(&mut lock(&self.handle.state::<Copying>().attempts));
+    }
+
     /// Un pas. Rend l'attente avant le suivant.
     fn turn(&mut self) -> Duration {
         let s = self.app.settings();
@@ -208,6 +225,7 @@ impl Desk {
             self.quiet = true;
         }
         let Some((id, account)) = self.app.front_account().filter(|(_, name)| !name.is_empty()) else {
+            self.log(|a| a.away(Instant::now()));
             // Le joueur est ailleurs que dans le jeu : le prix l'attend.
             return Duration::from_millis(100);
         };
@@ -222,6 +240,7 @@ impl Desk {
         let clicked = self.clicked(id);
         if let Some((item, at)) = offers {
             self.heard = at;
+            self.log(|a| a.begin(Cause::Offers, at));
             if self.follow.offers(item, now) {
                 self.clear();
             }
@@ -230,6 +249,7 @@ impl Desk {
         }
         if clicked {
             self.clear();
+            self.log(|a| a.begin(Cause::Click, now));
             self.follow.click(now);
             (self.quiet, self.next) = (false, now + SETTLE);
             (self.stirred, self.named) = (now, false);
@@ -247,12 +267,20 @@ impl Desk {
                 None if self.wanted.is_some() && due => {
                     let found = self.search(id);
                     self.searched = Some(Instant::now());
+                    if found.is_none() {
+                        self.log(|a| a.reach(Stop::NoTab));
+                    }
                     self.empty = if found.is_some() { 0 } else { self.empty + 1 };
                     found
                 }
                 None => None,
             };
-            let Some(area) = area else { return TICK };
+            let Some(area) = area else {
+                if self.wanted.is_none() {
+                    self.log(|a| a.lost(now));
+                }
+                return TICK;
+            };
             (self.wanted, self.empty) = (None, 0);
             self.view = Some((id, area, Image::default(), None));
         }
@@ -284,6 +312,7 @@ impl Desk {
     fn regard(&mut self, id: WindowId) {
         let sight = self.read(id);
         let now = Instant::now();
+        self.log(|a| a.sight(sight.as_ref()));
         if sight.is_some() {
             self.stranger = None;
         } else if !self.named && now.duration_since(self.stirred) > STRANGE {
@@ -298,11 +327,13 @@ impl Desk {
             Step::Look | Step::Drop => {
                 self.clear();
                 if let Some(seen) = sight {
+                    self.log(|a| a.begin(Cause::Screen, now));
                     self.tables.enter(seen.item);
                 }
             }
             Step::End => {
                 self.clear();
+                self.log(|a| a.close(now));
                 (self.view, self.blind) = (None, 0);
             }
             Step::Unsure(item) => {
@@ -322,6 +353,7 @@ impl Desk {
         if self.based.as_ref().is_some_and(|based| based.prices() != shown.prices()) {
             self.clear();
             self.based = None;
+            self.log(|a| a.begin(Cause::Screen, now));
             self.follow.renew(now);
         }
     }
@@ -335,6 +367,7 @@ impl Desk {
             Some(sheet) => (sheet, None, None),
             None => {
                 let age = now.duration_since(since);
+                self.log(|a| a.reach(if net.hears() && age < LATE { Stop::NoOffers } else { Stop::Table }));
                 // Les offres sont en route.
                 if net.hears() && age < LATE / 2 {
                     return;
@@ -399,6 +432,7 @@ impl Desk {
     /// Place de l'onglet Vente dans toute la fenêtre.
     fn search(&self, id: WindowId) -> Option<Area> {
         let shot = reader::capture(id, None)?.image;
+        self.log(|a| a.look(Glimpse { window: (shot.w, shot.h), ..Glimpse::default() }));
         let scale = if shot.h < 1200 { 1.5 } else { 1.0 };
         sell::chosen_area(&self.reader.read(&shot, (0.0, 0.0, shot.w as f32, shot.h as f32), scale))
     }
@@ -433,18 +467,23 @@ impl Desk {
         let (mut field, mut table, mut sure, mut drawn) = (None, None, false, None);
         let asked = lock(&self.handle.state::<Copying>().heard).get(&self.account).filter(|(_, at)| *at + JUST_BEFORE > self.stirred).map(|(item, _)| *item);
         let mut reads: Vec<Chosen> = Vec::new();
+        let mut glimpse = Glimpse { window: (shot.w, shot.h), ..Glimpse::default() };
         for scale in [2.0, 2.7, 3.4, 1.5] {
             let lines = self.reader.read(&shot, area, scale);
             field = field.or_else(|| sell::price_field(&lines));
             table = table.or_else(|| sell::shown_area(&lines));
             let cut = sell::after_quantity(&lines).is_none_or(|right| sell::ink(&shot, right) > sell::TRACE);
             let name = sell::chosen_name(&lines);
+            glimpse.letter = glimpse.letter.or_else(|| sell::letter(&lines));
             let known = name.as_ref().and_then(|n| self.names.get(n).copied());
             // Certains objets, surtout d'apparat, manquent au catalogue : le jeu donne quand même leur numéro et leurs offres.
             let foreign = asked.or(known).filter(|id| self.catalog.item(*id).is_none());
             let found = sell::chosen_near(&lines, &self.catalog, asked.or(known));
             let found = found.or_else(|| name.as_ref().and(foreign).map(|item| Chosen { item, lot: sell::lot_read(&lines) }));
             let Some(c) = found else {
+                if !glimpse.known {
+                    glimpse.name = name.clone().unwrap_or(glimpse.name);
+                }
                 self.stranger = name.or(self.stranger.take());
                 continue;
             };
@@ -452,6 +491,7 @@ impl Desk {
                 self.names.insert(name, c.item);
             }
             drawn = sell::drawn_lot(&shot, &lines);
+            glimpse = Glimpse { name: self.catalog.item(c.item).map(|i| i.name.clone()).unwrap_or_default(), known: true, lot: c.lot, cut: c.lot.is_some() && cut, drawn, ..glimpse };
             let read = Chosen { lot: sell::sure_lot(c.lot.filter(|_| !cut), drawn), ..c };
             // Deux lectures doivent dire pareil. Une seule suffit pour l'objet dont le jeu vient d'envoyer les offres.
             if let Some(same) = reads.iter().find(|r| r.item == read.item) {
@@ -462,6 +502,7 @@ impl Desk {
             }
             reads.push(read);
         }
+        self.log(|a| a.look(glimpse));
         self.field = field.or(self.field);
         // La lecture le place à un point près : il ne bouge que si l'onglet a bougé.
         if let Some(table) = table.filter(|t| self.table.as_ref().is_none_or(|(old, _)| (old.0 - t.0).abs() + (old.1 - t.1).abs() > 8.0)) {
@@ -480,6 +521,7 @@ impl Desk {
 
     fn leave(&mut self) {
         self.clear();
+        self.log(|a| a.away(Instant::now()));
         (self.follow, self.view, self.tables, self.table, self.based) = (Follow::default(), None, Tables::default(), None, None);
         (self.field, self.searched, self.wanted, self.empty) = (None, None, None, 0);
     }
@@ -541,11 +583,13 @@ impl Desk {
         if let Some(price) = advice.and_then(|a| a.price()) {
             // La fenêtre a pu changer pendant la lecture.
             if self.app.front_account().is_none_or(|(_, name)| name != self.account) {
+                self.log(|a| a.reach(Stop::Window));
                 return false;
             }
             let text = price.to_string();
             if let Err(e) = clipboard::copy(&text) {
                 self.app.warn(e);
+                self.log(|a| a.reach(Stop::Clipboard));
                 return false;
             }
             (self.held, self.wipe) = (Some((text, Instant::now())), None);
@@ -555,6 +599,8 @@ impl Desk {
         } else {
             self.clear();
         }
+        let path = lot.map(|_| if shown.is_some() { Path::Table } else { Path::Net });
+        self.log(|a| a.end(Stop::of(advice.as_ref()), path, Instant::now()));
         // Après la copie, qui n'attend pas ce calcul.
         let trades = self.handle.state::<Book>().here(market, &self.handle.state::<Sharing>());
         let demand = lot.and_then(|lot| Demands::read(&trades, now).near(item, u64::from(lot)));

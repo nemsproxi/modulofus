@@ -6,8 +6,8 @@
   import { placeOf } from './modules'
   import { FOLDED, getPlace, shell } from './shell.svelte'
 
-  /** `help` : ce qu'il faut savoir une fois, derrière le « ? ». */
-  let { title, state: app, pinned, help = '', children }: { title: string; state: AppState; pinned: boolean; help?: string; children: Snippet } = $props()
+  /** `help` : ce qu'il faut savoir une fois, derrière le « ? ». `more` : ce qui ne sert que là. */
+  let { title, state: app, pinned, help = '', more, children }: { title: string; state: AppState; pinned: boolean; help?: string; more?: Snippet; children: Snippet } = $props()
   let asked = $state(false)
   const place = getPlace()
   const pane = place && placeOf(place.id)?.pane
@@ -37,8 +37,9 @@
 {#snippet mark(style: string)}
   <button class={style} aria-label="Aide" title="Aide" aria-expanded={asked} onclick={() => (asked = !asked)}><Icon name="help" /></button>
 {/snippet}
+{#snippet about()}<p class="help" role="note">{help}{#if more}<br />{@render more()}{/if}</p>{/snippet}
 {#if place?.embedded}<div class="inside">{@render children()}
-    {#if help}{@render mark('ask')}{#if asked}<p class="help" role="note">{help}</p>{/if}{/if}</div>
+    {#if help}{@render mark('ask')}{#if asked}{@render about()}{/if}{/if}</div>
 {:else}
   <div class="win">
     <!-- La tranche déplace la fenêtre ; son icône la replie. -->
@@ -62,7 +63,7 @@
           {#each pane.tabs as t (t.id)}<button role="tab" aria-selected={t.id === place!.id} onclick={() => place!.select?.(t.id)}>{t.name}</button>{/each}
         </div>
       {/if}
-      {#if help && asked}<p class="help" role="note">{help}</p>{/if}
+      {#if help && asked}{@render about()}{/if}
       <main>{@render children()}</main>
     </div>
   </div>

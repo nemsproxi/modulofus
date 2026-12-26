@@ -220,8 +220,9 @@ pub async fn dismiss_warning(app: Shared<'_>) -> Reply {
     Ok(())
 }
 #[tauri::command]
-pub async fn diagnostic(app: Shared<'_>) -> Reply<String> {
-    Ok(app.diagnostic())
+pub async fn diagnostic(app: Shared<'_>, copying: State<'_, crate::copy::Copying>) -> Reply<String> {
+    let (summary, lines) = copying.report();
+    Ok(format!("{summary}\n{}{lines}", app.diagnostic()))
 }
 #[tauri::command]
 pub async fn arrange(app: Shared<'_>, layout: Layout) -> Reply {

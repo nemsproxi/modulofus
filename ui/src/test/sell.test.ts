@@ -16,7 +16,7 @@ beforeEach(() => {
   recent = []
   review = undefined
   invoke.mockReset()
-  invoke.mockImplementation((async (c: string) => (c === 'copy_status' ? recent : c === 'sales_review' ? review : undefined)) as never)
+  invoke.mockImplementation((async (c: string) => (c === 'copy_status' ? recent : c === 'sales_review' ? review : c === 'copy_journal' ? 'copie : 1 réussie sur 2' : undefined)) as never)
 })
 const plain = () => document.body.textContent!.replace(/\s/g, ' ')
 function show(network = true) {
@@ -41,6 +41,13 @@ test('réglages : couper la copie, changer le minimum', async () => {
   await user.clear(field)
   await user.type(field, '85{Enter}')
   expect(invoke).toHaveBeenCalledWith('set_price_floor', { percent: 85 })
+})
+test('le journal des copies se prend derrière le « ? »', async () => {
+  show()
+  expect(screen.queryByRole('button', { name: 'Copier le journal' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Aide' }))
+  await user.click(screen.getByRole('button', { name: 'Copier le journal' }))
+  expect(await navigator.clipboard.readText()).toBe('copie : 1 réussie sur 2')
 })
 test('rien de copié : il dit quoi faire', async () => {
   show()

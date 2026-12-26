@@ -278,6 +278,11 @@ fn price_title<'a>(words: &[&'a Word]) -> Option<(&'a Word, f32)> {
     words.iter().find(|w| is(w, "prix") && beside(w, "du") && beside(w, "lot")).map(|w| (*w, 0.76 * w.h))
 }
 
+/// Hauteur des capitales du jeu dans l'onglet Vente. `None` s'il n'est pas affiché.
+pub fn letter(lines: &[Line]) -> Option<f32> {
+    price_title(&lines.iter().flatten().collect::<Vec<_>>()).map(|(_, h)| h)
+}
+
 /// Partie à relire de près pour `chosen`.
 pub fn chosen_area(lines: &[Line]) -> Option<(f32, f32, f32, f32)> {
     let words: Vec<&Word> = lines.iter().flatten().collect();

@@ -22,6 +22,7 @@ pub mod deals;
 pub mod shared;
 pub mod sell;
 pub mod paste;
+pub mod attempts;
 pub mod ganymede;
 pub mod purse;
 pub mod relist;

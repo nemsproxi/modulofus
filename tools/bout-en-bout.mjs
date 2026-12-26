@@ -40,7 +40,7 @@ const more = {
   sell_status: { running: false, checking: false, account: '', changes: 0, notes: [], end: null, finished: false },
   share_status: { on: true, homes: { 'Kiwi-Bleu': 295 }, rooms: [{ world: 295, prices: 12, players: 2 }], market: 295, error: null },
   ganymede_step: { profile: 'Prune', guide: 'Un guide', step: 2, steps: 9, spots: [{ x: 1, y: -5, zaap: [2, -4] }] },
-  craft_worth: [[312, 24, null], [18424, 40670, 23960], [2469, null, null]], diagnostic: 'Diagnostic', screen_text: 'Texte lu', capture_trigger: null, update_check: null, take_tab: null, take_target: null,
+  craft_worth: [[312, 24, null], [18424, 40670, 23960], [2469, null, null]], diagnostic: 'Diagnostic', copy_journal: 'copie : 1 réussie sur 2', screen_text: 'Texte lu', capture_trigger: null, update_check: null, take_tab: null, take_target: null,
 }
 const replies = { ...demo, ...more }
 

@@ -2,7 +2,7 @@
   import { type AppState, backend } from '../api'
   import type { Copied } from '../workshop'
   import { doubtful, lotOf, priceOf, resale, whyNot } from './advice'
-  import { copy, toast } from './CopyName.svelte'
+  import { copy, say, toast } from './CopyName.svelte'
   import { sells, slow } from './demand'
   import Few from './Few.svelte'
   import Field from './Field.svelte'
@@ -26,6 +26,10 @@
     if (percent === null) return false
     void backend.invoke('set_price_floor', { percent })
   }
+  async function journal() {
+    await navigator.clipboard.writeText(await backend.invoke<string>('copy_journal'))
+    say('journal des copies')
+  }
 </script>
 
 {#snippet last(c: Copied)}
@@ -40,8 +44,9 @@
   {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
 {/snippet}
 
+{#snippet report()}<button class="report" title="À coller dans la conversation avec Claude quand un prix n'est pas copié" onclick={journal}>Copier le journal</button>{/snippet}
 <Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}
-  help="1 kama sous le moins cher de la même quantité, ou ton prix si c'est déjà toi. Changer un prix coûte la taxe à chaque fois : si l'écart est plus petit, attends. Pour un équipement, compare les jets.">
+  help="1 kama sous le moins cher de la même quantité, ou ton prix si c'est déjà toi. Changer un prix coûte la taxe à chaque fois : si l'écart est plus petit, attends. Pour un équipement, compare les jets." more={report}>
   {#if !app.settings.panels.network.enabled && !app.settings.panels.screen.enabled}<p class="empty"><b>Il manque les prix exacts</b></p>{/if}
   {#if recent.length}
     {#key `${recent[0].item}-${recent[0].lot}-${recent[0].at}`}{@render last(recent[0])}{/key}
@@ -69,6 +74,8 @@
 </Frame>
 
 <style>
+  .report { margin-top: 6px; color: var(--mut); text-decoration: underline; text-underline-offset: 3px; }
+  .report:hover { color: var(--ink); }
   p { margin: 6px 0; }
   .last { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 10px 12px; line-height: 1.3; background: var(--h); color: var(--hink); font-weight: 600; animation: arrive .2s ease-out; }
   .last:hover { filter: brightness(1.08); }
