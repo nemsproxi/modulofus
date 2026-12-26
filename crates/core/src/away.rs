@@ -19,13 +19,17 @@ const SAVED: i64 = 300;
 #[serde(default)]
 struct Note {
     /// Dernière fois que ce personnage a fait quelque chose. Une vente annoncée ne le dit pas : il est peut-être resté connecté.
+    #[serde(deserialize_with = "files::moment")]
     seen: i64,
     /// Début de l'absence, et retour. Zéro : pas encore d'absence connue.
+    #[serde(deserialize_with = "files::moment")]
     since: i64,
+    #[serde(deserialize_with = "files::moment")]
     back: i64,
     /// HDV déjà rouverts depuis ce retour.
     opened: BTreeSet<String>,
     /// Bilan lu jusqu'ici.
+    #[serde(deserialize_with = "files::moment")]
     read: i64,
     /// Lots pas encore lus : ligne du journal et date où elle s'est fermée.
     lots: BTreeSet<(u32, i64)>,

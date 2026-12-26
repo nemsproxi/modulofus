@@ -77,7 +77,7 @@ impl Stocks {
         let had = holder.bag.get(&item).copied().unwrap_or(0);
         // L'HDV vend aussi ce qui est en banque : ce que le sac ne couvre pas vient de là.
         let missing = change.min(0).unsigned_abs().saturating_sub(had);
-        for (side, count) in [(&mut holder.bag, change.saturating_add_unsigned(missing)), (&mut holder.bank, -(missing as i64))] {
+        for (side, count) in [(&mut holder.bag, change.saturating_add_unsigned(missing)), (&mut holder.bank, 0i64.saturating_sub_unsigned(missing))] {
             let left = side.get(&item).copied().unwrap_or(0).saturating_add_signed(count);
             if left == 0 {
                 side.remove(&item);
@@ -90,7 +90,7 @@ impl Stocks {
 
     /// Ce que ce personnage possède de cet objet, banque comprise.
     pub fn count(&self, name: &str, item: ItemId) -> u64 {
-        self.holders.get(name).map_or(0, |h| [&h.bag, &h.bank].iter().filter_map(|side| side.get(&item)).sum())
+        self.holders.get(name).map_or(0, |h| [&h.bag, &h.bank].iter().filter_map(|side| side.get(&item)).fold(0, |all, n| all.saturating_add(*n)))
     }
     /// Son sac, puis sa banque.
     pub fn sides(&self, name: &str) -> Option<[Items; 2]> {
@@ -110,10 +110,11 @@ impl Stocks {
 
     /// Tout ce que possèdent les personnages retenus par `here`.
     pub fn total(&self, here: impl Fn(&str) -> bool) -> HashMap<ItemId, u64> {
-        let mut all = HashMap::new();
+        let mut all: HashMap<ItemId, u64> = HashMap::new();
         let holders = self.holders.iter().filter(|(name, _)| here(name)).map(|(_, h)| h);
         for (item, count) in holders.flat_map(|h| h.bag.iter().chain(&h.bank)) {
-            *all.entry(*item).or_default() += count;
+            let held = all.entry(*item).or_default();
+            *held = held.saturating_add(*count);
         }
         all
     }

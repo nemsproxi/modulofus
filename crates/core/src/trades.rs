@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 const MAX: u64 = 100_000_000_000;
+const MOST: u64 = 1_000_000;
 /// Écart, en secondes, entre un achat annoncé par le jeu et la minute écrite dans son chat.
 const SAME: i64 = 180;
 
@@ -38,9 +39,10 @@ pub struct Trade {
     pub fees: u64,
     #[serde(default)]
     pub changes: u32,
+    #[serde(deserialize_with = "files::moment")]
     pub at: i64,
     /// Vendu ou retiré à cette date.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "files::moment_or_none")]
     pub closed_at: Option<i64>,
     /// Ligne du chat d'où vient cette vente.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -51,7 +53,7 @@ pub struct Trade {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub place: String,
     /// Retour du lot s'il ne se vend pas. Un changement de prix relance les 28 jours.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "files::moment_or_none")]
     pub ends: Option<i64>,
     /// Vente déduite de la disparition du lot, alors que ModuloFus n'a pas tout suivi.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -62,6 +64,11 @@ pub struct Trade {
 }
 
 impl Trade {
+    /// Un fichier abîmé peut contenir n'importe quel nombre : un tel lot n'existe pas, et fausserait tous les bilans.
+    fn possible(&self) -> bool {
+        (1..=MOST).contains(&self.quantity) && self.price <= MAX && self.fees <= MAX && self.id < u32::MAX / 2 && self.changes < u32::MAX / 2
+    }
+
     /// Depuis quand ce lot est à ce prix : un changement relance la durée de la vente.
     pub fn priced_at(&self) -> i64 {
         self.ends.map_or(self.at, |ends| self.at.max(ends - SALE_LASTS))
@@ -180,6 +187,11 @@ pub struct Trades {
 /// Ligne du chat (compte, jour, minute, sens), objet, quantité et prix.
 type ChatKey = (String, ItemId, u64, u64);
 
+fn parse(text: &str) -> Result<Vec<Trade>, String> {
+    let list: Vec<Trade> = serde_json::from_str(text).map_err(|_| "Le journal des ventes est abîmé.".to_string())?;
+    Ok(list.into_iter().filter(Trade::possible).collect())
+}
+
 impl Trades {
     /// Note les achats et ventes visibles dans le chat d'un compte. Rend le nombre de lignes nouvelles.
     /// `local` : secondes à l'heure du joueur, celle qu'affiche le chat.
@@ -250,7 +262,6 @@ impl Trades {
 
     pub fn open(dir: &Path) -> (Self, Option<String>) {
         let path = dir.join("ventes.json");
-        let parse = |t: &str| serde_json::from_str(t).map_err(|_| "Le journal des ventes est abîmé.".to_string());
         let loaded = files::load(&path, parse);
         (Self { list: loaded.value.unwrap_or_default(), path, writable: loaded.writable, noted: HashMap::new() }, loaded.warning)
     }
@@ -264,7 +275,7 @@ impl Trades {
         let before = self.list.clone();
         let mut id = before.iter().map(|t| t.id).max().unwrap_or(0);
         // Une vente soldée en plusieurs fois garde l'objet et la date de sa mise en vente.
-        for mut trade in list {
+        for mut trade in list.into_iter().filter(Trade::possible) {
             if !before.iter().any(|t| (t.item, t.at) == (trade.item, trade.at)) {
                 id += 1;
                 trade.id = id;
@@ -506,7 +517,7 @@ impl Trades {
     /// `heard` : achat annoncé par le jeu.
     fn add(&mut self, change: TradeChange, tax: u64, now: i64, heard: bool) -> Result<(), String> {
         let check = |quantity: u64, price: u64| {
-            let ok = (1..=1_000_000).contains(&quantity) && (1..=MAX).contains(&price);
+            let ok = (1..=MOST).contains(&quantity) && (1..=MAX).contains(&price);
             ok.then_some(()).ok_or_else(|| "Quantité ou prix impossible.".to_string())
         };
         let fee = |price: u64| (price * tax.min(10_000)).div_ceil(10_000);
@@ -627,6 +638,22 @@ mod tests {
         Sale { item: RING, quantity, price, line: String::new(), bought: false }
     }
 
+    #[test]
+    fn lots_impossibles_oublies() {
+        let (mut t, d) = book();
+        t.apply(list(500), 200, 10).unwrap();
+        let good = t.all()[0].clone();
+        let bad = [
+            Trade { quantity: 0, ..good.clone() }, Trade { quantity: u64::MAX, ..good.clone() }, Trade { price: u64::MAX, ..good.clone() },
+            Trade { fees: u64::MAX, ..good.clone() }, Trade { id: u32::MAX, ..good.clone() },
+        ];
+        t.replace([vec![Trade { at: i64::MIN, ends: Some(i64::MIN), ..good }], bad.to_vec()].concat()).unwrap();
+        let mut t = Trades::open(d.path()).0;
+        assert_eq!(t.all().len(), 1);
+        assert!(t.all()[0].priced_at() < 0, "l'heure impossible ne déborde pas");
+        t.restore(bad.to_vec()).unwrap();
+        assert_eq!(t.all().len(), 1, "ni par un import");
+    }
     #[test]
     fn ventes_suivies_par_le_reseau() {
         let (mut t, _d) = book();

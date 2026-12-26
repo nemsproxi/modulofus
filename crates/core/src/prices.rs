@@ -36,6 +36,7 @@ pub struct Reading {
     /// Prix du lot entier. `None` : aucune offre.
     pub price: Option<u64>,
     /// Secondes depuis 1970.
+    #[serde(deserialize_with = "crate::files::moment")]
     pub at: i64,
     pub source: Source,
     /// Serveur de jeu du personnage qui l'a vu. Zéro : inconnu, valable partout.
@@ -102,6 +103,7 @@ pub struct Journal {
 #[serde(default)]
 struct Averages {
     /// Ancienne forme du fichier : une seule liste, valable partout.
+    #[serde(deserialize_with = "crate::files::moment")]
     at: i64,
     prices: ByItem<u64>,
     worlds: HashMap<World, (i64, ByItem<u64>)>,
@@ -167,6 +169,7 @@ impl Journal {
         drop(text);
         let first = redate(&mut list, now);
         averages.redate(now, first.unwrap_or(0));
+        averages.worlds.values_mut().map(|(_, prices)| prices).chain([&mut averages.prices]).for_each(|prices| prices.retain(|_, p| (1..=MAX_PRICE).contains(p)));
         let mut journal = Self { needs_newline, newest: averages.newest(), averages, world, ..Self::empty(path) };
         // Des milliers d'objets : la place exacte évite d'en réserver un tiers pour rien.
         let mut counts: ByItem<usize> = ByItem::default();

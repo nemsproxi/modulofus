@@ -1,6 +1,6 @@
 //! Fichiers de réglages : lecture prudente et écriture sans risque de fichier à moitié écrit.
 
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::{fs, io, path::{Path, PathBuf}, thread::sleep, time::Duration};
 
 pub struct Loaded<T> {
@@ -9,6 +9,17 @@ pub struct Loaded<T> {
     pub warning: Option<String>,
     /// Faux si le fichier existe mais n'a pas pu être lu : il ne faut pas l'écraser.
     pub writable: bool,
+}
+
+/// Au-delà, une heure lue dans un fichier abîmé ferait déborder chaque calcul d'âge.
+const FAR: i64 = 1 << 40;
+
+/// Pour chaque heure ou durée enregistrée, en secondes.
+pub(crate) fn moment<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
+    i64::deserialize(from).map(|at| at.clamp(-FAR, FAR))
+}
+pub(crate) fn moment_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i64>, D::Error> {
+    Option::<i64>::deserialize(from).map(|at| at.map(|at| at.clamp(-FAR, FAR)))
 }
 
 /// Lit un fichier, avec un peu de patience : un antivirus ou une sauvegarde peut le bloquer un court instant.

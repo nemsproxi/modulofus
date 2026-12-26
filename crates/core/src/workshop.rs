@@ -137,6 +137,17 @@ pub struct Backup {
 }
 
 impl Prefs {
+    /// Ramène chaque nombre d'un fichier abîmé, ou retouché à la main, à ce que l'appli accepte elle-même.
+    fn sane(mut self) -> Self {
+        [&mut self.basket, &mut self.stock, &mut self.yields].into_iter().flat_map(|m| m.values_mut()).for_each(|n| *n = (*n).min(MAX_QUANTITY));
+        self.alerts.values_mut().for_each(|p| *p = (*p).min(MAX_PRICE));
+        self.job_levels.values_mut().for_each(|level| *level = (*level).min(MAX_LEVEL));
+        self.goals.values_mut().for_each(|(from, to)| (*from, *to) = ((*from).min(MAX_LEVEL), (*to).min(MAX_LEVEL)));
+        (self.tax, self.old_after) = (self.tax.min(10_000), self.old_after.clamp(1, 8760));
+        (self.job.cap, self.job.bonus) = (self.job.cap.min(MAX_CAP), self.job.bonus.min(500));
+        self
+    }
+
     /// Avant d'être compté tout seul, le bonus de l'Almanax se tapait à la main : gardé, il compterait deux fois. Vrai s'il a
     /// été retiré.
     fn once(&mut self) -> bool {
@@ -145,7 +156,7 @@ impl Prefs {
 
     /// Ce que rapporte une vente, taxe déduite.
     pub fn after_tax(&self, price: u64) -> u64 {
-        price * (10_000 - self.tax.min(10_000)) / 10_000
+        (u128::from(price) * u128::from(10_000 - self.tax.min(10_000)) / 10_000) as u64
     }
 }
 
@@ -516,7 +527,7 @@ impl Workshop {
         });
         let mut warning = loaded.warning;
         let prices = dir.join("prix.jsonl");
-        let mut prefs = loaded.value.unwrap_or_default();
+        let mut prefs = loaded.value.unwrap_or_default().sane();
         let dirty = prefs.once();
         let mut journal = Journal::open_in(&prices, now, prefs.world).unwrap_or_else(|e| {
             let text = format!("Historique des prix inaccessible : {e}");
@@ -609,7 +620,7 @@ impl Workshop {
         let prices: Vec<Reading> = backup.prices.into_iter().filter(new).collect();
         let before = self.prefs.clone();
         self.change(|p| {
-            *p = backup.prefs;
+            *p = backup.prefs.sane();
             p.once();
         });
         let done = self.save().and_then(|()| self.journal.record_all(&prices));

@@ -521,7 +521,7 @@ impl Desk {
         }
         // Le curseur clignote dans le champ du prix : il ne compte pas.
         let (x, y, w, h) = here(area);
-        let (top, bottom) = self.field.map(here).map_or((h, 0.0), |(_, fy, _, fh)| ((fy - y).clamp(0.0, h), (y + h - fy - fh).clamp(0.0, h)));
+        let (top, bottom) = self.field.map(here).map_or((h, 0.0), |(_, fy, _, fh)| ((fy - y).min(h).max(0.0), (y + h - fy - fh).min(h).max(0.0)));
         let same = was == at && shot.same(&before, (x, y, w, top)) && shot.same(&before, (x, y + h - bottom, w, bottom));
         if seen.is_some() && same {
             self.view = Some(View { window: id, area, image: shot, at, seen });

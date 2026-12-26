@@ -36,9 +36,10 @@ pub struct Task {
 pub struct Timer {
     pub id: u32,
     pub text: String,
+    #[serde(deserialize_with = "files::moment")]
     pub seconds: i64,
     /// Fin prévue, en secondes depuis 1970. `None` : arrêté.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "files::moment_or_none")]
     pub ends_at: Option<i64>,
     /// Terminé, pas encore vu par le joueur.
     #[serde(default)]
@@ -58,7 +59,9 @@ pub struct Place {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
+    #[serde(deserialize_with = "files::moment")]
     pub started_at: i64,
+    #[serde(default, deserialize_with = "files::moment_or_none")]
     pub ended_at: Option<i64>,
     pub before: u64,
     pub after: Option<u64>,
@@ -190,7 +193,7 @@ impl Desk {
     fn next_id(&self) -> u32 {
         let c = &self.content;
         let used = c.tasks.iter().map(|t| t.id).chain(c.timers.iter().map(|t| t.id)).chain(c.places.iter().map(|p| p.id));
-        used.max().unwrap_or(0) + 1
+        used.max().unwrap_or(0).saturating_add(1)
     }
 
     pub fn apply(&mut self, change: DeskChange, now: i64) -> Result<(), String> {
@@ -228,7 +231,7 @@ impl Desk {
             }
             DeskChange::AddPlace { name, x, y } => {
                 let name = label(&name)?;
-                if x.abs() > MAX_COORDINATE || y.abs() > MAX_COORDINATE {
+                if [x, y].iter().any(|n| !(-MAX_COORDINATE..=MAX_COORDINATE).contains(n)) {
                     return Err("Cette position n'existe pas.".into());
                 }
                 if c.places.iter().any(|p| (&p.name, p.x, p.y) == (&name, x, y)) {

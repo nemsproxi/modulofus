@@ -12,7 +12,7 @@
 
 use crate::catalog::ItemId;
 use crate::fair::{Board, Fair, Rate};
-use crate::prices::World;
+use crate::prices::{World, MAX_PRICE};
 use crate::files;
 use crate::workshop::{ItemView, Workshop};
 use serde::{Deserialize, Serialize};
@@ -51,6 +51,7 @@ struct Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Coef {
     pub value: f64,
+    #[serde(deserialize_with = "files::moment")]
     pub at: i64,
 }
 
@@ -160,6 +161,19 @@ struct Saved {
     fairs: Vec<Valued>,
 }
 
+fn possible(coef: f64) -> bool {
+    (0.0..=100_000.0).contains(&coef)
+}
+
+impl Saved {
+    /// Un fichier abîmé peut contenir n'importe quel nombre.
+    fn sane(mut self) -> Self {
+        self.coefs.retain(|_, c| possible(c.value));
+        self.fairs.retain(|v| v.fair.price.is_none_or(|p| p <= MAX_PRICE));
+        self
+    }
+}
+
 pub struct Crusher {
     kinds: BTreeMap<u32, Kind>,
     items: HashMap<ItemId, Vec<(u32, u32, u32)>>,
@@ -195,7 +209,7 @@ impl Crusher {
         let path = dir.join("brisage.json");
         // Des mois de coefficients : un fichier bloqué un instant par un antivirus ne doit pas les effacer.
         let loaded = files::load(&path, |t| serde_json::from_str(t).map_err(|_| "Le fichier du brisage est abîmé.".to_string()));
-        Self { kinds, items, malus: raw.malus.into_iter().collect(), saved: loaded.value.unwrap_or_default(), path, writable: loaded.writable, written: 0, warning: loaded.warning }
+        Self { kinds, items, malus: raw.malus.into_iter().collect(), saved: loaded.value.map(Saved::sane).unwrap_or_default(), path, writable: loaded.writable, written: 0, warning: loaded.warning }
     }
 
     fn save(&self) -> Result<(), String> {
@@ -212,7 +226,7 @@ impl Crusher {
     /// `None` : oublie le coefficient.
     pub fn set_coef(&mut self, item: ItemId, value: Option<f64>, at: i64) -> Result<(), String> {
         match value {
-            Some(value) if value.is_finite() && (0.0..=100_000.0).contains(&value) => {
+            Some(value) if possible(value) => {
                 self.saved.coefs.insert(item, Coef { value, at });
             }
             Some(_) => return Err("Coefficient impossible.".into()),

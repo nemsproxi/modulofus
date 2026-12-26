@@ -64,6 +64,7 @@ pub struct Fair {
     pub better: usize,
     pub worse: usize,
     /// Quand ces annonces ont été reçues.
+    #[serde(deserialize_with = "crate::files::moment")]
     pub at: i64,
 }
 

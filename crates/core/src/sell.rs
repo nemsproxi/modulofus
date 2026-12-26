@@ -88,7 +88,7 @@ const BLANK: f32 = 0.02;
 /// Part des points qui se détachent du fond, pris dans un coin. `area` : gauche, haut, largeur, hauteur.
 pub fn ink(image: &Image, area: (f32, f32, f32, f32)) -> f32 {
     let (x, y) = (area.0.max(0.0) as usize, area.1.max(0.0) as usize);
-    let (right, bottom) = ((x + area.2 as usize).min(image.w), (y + area.3 as usize).min(image.h));
+    let (right, bottom) = (x.saturating_add(area.2 as usize).min(image.w), y.saturating_add(area.3 as usize).min(image.h));
     if x >= right || y >= bottom {
         return 1.0;
     }

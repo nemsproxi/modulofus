@@ -627,7 +627,7 @@ impl Talk {
             let uid = r.int(5)?;
             let known = self.uids.get(&uid);
             // Jamais plus que ce que le sac contenait : un autre échange a pu passer par la même demande.
-            let count = self.placed.get(&uid).map_or(1, |n| (*n).clamp(1, known.map_or(1, |k| k.1.max(1) as i64)) as u64);
+            let count = self.placed.get(&uid).map_or(1, |n| u64::try_from(*n).unwrap_or(0).min(known.map_or(1, |k| k.1)).max(1));
             Some(Broken { uid, item: known.map(|k| k.0), count, coef: (f64::from(coef) * 10_000.0).round() / 100.0, runes: runes?.into_iter().collect() })
         };
         let list: Option<Vec<Broken>> = f.bytes(1).map(one).collect();
@@ -883,6 +883,22 @@ mod tests {
         // Achetée par le joueur ou par un autre, l'annonce disparaît.
         let after = [l(1, &[0, 0, 0, 0]), n(3, 2469), n(4, 6), n(5, 9)].concat();
         assert_eq!(t.read(true, "x", &after, &c)[1..], [Event::Stalls { item: 2469, stalls: stalls[1..].to_vec() }]);
+    }
+    #[test]
+    fn brisage_d_un_nombre_impossible() {
+        let c = catalog();
+        let mut t = Talk::default();
+        let rune = u64::from(c.items().find(|i| i.kind == RUNE_KIND).unwrap().id);
+        // Une quantité négative se lit comme un nombre énorme.
+        for (count, told) in [((-1i64) as u64, 3), (2, 2), (0, 1)] {
+            let item = b(2, &[n(4, 7), n(5, count), n(6, 2469)].concat());
+            t.read(true, "x", &b(1, &[n(1, 63), item].concat()), &c);
+            t.read(false, "x", &[n(1, 7), n(2, 3)].concat(), &c);
+            let coef = [int(2 << 3 | 5), 1.5f32.to_le_bytes().to_vec()].concat();
+            let done = t.read(true, "x", &b(1, &[b(1, &[n(1, 4), n(2, rune)].concat()), coef, n(5, 7)].concat()), &c);
+            let [Event::Crushed(list)] = &done[..] else { panic!("{done:?}") };
+            assert_eq!((list[0].count, list[0].coef), (told, 150.0));
+        }
     }
     #[test]
     fn kamas_reconnus_ou_appris() {

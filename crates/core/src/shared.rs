@@ -23,8 +23,10 @@ type Seen = BTreeMap<String, (u64, i64)>;
 #[serde(default)]
 struct Room {
     /// Dernier de ses relevés déjà envoyé.
+    #[serde(deserialize_with = "files::moment")]
     sent: i64,
     /// Où reprendre la lecture.
+    #[serde(deserialize_with = "files::moment")]
     since: i64,
     /// Empreintes données par le serveur à ses propres envois.
     mine: Vec<String>,

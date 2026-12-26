@@ -48,8 +48,10 @@ impl Image {
     /// Même contenu, sauf peut-être dans `hole` : un curseur qui clignote n'est pas un changement.
     pub fn same_around(&self, other: &Image, (x, y, w, h): (f32, f32, f32, f32), hole: (f32, f32, f32, f32)) -> bool {
         // Bords du trou ramenés dans la partie : sans trou, il est vide.
-        let (left, right) = (hole.0.clamp(x, x + w), (hole.0 + hole.2).clamp(x, x + w));
-        let (top, bottom) = (hole.1.clamp(y, y + h), (hole.1 + hole.3).clamp(y, y + h));
+        // `clamp` arrête l'appli si la place est vide ou à l'envers.
+        let within = |v: f32, from: f32, size: f32| v.min(from + size).max(from);
+        let (left, right) = (within(hole.0, x, w), within(hole.0 + hole.2, x, w));
+        let (top, bottom) = (within(hole.1, y, h), within(hole.1 + hole.3, y, h));
         let parts = [(x, y, w, top - y), (x, bottom, w, y + h - bottom), (x, top, left - x, bottom - top), (right, top, x + w - right, bottom - top)];
         (self.w, self.h) == (other.w, other.h) && parts.into_iter().all(|part| self.same(other, part))
     }
@@ -57,8 +59,8 @@ impl Image {
     /// Morceau agrandi : la lecture se trompe moins sur des chiffres plus gros. Le morceau est ramené dans l'image.
     pub fn enlarge(&self, x: f32, y: f32, w: f32, h: f32, scale: f32) -> (Image, f32, f32) {
         let (left, top) = (x.clamp(0.0, self.w as f32) as usize, y.clamp(0.0, self.h as f32) as usize);
-        let right = (x + w).clamp(left as f32, self.w as f32) as usize;
-        let bottom = (y + h).clamp(top as f32, self.h as f32) as usize;
+        let right = ((x + w).clamp(0.0, self.w as f32) as usize).max(left);
+        let bottom = ((y + h).clamp(0.0, self.h as f32) as usize).max(top);
         let (cw, ch) = (right - left, bottom - top);
         let (nw, nh) = ((cw as f32 * scale) as usize, (ch as f32 * scale) as usize);
         let mut pixels = vec![0; nw * nh * 4];

@@ -172,7 +172,7 @@ fn spots(html: &str) -> Vec<Spot> {
 
 fn pair(text: &str) -> Option<(i32, i32)> {
     let (x, y) = text.split_once([',', ';'])?;
-    let read = |t: &str| t.trim().replace(['−', '–'], "-").parse::<i32>().ok().filter(|n| n.abs() < 200);
+    let read = |t: &str| t.trim().replace(['−', '–'], "-").parse::<i32>().ok().filter(|n| (-199..200).contains(n));
     Some((read(x)?, read(y)?))
 }
 

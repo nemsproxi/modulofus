@@ -116,7 +116,7 @@ impl Watch {
             if let Some(o) = best {
                 let same = memory.offers.iter_mut().find(|(lot, price, _)| (*lot, *price) == (o.lot, o.price));
                 // Un vendeur qui passe d'un kama sous l'autre ne refait pas signe : il faut une nouvelle baisse d'un dixième.
-                let new = same.is_none() && memory.low.is_none_or(|(lot, price)| cheaper((o.lot, o.price.saturating_mul(10)), (lot, price.saturating_mul(9) + 1)));
+                let new = same.is_none() && memory.low.is_none_or(|(lot, price)| cheaper((o.lot, o.price.saturating_mul(10)), (lot, price.saturating_mul(9).saturating_add(1))));
                 match same {
                     // Noté une fois par jour, pas à chaque passage.
                     Some(known) if o.at - known.2 > DAY => known.2 = o.at,

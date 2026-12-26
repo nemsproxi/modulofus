@@ -44,6 +44,7 @@ struct Told {
     lot: u32,
     price: u64,
     /// Montré pour la première fois.
+    #[serde(deserialize_with = "files::moment")]
     at: i64,
 }
 
