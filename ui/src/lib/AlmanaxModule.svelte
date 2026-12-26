@@ -8,6 +8,7 @@
   import type { Desk } from './desk'
   import { kamas } from './format'
   import Frame from './Frame.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
 
@@ -88,7 +89,7 @@
     {let [[date, id, name, quantity, receiver, bonus, reward], w] = $derived([shown[0], wanted[0]])}
     <section aria-label="Aujourd'hui">
       <p class="mut">Aujourd'hui, {receiver}</p>
-      <div class="gift"><h2>{#if w.need}{kamas(w.need)} ×{' '}{/if}<CopyName {name} /></h2>
+      <div class="gift"><ItemPic {id} size={32} /><h2>{#if w.need}{kamas(w.need)} ×{' '}{/if}<CopyName {name} /></h2>
         {#if !w.need}<span class="tag">fait</span>{:else if !w.missing}<span class="tag">en stock</span>
         {:else}{#if costs[date]?.craft}<span class="tag">à crafter</span>{/if}{@render price(date, name)}{/if}</div>
       {@render count(date, quantity, w)}

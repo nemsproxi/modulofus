@@ -6,6 +6,7 @@
   import Field from './Field.svelte'
   import { kamas, parsePrice, signed } from './format'
   import Frame from './Frame.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -59,6 +60,7 @@
     <div class="list">
       {#each list as i (i.item.id)}
         <div class="idea">
+          <ItemPic icon={i.item.icon} size={28} />
           <button class="link name" onclick={() => open(i)}>{i.item.name}</button>
           <b class="num gain">{i.estimated ? '≈ ' : ''}{signed(i.profit)}</b>
           <span class="all">{i.outlay === 0 ? 'Rien à acheter' : `Achète pour ${kamas(i.outlay)}`}, {i.outlet === 'crush' ? 'brise pour' : 'vends'} {kamas(i.income)}</span>
@@ -79,10 +81,11 @@
   p { margin: 8px 0 0; }
   .wide { width: 104px; flex: none; }
   .wide :global(input) { width: 100%; }
-  .idea { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .idea { display: grid; grid-template-columns: 28px 1fr auto; gap: 1px 8px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .name { font-weight: 600; font-size: 15px; }
   .gain { color: var(--ac); font-size: 17px; font-weight: 600; text-align: right; }
-  .all { grid-column: 1 / -1; }
+  .all { grid-column: 2 / -1; }
+  .idea > :global(.pic) { grid-row: 1 / span 3; align-self: start; margin-top: 3px; }
   .slow { color: var(--warn); font-size: 13px; }
   .right { justify-self: end; }
 </style>

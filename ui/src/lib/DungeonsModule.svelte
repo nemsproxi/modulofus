@@ -6,6 +6,7 @@
   import { kamas, parseCount, percent, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { guide, openSite, searchGuide } from './links'
   import { changes, onTarget } from './live.svelte'
   import { clock, forget, hourly, note, pace } from './pace'
@@ -100,11 +101,11 @@
 
       <h3>Entrée et butin{picked.bosses.some((b) => b.loot.length) ? `, à ${mine.prospecting} de prospection` : ''}</h3>
       {#each picked.keys as [id, n] (id)}
-        <div class="line"><span class="grow">{n > 1 ? `${n} × ` : ''}<CopyName name={items[id] ?? others[id] ?? `Objet ${id}`} /></span>
+        <div class="line"><ItemPic id={others[id] ? undefined : id} /><span class="grow">{n > 1 ? `${n} × ` : ''}<CopyName name={items[id] ?? others[id] ?? `Objet ${id}`} /></span>
           <span class={['num', { mut: others[id] }]}>{others[id] ? 'prix non suivi' : worth.get(id)?.cost == null ? 'prix ?' : `−${kamas(worth.get(id)!.cost! * n)}`}</span></div>
       {/each}
       {#each picked.bosses.flatMap((b) => b.loot) as [id, base], i (i)}
-        <div class="line"><span class="grow"><CopyName name={items[id] ?? `Objet ${id}`} /></span><span class="mut">{percent(rate(base, mine.prospecting))}</span>
+        <div class="line"><ItemPic {id} /><span class="grow"><CopyName name={items[id] ?? `Objet ${id}`} /></span><span class="mut">{percent(rate(base, mine.prospecting))}</span>
           <span class="num">{worth.get(id)?.sale == null ? 'prix ?' : kamas(worth.get(id)!.sale!)}</span></div>
       {/each}
       {let took = $derived(lasts(picked.name))}

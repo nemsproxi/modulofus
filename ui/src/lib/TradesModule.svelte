@@ -5,6 +5,7 @@
   import { ago, kamas, lots, parseCount, parsePrice, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
   import { bestSale } from './sale'
 
@@ -105,7 +106,7 @@
 <Frame title="Achats & ventes" state={app} pinned={app.settings.panels.trades.pinned}>
   {#if picked}
     <form onsubmit={add}>
-      <div class="head"><h2><CopyName name={picked.name} /></h2><button type="button" class="small-link" onclick={() => (picked = null)}>Changer</button></div>
+      <div class="head"><ItemPic icon={picked.icon} size={32} /><h2><CopyName name={picked.name} /></h2><button type="button" class="small-link" onclick={() => (picked = null)}>Changer</button></div>
       <div class="pick" role="radiogroup" aria-label="Achat ou vente">
         <label><input type="radio" name="kind" checked={!selling} onchange={() => (selling = false)} />Je l'achète</label>
         <label><input type="radio" name="kind" checked={selling} onchange={() => (selling = true)} />Je le mets en vente</label>
@@ -125,7 +126,7 @@
     <input type="search" aria-label="Objet acheté ou vendu" placeholder="Noter un achat ou une vente" autocomplete="off" bind:value={query}
       onkeydown={(e) => e.key === 'Enter' && found[0] && pick(found[0])} />
     {#if query.trim()}
-      <div class="list">{#each found as item (item.id)}<button class="row go" onclick={() => pick(item)}><span class="grow">{item.name}</span><span class="mut">niv. {item.level}</span></button>
+      <div class="list">{#each found as item (item.id)}<button class="row go" onclick={() => pick(item)}><ItemPic icon={item.icon} /><span class="grow">{item.name}</span><span class="mut">niv. {item.level}</span></button>
         {:else}<p class="mut">Aucun objet trouvé</p>{/each}</div>
     {/if}
   {/if}
@@ -151,6 +152,7 @@
     <div class="list">
       {#each cut(listed, 'listed', Infinity) as t (t.id)}
         <div class="sale">
+          <ItemPic id={t.item} size={32} />
           <span class="what">{kamas(t.quantity)} × <CopyName name={name(t.item)} /></span>{#key t.price}<b class="num bump">{kamas(t.price)}</b>{/key}
           <span class="mut">{ago(t.at)}{t.changes ? `, ${plural(t.changes, 'changement')} de prix` : ''}</span>
           <span class="acts">
@@ -182,14 +184,14 @@
     {#if view.summary.pending}<p class="mut">En vente : {kamas(view.summary.pending)} kamas, pas encore comptés</p>{/if}
     {#if view.summary.items.length}
       <h3>Par objet</h3>
-      {#each cut(view.summary.items, 'items', 20) as i (i.item)}<div class="line"><span class="grow">{name(i.item)}</span><span class={['num', { gain: i.balance > 0 }]}>{signed(i.balance)}</span></div>{/each}
+      {#each cut(view.summary.items, 'items', 20) as i (i.item)}<div class="line"><ItemPic id={i.item} size={22} /><span class="grow">{name(i.item)}</span><span class={['num', { gain: i.balance > 0 }]}>{signed(i.balance)}</span></div>{/each}
       {#if view.summary.items.length > 5 && !whole.items}<button class="more" onclick={() => (whole.items = true)}>Voir plus d'objets</button>{/if}
     {/if}
     {#if past.length}
       <h3>Dernières lignes</h3>
       <div class="list">
         {#each cut(past, 'past', 15) as t (t.id)}
-          <div class="past"><span class="grow">{kamas(t.quantity)} × {name(t.item)}<br /><span class="mut">{states[t.state]} {ago(t.closedAt ?? t.at)}</span>
+          <div class="past"><ItemPic id={t.item} size={28} /><span class="grow">{kamas(t.quantity)} × {name(t.item)}<br /><span class="mut">{states[t.state]} {ago(t.closedAt ?? t.at)}</span>
               {#if t.guessed}<br /><span class="mut">Il n'était plus à l'HDV. <button class="small-link" aria-label={`Je l'avais repris : ${name(t.item)}`} onclick={() => change({ notSold: t.id })}>Je l'avais repris</button></span>{/if}</span><span class="num">{kamas(t.price)}</span>
             <button class="x" aria-label={`Effacer : ${name(t.item)}`} title="Effacer cette ligne" onclick={() => change({ remove: t.id })}><Icon name="close" /></button></div>
         {/each}
@@ -203,11 +205,13 @@
 <style>
   p { margin: 4px 0; }
   form { padding-bottom: 8px; }
+  form .head { align-items: center; }
   .wide { display: flex; align-items: center; gap: 8px; width: 100%; }
   .btn.main { margin-top: 8px; }
   .paste { padding-bottom: 4px; }
-  .sale { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 1px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .sale { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 1px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .sale > b { font-size: 16px; font-weight: 600; justify-self: end; }
+  .sale > :global(.pic) { grid-row: 1 / span 2; }
   .what { overflow-wrap: anywhere; }
   .reprice { grid-column: 1 / -1; padding: 0; animation: arrive .16s ease-out; }
   .period { margin: 14px 0 4px; }

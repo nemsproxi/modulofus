@@ -22,8 +22,7 @@ test('mes objets : briser ou vendre', async () => {
   expect(await screen.findByRole('button', { name: ring.name })).toBeInTheDocument()
   expect(plain()).toContain('213 % il y a 2 h')
   // Les runes valent moins que l'objet : la ligne le dit au lieu de laisser lire un signe moins.
-  expect(plain()).toContain('mieux vaut vendre')
-  expect(plain()).not.toContain('plutôt que vendre')
+  expect(plain()).toMatch(/−9 986 ?à vendre/)
 })
 test('la fiche : focus conseillé, seuil et coefficient', async () => {
   render(CrushModule, { state: sample() })

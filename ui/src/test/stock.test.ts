@@ -28,7 +28,7 @@ test('quoi vendre, comment, et qui l’a', async () => {
   render(StockModule, { state: sample() })
   expect(await screen.findByText('À briser, coefficient 213 % il y a 2 h')).toBeInTheDocument()
   expect(plain()).toContain('Ce que tu peux en tirer61 200')
-  expect(plain()).toContain('À vendre en 2 × 100, 3 × 10banque de Kiwi-Bleu (200), Prune (30)')
+  expect(plain()).toContain('À vendre en 2 × 100, 3 × 10 banque de Kiwi-Bleu (200), Prune (30)')
   expect(plain()).toContain('+1 500 chacun, 4 faisables, mais les tiens se vendent mal')
   expect(plain()).toContain('Part vite par 100 : 5 vendus, la moitié en moins de 5 h')
   await user.click(screen.getByRole('button', { name: 'Substrat' }))

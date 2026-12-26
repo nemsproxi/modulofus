@@ -9,6 +9,7 @@
   import Flags from './Flags.svelte'
   import Icon from './Icon.svelte'
   import { ago, kamas, parseCount, parsePrice, signed } from './format'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
 
@@ -45,7 +46,7 @@
 
 {#if s}
   <div class="head">
-    <img alt="" width="36" height="36" src={`https://api.dofusdu.de/dofus3/v1/img/item/${s.item.icon}-64.png`} onerror={(e) => ((e.currentTarget as HTMLElement).hidden = true)} />
+    <ItemPic icon={s.item.icon} size={36} />
     <h2 aria-label={s.item.name}><CopyName name={s.item.name} /></h2>
     <button class="star" aria-label="Suivre" aria-pressed={s.followed} title="Suivre : dans le classement, et signalé dans À acheter quand il est à bon prix" onclick={follow}>
       <svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.9 6.2.8-4.6 4.4 1.2 6.4-5.6-3.1-5.6 3.1 1.2-6.4L3 9.7l6.2-.8z" /></svg>
@@ -80,6 +81,7 @@
 
   {#each s.ingredients as { item, quantity, cost, forced } (item.id)}
     <div class="row">
+      <ItemPic icon={item.icon} />
       <span class="grow">{kamas(quantity)} × <CopyName name={item.name} /><CostHint {cost} />
         {#if item.craftable}<br /><select class="way" aria-label={item.name} title="Acheter ou fabriquer" value={forced ?? ''} onchange={(e) => force(item.id, (e.currentTarget.value || null) as Force | null)}>
           <option value="">Auto</option><option value="buy">Acheter</option><option value="craft">Fabriquer</option></select>{/if}</span>

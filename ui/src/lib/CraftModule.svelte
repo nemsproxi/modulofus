@@ -9,6 +9,7 @@
   import Frame from './Frame.svelte'
   import { ago, plural } from './format'
   import AllCraftsView from './AllCraftsView.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { changes, onSeen, onTarget } from './live.svelte'
   import PasteList from './PasteList.svelte'
   import PrefsView from './PrefsView.svelte'
@@ -78,7 +79,7 @@
       <label class="row"><span class="grow mut">Ressources aussi</span><input type="checkbox" bind:checked={resources} /></label>
       <div class="list">
         {#each found as item (item.id)}
-          <button class="row go" onclick={() => open(item.id)}><span class="grow">{item.name}</span><span class="mut">{item.kind}, niv. {item.level}</span></button>
+          <button class="row go" onclick={() => open(item.id)}><ItemPic icon={item.icon} /><span class="grow">{item.name}</span><span class="mut">{item.kind}, niv. {item.level}</span></button>
         {:else}<p class="mut">Aucun objet trouvé</p>{/each}
       </div>
     {:else if selected !== null}
@@ -99,7 +100,7 @@
     {/if}
     <ul class="list">
       {#each sorted as s (s.item.id)}
-        <li><button class="row go" onclick={() => open(s.item.id)}><span class="grow">{s.item.name}
+        <li><button class="row go" onclick={() => open(s.item.id)}><ItemPic icon={s.item.icon} size={28} /><span class="grow">{s.item.name}
             {#if s.profit !== null && (s.craft.suspicious || s.priceSuspicious)}<br /><span class="warn">à vérifier</span>
             {:else if s.profit !== null && (s.craft.old || s.priceOld)}<br /><span class="mut">prix anciens</span>{/if}</span>
           {#if s.profit !== null}
@@ -116,7 +117,7 @@
     {#if review.length}<p class="mut">Tes objets suivis et tes courses en dépendent, les plus utiles d'abord.</p>{/if}
     <div class="list">
       {#each review.filter((r) => r.item.id !== edited?.id) as { item, reason, uses, at } (item.id)}
-        <div class="row"><span class="grow"><CopyName name={item.name} />{#if uses > 1}<span class="mut">, pour {plural(uses, 'objet')}</span>{/if}</span>
+        <div class="row"><ItemPic icon={item.icon} /><span class="grow"><CopyName name={item.name} />{#if uses > 1}<span class="mut">, pour {plural(uses, 'objet')}</span>{/if}</span>
           <button class="price old" aria-label={`Prix de ${item.name}`} title={at ? ago(at) : ''} onclick={() => (edited = item)}>{reasons[reason]}</button></div>
       {:else}{#if !edited}<p class="empty"><b>Rien à revoir</b>Les prix de tes objets suivis et de tes courses sont à jour.</p>{/if}{/each}
     </div>
@@ -127,7 +128,7 @@
       <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
       <h3>Objectif</h3>
       {#each shopping.basket as { item, quantity: n, buying, buyPrice, saving } (item.id)}
-        <div class="buy"><button class="link" onclick={() => open(item.id)}>{item.name}</button><span></span><span class="own">{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</span>
+        <div class="buy"><ItemPic icon={item.icon} size={22} /><button class="link" onclick={() => open(item.id)}>{item.name}</button><span></span><span class="own">{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</span>
         {#if buying}<p class="mut">Acheté, pas fabriqué. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: null } })}>Le fabriquer</button></p>
         {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>À l'achat : {kamas(buyPrice)}{saving ? `, ${kamas(saving)} d'économie` : ''}. <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}</div>
       {/each}
@@ -137,23 +138,23 @@
       <h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
       <div class="list">
         {#each shopping.buy as { item, quantity: n, cost } (item.id)}
-          <div class="buy"><span>{kamas(n)} × <CopyName name={item.name} /></span>
+          <div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} /></span>
             <button class={['price', { none: cost.missing > 0, old: cost.old || cost.suspicious }]} aria-label={`Prix de ${item.name}`} aria-expanded={editing === item.id}
               onclick={() => (editing = editing === item.id ? null : item.id)}>{cost.missing ? 'prix ?' : `${cost.estimated ? '≈ ' : ''}${kamas(cost.total)}`}</button>
             <span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}</span>
             <div class="hint"><CostHint {cost} /></div>
-            {#if editing === item.id}<div class="hint"><PriceEditor id={item.id} saved={live.bump} /></div>{/if}</div>
+            {#if editing === item.id}<div class="editor"><PriceEditor id={item.id} saved={live.bump} /></div>{/if}</div>
         {/each}
       </div>
       <h3>À fabriquer</h3>
-      {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><span>{kamas(n)} × <CopyName name={item.name} />
+      {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} />
         {#if !feasible}<br /><span class="warn">tes métiers ne le permettent pas</span>{/if}</span><span></span>
         {#if !shopping.basket.some((l) => l.item.id === item.id)}<span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}</span>{/if}</div>{/each}
     {/if}
     {#if shopping.inStock.length}
       <h3 class="split"><span>Aussi en stock</span><span>Possédé</span></h3>
       {#each shopping.inStock as { item, quantity: n } (item.id)}
-        <div class="buy"><span><CopyName name={item.name} /></span><span></span><span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, n)}</span></div>
+        <div class="buy"><ItemPic icon={item.icon} size={22} /><span><CopyName name={item.name} /></span><span></span><span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, n)}</span></div>
       {/each}
     {/if}
     {#if shopping.moreStock > 0}<p class="mut">Et {plural(shopping.moreStock, 'autre objet')} en stock</p>{/if}
@@ -176,9 +177,10 @@
   .gain { color: var(--ac); }
   .unit { width: 116px; margin: 4px 0; }
   .split { display: flex; justify-content: space-between; }
-  .buy { display: grid; grid-template-columns: 1fr auto 54px; align-items: center; gap: 0 10px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--line); line-height: 1.3; }
-  .buy > :first-child { overflow-wrap: anywhere; }
-  .buy > p, .hint { grid-column: 1 / -1; margin: 0; }
+  .buy { display: grid; grid-template-columns: 22px 1fr auto 46px; align-items: center; gap: 0 7px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--line); line-height: 1.3; }
+  .buy > :nth-child(2) { overflow-wrap: anywhere; }
+  .buy > p, .hint { grid-column: 2 / -1; margin: 0; }
+  .editor { grid-column: 1 / -1; }
   .hint :global(br) { display: none; }
   .own :global(input) { width: 100%; height: 28px; }
 </style>

@@ -5,6 +5,7 @@
   import CopyName, { toast } from './CopyName.svelte'
   import { ago, kamas, plural } from './format'
   import Frame from './Frame.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
   import WatchList from './WatchList.svelte'
 
@@ -28,7 +29,7 @@
     {#if tab === 'deals'}
       {#each found?.deals ?? [] as d, i (i)}
         <div class="deal">
-          <span class="grow"><CopyName name={d.item.name} /> <span class="mut">jet à {d.quality} %</span></span><b class="num gain">+{kamas(d.gain)}</b>
+          <ItemPic icon={d.item.icon} size={28} /><span><CopyName name={d.item.name} /> <span class="mut">jet à {d.quality} %</span></span><b class="num gain">+{kamas(d.gain)}</b>
           <span class="how">Achète à <b class="num">{kamas(d.price)}</b>, {d.reason === 'jets' ? 'revends' : 'brise pour'} <b class="num">{kamas(d.worth)}</b></span>
           <span class="mut how">{d.jets.slice(0, 4).join(', ')}{d.coef ? `, ${coefOf(d.coef)}` : ''}. Vu {ago(d.at)}</span>
         </div>
@@ -38,7 +39,7 @@
     {:else}
       {#each found?.splits ?? [] as s (s.item.id)}
         <div class="deal">
-          <span class="grow"><CopyName name={s.item.name} /></span><b class="num gain">+{kamas(s.gain)}</b>
+          <ItemPic icon={s.item.icon} size={28} /><span><CopyName name={s.item.name} /></span><b class="num gain">+{kamas(s.gain)}</b>
           <span class="how">Achète 1 lot de {kamas(s.buy.lot)} à <b class="num">{kamas(s.buy.price)}</b></span>
           <span class="how">Revends {s.buy.lot / s.sell.lot} lots de {s.sell.lot} à <b class="num">{kamas(s.sell.price - 1)}</b></span>
           <span class="mut how">Vu {ago(Math.min(s.buy.at, s.sell.at))}</span>
@@ -52,9 +53,10 @@
 
 <style>
   p { margin: 8px 0 0; }
-  .deal { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .deal { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; padding: 9px 0; border-bottom: 1px solid var(--line); }
   .deal:first-child { padding-top: 2px; }
-  .how { grid-column: 1 / -1; }
+  .how { grid-column: 2 / -1; }
+  .deal > :global(.pic) { grid-row: 1 / span 3; margin-top: 2px; }
   .how b { font-weight: 600; }
   .gain { color: var(--ac); font-size: 17px; font-weight: 600; }
 </style>

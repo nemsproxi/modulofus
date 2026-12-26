@@ -7,6 +7,7 @@
   import Flags from './Flags.svelte'
   import { kamas, parseCount, parsePrice, plural, signed } from './format'
   import Frame from './Frame.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
   import Switch from './Switch.svelte'
@@ -75,7 +76,7 @@
         <h3>Plan (XP estimée)</h3>
         <div class="list">
           {#each view.steps as s, i (i)}
-            <div class="row"><span class="grow"><span class="mut">{s.from} à {s.to} :</span> {kamas(s.count)} × <CopyName name={s.item.name} /></span></div>
+            <div class="row"><ItemPic icon={s.item.icon} /><span class="grow"><span class="mut">{s.from} à {s.to} :</span> {kamas(s.count)} × <CopyName name={s.item.name} /></span></div>
           {/each}
         </div>
         <button class="btn shop" onclick={shop} disabled={added === plan}>{added === plan ? 'Ajouté aux courses' : 'Ajouter aux courses'}</button>
@@ -89,7 +90,7 @@
           {#key editing.id}<PriceEditor id={editing.id} saved={live.bump} />{/key}
         {/if}
         {#each view.toCheck.filter((c) => c.item.id !== editing?.id).slice(0, whole ? undefined : 5) as { item, recipes } (item.id)}
-          <div class="row"><span class="grow"><CopyName name={item.name} /></span><span class="mut">{plural(recipes, 'recette')}</span>
+          <div class="row"><ItemPic icon={item.icon} /><span class="grow"><CopyName name={item.name} /></span><span class="mut">{plural(recipes, 'recette')}</span>
             <button class="price none" aria-label={`Prix de ${item.name}`} onclick={() => (editing = item)}>prix ?</button></div>
         {/each}
         {#if view.toCheck.length > 5 && !whole}<button class="more" onclick={() => (whole = true)}>Voir plus d'objets</button>{/if}

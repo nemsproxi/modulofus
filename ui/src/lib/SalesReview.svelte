@@ -3,6 +3,7 @@
   import type { SalesReview, ToReview } from '../workshop'
   import CopyName, { copy } from './CopyName.svelte'
   import { ago, kamas, plural } from './format'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
 
   const live = changes()
@@ -25,7 +26,7 @@
 {#if review && (review.lines.length || review.unseen)}
   <h3>Ventes à revoir</h3>
   {#each review.lines as l (`${l.item.id}-${l.lot}-${l.price}`)}
-    <div class="row"><span class="grow text"><CopyName name={l.item.name} /><br />
+    <div class="row"><ItemPic icon={l.item.icon} size={28} /><span class="grow text"><CopyName name={l.item.name} /><br />
         <span class="mut">{size(l)}, à {kamas(l.price)}{l.sellers.length ? `, par ${l.sellers.join(' et ')}` : ''}</span>{#each why(l) as reason (reason)}<br /><span>{reason}</span>{/each}</span>
       {#if l.put !== null}<button class="to num" title="Copier ce prix" aria-label={`Copier ${kamas(l.put)}, ${l.item.name}, ${size(l)}`} onclick={() => copy(String(l.put))}>{kamas(l.put)}</button>{/if}</div>
   {/each}

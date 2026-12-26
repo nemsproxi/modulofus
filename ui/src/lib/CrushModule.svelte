@@ -7,6 +7,7 @@
   import Field from './Field.svelte'
   import { ago, kamas, percent, plural, runes, signed } from './format'
   import Frame from './Frame.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { changes, onTarget } from './live.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -74,10 +75,10 @@
     <input type="search" aria-label="Chercher un équipement" placeholder="Chercher un équipement" autocomplete="off" bind:value={query}
       onkeydown={(e) => e.key === 'Enter' && found[0] && open(found[0].id)} />
     {#if query.trim()}
-      <div class="list">{#each found as item (item.id)}<button class="row go" onclick={() => open(item.id)}><span class="grow">{item.name}</span><span class="mut">niv. {item.level}</span></button>
+      <div class="list">{#each found as item (item.id)}<button class="row go" onclick={() => open(item.id)}><ItemPic icon={item.icon} /><span class="grow">{item.name}</span><span class="mut">niv. {item.level}</span></button>
         {:else}<p class="empty"><b>Aucun équipement trouvé</b>Seuls les équipements se brisent.</p>{/each}</div>
     {:else if sheet}
-      <div class="head"><h2><CopyName name={sheet.item.name} /></h2></div>
+      <div class="head"><ItemPic icon={sheet.item.icon} size={36} /><h2><CopyName name={sheet.item.name} /></h2></div>
       <div class="row"><span class="grow">Coefficient (%)<br /><span class="mut">{sheet.coef ? `relevé ${ago(sheet.coef.at)}${doubt(sheet) ? `, ${doubt(sheet)}` : ''}` : 'inconnu, calcul à 100 %'}</span></span>
         <Field label="Coefficient (%)" mode="decimal" placeholder="?" value={sheet.coef ? String(sheet.coef.value).replace('.', ',') : ''} commit={coef} /></div>
       <div class="tiles">
@@ -117,7 +118,7 @@
 
 <style>
   p { margin: 6px 0; }
-  .head { margin-top: 10px; }
+  .head { align-items: center; margin-top: 8px; }
   .rune { display: flex; align-items: center; gap: 10px; min-height: 42px; line-height: 1.3; }
   .rune b { font-size: 16px; font-weight: 600; }
   .best { margin-left: 6px; }

@@ -3,6 +3,7 @@
   import data from '../data/butin.json'
   import CopyName, { toast } from './CopyName.svelte'
   import Frame from './Frame.svelte'
+  import ItemPic from './ItemPic.svelte'
   import { itemPage, monsterPage, openSite } from './links'
   import { onTarget } from './live.svelte'
   import { fold } from './world'
@@ -32,10 +33,10 @@
   <input type="search" aria-label="Chercher une ressource" placeholder="Chercher une ressource" autocomplete="off" bind:value={query}
     onkeydown={(e) => e.key === 'Enter' && found?.[0] && open(found[0])} />
   {#if found}
-    <div class="list">{#each found as row (row[0])}<button class="row go" onclick={() => open(row)}>{row[1]}</button>
+    <div class="list">{#each found as row (row[0])}<button class="row go" onclick={() => open(row)}><ItemPic id={row[0]} /><span class="grow">{row[1]}</span></button>
       {:else}<p class="empty"><b>Rien trouvé</b>Aucun monstre ni zone de récolte connu pour cet objet. Il se fabrique peut-être, ou vient d'une quête.</p>{/each}</div>
   {:else if picked}
-    <div class="head"><h2><CopyName name={picked[1]} /></h2><button class="small-link" onclick={() => openSite(itemPage(picked![0]))}>Fiche DofusDB</button></div>
+    <div class="head"><ItemPic id={picked[0]} size={36} /><h2><CopyName name={picked[1]} /></h2><button class="small-link" onclick={() => openSite(itemPage(picked![0]))}>Fiche DofusDB</button></div>
     {#if picked[3].length}<h3>À récolter</h3><p>{zones(picked[3])}</p>{/if}
     {#if picked[2].length}
       <h3>Sur les monstres, à 100 de prospection</h3>
@@ -55,7 +56,7 @@
 
 <style>
   p { margin: 4px 0; }
-  .head { margin-top: 10px; }
+  .head { align-items: center; margin-top: 8px; }
   .text { padding: 4px 0; line-height: 1.3; }
   .row b { color: var(--ac); font-size: 16px; font-weight: 600; }
 </style>

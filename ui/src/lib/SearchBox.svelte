@@ -10,6 +10,7 @@
   import { kamas } from './format'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
+  import ItemPic from './ItemPic.svelte'
   import type { Desk } from './desk'
   import { placeOf } from './modules'
   import { changes, onTarget } from './live.svelte'
@@ -102,9 +103,6 @@
     if (!wanted.length) return
     void backend.invoke<Detail[]>('search_details', { items: wanted }).then((l) => (details = new Map([...untrack(() => details), ...(l ?? []).map((d) => [d.id, d] as const)])))
   })
-  const image = (r: Result) => (r.item && details.get(r.item)?.icon ? `https://api.dofusdu.de/dofus3/v1/img/item/${details.get(r.item)!.icon}-64.png` : null)
-  /** Images introuvables ou hors ligne : le dessin reste. */
-  let broken = $state<string[]>([])
   function keys(e: KeyboardEvent) {
     // Fermée sans rien choisir : la recherche flottante rend la main à la fenêtre d'avant, quelle qu'elle soit.
     if (e.key === 'Escape') { e.stopPropagation(); void leave(stay); return }
@@ -124,11 +122,10 @@
 <div id="results" role="listbox" aria-label="Résultats">
   {#each results as r, i (r.id)}
     {let found = $derived(r.item ? details.get(r.item) : undefined)}
-    {let src = $derived(image(r))}
     {let price = $derived(r.priced ? (found?.market ?? found?.average ?? null) : null)}
     <div class={['line', { on: i === at }]} data-group={r.tone}>
       <button id={`result-${i}`} role="option" tabindex="-1" aria-selected={i === at} class="hit" onclick={r.run} onpointermove={() => (at = i)}>
-        <span class="tile">{#if src && !broken.includes(src)}<img {src} alt="" width="34" height="34" onerror={() => (broken = [...broken, src!])} />{:else}<Icon name={r.icon} />{/if}</span>
+        <span class="tile"><ItemPic icon={found?.icon ?? null} size={34} fallback={r.icon} /></span>
         <span class="grow">{r.name}<br /><span class="mut">{r.detail}</span></span>
         {#if price !== null}<span class="worth"><b class="num">{found!.market === null ? '≈ ' : ''}{kamas(price)}</b>{#if found!.craft !== null}<br /><span class={['num', { good: found!.craft < price }]}>craft {kamas(found!.craft)}</span>{/if}</span>{/if}
       </button>
@@ -146,7 +143,9 @@
   .hit { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 5px 8px; line-height: 1.25; }
   .on { background: var(--lift); box-shadow: inset 3px 0 var(--h); }
   .tile { flex: none; width: 38px; height: 38px; display: grid; place-items: center; background: var(--field); color: var(--h); }
-  .tile img { display: block; object-fit: contain; animation: come .16s ease-out; }
+  .tile :global(.pic) { color: inherit; }
+  .tile :global(.ic) { opacity: 1; }
+  .tile :global(img) { animation: come .16s ease-out; }
   .worth { text-align: right; font-size: 13px; color: var(--mut); white-space: nowrap; }
   .worth b { font-size: 15px; font-weight: 600; color: var(--ink); }
   .good { color: var(--h); }

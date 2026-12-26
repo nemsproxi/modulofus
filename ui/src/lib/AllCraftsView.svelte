@@ -4,6 +4,7 @@
   import type { AllCrafts } from '../workshop'
   import Field from './Field.svelte'
   import { kamas, parseCount, plural, signed } from './format'
+  import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
 
   let { open }: { open: (id: number) => void } = $props()
@@ -37,7 +38,7 @@
 {#if all}
   <div class="list">
     {#each all.rows as r (r.item.id)}
-      <button class="row go" aria-label={r.item.name} onclick={() => open(r.item.id)}><span class="grow text">{r.item.name}<br />
+      <button class="row go" aria-label={r.item.name} onclick={() => open(r.item.id)}><ItemPic icon={r.item.icon} size={28} /><span class="grow text">{r.item.name}<br />
           <span class="mut">{r.job}, coût {kamas(r.cost)}{#if r.suspicious}, <span class="warn">à vérifier</span>{:else if r.old}, prix anciens{/if}</span></span>
         <span class="num"><b class={{ gain: r.profit > 0 }}>{r.estimated ? '≈ ' : ''}{signed(r.profit)}</b><br /><span class="mut">{signed(Math.round(r.margin / 100))} %</span></span></button>
     {:else}<p class="empty"><b>Aucune recette dont tu connais tous les prix</b>Fais défiler l'HDV avec l'écoute réseau active : les prix s'ajoutent tout seuls.</p>{/each}
