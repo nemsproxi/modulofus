@@ -53,6 +53,8 @@ export function mouse() {
     root.addEventListener('pointerleave', leave)
     return () => { root.removeEventListener('pointerover', enter); root.removeEventListener('pointerleave', leave) }
   })
+  // Fenêtre masquée, la sortie de la souris n'est pas dite.
+  $effect(() => { if (asleep()) on = false })
   return { get on() { return on && !asleep() } }
 }
 

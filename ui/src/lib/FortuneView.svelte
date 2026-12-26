@@ -32,6 +32,8 @@
   let bank = $state(f.vault > 0)
   $effect.pre(() => { if (!here.on) [asks, bank] = [f.asks, f.vault > 0] })
   let ask = $derived(asks.find((a) => !answered.includes(a.n)))
+  /** La même, à jour. Le jeu y a répondu entre-temps : elle garde sa place, sans plus rien demander. */
+  let current = $derived(f.asks.find((a) => a.n === ask?.n))
   /** Fait à l'instant : quelques secondes pour revenir en arrière. */
   let done = $state.raw<{ said: string; back: () => void; /** À la place de la ligne de la banque. */ bank: boolean } | null>(null)
   let late = $state(false)
@@ -89,8 +91,8 @@
 <div class="tiles">
   {#each [['Kamas', f.kamas], ['Stock', f.stock], ['En vente', f.sale]] as const as [name, n] (name)}<div title={kamas(n)}><span>{name}</span><b>{brief(n)}</b></div>{/each}
 </div>
-{#if ask}<div class="ask" bind:this={row}><span class="grow" title="Sortis de son sac. Le jeu ne dit pas où."><span class="mut cut">{ask.name}, {when(ask.at)}</span><span class="cut"><b class="num">{kamas(ask.amount)}</b> en banque ?</span></span>
-  <button class="btn" title="En banque" aria-label="Oui, en banque" disabled={still} onclick={() => settle(ask, true)}>Oui</button><button class="btn" title="Dépensés" aria-label="Non, dépensés" disabled={still} onclick={() => settle(ask, false)}>Non</button></div>{/if}
+{#if ask}<div class="ask" bind:this={row}><span class="grow" title="Sortis de son sac. Le jeu ne dit pas où."><span class="mut cut">{ask.name}, {when(ask.at)}</span><span class="cut"><b class="num">{kamas((current ?? ask).amount)}</b> en banque ?</span></span>
+  <button class="btn" title="En banque" aria-label="Oui, en banque" disabled={still || !current} onclick={() => settle(current!, true)}>Oui</button><button class="btn" title="Dépensés" aria-label="Non, dépensés" disabled={still || !current} onclick={() => settle(current!, false)}>Non</button></div>{/if}
 {#snippet undo()}<span>{done!.said}{#if !late}{' '}<button class="small-link" disabled={still} onclick={() => { done!.back(); done = null }}>Annuler</button>{/if}</span>{/snippet}
 <!-- À la même place et de la même hauteur que la question : rien ne vient sous la souris. -->
 {#if done && !done.bank && !ask}<p class="vault mut" style:min-height={`${tall}px`} role="status">{@render undo()}</p>{/if}

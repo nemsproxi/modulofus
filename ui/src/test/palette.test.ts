@@ -44,7 +44,10 @@ test('un minuteur se dit de plusieurs façons', () => {
 })
 test('les mots courants mènent à la bonne action', () => {
   const first = (text: string) => actions(text, sample(), null)[0]?.name
-  expect(first('courses')).toBe('Faire les courses')
+  const named = (text: string) => actions(text, sample(), null).map((a) => a.name)
+  expect(named('courses').slice(0, 2), 'l’onglet de ce nom, puis sa tournée').toEqual(['Courses', 'Faire les courses'])
+  expect(named('prix').slice(0, 2)).toEqual(['Prix à revoir', 'Revoir les prix'])
+  expect(first('faire les courses')).toBe('Faire les courses')
   expect(first('vendre')).toBe('Faire les ventes')
   expect(first('ventes'), 'la fenêtre de ce nom, comme dans la barre').toBe('Ventes')
   expect(first('faire les ventes')).toBe('Faire les ventes')
@@ -103,7 +106,7 @@ test('minuteur : lancé, module réveillé, main rendue au jeu, et dit près de 
 test('tournées : lancées depuis la recherche, le premier objet annoncé au jeu', async () => {
   localStorage.setItem('gardes', '[7]')
   show()
-  await ask('courses{Enter}')
+  await ask('faire les courses{Enter}')
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('tell', { what: { leg: demo.round.legs[0] } }))
   expect(invoke).toHaveBeenCalledWith('close_palette', { to: 'game' })
   round = null
@@ -115,7 +118,7 @@ test('tournées : lancées depuis la recherche, le premier objet annoncé au jeu
 test('rien à acheter ou refus : la raison, et la recherche reste ouverte', async () => {
   basket = false
   const { unmount } = show()
-  await ask('courses{Enter}')
+  await ask('faire les courses{Enter}')
   expect(await screen.findByRole('alert')).toHaveTextContent('Ta liste de courses est vide')
   expect(calls()).not.toContain('close_palette')
   await ask(' ')

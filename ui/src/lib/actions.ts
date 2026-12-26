@@ -55,7 +55,7 @@ const places: Action[] = groups.flatMap((g) => g.panes.flatMap((p) => {
   return [own, ...others.map((t) => one(t.id, t.name, p.name, ''))]
 }))
 const inside = (target: string, name: string, words = ''): Action => ({ id: `mcraft${target}`, name, detail: 'Prix & craft', icon: 'craft', group: 'kamas', does: { open: 'craft', target }, words })
-places.push(inside('shopping', 'Courses', 'liste'), inside('ranking', 'Classement', 'suivis favoris'), inside('review', 'Prix à revoir'))
+places.push(inside('shopping', 'Courses', 'liste'), inside('ranking', 'Classement', 'suivis favoris'), { ...inside('review', 'Prix à revoir'), short: 'Prix' })
 
 places.push({ ...inside('batch', 'Fournée du jour', 'fabriquer crafter'), detail: 'Bons plans', icon: 'ideas', does: { open: 'ideas', target: 'batch' } })
 const drawer = (name: string, icon: IconName, to: string, words = ''): Action => ({ id: `d${to}`, name, detail: to === 'settings' || to === 'todo' ? 'ModuloFus' : 'Réglages', icon, group: 'outils', does: { drawer: to }, words })
@@ -97,7 +97,7 @@ export function actions(query: string, app: AppState, round: Round | null): (Act
     const sure = start.length > 3 || (start.length > 1 && 'activate' in a.does)
     // Lancer se fait en l'écrivant : un début de mot cherche peut-être un objet.
     const said = !('round' in a.does) || words.every((w) => known.includes(w))
-    // Trouvé par un autre mot que son nom : après les objets qui, eux, le portent.
-    return [{ ...a, rank: name === start || fold(a.short ?? '') === start ? 0 : !sure ? 2 : said && name.split(' ').some((n) => n.startsWith(words[0])) ? 1 : 1.5 }]
+    // Un onglet passe devant la tournée du même nom : ouvrir ne lance rien. Trouvé par un autre mot que son nom : après les objets qui, eux, le portent.
+    return [{ ...a, rank: name === start ? 0 : fold(a.short ?? '') === start ? ('round' in a.does ? 1 : 0) : !sure ? 2 : said && name.split(' ').some((n) => n.startsWith(words[0])) ? 1 : 1.5 }]
   }).sort((a, b) => a.rank - b.rank).slice(0, MOST)
 }

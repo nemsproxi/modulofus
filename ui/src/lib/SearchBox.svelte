@@ -41,8 +41,8 @@
     item?: number; pic?: number; priced?: boolean
     /** Un conseil : son geste et ce qu'il rapporte. */
     sign?: IconName; value?: string
-    /** Où trouver cet objet. */
-    where?: () => Promise<unknown>
+    /** Où trouver cet objet, et ce que ça fait. */
+    where?: () => Promise<unknown>; whereVerb?: string
   }
   interface Detail { id: number; icon: number; market: number | null; average: number | null; craft: number | null; profit?: number | null; crush?: number | null; stock?: number }
   const live = changes()
@@ -161,7 +161,7 @@
       ...items.slice(0, EACH).map((i): Result => {
         const crop = grown.get(i.id)
         const where = crop ? gather(crop) : drops.has(i.id) ? goTo('loot', String(i.id)) : undefined
-        return { id: `i${i.id}`, name: i.name, detail: `${i.kind}, niv. ${i.level}`, run: goTo('craft', String(i.id)), icon: 'craft', tone: 'kamas', item: i.id, pic: i.icon, priced: true, verb: 'ouvrir', where }
+        return { id: `i${i.id}`, name: i.name, detail: `${i.kind}, niv. ${i.level}`, run: goTo('craft', String(i.id)), icon: 'craft', tone: 'kamas', item: i.id, pic: i.icon, priced: true, verb: 'ouvrir', where, whereVerb: crop ? 'copier le trajet' : 'où trouver' }
       }),
       ...places.map(line),
       ...dungeons.filter((d) => has([d.name, ...d.bosses.map((b) => b.name)].join(' '))).slice(0, EACH)
@@ -230,7 +230,7 @@
           {#if found!.stock}<span class="fact num" title="En stock"><Icon name="stock" /><span class="sr">en stock </span>{kamas(found!.stock)}</span>{/if}
           {#if best}<span class={['fact num', { good: best.gain > 0 }]} title={`Fabrique et ${best.name.toLowerCase()}`}><Icon name={best.icon} /><span class="sr">{best.name} </span>{signed(best.gain)}</span>{/if}</span></span>{/if}
       </button>
-      {#if r.where}<button class="where" tabindex="-1" aria-label={`Où trouver ${r.name}`} title="Où le trouver (Ctrl + Entrée)" onclick={() => once(r.where!)}><Icon name="loot" /></button>{/if}
+      {#if r.where}<button class="where" tabindex="-1" aria-label={r.whereVerb === 'où trouver' ? `Où trouver ${r.name}` : `Copier le trajet : ${r.name}`} title={r.whereVerb === 'où trouver' ? 'Où le trouver (Ctrl + Entrée)' : 'Copier le trajet et voir le circuit (Ctrl + Entrée)'} onclick={() => once(r.where!)}><Icon name="loot" /></button>{/if}
     </div>
   {/each}
 </div>
@@ -238,7 +238,7 @@
 {#if query.trim() && !results.length}<p class="empty"><b>Rien trouvé</b></p>{/if}
 {#if trouble}<p class="warn" role="alert">{trouble}</p>{/if}
 {#if !stay}<p class="keys mut">
-  {#if results[at]}<span><kbd>Entrée</kbd> {results[at].verb}</span>{#if results[at].where}<span><kbd>Ctrl + Entrée</kbd> où trouver</span>{/if}
+  {#if results[at]}<span><kbd>Entrée</kbd> {results[at].verb}</span>{#if results[at].where}<span><kbd>Ctrl + Entrée</kbd> {results[at].whereVerb}</span>{/if}
   {:else if !query.trim()}{#if results.length}<span><kbd>↓</kbd> choisir</span>{/if}<span><kbd>Tab</kbd> actions</span>{/if}</p>{/if}
 {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 

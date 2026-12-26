@@ -5,6 +5,7 @@ import { backend, sample } from '../api'
 import LootModule from '../lib/LootModule.svelte'
 import FortuneView from '../lib/FortuneView.svelte'
 import SessionModule from '../lib/SessionModule.svelte'
+import { shell } from '../lib/shell.svelte'
 import { place, since } from '../lib/fortune'
 import type { Fortune, Purse } from '../workshop'
 import { perHour } from '../lib/desk'
@@ -181,6 +182,18 @@ test('une question n’arrive pas sous la souris : elle attend qu’elle sorte',
   await fireEvent.pointerLeave(document.documentElement)
   expect(screen.getByRole('button', { name: 'Oui, en banque' })).toBeInTheDocument()
   expect(plain(document.body)).toContain('Kamas en banque : ≈ 600 000')
+  // Encore dedans : le montant suit, et une question sans objet garde sa place sans rien demander.
+  await fireEvent.pointerOver(document.body)
+  await rerender({ fortune: { ...more, asks: [{ ...more.asks[0], amount: 4_000_000 }] } })
+  expect(plain(document.body)).toContain('4 000 000 en banque ?')
+  await rerender({ fortune: { ...more, asks: [] } })
+  expect(screen.getByRole('button', { name: 'Oui, en banque' })).toBeDisabled()
+  // Masquée sans que la souris sorte : à son retour, plus rien n'est figé.
+  shell.hidden = true
+  await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Oui, en banque' })).toBeNull())
+  shell.hidden = false
+  await rerender({ fortune: more })
+  expect(screen.getByRole('button', { name: 'Oui, en banque' })).toBeEnabled()
 })
 test('courbe : à l’échelle du temps, les jours sans relevé se voient', () => {
   const day = 86_400

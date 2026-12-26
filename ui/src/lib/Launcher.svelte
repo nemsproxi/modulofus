@@ -2,7 +2,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { onMount, untrack } from 'svelte'
   import { backend, inTauri, sameAction, triggerName, type AppState } from '../api'
-  import { unseen } from './away'
+  import { seen, unseen } from './away'
   import ChooseWindows from './ChooseWindows.svelte'
   import { plural } from './format'
   import Icon from './Icon.svelte'
@@ -33,12 +33,13 @@
   /** Objets suivis vus à bon prix, pas encore montrés dans À acheter. */
   let spotted = $state(0)
   /** Personnages dont des ventes ont bougé pendant leur absence, pas encore montrés. */
+  let away = $state.raw<AwayView | null>(null)
   let returned = $state(0)
   $effect(() => {
     void heard.count
     void backend.invoke<NetStatus>('net_status').then((s) => (lost = !!s?.lost))
     void backend.invoke<number>('watch_count').then((n) => (spotted = n ?? 0))
-    void backend.invoke<AwayView>('away_get').then((v) => (returned = unseen(v)))
+    void backend.invoke<AwayView>('away_get').then((v) => { away = v ?? null; returned = unseen(v) })
   })
   let messages = $derived([app.needsAdmin && 'admin', app.warning && `avis ${app.warning}`, app.whatsNew && 'nouveautés', lost && 'écoute', ...app.alarms.map((a) => `alarme ${a}`)].filter((m) => typeof m === 'string'))
   /** Messages refermés par le joueur : ils ne se rouvrent pas tout seuls, sauf s'ils ont disparu entre-temps. */
@@ -87,7 +88,12 @@
   const live = (p: Pane) => app.settings.panels[p.id].visible
   const news = (p: Pane) => (p.id === 'ideas' ? spotted : p.id === 'trades' ? returned : 0)
   const nameOf = (p: Pane) => (!news(p) ? p.name : p.id === 'ideas' ? `${p.name}, ${plural(spotted, 'objet suivi', 'objets suivis')} à bon prix` : `${p.name}, du nouveau pour ${plural(returned, 'personnage')}`)
-  const show = (p: Pane) => { const run = act(p); if (p.id === 'trades') returned = 0; return run }
+  function show(p: Pane) {
+    const run = act(p)
+    // Vu dès le clic : la fenêtre peut s'ouvrir sur une saisie en cours, et le nombre ne doit pas revenir pour autant.
+    if (p.id === 'trades' && away && returned) { seen(away); returned = 0 }
+    return run
+  }
   const act = (p: Pane) => news(p) ? backend.invoke('open_on', p.id === 'ideas' ? { id: 'deals', target: 'watch' } : { id: 'trades', target: '' }) : backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
 </script>
 
