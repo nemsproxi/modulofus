@@ -14,6 +14,8 @@ beforeEach(() => {
   replies = structuredClone(demo) as Record<string, unknown>
   invoke.mockReset()
   invoke.mockImplementation((async (c: string) => replies[c]) as never)
+  // Un relevé d'exemple ne doit pas vieillir avec le calendrier.
+  vi.spyOn(Date, 'now').mockReturnValue(demo.now * 1000)
 })
 const idea = demo.craft_ideas.find((i) => i.item.name === 'Anneau Ouroboulos')!
 const plain = () => document.body.textContent!.replace(/\s+/g, ' ')
