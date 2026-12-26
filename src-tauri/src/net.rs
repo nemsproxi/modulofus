@@ -433,6 +433,9 @@ impl Desk {
                 Ok(true)
             }
             Event::Crushed(list) => {
+                // Un coefficient ne vaut que sur son serveur de jeu.
+                let market = shop.lock().market();
+                let near = self.handle.state::<Sharing>().near(market)(account);
                 for broken in list {
                     let mill = self.handle.state::<Mill>();
                     mill.lock().forget(broken.uid)?;
@@ -443,7 +446,9 @@ impl Desk {
                     if let Some(item) = broken.item {
                         stocks.add(account, item, -(broken.count as i64))?;
                         drop(stocks);
-                        mill.lock().set_coef(item, Some(broken.coef), now)?;
+                        if near {
+                            mill.lock().set_coef(item, Some(broken.coef), now)?;
+                        }
                         // Le coefficient est montré à la place du prix.
                         self.note("crushed", item, broken.runes.iter().map(|r| r.1).sum(), broken.coef.round() as u64);
                     }
