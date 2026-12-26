@@ -131,6 +131,9 @@ function check(ok, where, what) {
   if (!ok) { problems.push(`${where} : ${what}`); console.log(`  ✗ ${where} : ${what}`) }
 }
 
+/** De combien il faut faire défiler la page. */
+const scrolled = () => Math.max(0, ...[...document.querySelectorAll('main, .page')].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight))
+
 /** Ce qui dépasse de la fenêtre sans pouvoir être atteint. */
 const overflowing = () => {
   const page = document.querySelector('#app > div')
@@ -220,6 +223,7 @@ for (const pane of panes) {
       const answered = how !== 'muet' && how !== 'refus'
       check(!answered || (await page.locator('main').innerText()).trim().length > 10, where, 'contenu vide')
       const out = await page.evaluate(overflowing)
+      if (how === 'demo') { const more = await page.evaluate(scrolled); check(more <= 1, where, `${more} points à faire défiler dès l'ouverture`) }
       check(!out.length, where, `dépasse : ${out.join(', ')}`)
       check(!/undefined|NaN|\[object|null\b/.test(await text(page)), where, `texte brut : ${(await text(page)).match(/.{0,30}(undefined|NaN|\[object|null\b).{0,20}/)?.[0]}`)
       if (images) await page.screenshot({ path: join(images, `${pane.id}-${tab.id}-${how}.png`) })

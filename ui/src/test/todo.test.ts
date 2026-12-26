@@ -32,7 +32,7 @@ test('cinq lignes au plus, une action chacune', async () => {
   expect(lines[1]).toMatch(/^Anneau Ouroboulos ?×2 ?Fabrique, tu as tout ?\+30 340$/)
   expect(lines[4]).toMatch(/^Fer et 1 autre ?3 lots dépassés ?9 019$/)
   // Chaque ligne a la couleur du module où elle mène.
-  expect([...document.querySelectorAll<HTMLElement>('.step')].map((s) => s.dataset.group)).toEqual(['kamas', 'kamas', 'kamas', 'aventure', 'kamas'])
+  expect([...document.querySelectorAll<HTMLElement>('.step')].map((s) => s.dataset.group)).toEqual(['kamas', 'kamas', 'aventure', 'kamas', 'kamas'])
   expect(document.querySelectorAll('.step .sign svg')).toHaveLength(5)
   await user.click(screen.getByRole('button', { name: /^Fer et 1 autre/ }))
   expect(invoke).toHaveBeenLastCalledWith('open_on', { id: 'sell', target: '' })
