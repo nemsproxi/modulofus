@@ -48,7 +48,7 @@
 {#snippet copier(name: string)}<button class="x" aria-label={`Copier ${name}`} title="Copier le nom" onclick={() => copy(name)}><Icon name="copy" /></button>{/snippet}
 
 <Frame title="Bonnes affaires" state={app} pinned={app.settings.panels.deals.pinned}
-  help="Gain après taxe, face aux annonces de jets au moins équivalents. Les malus ne comptent pas. L'étoile d'une fiche fait suivre l'objet ici. Prix qui bougent : ce que tu as et ce que tu utilises, face au prix d'habitude du mois.">
+  help="Gain après taxe, face aux annonces de jets au moins équivalents, malus déduits. L'étoile d'une fiche fait suivre l'objet ici. Prix qui bougent : ce que tu as et ce que tu utilises, face au prix d'habitude du mois.">
   <div role="tablist" class="tabs">
     {#each tabs as [id, name, about] (id)}<button role="tab" title={about} aria-selected={tab === id} onclick={() => choose(id)}>{name}{#if counts[id]}&nbsp;<span class="mut">{counts[id]}</span>{/if}</button>{/each}
   </div>

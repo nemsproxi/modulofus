@@ -11,6 +11,8 @@
 //! - au-delà : comme s'il n'avait jamais été relevé.
 
 use crate::catalog::ItemId;
+use crate::fair::{Board, Fair, Rate};
+use crate::prices::World;
 use crate::files;
 use crate::workshop::{ItemView, Workshop};
 use serde::{Deserialize, Serialize};
@@ -20,11 +22,20 @@ use std::path::{Path, PathBuf};
 const SHOWN: usize = 60;
 const FRESH: i64 = 86_400;
 const FORGOTTEN: i64 = 7 * 86_400;
+const REWRITE: i64 = 600;
+/// PA, PM, portée, invocations : au-delà de ce poids par point, un acheteur le cherche pour lui-même.
+const BIG: f64 = 30.0;
+/// Victimes, usure, date d'échange, noms, apparences : propres à un exemplaire, sans rapport avec ses jets.
+const ASIDE: [u32; 10] = [720, 812, 983, 985, 987, 988, 990, 1151, 1152, 1176];
+/// Lié au personnage ou au compte : il ne se vend pas.
+const BOUND: [u32; 2] = [981, 982];
 
 #[derive(Deserialize)]
 struct Raw {
     runes: Vec<(u32, String, f64, Vec<u32>)>,
     items: HashMap<ItemId, Vec<u32>>,
+    /// Effet qui retire, et poids d'un point.
+    malus: Vec<(u32, f64)>,
 }
 
 /// Runes d'une caractéristique, de la plus petite à la plus grande.
@@ -110,6 +121,9 @@ pub struct Crushed {
     pub break_even: Option<f64>,
     /// Runes dont le prix est inconnu.
     pub missing: usize,
+    /// Ce que valent ses jets, pour un exemplaire possédé.
+    #[serde(skip)]
+    pub fair: Option<Fair>,
 }
 
 /// Trois petites runes en font une plus grande.
@@ -123,6 +137,15 @@ pub struct Fusion {
     pub gain: i64,
 }
 
+/// Ce que valaient ces jets sur ce serveur. Le numéro d'un exemplaire change en passant par la banque, pas ses jets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Valued {
+    world: World,
+    item: ItemId,
+    effects: Vec<(u32, u32)>,
+    fair: Fair,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Saved {
@@ -132,14 +155,20 @@ struct Saved {
     /// Ce que porte chaque personnage, même ce qui ne se brise pas.
     #[serde(default, rename = "tenues")]
     worn: BTreeMap<String, (i64, Vec<Own>)>,
+    /// Prix de ses jets, d'après les dernières annonces vues.
+    #[serde(rename = "prix")]
+    fairs: Vec<Valued>,
 }
 
 pub struct Crusher {
     kinds: BTreeMap<u32, Kind>,
     items: HashMap<ItemId, Vec<(u32, u32, u32)>>,
+    malus: HashMap<u32, f64>,
     saved: Saved,
     path: PathBuf,
     writable: bool,
+    /// Dernier enregistrement des prix des jets.
+    written: i64,
     /// À afficher au lancement.
     pub warning: Option<String>,
 }
@@ -166,7 +195,7 @@ impl Crusher {
         let path = dir.join("brisage.json");
         // Des mois de coefficients : un fichier bloqué un instant par un antivirus ne doit pas les effacer.
         let loaded = files::load(&path, |t| serde_json::from_str(t).map_err(|_| "Le fichier du brisage est abîmé.".to_string()));
-        Self { kinds, items, saved: loaded.value.unwrap_or_default(), path, writable: loaded.writable, warning: loaded.warning }
+        Self { kinds, items, malus: raw.malus.into_iter().collect(), saved: loaded.value.unwrap_or_default(), path, writable: loaded.writable, written: 0, warning: loaded.warning }
     }
 
     fn save(&self) -> Result<(), String> {
@@ -224,6 +253,88 @@ impl Crusher {
         let perfect: f64 = self.items.get(&item)?.iter().map(|(e, a, b)| unit(e) * f64::from(*a.max(b))).sum();
         let real: f64 = effects.iter().map(|(e, v)| unit(e) * f64::from(*v)).sum();
         (perfect > 0.0).then(|| real / perfect)
+    }
+
+    /// Pour comparer deux exemplaires. `None` : ses jets ne se pèsent pas, comme un trophée, ou il est lié.
+    pub fn rate(&self, item: ItemId, effects: &[(u32, u32)]) -> Option<Rate> {
+        let unit = |e: u32| self.kinds.get(&e).map(|k| k.unit);
+        let perfect: f64 = self.items.get(&item)?.iter().map(|(e, a, b)| unit(*e).unwrap_or(0.0) * f64::from(*a.max(b))).sum();
+        if perfect <= 0.0 || effects.iter().any(|(e, _)| BOUND.contains(e)) {
+            return None;
+        }
+        let mut rate = Rate { weight: 0.0, big: Vec::new(), special: Vec::new() };
+        for (e, v) in effects {
+            match (unit(*e), self.malus.get(e)) {
+                (Some(unit), _) => {
+                    rate.weight += unit * f64::from(*v);
+                    if unit >= BIG && *v > 0 {
+                        rate.big.push((*e, *v));
+                    }
+                }
+                (None, Some(unit)) => rate.weight -= unit * f64::from(*v),
+                (None, None) if ASIDE.contains(e) => {}
+                (None, None) => rate.special.push((*e, *v)),
+            }
+        }
+        rate.weight /= perfect;
+        rate.special.sort_unstable();
+        Some(rate)
+    }
+
+    /// Exemplaires de cet objet qu'a ce personnage, portés compris.
+    pub fn copies(&self, name: &str, item: ItemId) -> Vec<&Own> {
+        self.saved.gear.get(name).into_iter().flatten().filter(|o| o.item == item).collect()
+    }
+
+    /// Des annonces de cet objet viennent d'arriver : note ce que valent les jets de ceux que le joueur possède. `here` :
+    /// personnages de ce serveur. Vrai si quelque chose a changé.
+    pub fn note(&mut self, world: World, item: ItemId, board: &Board, here: &dyn Fn(&str) -> bool, now: i64) -> Result<bool, String> {
+        let owned = self.saved.gear.iter().filter(|(name, _)| here(name)).flat_map(|(_, gear)| gear).filter(|o| o.item == item);
+        let mut new: Vec<Valued> = Vec::new();
+        for own in owned {
+            if new.iter().any(|v| v.effects == own.effects) {
+                continue;
+            }
+            let Some(rate) = self.rate(item, &own.effects) else { continue };
+            new.push(Valued { world, item, effects: own.effects.clone(), fair: board.worth(&rate) });
+        }
+        let same = |v: &Valued| (v.world, v.item) == (world, item);
+        let before: Vec<Valued> = self.saved.fairs.iter().filter(|v| same(v)).cloned().collect();
+        if new.is_empty() && before.is_empty() {
+            return Ok(false);
+        }
+        let alike = |(a, b): (&Valued, &Valued)| a.effects == b.effects && a.fair == Fair { at: a.fair.at, ..b.fair };
+        let changed = before.len() != new.len() || !before.iter().zip(&new).all(alike);
+        self.saved.fairs.retain(|v| !same(v) && now - v.fair.at < FORGOTTEN);
+        self.saved.fairs.extend(new);
+        // Le même objet s'ouvre souvent plusieurs fois de suite : le fichier n'attend pas une date à la minute près.
+        if changed || now - self.written >= REWRITE {
+            self.written = now;
+            self.save()?;
+        }
+        Ok(changed)
+    }
+
+    /// Ce que valaient ces jets aux dernières annonces vues.
+    pub fn fair(&self, world: World, item: ItemId, effects: &[(u32, u32)], now: i64) -> Option<Fair> {
+        let known = self.saved.fairs.iter().find(|v| (v.world, v.item) == (world, item) && v.effects == effects);
+        known.map(|v| v.fair).filter(|f| now - f.at < FORGOTTEN)
+    }
+
+    /// Exemplaires que ces personnages peuvent vendre. Ceux d'un même compte partagent leur banque : un exemplaire ne compte
+    /// qu'une fois, et pas du tout si l'un d'eux le porte.
+    fn free<'a>(&'a self, here: &'a dyn Fn(&str) -> bool) -> impl Iterator<Item = &'a Own> {
+        let mut seen: HashSet<u64> = self.worn_by(here).map(|o| o.uid).collect();
+        let all = self.saved.gear.iter().filter(|(name, _)| here(name)).flat_map(|(_, gear)| gear);
+        all.filter(|o| !o.worn).filter(move |o| seen.insert(o.uid))
+    }
+
+    /// Prix des jets de chaque exemplaire à vendre, là où ses annonces ont été vues.
+    pub fn valued(&self, world: World, here: &dyn Fn(&str) -> bool, now: i64) -> Vec<(ItemId, Fair)> {
+        if self.saved.fairs.is_empty() {
+            return Vec::new();
+        }
+        self.free(here).filter_map(|o| Some((o.item, self.fair(world, o.item, &o.effects, now)?))).collect()
     }
 
     /// Jets en clair, les plus lourds d'abord.
@@ -327,6 +438,7 @@ impl Crusher {
             profit: cost.filter(|_| trust != Trust::Unknown).map(|c| earned as i64 - c as i64),
             break_even: cost.filter(|_| best.0 > 0.0).map(|c| c as f64 / best.0 * 100.0),
             missing,
+            fair: None,
         })
     }
 
@@ -363,19 +475,22 @@ impl Crusher {
 
     /// Équipements des personnages retenus par `here`, avec leurs vrais jets, comparés à leur vente en HDV.
     pub fn owned(&self, shop: &Workshop, here: &dyn Fn(&str) -> bool, now: i64) -> Vec<Crushed> {
+        let mut list = self.all_owned(shop, here, now);
+        list.truncate(SHOWN);
+        list
+    }
+
+    /// Comme `owned`, sans limite.
+    pub fn all_owned(&self, shop: &Workshop, here: &dyn Fn(&str) -> bool, now: i64) -> Vec<Crushed> {
         let judge = |o: &Own| {
             let effects: Vec<(u32, f64)> = o.effects.iter().map(|(e, v)| (*e, f64::from(*v))).collect();
-            self.judge(shop, o.item, &effects, shop.resale(o.item), now)
+            let fair = self.fair(shop.market(), o.item, &o.effects, now);
+            self.judge(shop, o.item, &effects, shop.resale(o.item), now).map(|c| Crushed { fair, ..c })
         };
-        // Les personnages d'un même compte partagent leur banque : un exemplaire ne compte qu'une fois, et pas du tout si l'un
-        // d'eux le porte.
-        let mut seen: HashSet<u64> = self.worn_by(here).map(|o| o.uid).collect();
-        let free = self.saved.gear.iter().filter(|(name, _)| here(name)).flat_map(|(_, gear)| gear).filter(|o| !o.worn);
-        let mut list: Vec<Crushed> = free.filter(|o| seen.insert(o.uid)).filter_map(judge).collect();
+        let mut list: Vec<Crushed> = self.free(here).filter_map(judge).collect();
         let gain = |c: &Crushed| c.best as i64 - c.cost.unwrap_or(0) as i64;
         let known = |c: &Crushed| order(c.trust, Some(gain(c)));
         list.sort_by(|a, b| known(a).cmp(&known(b)).then(gain(b).cmp(&gain(a))).then_with(|| a.item.name.cmp(&b.item.name)));
-        list.truncate(SHOWN);
         list
     }
 
@@ -496,6 +611,41 @@ mod tests {
         let count = |here: &dyn Fn(&str) -> bool| (b.crusher.owned(&b.shop, here, 1000).len(), b.crusher.worn(here).count(), b.crusher.elsewhere(here));
         assert_eq!(count(&|name| name == "Kiwi"), (2, 0, true), "les numéros d'un autre serveur ne disent rien des siens");
         assert_eq!(count(&|_| true), (2, 1, false));
+    }
+    #[test]
+    fn le_prix_de_ses_jets_est_garde_quelques_jours() {
+        use crate::wire::Stall;
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        let own = |uid, force, worn| Own { uid, item: ring, effects: vec![(FORCE, force)], worn };
+        b.crusher.set_gear("Kiwi", vec![own(1, 25, false), own(2, 1, false), own(4, 25, true)]).unwrap();
+        b.crusher.set_gear("Mangue", vec![own(3, 25, false)]).unwrap();
+        let kiwi: &dyn Fn(&str) -> bool = &|name| name == "Kiwi";
+        let board = |b: &Bench, good: u64, at| {
+            let stall = |price, force| Stall { price, effects: vec![(FORCE, force)] };
+            Board::new(&b.crusher, ring, &[stall(10_000, 1), stall(11_000, 1), stall(good, 25), stall(good + 1, 25)], [], None, at)
+        };
+        let prices = |b: &Bench, world, who: &dyn Fn(&str) -> bool, now| {
+            let mut list: Vec<_> = b.crusher.valued(world, who, now).into_iter().map(|(item, f)| (item, f.solid(), f.at)).collect();
+            list.sort();
+            list
+        };
+        let first = board(&b, 40_000, 1000);
+        assert!(b.crusher.note(295, ring, &first, kiwi, 1000).unwrap());
+        assert_eq!(prices(&b, 295, kiwi, 1100), [(ring, Some(9_999), 1000), (ring, Some(39_999), 1000)], "chacun le sien, sans celui qu'il porte");
+        assert!(prices(&b, 1, kiwi, 1100).is_empty(), "un autre serveur");
+        // Les mêmes annonces un peu plus tard : seule la date change.
+        let same = board(&b, 40_000, 1200);
+        assert!(!b.crusher.note(295, ring, &same, kiwi, 1200).unwrap());
+        assert_eq!(prices(&b, 295, kiwi, 1200)[1], (ring, Some(39_999), 1200));
+        let new = board(&b, 45_000, 1300);
+        assert!(b.crusher.note(295, ring, &new, kiwi, 1300).unwrap());
+        b.crusher = Crusher::open(b._dir.path());
+        assert_eq!(prices(&b, 295, kiwi, 1300)[1], (ring, Some(44_999), 1300), "gardé d'une fois à l'autre");
+        assert!(prices(&b, 295, kiwi, 1300 + FORGOTTEN).is_empty(), "trop vieux");
+        // Il ne l'a plus : rien à garder.
+        b.crusher.set_gear("Kiwi", vec![]).unwrap();
+        assert!(b.crusher.note(295, ring, &new, kiwi, 1300).unwrap() && b.crusher.saved.fairs.is_empty());
     }
     #[test]
     fn un_objet_equipe_ensuite_n_est_plus_propose() {

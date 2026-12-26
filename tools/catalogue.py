@@ -68,6 +68,8 @@ crush = {
     "runes": [[e, label(e), effects[e]["effectPowerRate"], [n for pair in sorted(s) for n in pair]] for e, s in sorted(sizes.items())],
     # objet : [effet, minimum, maximum, ...]
     "items": {i: [n for l in broken[i] for n in l] for i in sorted(broken)},
+    # malus de ces effets, poids d'un point : le jeu leur donne un poids négatif, sauf aux pods
+    "malus": sorted([o, abs(effects[o]["effectPowerRate"])] for o in (effects[e]["oppositeId"] for e in sizes) if o and o in effects),
 }
 used |= broken.keys() | runes.keys()
 

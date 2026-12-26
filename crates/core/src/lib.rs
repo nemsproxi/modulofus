@@ -21,6 +21,7 @@ pub mod import;
 pub mod crush;
 pub mod desk;
 pub mod deals;
+pub mod fair;
 pub mod shared;
 pub mod sell;
 pub mod paste;

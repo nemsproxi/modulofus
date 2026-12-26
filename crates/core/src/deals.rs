@@ -2,6 +2,7 @@
 
 use crate::catalog::ItemId;
 use crate::crush::{Coef, Crusher};
+use crate::fair::Rate;
 use crate::prices::World;
 use crate::wire::Stall;
 use crate::workshop::{ItemView, Workshop};
@@ -10,8 +11,6 @@ use std::collections::HashMap;
 
 /// Une annonce lue il y a plus d'une demi-heure a sans doute été vendue.
 const FRESH: i64 = 1800;
-/// Deux jets aussi bons à ce point près se valent.
-const CLOSE: f64 = 0.03;
 /// Gain minimum, en part du prix : en dessous, une seule vente à perte l'efface.
 const MARGIN: f64 = 0.1;
 /// Il faut plusieurs annonces équivalentes : une seule peut être hors de prix.
@@ -61,10 +60,10 @@ impl Market {
             let Some(view) = shop.view_id(*item) else { continue };
             let mut own: Vec<u64> = own.iter().filter(|o| o.0 == *item).map(|o| o.1).collect();
             let mut mine = |price: u64| own.iter().position(|p| *p == price).map(|i| own.swap_remove(i)).is_some();
-            let rated: Vec<(&Stall, f64)> = stalls.iter().filter(|s| !mine(s.price)).filter_map(|s| Some((s, crusher.quality(*item, &s.effects)?))).collect();
-            for (i, (stall, quality)) in rated.iter().enumerate() {
+            let rated: Vec<(&Stall, Rate)> = stalls.iter().filter(|s| !mine(s.price)).filter_map(|s| Some((s, crusher.rate(*item, &s.effects)?))).collect();
+            for (i, (stall, rate)) in rated.iter().enumerate() {
                 // Ce qu'un acheteur devrait payer ailleurs pour un jet au moins équivalent.
-                let rivals = || rated.iter().enumerate().filter(|(j, (_, q))| *j != i && *q >= quality - CLOSE).map(|(_, (s, _))| s.price);
+                let rivals = || rated.iter().enumerate().filter(|(j, (_, r))| *j != i && r.covers(rate)).map(|(_, (s, _))| s.price);
                 let resale = rivals().min().filter(|_| rivals().count() >= RIVALS).map(|p| shop.prefs().after_tax(p.saturating_sub(1)));
                 let runes = crusher.runes(shop, *item, &stall.effects, now);
                 let best = [(resale, Reason::Jets), (runes.map(|r| r.0), Reason::Runes)].into_iter().filter_map(|(v, r)| Some((v?, r))).max_by_key(|(v, _)| *v);
@@ -79,7 +78,7 @@ impl Market {
                     gain: worth - stall.price,
                     reason,
                     coef: runes.map(|r| r.1).filter(|_| reason == Reason::Runes),
-                    quality: (quality * 100.0).round() as u32,
+                    quality: (crusher.quality(*item, &stall.effects).unwrap_or(0.0) * 100.0).round() as u32,
                     jets: crusher.describe(&stall.effects),
                     at: *at,
                 });
@@ -88,6 +87,11 @@ impl Market {
         list.sort_by(|a, b| b.gain.cmp(&a.gain).then_with(|| a.item.name.cmp(&b.item.name)).then(a.price.cmp(&b.price)));
         list.truncate(SHOWN);
         list
+    }
+
+    /// Annonces de cet objet, et quand elles ont été reçues, si c'est il y a moins de `within` secondes.
+    pub fn stalls(&self, world: World, item: ItemId, within: i64, now: i64) -> Option<(&[Stall], i64)> {
+        self.0.get(&(world, item)).filter(|(at, _)| now - at <= within).map(|(at, stalls)| (&stalls[..], *at))
     }
 
     /// Équipements dont les annonces sont suivies.
@@ -153,6 +157,18 @@ mod tests {
         // Une différence de prix qui couvre à peine la taxe non plus.
         market.set(0, ring, vec![stall(5000, 25), stall(5400, 25), stall(5500, 25)], 100);
         assert!(market.deals(&shop, &crusher, &[], 200).is_empty());
+    }
+    #[test]
+    fn un_malus_n_est_pas_un_jet_equivalent() {
+        let (_dir, shop, crusher, ring) = bench();
+        let mut market = Market::default();
+        let bad = |price| Stall { price, effects: vec![(FORCE, 25), (VITA, 25), (157, 20)] };
+        market.set(0, ring, vec![stall(3000, 25), bad(6000), bad(6100)], 100);
+        assert!(market.deals(&shop, &crusher, &[], 200).is_empty());
+        market.set(0, ring, vec![stall(4000, 25), stall(6000, 25), stall(6100, 25)], 100);
+        assert_eq!(market.deals(&shop, &crusher, &[], 200).len(), 1);
+        assert_eq!(market.stalls(0, ring, 60, 160).map(|(list, at)| (list.len(), at)), Some((3, 100)));
+        assert!(market.stalls(0, ring, 60, 161).is_none() && market.stalls(1, ring, 60, 100).is_none());
     }
     #[test]
     fn runes_plus_cheres_que_l_objet_et_annonces_anciennes() {
