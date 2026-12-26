@@ -50,7 +50,7 @@ pub struct View {
     pub hands: Vec<Hand>,
     /// Le plus récent d'abord.
     pub days: Vec<Day>,
-    /// Personnages dont les kamas sont suivis en ce moment.
+    /// Personnages dont le jeu annonce les changements de kamas en ce moment.
     pub heard: BTreeSet<String>,
 }
 
@@ -58,6 +58,8 @@ pub struct Purse {
     path: PathBuf,
     hands: BTreeMap<String, Vec<Point>>,
     heard: BTreeSet<String>,
+    /// Personnages dont un montant est connu depuis le début de l'écoute.
+    seen: BTreeSet<String>,
 }
 
 fn gap(after: u64, before: u64) -> i64 {
@@ -97,7 +99,7 @@ impl Purse {
             });
         }
         hands.retain(|_, points| !points.is_empty());
-        let purse = Self { path, hands, heard: BTreeSet::new() };
+        let purse = Self { path, hands, heard: BTreeSet::new(), seen: BTreeSet::new() };
         if purse.hands.values().map(Vec::len).sum::<usize>() < read {
             // Un échec laisse le fichier entier, relu la prochaine fois.
             let _ = purse.rewrite();
@@ -112,12 +114,18 @@ impl Purse {
         std::fs::rename(draft, &self.path)
     }
 
-    /// Montant annoncé par le jeu. Vrai s'il y a du nouveau. Sans nom, deux personnages se mélangeraient.
+    /// Montant annoncé à chaque changement. Vrai s'il y a du nouveau. Sans nom, deux personnages se mélangeraient.
     pub fn record(&mut self, name: &str, kamas: u64, at: i64) -> Result<bool, String> {
+        let first = !name.is_empty() && self.heard.insert(name.to_string());
+        Ok(self.held(name, kamas, at)? || first)
+    }
+
+    /// Montant vu en passant : il ne dit pas que les prochains changements seront suivis.
+    pub fn held(&mut self, name: &str, kamas: u64, at: i64) -> Result<bool, String> {
         if name.is_empty() {
             return Ok(false);
         }
-        let cut = self.heard.insert(name.to_string());
+        let cut = self.seen.insert(name.to_string());
         let points = self.hands.entry(name.to_string()).or_default();
         if points.last().is_some_and(|p| p.kamas == kamas) {
             return Ok(cut);
@@ -135,6 +143,7 @@ impl Purse {
     /// Plus rien n'est écouté.
     pub fn pause(&mut self) {
         self.heard.clear();
+        self.seen.clear();
     }
 
     /// Un personnage qui n'était pas suivi à cet instant compte à partir de son premier montant.
@@ -223,6 +232,17 @@ mod tests {
         p.pause();
         p.record("Kiwi-Bleu", 91_000, NOON + 500).unwrap();
         assert_eq!(p.since(start).gains[0].1, 1000);
+    }
+    #[test]
+    fn un_montant_vu_en_passant_ne_suit_pas_le_personnage() {
+        let (mut p, _d) = purse();
+        assert!(p.held("Kiwi-Bleu", 1000, NOON).unwrap());
+        let v = p.view(NOON, 0);
+        assert_eq!((v.hands[0].kamas, v.heard.len()), (1000, 0));
+        assert!(p.record("Kiwi-Bleu", 1000, NOON + 5).unwrap(), "suivi à partir de maintenant");
+        assert_eq!(p.view(NOON + 5, 0).heard.len(), 1);
+        p.record("Kiwi-Bleu", 1200, NOON + 9).unwrap();
+        assert_eq!(p.since(NOON + 1).gains, [("Kiwi-Bleu".to_string(), 200)]);
     }
     #[test]
     fn par_personnage_et_par_jour_a_l_heure_du_joueur() {

@@ -8,6 +8,7 @@ use crate::crush::Own;
 use crate::grasp::Pulse;
 use crate::prices::{LOTS, MAX_PRICE};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const PORT: u16 = 5555;
 /// Présent au début de chaque message.
@@ -328,7 +329,10 @@ pub enum Event {
     Averages(Vec<(ItemId, u64)>),
     /// Inventaire du personnage d'un côté, banque et havre-sac de l'autre.
     Stock { bag: HashMap<ItemId, u64>, bank: HashMap<ItemId, u64> },
+    /// Kamas annoncés au moment où ils changent.
     Kamas(u64),
+    /// Kamas écrits dans l'inventaire vu depuis l'HDV : rien ne dit que leurs changements seront reconnus.
+    Held(u64),
     Bought { item: ItemId, quantity: u64, price: u64 },
     /// Lots du joueur dans cet HDV. `place` distingue les HDV entre eux. `tax` en centièmes de pour cent.
     Listings { list: Vec<Listing>, place: u64, tax: u64 },
@@ -372,6 +376,14 @@ fn effect(b: &[u8]) -> Option<(u32, u32)> {
     Some((u32::try_from(e.int(8)?).ok()?, u32::try_from(e.int(2)?).ok()?))
 }
 
+/// Noms de messages appris en jouant. Communs à toutes les connexions : elles sont à la même version du jeu.
+#[derive(Default)]
+pub struct Names {
+    kamas: Option<String>,
+    /// Liste des ventes du joueur, apprise sur une liste non vide.
+    sales: Option<String>,
+}
+
 /// Ce qu'on sait d'une connexion : les demandes n'ont de sens qu'avec leur réponse.
 #[derive(Default)]
 pub struct Talk {
@@ -385,12 +397,9 @@ pub struct Talk {
     /// Achat demandé : offre, quantité, prix.
     buying: Option<(u64, u64, u64)>,
     kamas: Option<u64>,
-    kamas_name: Option<String>,
     own: Vec<u64>,
     /// HDV ouvert.
     place: Option<u64>,
-    /// Nom du message qui liste les ventes du joueur, appris sur une liste non vide.
-    sales_name: Option<String>,
     /// Lots que le joueur vient de reprendre, en attente de la réponse du jeu.
     moved: Vec<u64>,
     /// Objet de chaque exemplaire vu dans l'inventaire, et combien partagent ce numéro.
@@ -399,6 +408,7 @@ pub struct Talk {
     placed: HashMap<u64, i64>,
     /// De quoi savoir si ses messages sont encore compris.
     pub(crate) pulse: Pulse,
+    names: Arc<Mutex<Names>>,
 }
 
 /// Nom du message des kamas dans la version 3.8.4 du jeu. Un autre nom s'apprend au premier achat.
@@ -409,9 +419,16 @@ const SALES_NAME: &str = "csoj";
 const BOUGHT_NOTICE: u64 = 252;
 
 impl Talk {
+    pub fn new(names: Arc<Mutex<Names>>) -> Self {
+        Self { names, ..Self::default() }
+    }
+    fn names(&self) -> MutexGuard<'_, Names> {
+        self.names.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn push(&mut self, segment: &Segment, catalog: &Catalog) -> Vec<Event> {
         if segment.start && !segment.incoming {
-            *self = Self { pulse: Pulse::new(), ..Self::default() };
+            *self = Self { pulse: Pulse::new(), names: self.names.clone(), ..Self::default() };
         }
         let flow = if segment.incoming { &mut self.incoming } else { &mut self.outgoing };
         let messages = flow.push(segment);
@@ -466,7 +483,7 @@ impl Talk {
         let gear = self.learn(&f);
         if let Some((bag, bank, kamas)) = stock(&f) {
             self.kamas = Some(kamas);
-            return vec![Event::Stock { bag, bank }, Event::Gear(gear), Event::Kamas(kamas)];
+            return vec![Event::Stock { bag, bank }, Event::Gear(gear), Event::Held(kamas)];
         }
         // Plusieurs emplacements occupés à la fois : c'est l'inventaire d'un personnage, pas un objet qui change.
         if gear.iter().filter(|o| o.worn).count() >= 3 {
@@ -626,11 +643,11 @@ impl Talk {
                 let place = place.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3));
                 self.place = Some(place);
                 // Sans aucun lot, le même message annonce aussi l'ouverture côté achat : seul son nom les distingue.
-                if list.is_empty() && name != self.sales_name.as_deref().unwrap_or(SALES_NAME) {
+                if list.is_empty() && name != self.names().sales.as_deref().unwrap_or(SALES_NAME) {
                     return None;
                 }
                 if !list.is_empty() {
-                    self.sales_name = Some(name.to_string());
+                    self.names().sales = Some(name.to_string());
                 }
                 self.own = list.iter().map(|l| l.uid).collect();
                 let tax = rules.float(1).filter(|t| (0.0..=20.0).contains(t))?;
@@ -664,10 +681,10 @@ impl Talk {
         let value = f.int(1).filter(|_| f.0.len() == 1)?;
         if let (Some(kamas), Some((_, _, price))) = (self.kamas, self.buying) {
             if kamas.checked_sub(price) == Some(value) {
-                self.kamas_name = Some(name.to_string());
+                self.names().kamas = Some(name.to_string());
             }
         }
-        if name != self.kamas_name.as_deref().unwrap_or(KAMAS_NAME) {
+        if name != self.names().kamas.as_deref().unwrap_or(KAMAS_NAME) {
             return None;
         }
         self.kamas = Some(value);
@@ -875,6 +892,16 @@ mod tests {
         assert!(t.read(true, "crcy", &n(1, 3), &c).is_empty());
     }
     #[test]
+    fn nom_des_kamas_garde_d_une_connexion_a_l_autre() {
+        let c = catalog();
+        let names = Arc::default();
+        let mut t = Talk::new(Arc::clone(&names));
+        t.names().kamas = Some("nouveau".into());
+        t.push(&Segment { local: 1, incoming: false, start: true, seq: 1, data: vec![] }, &c);
+        assert_eq!(t.read(true, "nouveau", &n(1, 7), &c), [Event::Kamas(7)], "le même personnage revient");
+        assert_eq!(Talk::new(names).read(true, "nouveau", &n(1, 8), &c), [Event::Kamas(8)], "un autre arrive");
+    }
+    #[test]
     fn stock_seulement_quand_les_endroits_sont_donnes() {
         let c = catalog();
         let slot = |id, quantity, places: &[(u64, u64)]| {
@@ -884,7 +911,7 @@ mod tests {
         let mut t = Talk::default();
         let full = [slot(IRON, 1471, &[(1400, 2), (71, 1)]), slot(IRON, 2, &[(2, 1)]), n(3, 900)].concat();
         let stock = Event::Stock { bag: HashMap::from([(iron(), 73)]), bank: HashMap::from([(iron(), 1400)]) };
-        assert_eq!(t.read(true, "x", &full, &c), [stock, Event::Gear(vec![]), Event::Kamas(900)]);
+        assert_eq!(t.read(true, "x", &full, &c), [stock, Event::Gear(vec![]), Event::Held(900)]);
         assert!(t.read(true, "x", &[slot(IRON, 5, &[]), n(3, 900)].concat(), &c).is_empty(), "sac ou banque ?");
         assert!(t.read(true, "x", &[slot(IRON, 5, &[(5, 1)]), n(3, 900)].concat(), &c).is_empty(), "sac seul");
     }

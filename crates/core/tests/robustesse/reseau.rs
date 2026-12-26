@@ -88,7 +88,7 @@ fn believable(event: &Event) -> Result<(), String> {
         Event::Listed { new, .. } => lot(new.quantity) && price(new.price) && (0..=SALE_LASTS).contains(&new.left),
         Event::Repriced(list) => list.iter().all(|(_, p)| price(*p)),
         Event::Crushed(list) => list.iter().all(|b| (0.0..=100_000.0).contains(&b.coef)),
-        Event::Stock { .. } | Event::Kamas(_) | Event::Removed(_) | Event::Gear(_) | Event::Worn(_) => true,
+        Event::Stock { .. } | Event::Kamas(_) | Event::Held(_) | Event::Removed(_) | Event::Gear(_) | Event::Worn(_) => true,
     };
     ok.then_some(()).ok_or_else(|| format!("{event:?}"))
 }
@@ -125,7 +125,7 @@ fn toute_la_visite_est_comprise() {
     let name = |e: &Event| format!("{e:?}").split(['(', ' ']).next().unwrap().to_string();
     let names: Vec<String> = events.iter().map(name).collect();
     let expected = [
-        "Kamas", "Worn", "Averages", "Offers", "Average", "Bought", "Kamas", "Offers", "Offers", "Stalls", "Stock", "Gear", "Kamas", "Listings", "Listed", "Repriced", "Removed",
+        "Kamas", "Worn", "Averages", "Offers", "Average", "Bought", "Kamas", "Offers", "Offers", "Stalls", "Stock", "Gear", "Held", "Listings", "Listed", "Repriced", "Removed",
         "Crushed", "Sold",
     ];
     assert_eq!(names, expected);

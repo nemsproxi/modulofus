@@ -12,7 +12,7 @@ use modulofus_core::paste::Sheets;
 use modulofus_core::sell::{Key, Mine, Sheet};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stock::{OnSale, Place, Stocks};
-use modulofus_core::wire::{Event, Segment, Talk, SALE_LASTS};
+use modulofus_core::wire::{Event, Names, Segment, Talk, SALE_LASTS};
 use modulofus_win::{engine::App, net};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::mpsc::RecvTimeoutError;
@@ -166,6 +166,7 @@ pub async fn net_status(net: State<'_, Net>) -> Result<Status, String> {
 }
 
 pub fn watch(handle: AppHandle) {
+    let names = Arc::default();
     thread::spawn(move || loop {
         let app = handle.state::<Arc<App>>().inner().clone();
         let enabled = || app.settings().panels[&ModuleId::Network].enabled;
@@ -197,7 +198,7 @@ pub fn watch(handle: AppHandle) {
                 Err(e) => phase(Phase::Failed, Some(e)),
                 Ok((ear, segments)) => {
                     phase(Phase::Listening, None);
-                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), talks: HashMap::new(), owners: HashMap::new(), followed: HashSet::new(), market: None };
+                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), talks: HashMap::new(), names: Arc::clone(&names), owners: HashMap::new(), followed: HashSet::new(), market: None };
                     let start = Instant::now();
                     loop {
                         match segments.recv_timeout(Duration::from_millis(500)) {
@@ -236,6 +237,7 @@ struct Desk {
     app: Arc<App>,
     /// Une conversation par connexion.
     talks: HashMap<u16, Talk>,
+    names: Arc<Mutex<Names>>,
     /// Programme de chaque connexion. Le personnage, lui, peut changer en cours de route.
     owners: HashMap<u16, u32>,
     /// HDV dont une liste a été vue depuis le début de l'écoute, sans rien manquer ensuite.
@@ -254,7 +256,7 @@ impl Desk {
         let events = {
             let shop = self.handle.state::<Shop>();
             let shop = shop.lock();
-            self.talks.entry(segment.local).or_default().push(segment, &shop.catalog)
+            self.talks.entry(segment.local).or_insert_with(|| Talk::new(Arc::clone(&self.names))).push(segment, &shop.catalog)
         };
         let first = !std::mem::replace(&mut lock(&self.handle.state::<Net>().status).traffic, true);
         self.handle_all(segment.local, events, first);
@@ -372,6 +374,7 @@ impl Desk {
         let tax = shop.lock().prefs().tax;
         let world = self.handle.state::<Sharing>().home(account);
         let now = now();
+        let live = matches!(event, Event::Kamas(_));
         match event {
             Event::Offers { item, offers } => {
                 let back = net.judge(|h| h.missed.clear());
@@ -449,10 +452,13 @@ impl Desk {
                 self.restock()?;
                 Ok(true)
             }
-            Event::Kamas(kamas) => {
+            Event::Kamas(kamas) | Event::Held(kamas) => {
                 let name = if account.is_empty() { "Personnage non suivi" } else { account };
                 let new = lock(&net.status).kamas.insert(name.to_string(), kamas) != Some(kamas);
-                Ok(self.handle.state::<Purses>().lock().record(account, kamas, now)? || new)
+                let purses = self.handle.state::<Purses>();
+                let mut purse = purses.lock();
+                let told = if live { purse.record(account, kamas, now) } else { purse.held(account, kamas, now) };
+                Ok(told? || new)
             }
             Event::Bought { item, quantity, price } => {
                 lock(&net.heard).buyers.insert(account.to_string());
