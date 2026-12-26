@@ -44,6 +44,8 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 
 ## Installer
 
+Pour un ami qui débute, une page suffit : [ModuloFus, pour commencer](docs/pour-un-ami.md).
+
 1. Lance `ModuloFus_…-setup.exe`.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.
 3. Coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Aux lancements suivants, il les reprend tout seul et ne demande que pour un personnage jamais vu. Pour changer : **Fenêtres & souris > Choisir mes fenêtres**.
