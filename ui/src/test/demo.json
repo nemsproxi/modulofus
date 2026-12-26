@@ -3541,6 +3541,22 @@
       "value": 30340
     },
     {
+      "count": 80,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 48691,
+        "id": 18366,
+        "kind": "Poudre",
+        "level": 80,
+        "name": "Sable Fin"
+      },
+      "kind": "almanax",
+      "others": 0,
+      "swing": null,
+      "value": 19980
+    },
+    {
       "count": 600,
       "item": {
         "craftable": false,
@@ -3555,22 +3571,6 @@
       "others": 0,
       "swing": 43,
       "value": 25284
-    },
-    {
-      "count": 80,
-      "item": {
-        "craftable": false,
-        "equipment": false,
-        "icon": 48691,
-        "id": 18366,
-        "kind": "Poudre",
-        "level": 80,
-        "name": "Sable Fin"
-      },
-      "kind": "almanax",
-      "others": 0,
-      "swing": null,
-      "value": 15980
     },
     {
       "count": 3,

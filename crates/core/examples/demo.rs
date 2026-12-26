@@ -221,7 +221,8 @@ fn main() {
         if item != blade {
             other.exact(item, &[(1, Some(900))].into(), None, now - 60).unwrap();
         }
-        other.set_stock(item, count * 2);
+        // Le sable sert aussi à l'offrande.
+        other.set_stock(item, count * 2 + if item == sand { 80 } else { 0 });
     }
     other.set_stock(copper, 600);
     let waiting = [sale(7, blade, 1, 2600, 5 * hour), sale(8, iron, 100, 3900, 5 * hour), sale(9, iron, 100, 3900, 5 * hour), sale(10, scale, 100, 81_000, 27 * day)];
