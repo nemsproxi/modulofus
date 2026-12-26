@@ -172,8 +172,9 @@ pub fn listed(handle: &AppHandle, account: &str, item: ItemId, quantity: u64) {
     let rounds = handle.state::<Rounds>();
     let mut turn = lock(&rounds.0);
     if let Some(Round::Sell(tour)) = &mut turn.round {
-        tour.listed(account, item, quantity);
-        turn.listed = Some((item, Instant::now()));
+        if tour.listed(account, item, quantity) {
+            turn.listed = Some((item, Instant::now()));
+        }
     }
 }
 

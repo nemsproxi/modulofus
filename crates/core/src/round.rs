@@ -272,10 +272,10 @@ impl Selling {
         &self.who
     }
 
-    /// Un lot mis en vente. À dire avant que le stock ne baisse, sinon il compterait deux fois.
-    pub fn listed(&mut self, who: &str, item: ItemId, quantity: u64) {
+    /// Un lot mis en vente. À dire avant que le stock ne baisse, sinon il compterait deux fois. Faux si un autre personnage vend.
+    pub fn listed(&mut self, who: &str, item: ItemId, quantity: u64) -> bool {
         if who != self.who {
-            return;
+            return false;
         }
         // Un autre objet : il en a fini avec celui d'avant.
         if self.list.first().is_some_and(|s| s.started && s.item.id != item) {
@@ -284,6 +284,7 @@ impl Selling {
         if let Some(sale) = self.list.iter_mut().find(|s| s.item.id == item) {
             sale.listed(quantity);
         }
+        true
     }
 
     pub fn skip(&mut self) {
@@ -629,8 +630,8 @@ mod tests {
         let mut sell = Selling::start("Kiwi-Bleu", rows, &b.shop);
         assert_eq!(tour(&sell)[0], ("Fer".into(), 124, vec![(100, 1), (10, 2), (1, 4)], 12_400), "le plus de valeur d'abord");
         assert_eq!(tour(&sell)[1].2, [(10, 3)]);
-        sell.listed("Prune", iron, 100);
-        sell.listed("Kiwi-Bleu", iron, 100);
+        assert!(!sell.listed("Prune", iron, 100), "le prix de Prune sert encore");
+        assert!(sell.listed("Kiwi-Bleu", iron, 100));
         sell.settle(|_, i| if i == iron { 124 } else { 30 });
         assert_eq!(tour(&sell)[0], ("Fer".into(), 24, vec![(10, 2), (1, 4)], 2400));
         sell.settle(|_, i| if i == iron { 24 } else { 30 });
