@@ -40,13 +40,13 @@
   {let own = $derived(resale(c))}
   {let held = $derived(hold(c))}
   {#if price !== null}
-    <button class={['last', { held }]} title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
+    <button class={['last', { held: held || unsure }]} title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
       <span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small></span><Icon name={held?.icon ?? 'copy'} /><b class="num">{kamas(price)}</b></button>
   {:else}<div class="last no"><span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small><small class="warn">Rien de copié. {whyNot(c)}</small></span></div>{/if}
-  {#if c.fair?.price}<button class="btn wide" title={`${rivals(c.fair)}. Copier ce prix`} onclick={() => copy(String(c.fair!.price))}><Icon name="copy" />Jets égaux<b class="num">{kamas(c.fair.price)}</b></button>
-  {:else if doubtful(c)}<p class="verdict warn"><Icon name="alert" />{doubtful(c)}</p>{/if}
-  {#if own}<p class="verdict" title={own.long}>{own.short}</p>{/if}
-  {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
+  <div class="verdict">{#if c.fair?.price}<button class="btn wide" title={`${rivals(c.fair)}. Copier ce prix`} onclick={() => copy(String(c.fair!.price))}><Icon name="copy" />Jets égaux<b class="num">{kamas(c.fair.price)}</b></button>
+    {:else if doubtful(c)}<Icon name="alert" /><span class="warn grow" title={own?.long}>{doubtful(c)}</span>
+    {:else if own}<span class="grow" title={own.long}>{own.short}</span>{/if}
+    {#if slow(c.demand)}<span class="tag soft" title={sells(c.demand)}>{slow(c.demand)}</span>{/if}</div>
 {/snippet}
 
 {#snippet report()}<button class="report" title="À envoyer quand un prix n'est pas copié" onclick={journal}>Copier le journal</button>{/snippet}
@@ -67,8 +67,8 @@
       {#snippet children(c)}
         {let price = $derived(priceOf(c))}
         {#if price !== null}
-          <button class="row go two text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow"><span class="cut">{c.name} <span class="mut">×{kamas(c.lot!)}</span></span>{#if doubtful(c)}<span class="warn cut">{doubtful(c)}</span>{:else if resale(c)}<span class="mut cut" title={resale(c)!.long}>{resale(c)!.short}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
-        {:else}<div class="row two text"><span class="grow"><span class="cut">{c.name}{#if c.lot}{' '}<span class="mut">×{kamas(c.lot)}</span>{/if}</span><span class="warn cut" title="Rien n'a été copié">{whyNot(c)}</span></span><span class="mut">rien</span></div>{/if}
+          <button class="row go two text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow"><span class="top"><span class="cut">{c.name}</span>{' '}<span class="mut">×{kamas(c.lot!)}</span></span>{#if doubtful(c)}<span class="warn cut">{doubtful(c)}</span>{:else if resale(c)}<span class="mut cut" title={resale(c)!.long}>{resale(c)!.short}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
+        {:else}<div class="row two text"><span class="grow"><span class="top"><span class="cut">{c.name}</span>{#if c.lot}{' '}<span class="mut">×{kamas(c.lot)}</span>{/if}</span><span class="warn cut" title="Rien n'a été copié">{whyNot(c)}</span></span><span class="mut">rien</span></div>{/if}
       {/snippet}
     </Few>
   {/if}
@@ -83,7 +83,7 @@
 <style>
   .report { margin-top: 6px; color: var(--mut); text-decoration: underline; text-underline-offset: 3px; }
   .report:hover { color: var(--ink); }
-  .last { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 10px 12px; line-height: 1.3; background: var(--h); color: var(--hink); font-weight: 600; animation: arrive .2s ease-out; }
+  .last { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 0; padding: 10px 12px; line-height: 1.3; background: var(--h); color: var(--hink); font-weight: 600; animation: arrive .2s ease-out; }
   .last:hover { filter: brightness(1.08); }
   .last b { font-size: 22px; font-weight: 600; }
   .last small { display: block; font-size: 13px; font-weight: 400; }
@@ -92,6 +92,12 @@
   :is(.no, .held) { background: var(--field); color: var(--ink); filter: none; }
   .held:hover { background: var(--lift); filter: none; }
   .text b { font-size: 16px; font-weight: 600; }
-  .verdict { display: flex; align-items: center; gap: 6px; margin: -2px 2px 8px; }
+  /* Toujours la même hauteur : ce qui suit ne bouge pas d'un objet à l'autre. */
+  .verdict { display: flex; align-items: center; gap: 6px; min-height: 38px; }
+  .verdict + h3 { margin-top: 4px; }
+  .verdict > :global(.ic) { color: var(--warn); }
+  .verdict .btn { flex: 1; margin: 0; }
+  .top { display: flex; gap: 6px; }
+  .top .mut { flex: none; }
   .verdict :global(.ic) { width: 17px; height: 17px; }
 </style>

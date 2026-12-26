@@ -73,7 +73,7 @@ test('ventes : les jets d’un équipement disent leur prix, ceux du personnage 
   equipment.item.equipment = true
   round = { kind: 'sell', who: 'Prune', legs: [equipment, leg(1, 'Fer')] }
   render(StockModule, { state: sample() })
-  await vi.waitFor(() => expect(plain(screen.getByTestId('round'))).toMatch(/Prune ?Gelano ?Jets égaux : 45 000, vu il y a 2 h/))
+  await vi.waitFor(() => expect(plain(screen.getByTestId('round'))).toMatch(/Prune ?Gelano ?Jets égaux : 45 000 ?×/))
   expect(invoke).toHaveBeenCalledWith('gear_worth', { id: 7, who: 'Prune' })
   await user.click(screen.getByRole('button', { name: 'Passer' }))
   await vi.waitFor(() => expect(plain(screen.getByTestId('round'))).toContain('Fer'))

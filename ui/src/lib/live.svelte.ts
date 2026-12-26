@@ -43,6 +43,19 @@ export function clock() {
   return { get now() { return now }, set: () => { now = Date.now() / 1000 } }
 }
 
+/** `on` : la souris est dans la fenêtre. Rien ne doit alors y arriver ni en partir de soi-même : un clic tomberait à côté. */
+export function mouse() {
+  let on = $state(false)
+  onMount(() => {
+    const root = document.documentElement
+    const [enter, leave] = [() => { on = true }, () => { on = false }]
+    root.addEventListener('pointerover', enter)
+    root.addEventListener('pointerleave', leave)
+    return () => { root.removeEventListener('pointerover', enter); root.removeEventListener('pointerleave', leave) }
+  })
+  return { get on() { return on && !asleep() } }
+}
+
 /** Un objet vient d'être reconnu dans Dofus. */
 export function onSeen(show: (item: number) => void) {
   onMount(() => {

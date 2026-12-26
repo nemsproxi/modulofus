@@ -4,7 +4,7 @@
   import type { Ask, Fortune } from '../workshop'
   import { brief, kamas, signed } from './format'
   import { place, since } from './fortune'
-  import Icon from './Icon.svelte'
+  import { mouse } from './live.svelte'
 
   let { fortune: f }: { fortune: Fortune } = $props()
   const about = (rough: boolean) => (rough ? '≈ ' : '')
@@ -24,9 +24,18 @@
   }
   /** Déjà répondu : ces questions ne reviennent pas en attendant la mise à jour. */
   let answered = $state.raw<number[]>([])
-  let ask = $derived(f.asks.find((a) => !answered.includes(a.n)))
+  const here = mouse()
+  // Sous la souris, la question et la ligne de la banque attendent pour venir ou partir : rien ne bouge.
+  // svelte-ignore state_referenced_locally
+  let asks = $state.raw(f.asks)
+  // svelte-ignore state_referenced_locally
+  let bank = $state(f.vault > 0)
+  $effect.pre(() => { if (!here.on) [asks, bank] = [f.asks, f.vault > 0] })
+  let ask = $derived(asks.find((a) => !answered.includes(a.n)))
   /** Fait à l'instant : quelques secondes pour revenir en arrière. */
-  let done = $state.raw<{ said: string; back: () => void } | null>(null)
+  let done = $state.raw<{ said: string; back: () => void; /** À la place de la ligne de la banque. */ bank: boolean } | null>(null)
+  let late = $state(false)
+  $effect(() => { if (late && !here.on) done = null })
   /** Le second clic d'un double clic ne touche à rien de ce qui vient d'apparaître. */
   let still = $state(false)
   let row = $state<HTMLElement>()
@@ -34,10 +43,10 @@
   let soon: ReturnType<typeof setTimeout> | undefined
   let calm: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => { clearTimeout(soon); clearTimeout(calm) })
-  function told(said: string, back: () => void) {
-    done = { said, back }
+  function told(said: string, bank: boolean, back: () => void) {
+    ;[done, late] = [{ said, back, bank }, false]
     clearTimeout(soon)
-    soon = setTimeout(() => (done = null), 10_000)
+    soon = setTimeout(() => (late = true), 10_000)
     still = true
     clearTimeout(calm)
     calm = setTimeout(() => (still = false), 700)
@@ -46,14 +55,14 @@
     tall = row?.offsetHeight ?? 0
     answered = [...answered, n]
     void backend.invoke('vault_settle', { n, banked })
-    told(`${kamas(amount)} ${banked ? 'en banque' : 'dépensés'}`, () => {
+    told(`${kamas(amount)} ${banked ? 'en banque' : 'dépensés'}`, false, () => {
       void backend.invoke('vault_settle', { n, banked: null })
       answered = answered.filter((a) => a !== n)
     })
   }
   function empty() {
     void backend.invoke('vault_empty')
-    told('Banque remise à zéro', () => void backend.invoke('vault_refill'))
+    told('Banque remise à zéro', true, () => void backend.invoke('vault_refill'))
   }
   function follow(e: PointerEvent) {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -80,15 +89,21 @@
 <div class="tiles">
   {#each [['Kamas', f.kamas], ['Stock', f.stock], ['En vente', f.sale]] as const as [name, n] (name)}<div title={kamas(n)}><span>{name}</span><b>{brief(n)}</b></div>{/each}
 </div>
-{#if ask}<p class="vault" bind:this={row}><span class="grow" title="Sortis de son sac. Le jeu ne dit pas où.">{ask.name}, {when(ask.at)} : <b class="num">{kamas(ask.amount)}</b> en banque ?</span>
-  <button class="x" title="Oui, en banque" aria-label="Oui, en banque" disabled={still} onclick={() => settle(ask, true)}><Icon name="check" /></button><button class="x" title="Non, dépensés" aria-label="Non, dépensés" disabled={still} onclick={() => settle(ask, false)}><Icon name="close" /></button></p>{/if}
+{#if ask}<div class="ask" bind:this={row}><span class="grow" title="Sortis de son sac. Le jeu ne dit pas où."><span class="mut cut">{ask.name}, {when(ask.at)}</span><span class="cut"><b class="num">{kamas(ask.amount)}</b> en banque ?</span></span>
+  <button class="btn" title="En banque" aria-label="Oui, en banque" disabled={still} onclick={() => settle(ask, true)}>Oui</button><button class="btn" title="Dépensés" aria-label="Non, dépensés" disabled={still} onclick={() => settle(ask, false)}>Non</button></div>{/if}
+{#snippet undo()}<span>{done!.said}{#if !late}{' '}<button class="small-link" disabled={still} onclick={() => { done!.back(); done = null }}>Annuler</button>{/if}</span>{/snippet}
 <!-- À la même place et de la même hauteur que la question : rien ne vient sous la souris. -->
-{#if done}<p class="vault mut" style:min-height={`${tall}px`} role="status"><span>{done.said} <button class="small-link" disabled={still} onclick={() => { done!.back(); done = null }}>Annuler</button></span></p>{/if}
-{#if f.vault}<p class="vault mut"><span title={`≈ ${kamas(f.vault)}`}>Kamas en banque : <b class="num">≈ {brief(f.vault)}</b> <button class="small-link" disabled={still} onclick={empty}>J'ai tout retiré</button></span></p>{/if}
+{#if done && !done.bank && !ask}<p class="vault mut" style:min-height={`${tall}px`} role="status">{@render undo()}</p>{/if}
+<!-- Une autre question a déjà pris la place : la ligne de la banque cède la sienne. -->
+{#if done && (done.bank || ask)}<p class="vault mut" role="status">{@render undo()}</p>
+{:else if bank}<p class="vault mut"><span title={`≈ ${kamas(f.vault)}`}>Kamas en banque : <b class="num">≈ {brief(f.vault)}</b> <button class="small-link" disabled={still} onclick={empty}>J'ai tout retiré</button></span></p>{/if}
 
 <style>
   p { margin: 0; }
-  .vault { display: flex; align-items: center; justify-content: space-between; }
+  .vault { display: flex; align-items: center; min-height: 24px; }
+  .ask { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 6px 0 10px; background: var(--field); line-height: 1.3; }
+  .ask b { font-size: 16px; font-weight: 600; }
+  .ask .btn { flex: none; min-height: 32px; padding: 4px 12px; }
   .big { font-size: 26px; font-weight: 600; line-height: 1.2; }
   .gains { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 2px 0 6px; }
   .gains b { font-weight: 600; }

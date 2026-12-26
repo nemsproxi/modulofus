@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import LootModule from '../lib/LootModule.svelte'
+import FortuneView from '../lib/FortuneView.svelte'
 import SessionModule from '../lib/SessionModule.svelte'
 import { place, since } from '../lib/fortune'
 import type { Fortune, Purse } from '../workshop'
@@ -144,18 +145,18 @@ test('kamas sortis d’un sac : une question à la fois, et une réponse se déf
       asks: [{ n: 9, name: 'Prune', at: at(26, 21), amount: 5_000_000 }, { n: 4, name: 'Kiwi-Bleu', at: at(25, 8), amount: 300_000 }] }
     render(SessionModule, { state })
     await vi.advanceTimersByTimeAsync(1)
-    expect(plain(document.body)).toContain('Prune, 21 h 05 : 5 000 000 en banque ?')
+    expect(plain(document.body)).toContain('Prune, 21 h 055 000 000 en banque ?')
     expect(plain(document.body), 'une seule').not.toContain('300 000 en banque ?')
     await user.dblClick(screen.getByRole('button', { name: 'Non, dépensés' }))
     const sent = () => invoke.mock.calls.filter(([c]) => c.startsWith('vault')).map(([c, a]) => [c, a])
     expect(sent(), 'le second clic ne répond à rien').toEqual([['vault_settle', { n: 9, banked: false }]])
-    expect(plain(document.body)).toMatch(/Kiwi-Bleu, 25 déc\., 8 h 05 : 300 000 en banque \?.*5 000 000 dépensés Annuler/)
-    await user.click(screen.getByRole('button', { name: "J'ai tout retiré" }))
-    expect(sent(), 'ni ne vide la banque').toHaveLength(1)
+    expect(plain(document.body)).toMatch(/Kiwi-Bleu, 25 déc\., 8 h 05300 000 en banque \?.*5 000 000 dépensés Annuler/)
+    expect(screen.queryByRole('button', { name: "J'ai tout retiré" }), 'à la place de la banque, sans rien pousser').toBeNull()
+    expect(screen.getByRole('button', { name: 'Annuler' }), 'ni ne la défait').toBeDisabled()
     await vi.advanceTimersByTimeAsync(800)
     await user.click(screen.getByRole('button', { name: 'Annuler' }))
     expect(sent().at(-1)).toEqual(['vault_settle', { n: 9, banked: null }])
-    expect(plain(document.body)).toContain('Prune, 21 h 05 : 5 000 000 en banque ?')
+    expect(plain(document.body)).toContain('Prune, 21 h 055 000 000 en banque ?')
     await vi.advanceTimersByTimeAsync(800)
     await user.click(screen.getByRole('button', { name: 'Oui, en banque' }))
     await vi.advanceTimersByTimeAsync(800)
@@ -164,7 +165,22 @@ test('kamas sortis d’un sac : une question à la fois, et une réponse se déf
     expect(screen.queryByRole('button', { name: 'Oui, en banque' })).toBeNull()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull()
+    expect(plain(document.body), 'sous la souris, rien ne remonte').toContain('300 000 en banque')
+    await fireEvent.pointerLeave(document.documentElement)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(plain(document.body)).not.toContain('300 000 en banque')
   } finally { vi.useRealTimers() }
+})
+test('une question n’arrive pas sous la souris : elle attend qu’elle sorte', async () => {
+  const base = { total: 5, kamas: 5, stock: 0, sale: 0, vault: 0, rough: true, curve: [{ at: 1, total: 5, rough: true }], gains: [], asks: [] as Fortune['asks'] }
+  const { rerender } = render(FortuneView, { fortune: base })
+  await fireEvent.pointerOver(document.body)
+  const more = { ...base, vault: 600_000, asks: [{ n: 9, name: 'Prune', at: 1, amount: 5_000_000 }] }
+  await rerender({ fortune: more })
+  expect(plain(document.body)).not.toMatch(/en banque/)
+  await fireEvent.pointerLeave(document.documentElement)
+  expect(screen.getByRole('button', { name: 'Oui, en banque' })).toBeInTheDocument()
+  expect(plain(document.body)).toContain('Kamas en banque : ≈ 600 000')
 })
 test('courbe : à l’échelle du temps, les jours sans relevé se voient', () => {
   const day = 86_400

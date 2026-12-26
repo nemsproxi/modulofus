@@ -28,8 +28,8 @@
 <section aria-label="Tournée">
   {#key now.item.id}<div class="now" data-testid="round" role="status">
     <ItemPic icon={now.item.icon} size={48} />
-    <span class="grow">{#if round.who}<span class="who">{round.who}</span>{/if}<b class="name"><CopyName name={now.item.name} /></b>
-      {#if round.kind === 'check'}<span class="was">{now.total === null ? 'Prix inconnu' : `Avant : ${worth(now)}`}</span>{:else if jets(fair)}<span class="was">Jets égaux : {jets(fair)}</span>{/if}</span>
+    <span class="grow">{#if round.who}<span class="who cut">{round.who}</span>{/if}<b class="name cut" title={now.item.name}><CopyName name={now.item.name} /></b>
+      {#if round.kind === 'check'}<span class="was">{now.total === null ? 'Prix inconnu' : `Avant : ${worth(now)}`}</span>{:else if jets(fair)}<span class="was cut" title={jets(fair)}>Jets égaux : {jets(fair).split(', vu ')[0]}</span>{/if}</span>
     {#if now.quantity}<b class="num">×{kamas(now.quantity)}</b>{/if}
     {#if now.lots.length}<span class="lots">{#each now.lots as lot (lot.size)}<span class="lot"><b>{take(now, lot)}</b>{#if lot.price !== null}<span class="num">{now.estimated ? '≈ ' : ''}{kamas(lot.price)}</span>{/if}</span>{/each}</span>{/if}
   </div>{/key}
@@ -50,13 +50,14 @@
 
 <style>
   .now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 4px -12px 0; padding: 12px; background: var(--h); color: var(--hink); animation: arrive .18s ease-out; }
-  .grow { line-height: 1.2; }
+  /* « Passer » reste sous la souris d'un objet à l'autre. */
+  .grow { display: grid; align-content: center; min-height: 62px; line-height: 1.2; }
   .who { display: block; font-size: 13px; }
   .was { display: block; margin-top: 2px; font-size: 15px; font-variant-numeric: tabular-nums; }
   .now b { font-size: 22px; font-weight: 700; }
   .now .name { font-size: 18px; }
   .now :global(.pic) { color: inherit; }
-  .now :global(.copy) { text-decoration-color: currentColor; }
+  .now :global(.copy) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-decoration-color: currentColor; }
   .now :global(.copy:hover) { color: inherit; text-decoration-style: solid; }
   .lots { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; }
   .lot { flex: 1 1 auto; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 10px; background: var(--hink); color: var(--h); }

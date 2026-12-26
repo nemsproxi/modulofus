@@ -83,14 +83,13 @@
       <div class="fields one"><label>Kamas maintenant<input inputmode="decimal" autocomplete="off" aria-label="Kamas maintenant" bind:value={amount} /></label></div>
       <button class="btn main">Terminer</button>
     {:else}
-      <h3>Nouvelle session</h3>
+      <div class="head"><h3>Nouvelle session</h3>{#if auto}<button type="button" class="small-link" onclick={() => (typing = true)}>Taper mes kamas</button>{/if}</div>
       <div class={['start', { auto }]}>
         <input autocomplete="off" aria-label="Activité" placeholder={auto ? 'Donjons, récolte…' : 'Activité'} maxlength="200" bind:value={text} />
         {#if !auto}<input inputmode="decimal" autocomplete="off" aria-label="Kamas au départ" placeholder="Kamas au départ" bind:value={amount} />{/if}
         <button class="btn main"><Icon name="play" />Démarrer</button>
       </div>
-      {#if auto}<button type="button" class="small-link" onclick={() => (typing = true)}>Taper mes kamas</button>
-      {:else if !app.settings.panels.network.enabled}<ListenHelp state={app} />{/if}
+      {#if !auto && !app.settings.panels.network.enabled}<ListenHelp state={app} />{/if}
     {/if}
   </form>
   {#if error}<p class="warn" role="alert">{error}</p>{/if}

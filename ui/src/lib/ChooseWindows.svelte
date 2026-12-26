@@ -13,7 +13,7 @@
   {#each app.candidates as c (c.id)}
     <label class="row">
       <input type="checkbox" checked={checked(c.id, c.suggested)} onchange={(e) => (changed[c.id] = e.currentTarget.checked)} />
-      <span class="grow text"><b>{c.name ?? 'Écran de connexion'}</b><br /><span class="mut">{c.title}</span></span>
+      <span class="grow text"><b class="cut">{c.name ?? 'Écran de connexion'}</b><span class="mut cut" title={c.title}>{c.title}</span></span>
     </label>
   {/each}
 {:else}

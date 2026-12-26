@@ -184,12 +184,12 @@ test('un équipement : ses jets à regarder, sur le dernier et sur ceux d’avan
 test('un lot qui part mal d’habitude est dit, un lot inconnu non', async () => {
   recent = [line({ lot: 100, demand: { lot: 100, sold: 1, unsold: 2, waiting: 1, half: null, verdict: 'slow' } })]
   const { unmount } = show()
-  expect(await screen.findByTitle('Se vend mal par 100 : 1 vendu, 3 invendus')).toHaveTextContent("D'habitude, part mal")
+  expect(await screen.findByTitle('Se vend mal par 100 : 1 vendu, 3 invendus')).toHaveTextContent('part mal')
   unmount()
   recent = [line({ demand: { lot: 1, sold: 2, unsold: 0, waiting: 0, half: null, verdict: 'unsure' } })]
   show()
   await screen.findByRole('button', { name: /Bave de Mol Usk/ })
-  expect(plain()).not.toContain("D'habitude")
+  expect(plain()).not.toContain('part mal')
 })
 test('près de la souris, le conseil tient en deux lignes avec la quantité', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 100, standing: behind({}) }) })
