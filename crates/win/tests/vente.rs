@@ -6,8 +6,9 @@ mod common;
 
 use common::*;
 use modulofus_core::catalog::{Catalog, Item};
+use modulofus_core::figures::Figures;
 use modulofus_core::screen::{Image, Line, Word};
-use modulofus_core::sell::{self, Area, Chosen};
+use modulofus_core::sell::{self, Area, Chosen, Shown};
 use modulofus_win::game;
 use modulofus_win::reader::{self, Reader};
 use std::io::Write;
@@ -34,8 +35,8 @@ const INTERFACES: [f32; 2] = [0.9, 1.05];
 /// Sur les vrais écrans relevés, tout est lu. En dessous de cette part, ce n'est plus une police un peu différente : la lecture
 /// est cassée. Première mesure sur un vrai Windows : 98 %.
 const FLOOR: usize = 90;
-/// Par réglage : le tout tient en moins d'une minute, même sur une machine lente.
-const BUDGET: Duration = Duration::from_secs(8);
+/// Par réglage : le tout tient en un peu plus d'une minute, même sur une machine lente.
+const BUDGET: Duration = Duration::from_secs(12);
 
 /// Écrit même si le test réussit : seuls `print!` et `eprint!` sont retenus par cargo.
 macro_rules! say {
@@ -173,8 +174,11 @@ impl Pen {
         self.write(&price(case.average), 29.0, 340.0, 10.8, LIGHT);
         let wide = self.text(&price(case.average), 0.0, 0.0, 10.8, 0, false);
         self.kama(29.0 + wide + 7.0, 340.0);
-        self.fill(28.0, 361.0, 104.0, 36.0, 0x30_30_90);
-        self.write("RETIRER", 51.0, 375.0, 9.0, LIGHT);
+        // Déjà en vente, l'objet a forcément une ligne dans le tableau.
+        if case.offers.iter().any(|o| o.0 == case.lot) {
+            self.fill(28.0, 361.0, 104.0, 36.0, 0x30_30_90);
+            self.write("RETIRER", 51.0, 375.0, 9.0, LIGHT);
+        }
         self.fill(142.0, 361.0, 104.0, 36.0, 0x30_80_50);
         self.write("MODIFIER", 162.0, 375.0, 9.0, LIGHT);
         self.write("ACTUELLEMENT EN VENTE", 29.0, 422.0, 9.8, SOFT);
@@ -317,10 +321,22 @@ fn search(reader: &Reader, shot: &Image) -> Option<Area> {
     sell::chosen_area(&reader.read(shot, (0.0, 0.0, shot.w as f32, shot.h as f32), scale))
 }
 
-/// Tableau « Actuellement en vente », comme `Desk::table`.
-fn table(reader: &Reader, shot: &Image, area: Area) -> (Vec<(u32, u64)>, Option<u64>) {
-    let all = sell::table(shot, &mut Default::default(), |scale| reader.read(shot, area, scale));
-    (all.prices(), all.average)
+/// Tableau « Actuellement en vente », comme `Desk::table`. `figures` : gardés d'un objet à l'autre, comme dans l'appli.
+fn table(reader: &Reader, shot: &Image, area: Area, figures: &mut Figures) -> Shown {
+    sell::table(shot, figures, |scale| reader.read(shot, area, scale))
+}
+
+/// Nombres faux : une ligne ou un prix moyen qui ne sont pas à l'écran, ou « personne n'en vend » alors que si.
+fn lies(shown: &Shown, case: &Case) -> usize {
+    let rows = shown.prices().iter().filter(|row| !case.offers.contains(row)).count();
+    let gone = LOTS.iter().filter(|lot| shown.lacks(**lot) && case.offers.iter().any(|o| o.0 == **lot)).count();
+    rows + gone + usize::from(shown.average.is_some_and(|a| a != case.average))
+}
+
+/// Ce que Windows perd le plus souvent : le premier groupe d'un nombre, quand il n'a qu'un ou deux chiffres.
+fn headless(words: &[Line]) -> Vec<Line> {
+    let number = |l: &Line| l.len() > 1 && l.iter().all(|w| w.text.chars().all(|c| c.is_ascii_digit()));
+    words.iter().map(|l| if number(l) && l[0].text.len() < 3 { l[1..].to_vec() } else { l.clone() }).collect()
 }
 
 fn seen(lot: Option<u32>) -> String {
@@ -339,9 +355,10 @@ fn reconnait_l_onglet_vente_dessine() {
     let _g = start();
     let catalog = Catalog::embedded();
     let cases = cases(&catalog);
-    say!("texte parfait : fenêtre | interface | lettre | quantités mesurées au dessin");
+    say!("texte parfait : fenêtre | interface | lettre | quantités mesurées au dessin | tableaux complétés au dessin sans le début des nombres");
     for setup in Setup::all() {
         let (mut good, mut wrong, mut letter, mut size) = ([0; LOTS.len()], 0, 0.0, (0, 0));
+        let (mut figures, mut full) = (Figures::default(), 0);
         for (turn, case) in cases.iter().enumerate() {
             // Une fenêtre tout juste ouverte perd parfois son dessin entre les deux photos : tout est redessiné.
             let both = (0..6).find_map(|_| {
@@ -374,12 +391,18 @@ fn reconnait_l_onglet_vente_dessine() {
                     line.retain(|w| w.x != last);
                 }
             }
+            // Le début des nombres se perd toujours, puis tout se lit une fois : les chiffres s'apprennent d'objet en objet.
+            for (n, words) in [headless(&words), words.clone()].into_iter().enumerate() {
+                let all = sell::table(&shot, &mut figures, |_| words.clone());
+                assert_eq!(lies(&all, case), 0, "{} : {:?} moyen {:?} pour {:?} moyen {}", case.item.name, all.prices(), all.average, case.offers, case.average);
+                full += usize::from(n == 0 && (all.prices(), all.average) == (case.offers.clone(), Some(case.average)));
+            }
             let part = read(&cut);
             assert!(part.prices().iter().all(|row| case.offers.contains(row)), "{} : {:?} pour {:?}", case.item.name, part.prices(), case.offers);
             assert!(part.average.is_none_or(|a| a == case.average), "{} : moyen {:?} pour {}", case.item.name, part.average, case.average);
         }
         let parts: Vec<String> = LOTS.iter().zip(good).map(|(lot, n)| format!("×{lot} {n} sur {}", cases.iter().filter(|c| c.lot == *lot).count())).collect();
-        say!("{}x{} | {:.0} % | {letter:.1} | {}, {wrong} fausses | {} % de la fenêtre photographiés", setup.size.0, setup.size.1, 100.0 * setup.interface, parts.join(", "), size.0 * 100 / size.1);
+        say!("{}x{} | {:.0} % | {letter:.1} | {}, {wrong} fausses | {} sur {} | {} % de la fenêtre photographiés", setup.size.0, setup.size.1, 100.0 * setup.interface, parts.join(", "), full, cases.len(), size.0 * 100 / size.1);
     }
 }
 
@@ -397,11 +420,14 @@ fn lit_l_onglet_vente() {
     // Essais, noms, quantités, quantités fausses.
     let mut total = [0; 4];
     let mut false_prices = 0;
-    say!("fenêtre | interface | lettre | noms | quantités | noms avec les offres du jeu | tableaux | temps par objet");
+    // Pour le lot choisi : prix trouvé, attendu, « personne n'en vend » affirmé, attendu.
+    let mut asked = [0; 4];
+    say!("fenêtre | interface | lettre | noms | quantités | noms avec les offres du jeu | tableaux, un objet sur trois comme avant | tous les tableaux | prix du lot choisi | personne n'en vend | temps par objet | temps par tableau");
     for (n, setup) in Setup::all().enumerate() {
         let started = Instant::now();
         let (mut area, mut letter, mut spent) = (None, 0.0, Duration::ZERO);
-        let ([mut done, mut names, mut lots, mut wrong, mut told], mut tables) = ([0; 5], [0; 2]);
+        let ([mut done, mut names, mut lots, mut wrong, mut told], mut tables, mut every, mut want) = ([0; 5], [0; 2], [0; 2], [0; 4]);
+        let (mut figures, mut slow) = (Figures::default(), Duration::ZERO);
         // Chaque réglage commence par d'autres objets : une machine lente ne laisse pas toujours les mêmes de côté.
         for turn in (0..cases.len()).take_while(|_| started.elapsed() < BUDGET) {
             let case = &cases[(turn + 7 * n) % cases.len()];
@@ -445,18 +471,29 @@ fn lit_l_onglet_vente() {
                 let item = found.sight.and_then(|s| catalog.item(s.item)).map_or("aucun".into(), |i| format!("{} niv. {}", i.name, i.level));
                 misses.push(format!("{} niv. {} ×{} | {}x{} à {:.0} % | objet : {item} | lu : {:?} | quantité : {}, lue {}{}, dessinée {}", case.item.name, case.item.level, case.lot, setup.size.0, setup.size.1, 100.0 * setup.interface, found.texts, seen(lot), seen(found.lot), if found.cut { " coupée" } else { "" }, seen(found.drawn)));
             }
-            // Trois lectures de plus : un objet sur trois suffit.
-            if let Some(place) = found.table.filter(|_| turn % 3 == 0) {
-                let read = table(&reader, &shot, place);
-                let right = read == (case.offers.clone(), Some(case.average));
-                false_prices += read.0.iter().filter(|row| !case.offers.contains(row)).count() + usize::from(read.1.is_some_and(|a| a != case.average));
-                tables = [tables[0] + 1, tables[1] + usize::from(right)];
+            if let Some(place) = found.table {
+                let clock = Instant::now();
+                let read = table(&reader, &shot, place, &mut figures);
+                slow += clock.elapsed();
+                let right = (read.prices(), read.average) == (case.offers.clone(), Some(case.average));
+                false_prices += lies(&read, case);
+                every = [every[0] + 1, every[1] + usize::from(right)];
+                if turn % 3 == 0 {
+                    tables = [tables[0] + 1, tables[1] + usize::from(right)];
+                }
+                let row = case.offers.iter().find(|o| o.0 == case.lot);
+                let hits = [row.is_some_and(|r| read.prices().contains(r)), row.is_some(), row.is_none() && read.lacks(case.lot), row.is_none()];
+                want.iter_mut().zip(hits).for_each(|(n, hit)| *n += usize::from(hit));
                 if !right {
-                    misses.push(format!("tableau de {} | {}x{} à {:.0} % | attendu {:?} moyen {} | lu {:?} moyen {:?}", case.item.name, setup.size.0, setup.size.1, 100.0 * setup.interface, case.offers, case.average, read.0, read.1));
+                    // Ces lectures ne servent qu'à savoir si en faire d'autres vaudrait la peine.
+                    let more: Vec<_> = [2.2, 3.7, 1.8].into_iter().filter_map(|scale| sell::shown(&reader.read(&shot, place, scale))).flat_map(|s| s.hints).map(|h| (h.1, h.2)).collect();
+                    let hints: Vec<_> = read.hints.iter().map(|h| (h.1, h.2)).collect();
+                    misses.push(format!("tableau de {} | {}x{} à {:.0} % | attendu {:?} moyen {} | lu {:?} moyen {:?} | {} lignes dessinées, chiffres {} | aperçu {hints:?} | trois lectures de plus {more:?}", case.item.name, setup.size.0, setup.size.1, 100.0 * setup.interface, case.offers, case.average, read.prices(), read.average, read.rows.map_or("?".into(), |n| n.to_string()), if figures.ready() { "connus" } else { "à apprendre" }));
                 }
             }
         }
-        say!("{}x{} | {:.0} % | {letter:.1} | {names} sur {done} | {lots} sur {done}, {wrong} fausses | {told} sur {done} | {} sur {} | {} ms", setup.size.0, setup.size.1, 100.0 * setup.interface, tables[1], tables[0], spent.as_millis() / done.max(1) as u128);
+        asked.iter_mut().zip(want).for_each(|(sum, n)| *sum += n);
+        say!("{}x{} | {:.0} % | {letter:.1} | {names} sur {done} | {lots} sur {done}, {wrong} fausses | {told} sur {done} | {} sur {} | {} sur {} | {} sur {} | {} sur {} | {} ms | {} ms", setup.size.0, setup.size.1, 100.0 * setup.interface, tables[1], tables[0], every[1], every[0], want[0], want[1], want[2], want[3], spent.as_millis() / done.max(1) as u128, slow.as_millis() / every[0].max(1) as u128);
         for (sum, n) in total.iter_mut().zip([done, names, lots, wrong]) {
             *sum += n;
         }
@@ -465,7 +502,7 @@ fn lit_l_onglet_vente() {
         say!("raté : {miss}");
     }
     let [done, names, lots, wrong] = total;
-    say!("TOTAL : {names} noms et {lots} quantités sur {done}, {wrong} quantités fausses, {false_prices} prix faux");
+    say!("TOTAL : {names} noms et {lots} quantités sur {done}, {wrong} quantités fausses, {false_prices} prix faux, prix du lot choisi {} sur {}, personne n'en vend {} sur {}", asked[0], asked[1], asked[2], asked[3]);
     // Un prix raté se voit, un prix faux se paie.
     assert!(wrong == 0 && false_prices <= 1, "{wrong} quantités fausses, {false_prices} prix faux");
     assert!(names * 100 >= FLOOR * done && lots * 100 >= FLOOR * done, "moins de {FLOOR} % : {names} noms et {lots} quantités sur {done}");
