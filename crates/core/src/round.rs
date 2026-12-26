@@ -724,6 +724,10 @@ mod tests {
         sell.listed("Kiwi-Bleu", iron, 100);
         look(&mut sell, 10, 60, None);
         assert_eq!(left(&sell), ("Fer".into(), 24), "les autres lots restent à vendre");
+        // L'onglet a montré un autre objet, jamais celui-ci.
+        look(&mut sell, 60, 61, Some(1));
+        look(&mut sell, 61, 80, None);
+        assert_eq!(left(&sell), ("Fer".into(), 24));
         // Fermé avant toute vente.
         let mut sell = new();
         look(&mut sell, 0, 5, Some(iron));

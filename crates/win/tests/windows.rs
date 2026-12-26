@@ -292,6 +292,7 @@ fn une_image_ou_rien_dans_le_presse_papiers() {
         // Un format privé, comme en posent les logiciels de dessin.
         let format = RegisterClipboardFormatW(w!("ModuloFus essai"));
         OpenClipboard(None).unwrap();
+        EmptyClipboard().unwrap();
         SetClipboardData(format, Some(HANDLE(GlobalAlloc(GMEM_MOVEABLE, 8).unwrap().0))).unwrap();
         CloseClipboard().unwrap();
     }
