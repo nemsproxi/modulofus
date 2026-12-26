@@ -111,7 +111,7 @@ test('fortune : total, gains, courbe et ce qui la compose', async () => {
   const day = 86_400
   const now = Math.floor(Date.now() / 1000)
   const state = listening()
-  fortune = { total: 13_100_000, kamas: 1_500_000, stock: 10_000_000, sale: 1_000_000, vault: 600_000, rough: true,
+  fortune = { total: 13_100_000, kamas: 1_500_000, stock: 10_000_000, sale: 1_000_000, vault: 600_000, unsure: 250_000, rough: true,
     curve: [{ at: now - 8 * day, total: 9_000_000, rough: false }, { at: now - 3 * day, total: 12_800_000, rough: false }, { at: now, total: 13_100_000, rough: true }],
     gains: [{ days: 3, amount: -300_000, rough: true }, { days: 8, amount: 3_500_000, rough: false }] }
   render(SessionModule, { state })
@@ -120,7 +120,11 @@ test('fortune : total, gains, courbe et ce qui la compose', async () => {
   expect(screen.getByTestId('fortune').compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING, "la fortune d'abord").toBeTruthy()
   expect(plain(document.body)).toContain('≈ −300 000 en 3 jours')
   expect(plain(document.body)).toContain('+3 500 000 en 8 jours')
-  expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000 ?Ventes en banque : ≈ 600 000/)
+  expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000 ?Mis en banque \? 250 000 ?Kamas en banque : ≈ 600 000/)
+  await user.click(screen.getByRole('button', { name: 'Oui, en banque' }))
+  expect(invoke).toHaveBeenLastCalledWith('vault_settle', { banked: true })
+  await user.click(screen.getByRole('button', { name: 'Non, dépensés' }))
+  expect(invoke).toHaveBeenLastCalledWith('vault_settle', { banked: false })
   await user.click(screen.getByRole('button', { name: "J'ai tout retiré" }))
   expect(invoke).toHaveBeenLastCalledWith('vault_empty')
   expect(screen.queryByText('Total'), 'un seul total').toBeNull()

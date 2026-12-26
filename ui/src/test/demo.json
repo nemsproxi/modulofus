@@ -2153,7 +2153,7 @@
       {
         "at": 1798200000,
         "rough": false,
-        "total": 12246567
+        "total": 11746567
       }
     ],
     "gains": [
@@ -2168,11 +2168,12 @@
         "rough": false
       }
     ],
-    "kamas": 2046567,
+    "kamas": 1546567,
     "rough": false,
     "sale": 1900000,
     "stock": 8300000,
-    "total": 12246567,
+    "total": 11746567,
+    "unsure": 500000,
     "vault": 0
   },
   "gear_worth": [

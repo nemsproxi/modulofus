@@ -15,6 +15,7 @@
   let at = $derived(Math.min(looked ?? last, last))
   const date = (s: number) => new Date(s * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
   let said = $derived(at === last ? "Aujourd'hui" : date(f.curve[at].at))
+  const settle = (banked: boolean) => void backend.invoke('vault_settle', { banked })
   function follow(e: PointerEvent) {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const x = ((e.clientX - box.left) / box.width) * W
@@ -40,7 +41,9 @@
 <div class="tiles">
   {#each [['Kamas', f.kamas], ['Stock', f.stock], ['En vente', f.sale]] as const as [name, n] (name)}<div title={kamas(n)}><span>{name}</span><b>{brief(n)}</b></div>{/each}
 </div>
-{#if f.vault}<p class="vault mut"><span title={`≈ ${kamas(f.vault)}`}>Ventes en banque : <b class="num">≈ {brief(f.vault)}</b></span>
+{#if f.unsure}<p class="vault"><span class="grow" title="Sortis de ton sac. Le jeu ne dit pas où.">Mis en banque ? <b class="num">{kamas(f.unsure)}</b></span>
+  <button class="x" title="Oui, en banque" aria-label="Oui, en banque" onclick={() => settle(true)}><Icon name="check" /></button><button class="x" title="Non, dépensés" aria-label="Non, dépensés" onclick={() => settle(false)}><Icon name="close" /></button></p>{/if}
+{#if f.vault}<p class="vault mut"><span title={`≈ ${kamas(f.vault)}`}>Kamas en banque : <b class="num">≈ {brief(f.vault)}</b></span>
   <button class="x" title="J'ai tout retiré" aria-label="J'ai tout retiré" onclick={() => backend.invoke('vault_empty')}><Icon name="check" /></button></p>{/if}
 
 <style>

@@ -545,6 +545,7 @@ impl Desk {
                     heard.buyers.insert(account.to_string());
                     heard.bags.joined(account, Some(item));
                 }
+                self.handle.state::<Purses>().lock().paid(account, price, now);
                 if !known(item) {
                     return Ok(false);
                 }

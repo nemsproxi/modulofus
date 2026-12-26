@@ -97,7 +97,7 @@
 {/snippet}
 
 <Frame title="Session" state={app} pinned={app.settings.panels.session.pinned}
-  help="Session : kamas portés, sans l'argent des ventes ni la banque. Fortune : kamas, objets et ventes en cours, après taxe, sans ce que tu portes. ≈ : des prix sont anciens ou inconnus. En pointillé : jours sans relevé.">
+  help="Session : kamas portés, sans l'argent des ventes ni la banque. Fortune : kamas, objets et ventes en cours, après taxe, sans ce que tu portes. Le jeu ne dit pas combien de kamas tu as en banque. ≈ : des prix sont anciens ou inconnus. En pointillé : jours sans relevé.">
   <!-- En cours, la session d'abord ; sinon la fortune, et de quoi démarrer dessous. -->
   {#if open}{@render timing()}{/if}
   {#if fortune}<FortuneView {fortune} />{/if}

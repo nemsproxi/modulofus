@@ -44,8 +44,9 @@ impl Wealth {
 fn points(handle: &AppHandle) -> BTreeMap<String, Point> {
     let now = now();
     let mut all: BTreeMap<String, Known> = BTreeMap::new();
-    for (name, kamas) in handle.state::<Purses>().lock().amounts() {
-        all.entry(name).or_default().kamas = Some(kamas);
+    for (name, held) in handle.state::<Purses>().lock().amounts() {
+        let known = all.entry(name).or_default();
+        (known.kamas, known.first) = (Some(held.last), Some(held.first));
     }
     {
         let net = handle.state::<Net>();
@@ -66,9 +67,9 @@ fn points(handle: &AppHandle) -> BTreeMap<String, Point> {
         vault.follow(handle.state::<Book>().lock().all(), &moves, now)
     };
     match banked {
-        Ok(banked) => banked.into_iter().for_each(|(name, kamas)| {
+        Ok(banked) => banked.into_iter().for_each(|(name, bank)| {
             if let Some(known) = all.get_mut(&name) {
-                known.vault = kamas;
+                known.vault = bank;
             }
         }),
         Err(e) => handle.state::<Arc<App>>().warn(e),
@@ -105,6 +106,21 @@ pub async fn vault_empty(handle: AppHandle, wealth: State<'_, Wealth>) -> Result
         let moves = handle.state::<Purses>().lock().moves(vault.since());
         vault.empty(handle.state::<Book>().lock().all(), &moves, near, now())?;
     }
+    let _ = handle.emit("workshop", ());
+    Ok(())
+}
+
+/// Le joueur dit où sont passés les kamas sortis des sacs : en banque, ou dépensés.
+#[tauri::command]
+pub async fn vault_settle(handle: AppHandle, wealth: State<'_, Wealth>, banked: bool) -> Result<(), String> {
+    let market = handle.state::<Shop>().lock().market();
+    let sharing = handle.state::<Sharing>();
+    {
+        let mut vault = wealth.vault.lock().unwrap_or_else(|e| e.into_inner());
+        let moves = handle.state::<Purses>().lock().moves(vault.since());
+        vault.settle(handle.state::<Book>().lock().all(), &moves, sharing.near(market), now(), banked)?;
+    }
+    wealth.lock().settle(sharing.near(market), banked)?;
     let _ = handle.emit("workshop", ());
     Ok(())
 }

@@ -177,7 +177,7 @@ fn main() {
     bench.run("lots à redécouper", || shop.splits(NOW - DAY));
     bench.run("brisage : classement", || mill.ranking(&shop, NOW));
     bench.run("brisage : ses objets", || mill.owned(&shop, &near, NOW));
-    let known = Known { kamas: Some(1), stock: Some([shop.prefs().stock.clone(), BTreeMap::new()]), worn: Vec::new(), jets: mill.valued(shop.market(), &near, NOW), sale: 5, vault: 0 };
+    let known = Known { kamas: Some(1), stock: Some([shop.prefs().stock.clone(), BTreeMap::new()]), worn: Vec::new(), jets: mill.valued(shop.market(), &near, NOW), sale: 5, ..Known::default() };
     bench.run("fortune", || measure(&shop, &known, NOW));
     let mut watch = Watch::open(dir);
     bench.run("objets suivis : signaux", || watch.look(&shop, book.all(), false, NOW));
@@ -219,7 +219,7 @@ fn main() {
     bench.run("pendant ton absence : bilan", || away.view(book.all()));
     bench.run("pendant ton absence : un message du jeu", || away.heard("Kiwi-Bleu", true, book.all(), NOW));
     let mut vault = Vault::open(dir, NOW - 40 * DAY);
-    let taken: Vec<vault::Move> = (0..400).map(|i| vault::Move { name: "Kiwi-Bleu".into(), at: NOW - 40 * DAY + i * 8000, change: 1000 - i * 3, cut: false }).collect();
+    let taken: Vec<vault::Move> = (0..400).map(|i| vault::Move { name: "Kiwi-Bleu".into(), at: NOW - 40 * DAY + i * 8000, change: 1000 - i * 3, ..vault::Move::default() }).collect();
     bench.run("ventes en banque", || vault.follow(book.all(), &taken, NOW).unwrap());
     let mut round = Round::Buy(Buying::start(&shop, NOW));
     bench.run("tournée : un pas", || { round.settle(&shop, |_, _| 1); round.first(&shop, NOW) });

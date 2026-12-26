@@ -159,6 +159,7 @@ fn main() {
             purse::purse_forget,
             fortune::fortune_get,
             fortune::vault_empty,
+            fortune::vault_settle,
             net::net_status,
             net::net_install,
             screen::screen_status,

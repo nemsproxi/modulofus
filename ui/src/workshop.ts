@@ -124,9 +124,9 @@ export interface Purse {
 }
 /** Kamas, stock et ventes en cours de tous les personnages. `curve` : un point par jour relevé, le dernier à l'instant. `rough` : prix
  * anciens ou manquants. `gains` : depuis le dernier jour relevé, puis sur une semaine. */
-/** `vault` : kamas des ventes sans doute restés en banque. */
+/** `vault` : kamas sans doute en banque. `unsure` : sortis des sacs, en banque ou dépensés, hors du total. */
 export interface Fortune {
-  total: number; kamas: number; stock: number; sale: number; vault: number; rough: boolean
+  total: number; kamas: number; stock: number; sale: number; vault: number; unsure: number; rough: boolean
   curve: { at: number; total: number; rough: boolean }[]; gains: { days: number; amount: number; rough: boolean }[]
 }
 export interface Crushed {

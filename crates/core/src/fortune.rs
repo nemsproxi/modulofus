@@ -3,6 +3,7 @@
 use crate::catalog::ItemId;
 use crate::fair::{prudent, Fair};
 use crate::files;
+use crate::vault::Bank;
 use crate::workshop::Workshop;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +27,15 @@ pub struct Point {
     /// Kamas des ventes restés en banque, d'après `vault`.
     #[serde(skip_serializing_if = "none")]
     pub vault: u64,
+    /// Kamas déposés en banque, d'après le joueur.
+    #[serde(skip_serializing_if = "none")]
+    pub kept: u64,
+    /// Kamas sortis du sac, déposés ou dépensés : pas dans le total, mais pas perdus non plus.
+    #[serde(skip_serializing_if = "none")]
+    pub unsure: u64,
+    /// Kamas qu'il avait quand il a été vu pour la première fois. Seulement sur son premier jour.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<u64>,
     /// Une partie des prix est ancienne ou inconnue.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub rough: bool,
@@ -40,7 +50,7 @@ impl Point {
         self.bag.unwrap_or(0) + self.bank.unwrap_or(0)
     }
     fn total(&self) -> u64 {
-        self.kamas.unwrap_or(0) + self.stock() + self.sale.unwrap_or(0) + self.vault
+        self.kamas.unwrap_or(0) + self.stock() + self.sale.unwrap_or(0) + self.vault + self.kept
     }
 }
 
@@ -48,6 +58,8 @@ impl Point {
 #[derive(Clone, Debug, Default)]
 pub struct Known {
     pub kamas: Option<u64>,
+    /// La première fois qu'il a été vu.
+    pub first: Option<u64>,
     /// Sac, puis banque.
     pub stock: Option<[BTreeMap<ItemId, u64>; 2]>,
     pub worn: Vec<ItemId>,
@@ -55,8 +67,7 @@ pub struct Known {
     pub jets: Vec<(ItemId, Fair)>,
     /// Kamas demandés pour ses ventes en cours.
     pub sale: u64,
-    /// Kamas des ventes restés en banque.
-    pub vault: u64,
+    pub vault: Bank,
 }
 
 /// Prix moyen d'abord : il bouge moins qu'une offre, et la courbe avec. Faux s'il est ancien ou vient d'un autre joueur.
@@ -112,9 +123,10 @@ pub fn measure(shop: &Workshop, known: &Known, now: i64) -> Point {
     };
     let stock = known.stock.as_ref().map(|[bag, bank]| (worth(bag), worth(bank)));
     let sale = stock.map(|_| known.sale).or((known.sale > 0).then_some(known.sale));
-    let point = Point { kamas: known.kamas, bag: stock.map(|s| s.0), bank: stock.map(|s| s.1), sale, vault: known.vault, rough: false };
+    let Bank { sales, kept, unsure } = known.vault;
+    let point = Point { kamas: known.kamas, bag: stock.map(|s| s.0), bank: stock.map(|s| s.1), sale, vault: sales, kept, unsure, first: known.first, rough: false };
     // Un objet lié n'a jamais de prix : quelques-uns ne rendent pas le total douteux.
-    let rough = doubt * 100 > point.total() * OLD || unpriced * 4 > kinds || stock.is_none() || known.kamas.is_none() || known.vault > 0;
+    let rough = doubt * 100 > point.total() * OLD || unpriced * 4 > kinds || stock.is_none() || known.kamas.is_none() || known.vault != Bank::default();
     Point { rough, ..point }
 }
 
@@ -140,8 +152,10 @@ pub struct View {
     pub kamas: u64,
     pub stock: u64,
     pub sale: u64,
-    /// Kamas des ventes sans doute restés en banque.
+    /// Kamas sans doute en banque : ventes, et dépôts confirmés.
     pub vault: u64,
+    /// Kamas sortis des sacs : le joueur dit s'ils sont en banque. Hors du total.
+    pub unsure: u64,
     pub rough: bool,
     /// Du plus ancien au plus récent. Un jour sans relevé n'y est pas.
     pub curve: Vec<Day>,
@@ -172,12 +186,27 @@ impl Fortune {
         let mut new = false;
         for (name, point) in points {
             let days = self.list.entry(name.clone()).or_default();
-            new |= days.insert(day, *point) != Some(*point);
+            let known = days.range(..day).any(|(_, p)| p.kamas.is_some());
+            let point = Point { first: point.first.filter(|_| !known), ..*point };
+            new |= days.insert(day, point) != Some(point);
             while days.len() > KEPT {
                 days.pop_first();
             }
         }
-        if !new || !self.writable {
+        if new { self.save() } else { Ok(()) }
+    }
+
+    /// Le joueur a dit où étaient passés les kamas sortis des sacs : la courbe des jours d'avant le sait aussi.
+    pub fn settle(&mut self, here: impl Fn(&str) -> bool, banked: bool) -> Result<(), String> {
+        for point in self.list.iter_mut().filter(|(name, _)| here(name)).flat_map(|(_, days)| days.values_mut()) {
+            let unsure = std::mem::take(&mut point.unsure);
+            point.kept += if banked { unsure } else { 0 };
+        }
+        self.save()
+    }
+
+    fn save(&self) -> Result<(), String> {
+        if !self.writable {
             return Ok(());
         }
         files::save(&self.path, &self.list).map_err(|e| format!("Courbe de la fortune non enregistrée : {e}"))
@@ -208,7 +237,15 @@ impl Fortune {
         let last = days.last().copied();
         let week = days.range(..=today - 7).next_back().copied();
         let gains = last.into_iter().chain(week.filter(|w| Some(*w) != last)).map(|d| self.gain(points, d, today)).collect();
-        Some(View { total, kamas: sum(|p| p.kamas.unwrap_or(0)), stock: sum(Point::stock), sale: sum(|p| p.sale.unwrap_or(0)), vault: sum(|p| p.vault), rough, curve, gains })
+        Some(View { total, kamas: sum(|p| p.kamas.unwrap_or(0)), stock: sum(Point::stock), sale: sum(|p| p.sale.unwrap_or(0)), vault: sum(|p| p.vault + p.kept), unsure: sum(|p| p.unsure), rough, curve, gains })
+    }
+
+    /// Kamas d'un personnage ce jour-là. Pas encore vu : ceux de la première fois, s'ils sont connus.
+    fn start(&self, name: &str, now: &Point, then: &Point) -> Option<u64> {
+        then.kamas.or_else(|| match self.list.get(name).and_then(|days| days.values().find(|p| p.kamas.is_some())) {
+            Some(oldest) => oldest.first,
+            None => now.first,
+        })
     }
 
     /// Un personnage, un sac ou une banque vus pour la première fois ne sont pas un gain.
@@ -217,7 +254,10 @@ impl Fortune {
         let (mut amount, mut bank, mut found, mut rough) = (0, 0, 0, false);
         for (name, now) in points {
             let then = self.at(name, day).copied().unwrap_or_default();
-            amount += diff(now.kamas, then.kamas) + diff(now.bag, then.bag);
+            // Sortis du sac, des kamas sont peut-être en banque : ce n'est une perte que si le joueur le dit.
+            let out = |p: &Point| (p.kept + p.unsure) as i64;
+            amount += self.start(name, now, &then).map_or(0, |start| diff(now.kamas, Some(start)) + out(now) - out(&then));
+            amount += diff(now.bag, then.bag);
             // Une vente passe de l'HDV à la banque. Ses lots n'étaient pas connus : son argent n'est pas un gain non plus.
             let vault = now.vault as i64 - then.vault as i64;
             amount += then.sale.map_or(vault.min(0), |sale| now.sale.unwrap_or(0) as i64 - sale as i64 + vault);
@@ -245,7 +285,7 @@ mod tests {
     const TODAY: i64 = 20_000;
 
     fn point(kamas: u64, bag: u64, bank: u64) -> Point {
-        Point { kamas: Some(kamas), bag: Some(bag), bank: Some(bank), sale: Some(0), vault: 0, rough: false }
+        Point { kamas: Some(kamas), bag: Some(bag), bank: Some(bank), sale: Some(0), ..Point::default() }
     }
     fn points(list: &[(&str, Point)]) -> Points {
         list.iter().map(|(n, p)| (n.to_string(), *p)).collect()
@@ -268,13 +308,13 @@ mod tests {
         shop.exact(iron, &BTreeMap::from([(1, Some(9999))]), Some(10), NOON).unwrap();
         shop.exact(ring, &BTreeMap::new(), Some(1000), NOON).unwrap();
         shop.exact(sand, &BTreeMap::from([(1, Some(60)), (10, Some(500))]), None, NOON).unwrap();
-        let mut known = Known { kamas: Some(7), stock: Some([BTreeMap::from([(iron, 100), (ring, 3)]), BTreeMap::from([(sand, 20), (999_999_999, 5)])]), worn: vec![ring], jets: vec![], sale: 40, vault: 0 };
-        let fresh = Point { kamas: Some(7), bag: Some(900 + 1800), bank: Some(900), sale: Some(40), vault: 0, rough: false };
+        let mut known = Known { kamas: Some(7), stock: Some([BTreeMap::from([(iron, 100), (ring, 3)]), BTreeMap::from([(sand, 20), (999_999_999, 5)])]), worn: vec![ring], jets: vec![], sale: 40, ..Known::default() };
+        let fresh = Point { kamas: Some(7), bag: Some(900 + 1800), bank: Some(900), sale: Some(40), ..Point::default() };
         assert_eq!(measure(&shop, &known, NOON), fresh, "sans l'anneau porté, taxe déduite");
         assert!(measure(&shop, &known, NOON + 3 * DAY).rough, "prix anciens");
         known.stock.as_mut().unwrap()[1].insert(wheat, 8);
         assert!(!measure(&shop, &known, NOON).rough, "un seul objet sans prix sur quatre");
-        let rich = measure(&shop, &Known { vault: 500, ..known.clone() }, NOON);
+        let rich = measure(&shop, &Known { vault: Bank { sales: 300, kept: 200, unsure: 9 }, ..known.clone() }, NOON);
         assert_eq!((rich.total(), rich.rough), (measure(&shop, &known, NOON).total() + 500, true), "la banque n'est qu'estimée");
         known.stock = None;
         assert_eq!(measure(&shop, &known, NOON), Point { kamas: Some(7), sale: Some(40), rough: true, ..Point::default() }, "stock pas encore vu");
@@ -367,6 +407,46 @@ mod tests {
         assert_eq!(f.gain(&points(&[("Kiwi-Bleu", sold)]), TODAY - 3, TODAY).amount, 0);
         // Un personnage vu pour la première fois n'a rien gagné.
         assert_eq!(f.gain(&points(&[("Prune", sold)]), TODAY - 1, TODAY).amount, 0);
+    }
+    #[test]
+    fn un_depot_en_banque_n_est_ni_une_perte_ni_un_gain() {
+        let (mut f, dir) = open();
+        let day = |f: &mut Fortune, day, point| f.record(day, &points(&[("Kiwi-Bleu", point)])).unwrap();
+        day(&mut f, TODAY - 2, point(6000, 0, 0));
+        // Déposés hier : le joueur n'a encore rien dit.
+        let out = Point { unsure: 5000, ..point(1000, 0, 0) };
+        day(&mut f, TODAY - 1, out);
+        let now = Point { kamas: Some(1010), ..out };
+        let v = f.view(&points(&[("Kiwi-Bleu", now)]), |_| true, NOON, 0).unwrap();
+        assert_eq!((v.total, v.unsure, amounts(&v)), (1010, 5000, vec![(1, 10)]), "pas dans le total, mais dit à part");
+        assert_eq!(f.gain(&points(&[("Kiwi-Bleu", now)]), TODAY - 2, TODAY).amount, 10);
+        // Il en retire une partie.
+        assert_eq!(f.gain(&points(&[("Kiwi-Bleu", Point { unsure: 3000, ..point(3010, 0, 0) })]), TODAY - 2, TODAY).amount, 10);
+        // En banque : la courbe d'hier remonte.
+        f.settle(|_| true, true).unwrap();
+        let kept = points(&[("Kiwi-Bleu", Point { unsure: 0, kept: 5000, ..now })]);
+        let v = Fortune::open(dir.path()).0.view(&kept, |_| true, NOON, 0).unwrap();
+        assert_eq!((v.vault, v.unsure, v.curve.iter().map(|d| d.total).collect::<Vec<_>>()), (5000, 0, vec![6000, 6000, 6010]));
+        // Dépensés : perdus le jour où ils sont partis, pas aujourd'hui.
+        day(&mut f, TODAY - 1, out);
+        f.settle(|_| true, false).unwrap();
+        let spent = points(&[("Kiwi-Bleu", Point { unsure: 0, ..now })]);
+        assert_eq!([TODAY - 1, TODAY - 2].map(|day| f.gain(&spent, day, TODAY).amount), [10, -4990]);
+    }
+    #[test]
+    fn des_kamas_donnes_a_un_nouveau_personnage_ne_sont_pas_perdus() {
+        let (mut f, dir) = open();
+        f.record(TODAY - 2, &points(&[("Kiwi-Bleu", point(9000, 0, 0))])).unwrap();
+        let mule = |kamas| Point { first: Some(10), ..point(kamas, 0, 0) };
+        let now = points(&[("Kiwi-Bleu", point(4000, 0, 0)), ("Mangue", mule(5010))]);
+        assert_eq!(f.gain(&now, TODAY - 2, TODAY).amount, 0, "le jour même");
+        f.record(TODAY - 1, &now).unwrap();
+        f.record(TODAY, &points(&[("Kiwi-Bleu", point(4000, 0, 0)), ("Mangue", mule(5030))])).unwrap();
+        let f = Fortune::open(dir.path()).0;
+        assert_eq!(f.list["Mangue"].values().map(|p| p.first).collect::<Vec<_>>(), [Some(10), None], "noté une fois");
+        // Plus tard, son premier montant n'est plus connu que par la courbe.
+        let now = points(&[("Kiwi-Bleu", point(4000, 0, 0)), ("Mangue", Point { first: Some(777), ..point(5030, 0, 0) })]);
+        assert_eq!([TODAY - 1, TODAY - 2].map(|day| f.gain(&now, day, TODAY).amount), [20, 20]);
     }
     #[test]
     fn un_autre_serveur_a_sa_propre_courbe() {

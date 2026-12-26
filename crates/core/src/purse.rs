@@ -1,7 +1,7 @@
 //! Kamas de chaque personnage au fil du temps, d'après le jeu.
 
 use crate::trades::{State, Trade};
-use crate::vault::Move;
+use crate::vault::{given, Move, BIG, LINK};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::OpenOptions;
@@ -32,6 +32,13 @@ pub struct Hand {
     pub today: i64,
     /// Dernière fois que ce montant a été vu, à un jour près.
     pub at: i64,
+}
+
+/// Kamas d'un personnage : la première fois qu'il a été vu, et maintenant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held {
+    pub first: u64,
+    pub last: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -66,6 +73,8 @@ pub struct Purse {
     heard: BTreeSet<String>,
     /// Personnages dont un montant est connu depuis le début de l'écoute.
     seen: BTreeSet<String>,
+    /// Achats récents : personnage, prix, heure.
+    paid: Vec<(String, u64, i64)>,
 }
 
 fn gap(after: u64, before: u64) -> i64 {
@@ -81,6 +90,10 @@ fn value(points: &[Point], at: i64) -> Option<&Point> {
 fn gain(points: &[Point], from: i64, to: i64) -> i64 {
     let Some(last) = value(points, to) else { return 0 };
     gap(last.kamas, value(points, from).unwrap_or(&points[0]).kamas)
+}
+
+fn swapped(swaps: &[Move], name: &str, after: i64, to: i64) -> i64 {
+    swaps.iter().filter(|m| m.name == name && m.at > after && m.at <= to).map(|m| m.change).sum()
 }
 
 impl Purse {
@@ -106,7 +119,7 @@ impl Purse {
                 left == 0 || now - p.at < DETAILED || last && now - p.at < KEPT
             });
         }
-        let purse = Self { path, hands, heard: BTreeSet::new(), seen: BTreeSet::new() };
+        let purse = Self { path, hands, heard: BTreeSet::new(), seen: BTreeSet::new(), paid: Vec::new() };
         if purse.hands.values().map(Vec::len).sum::<usize>() < read {
             // Un échec laisse le fichier entier, relu la prochaine fois.
             let _ = purse.rewrite();
@@ -148,6 +161,12 @@ impl Purse {
         written.map(|()| true).map_err(|e| format!("Kamas non enregistrés : {e}"))
     }
 
+    /// Achat en HDV : ces kamas-là ne sont pas allés en banque.
+    pub fn paid(&mut self, name: &str, price: u64, at: i64) {
+        self.paid.retain(|(.., then)| (at - then).abs() < 3600);
+        self.paid.push((name.to_string(), price, at));
+    }
+
     /// Personnage supprimé, ou qui a changé de nom. S'il rejoue, il revient tout seul.
     pub fn forget(&mut self, name: &str) -> Result<(), String> {
         self.hands.remove(name);
@@ -165,6 +184,7 @@ impl Purse {
     /// Un personnage qui n'était pas suivi à cet instant compte à partir de son premier montant.
     pub fn since(&self, start: i64) -> Run {
         let mut run = Run::default();
+        let swaps = self.swaps(start);
         for (name, points) in &self.hands {
             let next = &points[points.partition_point(|p| p.at <= start)..];
             let base = match (value(points, start), next.first()) {
@@ -174,34 +194,57 @@ impl Purse {
                 (None, None) => continue,
             };
             let last = &points[points.len() - 1];
-            run.before += base.kamas;
+            let gain = gap(last.kamas, base.kamas) - swapped(&swaps, name, base.at.max(start), i64::MAX);
             run.after += last.kamas;
-            run.gains.push((name.clone(), gap(last.kamas, base.kamas)));
+            run.before += last.kamas.saturating_add_signed(-gain);
+            run.gains.push((name.clone(), gain));
         }
         run
     }
 
     /// Chaque changement depuis un instant.
     pub fn moves(&self, since: i64) -> Vec<Move> {
+        let paid = |name: &str, change: i64, at: i64| self.paid.iter().any(|(who, price, then)| who == name && *price as i64 == -change && (at - then).abs() <= LINK);
+        let make = |p: &Point, change: i64| Move { name: p.name.clone(), at: p.at, change, cut: p.cut, paid: paid(&p.name, change, p.at) };
         let pairs = self.hands.values().flat_map(|points| points.windows(2));
-        pairs.filter(|p| p[1].at >= since && p[1].kamas != p[0].kamas).map(|p| Move { name: p[1].name.clone(), at: p[1].at, change: gap(p[1].kamas, p[0].kamas), cut: p[1].cut }).collect()
+        let pairs = pairs.filter(|p| p[1].at >= since && p[1].kamas != p[0].kamas).map(|p| make(&p[1], gap(p[1].kamas, p[0].kamas)));
+        let firsts = self.hands.values().map(|points| &points[0]).filter(|p| p.at >= since);
+        pairs.chain(firsts.filter_map(|p| self.gift(p).map(|gift| make(p, gift as i64)))).collect()
+    }
+
+    /// Ce qu'un personnage venait de recevoir d'un autre quand son tout premier montant a été vu.
+    fn gift(&self, first: &Point) -> Option<u64> {
+        let others = self.hands.iter().filter(|(name, _)| **name != first.name).flat_map(|(_, points)| points.windows(2));
+        let near = others.filter(|p| first.cut && (p[1].at - first.at).abs() <= LINK);
+        near.filter_map(|p| p[0].kamas.checked_sub(p[1].kamas)).filter(|n| (BIG..=first.kamas).contains(n)).max()
+    }
+
+    /// Kamas passés d'un personnage à l'autre du joueur depuis un instant : rien n'est gagné ni perdu.
+    fn swaps(&self, since: i64) -> Vec<Move> {
+        let moves = self.moves(since - LINK);
+        let swap = given(&moves);
+        moves.into_iter().zip(swap).filter(|(_, swap)| *swap).map(|(m, _)| m).collect()
     }
 
     /// Dernier montant connu de chaque personnage, même ancien : le perdre ferait baisser la fortune sans raison.
-    pub fn amounts(&self) -> BTreeMap<String, u64> {
-        self.hands.iter().map(|(name, points)| (name.clone(), points[points.len() - 1].kamas)).collect()
+    pub fn amounts(&self) -> BTreeMap<String, Held> {
+        let held = |points: &[Point]| Held { first: points[0].kamas - self.gift(&points[0]).unwrap_or(0), last: points[points.len() - 1].kamas };
+        self.hands.iter().map(|(name, points)| (name.clone(), held(points))).collect()
     }
 
     pub fn view(&self, now: i64, shift: i64) -> View {
         let midnight = now - (now + shift).rem_euclid(DAY);
+        let swaps = self.swaps(midnight - DAYS_SHOWN * DAY);
+        // Le premier montant connu sert de départ : ce qui venait d'arriver y est déjà.
+        let gain = |name: &str, points: &[Point], from: i64, to: i64| gain(points, from, to) - swapped(&swaps, name, from.max(points[0].at), to);
         let hand = |(name, points): (&String, &Vec<Point>)| {
             let last = &points[points.len() - 1];
-            Hand { name: name.clone(), kamas: last.kamas, today: gain(points, midnight - 1, now), at: last.at }
+            Hand { name: name.clone(), kamas: last.kamas, today: gain(name, points, midnight - 1, now), at: last.at }
         };
         let day = |back: i64| {
             let (from, to) = (midnight - back * DAY - 1, midnight - back * DAY + DAY - 1);
             let moved = self.hands.values().any(|points| points.iter().any(|p| p.at > from && p.at <= to));
-            moved.then(|| Day { at: from + 1 + DAY / 2, gain: self.hands.values().map(|points| gain(points, from, to)).sum() })
+            moved.then(|| Day { at: from + 1 + DAY / 2, gain: self.hands.iter().map(|(name, points)| gain(name, points, from, to)).sum() })
         };
         let mut hands: Vec<Hand> = self.hands.iter().map(hand).collect();
         hands.sort_by(|a, b| b.kamas.cmp(&a.kamas).then_with(|| a.name.cmp(&b.name)));
@@ -240,7 +283,7 @@ mod tests {
         p.record("Kiwi-Bleu", 1250, NOON + 21).unwrap();
         let run = Run { before: 1500, after: 1550, gains: vec![("Kiwi-Bleu".into(), 250), ("Prune".into(), -200)] };
         assert_eq!(p.since(start), run);
-        assert_eq!(p.moves(start), [("Kiwi-Bleu", 21, 250), ("Prune", 20, -200)].map(|(name, at, change)| Move { name: name.into(), at: NOON + at, change, cut: false }));
+        assert_eq!(p.moves(start), [("Kiwi-Bleu", 21, 250), ("Prune", 20, -200)].map(|(name, at, change)| Move { name: name.into(), at: NOON + at, change, ..Move::default() }));
         assert_eq!(Purse::open(dir.path(), NOON + 30, 0).since(start), run, "retrouvée au redémarrage");
         assert!(!p.record("", 9, NOON + 30).unwrap(), "personnage non suivi");
         assert_eq!(p.since(start), run);
@@ -248,6 +291,36 @@ mod tests {
         again.record("Prune", 900, NOON + 50).unwrap();
         again.record("Prune", 950, NOON + 60).unwrap();
         assert_eq!(again.moves(NOON + 40).iter().map(|m| (m.change, m.cut)).collect::<Vec<_>>(), [(600, true), (50, false)]);
+    }
+    #[test]
+    fn des_kamas_donnes_a_un_autre_personnage_ne_sont_ni_gagnes_ni_perdus() {
+        let (mut p, _d) = purse();
+        p.record("Kiwi-Bleu", 900_000, NOON - DAY).unwrap();
+        p.record("Prune", 5000, NOON - DAY).unwrap();
+        let start = NOON;
+        p.record("Kiwi-Bleu", 700_000, NOON + 20).unwrap();
+        p.record("Prune", 205_000, NOON + 21).unwrap();
+        p.record("Prune", 205_300, NOON + 900).unwrap();
+        // Mangue, jamais vue, en reçoit aussi : son premier montant les contient déjà.
+        p.record("Mangue", 150_010, NOON + 1000).unwrap();
+        p.record("Kiwi-Bleu", 550_000, NOON + 1001).unwrap();
+        let v = p.view(NOON + 2000, 0);
+        assert_eq!(v.hands.iter().map(|h| (h.name.as_str(), h.today)).collect::<Vec<_>>(), [("Kiwi-Bleu", 0), ("Prune", 300), ("Mangue", 0)]);
+        assert_eq!(v.days[0].gain, 300);
+        let run = p.since(start);
+        assert_eq!(run.gains, [("Kiwi-Bleu".to_string(), 0), ("Mangue".into(), 0), ("Prune".into(), 300)]);
+        assert_eq!((run.after - run.before, run.after), (300, 550_000 + 205_300 + 150_010));
+        assert_eq!(p.amounts()["Mangue"], Held { first: 10, last: 150_010 });
+        assert!(given(&p.moves(start)).iter().filter(|g| **g).count() == 4, "rien n'est parti en banque");
+    }
+    #[test]
+    fn un_achat_se_reconnait_a_son_prix() {
+        let (mut p, _d) = purse();
+        p.record("Kiwi-Bleu", 900_000, NOON).unwrap();
+        p.record("Kiwi-Bleu", 700_000, NOON + 10).unwrap();
+        p.paid("Kiwi-Bleu", 200_000, NOON + 11);
+        p.record("Kiwi-Bleu", 500_000, NOON + 200).unwrap();
+        assert_eq!(p.moves(NOON).iter().map(|m| m.paid).collect::<Vec<_>>(), [true, false]);
     }
     #[test]
     fn ce_qui_a_bouge_sans_etre_suivi_n_est_pas_gagne_pendant_la_session() {
@@ -331,7 +404,7 @@ mod tests {
         let v = p.view(now, 0);
         assert_eq!(v.hands, [Hand { name: "Kiwi-Bleu".into(), kamas: 50, today: 0, at: later }]);
         assert_eq!(v.asleep, [Hand { name: "Prune".into(), kamas: 900, today: 0, at: NOON }]);
-        assert_eq!(p.amounts(), BTreeMap::from([("Kiwi-Bleu".to_string(), 50), ("Prune".into(), 900)]));
+        assert_eq!(p.amounts().values().map(|h| h.last).collect::<Vec<_>>(), [50, 900]);
         assert_eq!(p.hands["Prune"].len(), 1, "le reste est oublié comme avant");
         // De retour, son dernier montant sert de départ.
         p.record("Prune", 1000, now).unwrap();
