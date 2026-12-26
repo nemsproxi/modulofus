@@ -110,7 +110,7 @@ test('fournée sans prix sûrs : ils se revoient d’un clic', async () => {
 test('fournée vide pour une autre raison : elle est dite, sans prix à revoir', async () => {
   replies.craft_batch = { picks: [], outlay: 0, profit: 0, lack: 'kamas' }
   render(IdeasModule, { state: sample() })
-  expect(await screen.findByText('Fournée du jour : pas assez de kamas, courses comprises')).toBeInTheDocument()
+  expect(await screen.findByText('Fournée du jour : pas assez de kamas')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Revoir les prix/ })).toBeNull()
 })
 test('la fournée garde ce qu’il faut pour l’offrande du jour', async () => {

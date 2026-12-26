@@ -15,7 +15,7 @@
   const live = changes()
   let batch = $state.raw<Batch | null>(null)
   let error = $state('')
-  const lacks = { kamas: 'pas assez de kamas, courses comprises', room: 'tes bons crafts attendent déjà d\'être vendus', profit: 'rien d\'assez rentable' }
+  const lacks = { kamas: 'pas assez de kamas', room: 'assez à vendre déjà', profit: 'rien d\'assez rentable' }
   /** Le jeu prévient sans arrêt, et ce calcul lit toutes les recettes. */
   const EVERY = 5000
   let last = -EVERY
