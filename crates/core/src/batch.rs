@@ -23,6 +23,9 @@ const DEEP: u64 = 30;
 /// Un objet jamais vendu ne s'essaie pas par lots plus gros.
 const TRIAL: u64 = 100;
 
+/// Courses et fournée réunies, quand les kamas du joueur sont inconnus.
+const PRUDENT: u64 = 100_000;
+
 /// Objet à fabriquer pour le vendre par lots de `lot`.
 #[derive(Clone, Debug, Serialize)]
 pub struct Pick {
@@ -79,7 +82,8 @@ struct Rules {
     left: u64,
 }
 
-/// `trades` : journal du marché suivi. `purse` : kamas à ne pas dépasser. Ce qui est déjà dans les courses n'est pas proposé.
+/// `trades` : journal du marché suivi. `purse` : kamas à ne pas dépasser, courses déjà prévues comprises. Ce qui
+/// est dans les courses n'est pas proposé.
 pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option<u64>, now: i64) -> Batch {
     let prefs = shop.prefs();
     let calc = shop.calc();
@@ -120,13 +124,13 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         Some(Pick { item: view, quantity, lot, profit, demand })
     };
     let wanted = |r: &&Recipe| calc.can_craft(r) && !prefs.basket.contains_key(&r.item) && prefs.forced.get(&r.item) != Some(&Force::Buy);
-    let limit = purse.unwrap_or(u64::MAX);
+    // Les courses déjà prévues prennent leur part du stock et des kamas.
+    let mut targets: Vec<(ItemId, u64)> = prefs.basket.iter().map(|(i, n)| (*i, *n)).collect();
+    let before = calc.plan(&targets, &prefs.stock).total;
+    let limit = purse.unwrap_or(PRUDENT).saturating_sub(before);
     let rules = Rules { strict: true, waits: true, left: limit };
     let mut list: Vec<(&Recipe, Pick)> = shop.catalog.recipes().filter(wanted).filter_map(|r| Some((r, pick(r, rules)?))).collect();
     list.sort_by(|(_, a), (_, b)| (Demand::rank(a.demand.as_ref()), Reverse(a.profit), &a.item.name).cmp(&(Demand::rank(b.demand.as_ref()), Reverse(b.profit), &b.item.name)));
-    // Les courses déjà prévues prennent leur part du stock.
-    let mut targets: Vec<(ItemId, u64)> = prefs.basket.iter().map(|(i, n)| (*i, *n)).collect();
-    let before = calc.plan(&targets, &prefs.stock).total;
     let mut batch = Batch::default();
     let mut tries = 0;
     for (recipe, _) in list {
@@ -240,7 +244,7 @@ mod tests {
         }
         b.shop.set_price(b.ring, 1, None, NOW + 1).unwrap();
         b.shop.exact(item, &[(1, Some(10_000)), (10, Some(95_000)), (100, Some(900_000)), (1000, Some(8_000_000))].into(), None, NOW).unwrap();
-        let one = |b: &Bench| b.get(None).picks.iter().map(|p| (p.item.id, p.quantity, p.lot)).collect::<Vec<_>>();
+        let one = |b: &Bench| b.get(Some(u64::MAX)).picks.iter().map(|p| (p.item.id, p.quantity, p.lot)).collect::<Vec<_>>();
         assert_eq!(one(&b), [(item, 1, 1)], "jamais vendu : le plus petit lot");
         for uid in 1..=3 {
             b.list(uid, item, NOW - 20 * DAY);
@@ -325,6 +329,16 @@ mod tests {
         let (first, n) = b.shop.catalog.recipe(b.ring).unwrap().ingredients[0];
         b.shop.set_stock(first, n);
         assert!(b.get(None).outlay < outlay, "ce que tu as déjà ne s'achète pas");
+        // Une ressource à 99 000 déjà dans les courses.
+        let other = b.shop.catalog.named("Fer").unwrap().id;
+        b.shop.set_price(other, 1, Some(9900), NOW).unwrap();
+        b.shop.set_basket(other, 10);
+        let outlay = b.get(Some(1_000_000)).outlay;
+        assert_eq!(b.get(Some(99_000 + outlay - 1)).lack, Some(Lack::Kamas), "les courses prévues prennent déjà presque tout");
+        assert_eq!(b.get(Some(99_000 + outlay)).picks.len(), 1);
+        assert_eq!(b.get(None).lack, Some(Lack::Kamas), "kamas inconnus : prudence");
+        b.shop.set_basket(other, 0);
+        assert_eq!(b.get(None).picks.len(), 1);
         b.shop.set_basket(b.ring, 1);
         assert!(b.get(None).picks.is_empty(), "déjà dans les courses");
         b.shop.set_basket(b.ring, 0);
