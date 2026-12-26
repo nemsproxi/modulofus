@@ -48,6 +48,14 @@ test('la barre ne montre que les modules actifs : un clic affiche ou masque', as
   await open('Fenêtres & souris')
   expect(invoke).toHaveBeenCalledWith('show_panel', { id: 'windows' })
 })
+test('nouveautés : trois lignes courtes, le reste sur demande', async () => {
+  show(Launcher, (s) => { s.whatsNew = "- Fournée du jour, en haut de Bons plans : jusqu'à cinq crafts\n- Plus besoin de faire défiler. À acheter montre une liste\n- Trois\n- Quatre : la suite" })
+  const lines = () => [...document.querySelectorAll('.news li')].map((l) => l.textContent)
+  expect(lines()).toEqual(['Fournée du jour, en haut de Bons plans', 'Plus besoin de faire défiler', 'Trois'])
+  await user.click(screen.getByRole('button', { name: 'Voir plus' }))
+  expect(lines()).toHaveLength(4)
+  expect(lines()[3]).toBe('Quatre : la suite')
+})
 test('demandée par la recherche : la fenêtre principale s’ouvre au bon endroit', async () => {
   let name = 'settings network'
   invoke.mockImplementation((async (c: string) => (c === 'take_drawer' ? name : undefined)) as never)
@@ -331,6 +339,7 @@ test('nouveautés après une mise à jour', async () => {
   show(Launcher, (s) => { s.whatsNew = '- Mises à jour automatiques\n- Autre chose' })
   expect(screen.getByText('Nouveautés de la version 0.1.3')).toBeInTheDocument()
   expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Mises à jour automatiques', 'Autre chose'])
+  expect(screen.queryByRole('button', { name: 'Voir plus' }), 'tout est déjà là').toBeNull()
   await user.click(screen.getByRole('button', { name: 'Compris' }))
   expect(invoke).toHaveBeenCalledWith('dismiss_news')
 })

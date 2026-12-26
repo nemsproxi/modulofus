@@ -51,6 +51,11 @@
   let update = $derived(app.update.status === 'ready' || app.update.status === 'available' ? app.update.version : null)
   let titles = $derived({ modules: 'Mes modules', todo: 'Que faire maintenant', settings: 'Réglages', notice: greeting ? 'Bienvenue' : 'ModuloFus' })
 
+  let changelog = $derived((app.whatsNew ?? '').split('\n').filter((l) => l.trim()).map((l) => l.replace(/^\s*-\s*/, '')))
+  let everything = $state(false)
+  /** « Fournée du jour, en haut de Bons plans : … » : ce qui est avant les deux-points suffit d'abord. */
+  const headline = (line: string) => line.split(/ : |\. /)[0]
+
   $effect(() => { shell.width = drawer ? BAR + DRAWER : null })
   function go(to: Drawer | null) {
     if (greeting) greeted()
@@ -128,7 +133,8 @@
         {#if drawer !== 'settings'}<UpdateNotice state={app} />{/if}
         {#if app.whatsNew}
           <div class="news"><b>Nouveautés de la version {app.version}</b>
-            <ul>{#each app.whatsNew.split('\n').filter((l) => l.trim()) as line, i (i)}<li>{line.replace(/^\s*-\s*/, '')}</li>{/each}</ul>
+            <ul>{#each everything ? changelog : changelog.slice(0, 3) as line, i (i)}<li>{everything ? line : headline(line)}</li>{/each}</ul>
+            {#if !everything && changelog.some((l, i) => i > 2 || headline(l) !== l)}<button class="more" aria-expanded="false" onclick={() => (everything = true)}>Voir plus</button>{/if}
             <button class="btn" onclick={() => backend.invoke('dismiss_news')}>Compris</button></div>
         {/if}
         {#if installing}<!-- Rien à choisir : l'appli redémarre. -->
