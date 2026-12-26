@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 const MAX: u64 = 100_000_000_000;
+/// Écart, en secondes, entre un achat annoncé par le jeu et la minute écrite dans son chat.
+const SAME: i64 = 180;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +56,9 @@ pub struct Trade {
     /// Vente déduite de la disparition du lot, alors que ModuloFus n'a pas tout suivi.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub guessed: bool,
+    /// Achat annoncé par le jeu : son heure est exacte.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub heard: bool,
 }
 
 impl Trade {
@@ -212,12 +217,14 @@ impl Trades {
             if *shown <= stored.max(erased) + new.iter().filter(|(k, _)| same_line(k)).count() {
                 continue;
             }
-            // Déjà notée à la main ou collée : la ligne du chat la complète au lieu de la doubler.
+            // Déjà notée à la main ou collée : la ligne du chat la complète au lieu de la doubler. Un achat annoncé par le jeu a la
+            // même heure qu'elle, sinon c'en est un autre.
+            let written = day * 86_400 + i64::from(c.minute) * 60 + now - local;
             let state = if c.bought { State::Bought } else { State::Sold };
             let manual = |t: &&mut Trade| {
                 !t.line.starts_with("chat|")
                     && (t.state, t.item, t.quantity, t.price) == (state, c.item, c.quantity, c.price)
-                    && (now - t.closed_at.unwrap_or(t.at)).abs() < 86_400
+                    && if t.heard { (written - t.at).abs() <= SAME } else { (now - t.closed_at.unwrap_or(t.at)).abs() < 86_400 }
             };
             if let Some(t) = self.list.iter_mut().find(manual) {
                 // Le jeu le dit : la vente n'est plus déduite.
@@ -281,7 +288,7 @@ impl Trades {
 
     /// Achat fait à l'instant.
     pub fn bought(&mut self, item: ItemId, quantity: u64, price: u64, now: i64) -> Result<(), String> {
-        self.apply(TradeChange::Buy { item, quantity, price }, 0, now)
+        self.add(TradeChange::Buy { item, quantity, price }, 0, now, true)
     }
 
     /// Lot mis en vente, ou découvert déjà en vente.
@@ -328,6 +335,7 @@ impl Trades {
             place: place.to_string(),
             ends,
             guessed: false,
+            heard: false,
         });
     }
 
@@ -492,6 +500,11 @@ impl Trades {
 
     /// `tax` : taxe de mise en vente, en centièmes de pour cent.
     pub fn apply(&mut self, change: TradeChange, tax: u64, now: i64) -> Result<(), String> {
+        self.add(change, tax, now, false)
+    }
+
+    /// `heard` : achat annoncé par le jeu.
+    fn add(&mut self, change: TradeChange, tax: u64, now: i64, heard: bool) -> Result<(), String> {
         let check = |quantity: u64, price: u64| {
             let ok = (1..=1_000_000).contains(&quantity) && (1..=MAX).contains(&price);
             ok.then_some(()).ok_or_else(|| "Quantité ou prix impossible.".to_string())
@@ -513,12 +526,13 @@ impl Trades {
             place: String::new(),
             ends: None,
             guessed: false,
+            heard: false,
         };
         let before = self.list.clone();
         match change {
             TradeChange::Buy { item, quantity, price } => {
                 check(quantity, price)?;
-                self.list.push(new(item, State::Bought, quantity, price, 0));
+                self.list.push(Trade { heard, ..new(item, State::Bought, quantity, price, 0) });
             }
             TradeChange::List { item, quantity, price } => {
                 check(quantity, price)?;
@@ -882,5 +896,26 @@ mod tests {
         let id = t.all()[0].id;
         t.apply(TradeChange::Remove(id), 200, 0).unwrap();
         assert!(t.all().is_empty());
+    }
+    #[test]
+    fn un_achat_identique_plus_tard_est_un_autre_achat() {
+        let (mut t, _d) = book();
+        // Le joueur a deux heures d'avance sur l'heure universelle. Achat annoncé par le jeu à 12 h, chez lui.
+        let (noon, shift) = (100 * 86_400 + 10 * 3600, 7200);
+        t.bought(312, 100, 4000, noon + 20).unwrap();
+        let line = |minute| ChatTrade { item: 312, quantity: 100, price: 4000, bought: true, minute };
+        // L'écoute s'arrête. Le chat montre encore cet achat, puis un nouveau.
+        let mut read = |lines: &[ChatTrade], now: i64| t.follow_chat(lines, "Kiwi-Bleu", 0, now, now + shift).unwrap();
+        assert_eq!(read(&[line(720)], noon + 3600), 0, "le même, relu une heure après");
+        assert_eq!(read(&[line(720), line(781)], noon + 3660), 1);
+        assert_eq!(t.all().len(), 2);
+        // Seul le nouveau est à l'écran.
+        let (mut t, _d) = book();
+        t.bought(312, 100, 4000, noon + 20).unwrap();
+        assert_eq!(t.follow_chat(&[line(780)], "Kiwi-Bleu", 0, noon + 3600, noon + 3600 + shift).unwrap(), 1);
+        // Tapé à la main plus tard : c'est bien celui du chat.
+        let (mut t, _d) = book();
+        t.apply(TradeChange::Buy { item: 312, quantity: 100, price: 4000 }, 0, noon + 7200).unwrap();
+        assert_eq!(t.follow_chat(&[line(720)], "Kiwi-Bleu", 0, noon + 7300, noon + 7300 + shift).unwrap(), 0);
     }
 }
