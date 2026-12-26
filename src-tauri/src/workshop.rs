@@ -1,8 +1,11 @@
 //! Commandes des modules Prix & craft et Métiers. Le calcul est dans `modulofus_core::workshop`.
 
+use crate::crush::{demands, Mill};
+use crate::share::Sharing;
+use crate::trades::Book;
 use modulofus_core::catalog::{ItemId, JobId};
 use modulofus_core::prices::Reading;
-use modulofus_core::workshop::{AllCrafts, Change, CostView, Filter, Found, ItemView, JobView, Pasted, Prefs, Review, Sheet, Shopping, Workshop};
+use modulofus_core::workshop::{AllCrafts, Change, CostView, Filter, Found, IdeaFilter, ItemView, JobView, Pasted, Prefs, Review, Sheet, Shopping, Workshop};
 use modulofus_win::engine::App;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -111,9 +114,24 @@ pub async fn job_to_basket(handle: AppHandle, shop: Shared<'_>) -> Reply {
 pub async fn craft_all(shop: Shared<'_>, filter: Filter) -> Reply<AllCrafts> {
     Ok(shop.lock().all_crafts(&filter, now()))
 }
+/// Crafts du moment dont les prix sont à garder à jour.
+const BEST: usize = 10;
+
+pub fn review(handle: &AppHandle) -> Vec<Review> {
+    let shop = handle.state::<Shop>();
+    let demands = demands(&shop, &handle.state::<Book>(), &handle.state::<Sharing>());
+    let shop = shop.lock();
+    let now = now();
+    let best: Vec<ItemId> = {
+        let mill = handle.state::<Mill>();
+        let mill = mill.lock();
+        shop.ideas(&IdeaFilter::default(), |item| mill.worth(&shop, item, now), &demands, now).iter().take(BEST).map(|i| i.item.id).collect()
+    };
+    shop.review(&best, now)
+}
 #[tauri::command]
-pub async fn craft_review(shop: Shared<'_>) -> Reply<Vec<Review>> {
-    Ok(shop.lock().review(now()))
+pub async fn craft_review(handle: AppHandle) -> Reply<Vec<Review>> {
+    Ok(review(&handle))
 }
 #[tauri::command]
 pub async fn craft_read_list(shop: Shared<'_>, text: String) -> Reply<Pasted> {

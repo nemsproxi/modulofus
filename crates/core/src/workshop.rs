@@ -21,6 +21,8 @@ const MAX_QUANTITY: u64 = 100_000;
 const MAX_CAP: u64 = 999;
 const SEARCH_LIMIT: usize = 12;
 const TO_CHECK_LIMIT: usize = 12;
+/// Objets du stock dont le prix est à garder à jour.
+const DEAREST: usize = 10;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -338,6 +340,8 @@ pub struct AllCrafts {
 pub enum Reason {
     Missing,
     Suspicious,
+    /// Jamais vu en HDV : seul son prix moyen est connu.
+    Average,
     Old,
 }
 
@@ -347,7 +351,7 @@ pub enum Reason {
 pub struct Review {
     pub item: ItemView,
     pub reason: Reason,
-    /// Nombre d'objets suivis ou à fabriquer qui en dépendent.
+    /// Nombre d'objets suivis, à fabriquer ou à vendre qui en dépendent.
     pub uses: usize,
     pub at: Option<i64>,
 }
@@ -1035,12 +1039,13 @@ impl Workshop {
         AllCrafts { rows, complete, incomplete }
     }
 
-    /// Prix manquants, douteux ou vieux dont dépendent les objets suivis et la liste de courses.
-    pub fn review(&self, now: i64) -> Vec<Review> {
+    /// Prix manquants, douteux, estimés ou vieux dont dépendent les objets suivis, la liste de courses, les meilleurs crafts du
+    /// moment (`crafts`) et ce que le stock a de plus cher.
+    pub fn review(&self, crafts: &[ItemId], now: i64) -> Vec<Review> {
         let calc = self.calc();
-        let mut uses: HashMap<ItemId, usize> = HashMap::new();
+        let mut uses: HashMap<ItemId, usize> = self.dearest().into_iter().map(|id| (id, 1)).collect();
         let targets: std::collections::BTreeSet<ItemId> =
-            self.prefs.followed.iter().chain(self.prefs.basket.keys()).copied().collect();
+            self.prefs.followed.iter().chain(self.prefs.basket.keys()).chain(crafts).copied().collect();
         for target in targets {
             let direct = self.catalog.recipe(target).map_or(&[][..], |r| &r.ingredients).iter().map(|(i, _)| *i);
             // Un sous-craft choisi peut manquer de prix plus loin dans ses propres ingrédients.
@@ -1060,6 +1065,8 @@ impl Workshop {
                 Reason::Missing
             } else if known.iter().any(|o| self.journal.suspicious(id, o.lot)) {
                 Reason::Suspicious
+            } else if offers.is_empty() {
+                Reason::Average
             } else if self.is_old(at, now) {
                 Reason::Old
             } else {
@@ -1072,6 +1079,15 @@ impl Workshop {
             (a.reason, std::cmp::Reverse(a.uses), a.at, &a.item.name).cmp(&(b.reason, std::cmp::Reverse(b.uses), b.at, &b.item.name))
         });
         list
+    }
+
+    /// Ressources du stock qui valent le plus. Un équipement se vend selon ses jets : son prix se regarde avant de le vendre.
+    fn dearest(&self) -> Vec<ItemId> {
+        let worth = |(id, n): (&ItemId, &u64)| Some((self.unit_price(*id)?.0.price.saturating_mul(*n), *id));
+        let mut list: Vec<(u64, ItemId)> =
+            self.prefs.stock.iter().filter(|(id, _)| self.catalog.item(**id).is_some_and(|i| !i.equipment)).filter_map(worth).collect();
+        list.sort_unstable_by(|a, b| b.cmp(a));
+        list.into_iter().take(DEAREST).map(|(_, id)| id).collect()
     }
 
     /// Reconnaît une liste collée : une ligne par objet ou par panoplie, avec une quantité facultative.
@@ -1297,6 +1313,29 @@ mod tests {
     }
 
     #[test]
+    fn a_revoir_les_meilleurs_crafts_et_ce_que_le_stock_a_de_plus_cher() {
+        let (mut b, ring) = bench().ring();
+        let (sand, iron, copper) = (b.id("Sable Fin"), b.id("Fer"), b.id("Cuivre"));
+        assert!(b.w.review(&[], 1000).is_empty(), "rien de suivi, rien en stock");
+        // Jamais vus en HDV : le jeu ne donne que leur prix moyen.
+        b.w.exact(ring, &BTreeMap::new(), Some(40_000), 1000).unwrap();
+        b.w.exact(iron, &BTreeMap::new(), Some(50), 1000).unwrap();
+        b.w.exact(copper, &BTreeMap::new(), Some(60), 1000).unwrap();
+        let r = b.w.review(&[ring], 1000);
+        assert_eq!(r.iter().map(|x| (x.item.id, x.reason)).collect::<Vec<_>>(), [(ring, Reason::Average)], "ses ingrédients viennent d'être vus");
+        b.w.set_stock(iron, 500);
+        b.w.set_stock(copper, 1);
+        b.w.set_stock(sand, 3);
+        b.w.set_stock(ring, 1);
+        let stock = |b: &Bench| b.w.review(&[], 1000).into_iter().map(|x| x.item.id).collect::<Vec<_>>();
+        assert_eq!(stock(&b), [copper, iron], "sans l'équipement, qui se vend selon ses jets");
+        for id in b.w.catalog.items().filter(|i| !i.equipment && ![iron, copper].contains(&i.id)).map(|i| i.id).take(DEAREST).collect::<Vec<_>>() {
+            b.w.exact(id, &[(1, Some(10_000))].into(), None, 1000).unwrap();
+            b.w.set_stock(id, 1);
+        }
+        assert_eq!(stock(&b), [iron], "le cuivre ne vaut plus la peine");
+    }
+    #[test]
     fn fiche_de_la_maquette() {
         let (mut b, ring) = bench().ring();
         let s = b.w.sheet(ring, 1000).unwrap();
@@ -1508,18 +1547,18 @@ mod tests {
     #[test]
     fn prix_a_revoir_en_priorite() {
         let (mut b, ring) = bench().ring();
-        assert!(b.w.review(1000).is_empty(), "rien de suivi");
+        assert!(b.w.review(&[], 1000).is_empty(), "rien de suivi");
         b.w.follow(ring, true);
         let gelano = b.id("Gelano");
         b.w.set_basket(gelano, 1);
-        let r = b.w.review(1000);
+        let r = b.w.review(&[], 1000);
         assert!(r.iter().take(8).all(|x| x.reason == Reason::Missing));
         assert!(r.iter().any(|x| x.item.id == ring && x.reason == Reason::Missing), "prix de vente aussi");
         assert!(r.iter().all(|x| x.item.name != "Sable Fin"), "récent, donc absent");
         let sand = b.id("Sable Fin");
         b.w.set_price(sand, 1, Some(9000), 1001).unwrap();
-        assert!(b.w.review(1001).iter().any(|x| x.item.id == sand && x.reason == Reason::Suspicious));
-        let late = b.w.review(1001 + 25 * 3600);
+        assert!(b.w.review(&[], 1001).iter().any(|x| x.item.id == sand && x.reason == Reason::Suspicious));
+        let late = b.w.review(&[], 1001 + 25 * 3600);
         assert!(late.iter().any(|x| x.item.name == "Carapace du Mantiscore" && x.reason == Reason::Old));
     }
     #[test]
@@ -1558,9 +1597,9 @@ mod tests {
         b.w.follow(ring, true);
         let (sub, deep) = (b.id("Substrat de Fascine"), b.id("Potion de Souvenir"));
         b.w.apply(Change::Force { item: sub, way: Some(Force::Craft) });
-        assert!(b.w.review(1000).iter().any(|r| r.item.id == deep && r.reason == Reason::Missing));
+        assert!(b.w.review(&[], 1000).iter().any(|r| r.item.id == deep && r.reason == Reason::Missing));
         b.w.set_price(ring, 10, Some(400_000), 1000).unwrap();
-        let r = b.w.review(1000);
+        let r = b.w.review(&[], 1000);
         assert!(r.iter().any(|r| r.item.id == ring && r.reason == Reason::Missing), "lot de 10 seul : pas classable");
     }
     #[test]

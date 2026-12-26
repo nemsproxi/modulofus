@@ -45,7 +45,7 @@ export interface CraftRow {
   item: Item; job: string; cost: number; price: number; profit: number; margin: number; estimated: boolean; old: boolean; suspicious: boolean
 }
 export interface AllCrafts { rows: CraftRow[]; complete: number; incomplete: number }
-export interface Review { item: Item; reason: 'missing' | 'suspicious' | 'old'; uses: number; at: number | null }
+export interface Review { item: Item; reason: 'missing' | 'suspicious' | 'average' | 'old'; uses: number; at: number | null }
 export interface Pasted { found: Count[]; unknown: string[] }
 export interface Trade {
   id: number; item: number; state: 'bought' | 'listed' | 'sold' | 'withdrawn'; quantity: number; price: number; fees: number
@@ -150,7 +150,7 @@ export interface Leg {
   item: Item; quantity: number; lots: { size: number; count: number; price: number | null }[]; total: number | null; estimated: boolean; old: boolean
 }
 /** Tournée en cours. Le nom de la première étape est dans le presse-papiers. */
-export interface Round { /** Personnage qui vend. Vide : ce sont des courses. */ who: string | null; legs: Leg[] }
+export interface Round { kind: 'buy' | 'sell' | /** Prix à revoir : rien à acheter, `quantity` vaut zéro. */ 'check'; /** Personnage qui vend. */ who: string | null; legs: Leg[] }
 /** Annonce d'une tournée près de la souris. Sans étape, elle est finie. */
 /** `who` : personnage qui vend, dit au départ. */
 export interface Notice { leg: Leg | null; who?: string }

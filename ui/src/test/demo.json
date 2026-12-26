@@ -2692,6 +2692,7 @@
     "toVerify": []
   },
   "round": {
+    "kind": "buy",
     "legs": [
       {
         "estimated": false,
@@ -2829,6 +2830,7 @@
     "who": null
   },
   "round_sale": {
+    "kind": "sell",
     "legs": [
       {
         "estimated": false,

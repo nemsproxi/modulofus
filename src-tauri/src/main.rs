@@ -164,6 +164,7 @@ fn main() {
             round::round_get,
             round::round_buy,
             round::round_sell,
+            round::round_check,
             round::round_skip,
             round::round_take,
             round::round_stop,

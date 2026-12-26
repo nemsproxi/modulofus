@@ -1,9 +1,9 @@
-//! Tournée : une liste d'objets à passer en revue dans l'HDV, pour acheter ou pour vendre. Le nom du prochain est copié, et
+//! Tournée : une liste d'objets à passer en revue dans l'HDV, pour acheter, pour vendre ou pour revoir un prix. Le nom du prochain est copié, et
 //! ce qui est vu dans le jeu fait passer au suivant.
 
 use crate::catalog::ItemId;
 use crate::cost;
-use crate::prices::{Offer, World, LOTS};
+use crate::prices::{Offer, World, AVERAGE, LOTS};
 use crate::screen::ChatTrade;
 use crate::stash::Row;
 use crate::trades::{State, Trade};
@@ -388,17 +388,103 @@ fn sale(s: &Sale) -> Leg {
     }
 }
 
+/// Tournée de prix : chaque objet est à ouvrir dans l'HDV, un par un. Rien n'est à acheter ni à taper.
+#[derive(Clone, Debug)]
+pub struct Checking {
+    list: Vec<ItemView>,
+    /// Marché du départ. Zéro : pas encore connu.
+    market: World,
+    since: i64,
+}
+
+impl Checking {
+    /// D'un HDV à l'autre, celui du premier objet d'abord. Dans chacun, l'ordre donné reste.
+    pub fn start(shop: &Workshop, items: &[ItemId], now: i64) -> Self {
+        let mut list: Vec<ItemView> = Vec::new();
+        for item in items.iter().filter_map(|id| shop.view_id(*id)) {
+            if !list.iter().any(|i| i.id == item.id) {
+                list.push(item);
+            }
+        }
+        let mut order: Vec<House> = Vec::new();
+        for item in &list {
+            if !order.contains(&house(item)) {
+                order.push(house(item));
+            }
+        }
+        list.sort_by_key(|i| order.iter().position(|h| *h == house(i)));
+        list.truncate(MOST);
+        Self { list, market: shop.market(), since: now }
+    }
+
+    fn away(&self, shop: &Workshop) -> bool {
+        self.market != 0 && self.market != shop.market()
+    }
+
+    /// Le joueur regarde les offres de cet objet. Sans offre, ou au même prix qu'à l'instant, le journal des prix n'en garde rien.
+    pub fn looked(&mut self, shop: &Workshop, item: ItemId) {
+        if !self.away(shop) {
+            self.list.retain(|i| i.id != item);
+        }
+    }
+
+    /// Retire ceux dont une offre a été relevée ou tapée depuis le départ.
+    fn settle(&mut self, shop: &Workshop) {
+        if self.away(shop) {
+            return;
+        }
+        self.market = shop.market();
+        self.list.retain(|i| !shop.history(i.id).iter().any(|r| r.lot != AVERAGE && r.at > self.since));
+    }
+
+    fn take(&mut self, item: ItemId) {
+        if let Some(at) = self.list.iter().position(|i| i.id == item) {
+            self.list[..=at].rotate_right(1);
+        }
+    }
+
+    /// `total` : le dernier prix connu, à l'unité.
+    fn leg(&self, shop: &Workshop, item: &ItemView, now: i64) -> Leg {
+        let offers = shop.offers(item.id);
+        let known = offers.first().copied().or_else(|| shop.average(item.id));
+        Leg {
+            item: item.clone(),
+            quantity: 0,
+            lots: Vec::new(),
+            total: known.map(|o| o.price.div_ceil(u64::from(o.lot.max(1)))),
+            estimated: offers.is_empty() || known.is_some_and(|o| o.shared),
+            old: known.is_some_and(|o| now - o.at > shop.prefs().old_after * 3600),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Round {
     Buy(Buying),
     Sell(Selling),
+    Check(Checking),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Purpose {
+    Buy,
+    Sell,
+    Check,
 }
 
 impl Round {
+    pub fn purpose(&self) -> Purpose {
+        match self {
+            Self::Buy(_) => Purpose::Buy,
+            Self::Sell(_) => Purpose::Sell,
+            Self::Check(_) => Purpose::Check,
+        }
+    }
     /// Personnage qui vend.
     pub fn who(&self) -> Option<&str> {
         match self {
-            Self::Buy(_) => None,
+            Self::Buy(_) | Self::Check(_) => None,
             Self::Sell(tour) => Some(&tour.who),
         }
     }
@@ -407,6 +493,7 @@ impl Round {
         match self {
             Self::Buy(tour) => tour.skip(),
             Self::Sell(tour) => tour.skip(),
+            Self::Check(tour) => drop(tour.list.drain(..tour.list.len().min(1))),
         }
     }
     /// Le joueur préfère commencer par celui-ci.
@@ -416,6 +503,7 @@ impl Round {
             Self::Sell(tour) => {
                 tour.take(item);
             }
+            Self::Check(tour) => tour.take(item),
         }
     }
     /// Retire ce qui est fait. `held` : ce qu'un personnage a d'un objet.
@@ -423,18 +511,21 @@ impl Round {
         match self {
             Self::Buy(tour) => tour.settle(shop),
             Self::Sell(tour) => tour.settle(held),
+            Self::Check(tour) => tour.settle(shop),
         }
     }
     pub fn legs(&self, shop: &Workshop, now: i64) -> Vec<Leg> {
         match self {
             Self::Buy(tour) => tour.legs(shop, now),
             Self::Sell(tour) => tour.list.iter().map(sale).collect(),
+            Self::Check(tour) => tour.list.iter().map(|i| tour.leg(shop, i, now)).collect(),
         }
     }
     pub fn first(&self, shop: &Workshop, now: i64) -> Option<Leg> {
         match self {
             Self::Buy(tour) => tour.first(shop, now),
             Self::Sell(tour) => tour.list.first().map(sale),
+            Self::Check(tour) => tour.list.first().map(|i| tour.leg(shop, i, now)),
         }
     }
 }
@@ -948,5 +1039,49 @@ mod tests {
         d.price(8, "12");
         d.spent("Fer", 200, &[7]);
         assert_eq!(d.text, "12");
+    }
+    #[test]
+    fn prix_a_revoir_un_par_un() {
+        let mut b = bench();
+        let [iron, fo, sand, orge, ga] = ["Fer", "Rune Fo", "Sable Fin", "Orge", "Rune Ga Pa"].map(|n| b.shop.catalog.named(n).unwrap().id);
+        b.shop.exact(iron, &[(10, Some(505))].into(), None, NOW - 3 * 86_400).unwrap();
+        b.shop.exact(fo, &BTreeMap::new(), Some(90), NOW).unwrap();
+        let mut tour = Round::Check(Checking::start(&b.shop, &[iron, fo, sand, iron, orge, ga, 0], NOW));
+        let left = |tour: &Round, shop: &Workshop| tour.legs(shop, NOW).into_iter().map(|l| l.item.id).collect::<Vec<_>>();
+        let turn = |tour: &mut Round, shop: &Workshop| {
+            tour.settle(shop, |_, _| 0);
+            left(tour, shop)
+        };
+        assert_eq!(turn(&mut tour, &b.shop), [iron, sand, orge, fo, ga], "un HDV après l'autre, une seule fois chacun");
+        let legs = tour.legs(&b.shop, NOW);
+        assert_eq!((legs[0].total, legs[0].old, legs[0].estimated), (Some(51), true, false), "le dernier prix vu, à l'unité");
+        assert_eq!((legs[1].total, legs[3].total, legs[3].estimated), (None, Some(90), true));
+        // Un prix moyen lu au passage ne dit rien des offres.
+        b.shop.exact(iron, &BTreeMap::new(), Some(52), NOW + 5).unwrap();
+        assert_eq!(turn(&mut tour, &b.shop)[0], iron);
+        b.shop.exact(iron, &[(1, Some(60))].into(), None, NOW + 9).unwrap();
+        assert_eq!(turn(&mut tour, &b.shop), [sand, orge, fo, ga], "son prix vient d'arriver");
+        // Personne n'en vend : rien n'est noté, mais le joueur a regardé.
+        let Round::Check(check) = &mut tour else { unreachable!() };
+        check.looked(&b.shop, orge);
+        tour.take(ga);
+        assert_eq!(turn(&mut tour, &b.shop), [ga, sand, fo]);
+        tour.skip();
+        assert_eq!(turn(&mut tour, &b.shop), [sand, fo]);
+        assert_eq!((tour.purpose(), tour.who()), (Purpose::Check, None));
+    }
+    #[test]
+    fn prix_a_revoir_en_pause_devant_l_hdv_d_un_autre_serveur() {
+        let mut b = bench();
+        let iron = b.shop.catalog.named("Fer").unwrap().id;
+        b.shop.from(295, true);
+        let mut tour = Checking::start(&b.shop, &[iron], NOW);
+        b.shop.from(296, true).exact(iron, &[(1, Some(60))].into(), None, NOW + 9).unwrap();
+        tour.looked(&b.shop, iron);
+        tour.settle(&b.shop);
+        assert_eq!(tour.list.len(), 1);
+        b.shop.from(295, true);
+        tour.looked(&b.shop, iron);
+        assert!(tour.list.is_empty());
     }
 }

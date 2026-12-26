@@ -10,7 +10,7 @@ export type Does =
   | { open: ModuleId; target?: string }
   | { activate: number }
   | { timer: { text: string; seconds: number } }
-  | { round: 'buy' | 'sell' | 'skip' | 'stop' }
+  | { round: 'buy' | 'sell' | 'check' | 'skip' | 'stop' }
   /** Écrit la suite à la place du joueur. */
   | { type: string }
 export interface Action {
@@ -59,7 +59,8 @@ const tours = (running: boolean): Action[] => running
   ? [{ id: 'skip', name: 'Passer au suivant', short: 'Passer', detail: 'Tournée', icon: 'skip', group: 'kamas', does: { round: 'skip' }, words: 'tournee courses ventes' },
     { id: 'stop', name: 'Arrêter la tournée', short: 'Arrêter', detail: 'Tournée', icon: 'stop', group: 'kamas', does: { round: 'stop' }, words: 'courses ventes' }]
   : [{ id: 'buy', name: 'Faire les courses', short: 'Courses', detail: 'Le nom à chercher est copié', icon: 'deals', group: 'kamas', does: { round: 'buy' }, words: 'acheter achats tournee' },
-    { id: 'sell', name: 'Faire les ventes', short: 'Ventes', detail: 'Le nom à chercher est copié', icon: 'sell', group: 'kamas', does: { round: 'sell' }, words: 'vendre tournee' }]
+    { id: 'sell', name: 'Faire les ventes', short: 'Ventes', detail: 'Le nom à chercher est copié', icon: 'sell', group: 'kamas', does: { round: 'sell' }, words: 'vendre tournee' },
+    { id: 'check', name: 'Revoir les prix', short: 'Prix', detail: 'Le nom à chercher est copié', icon: 'review', group: 'kamas', does: { round: 'check' }, words: 'verifier anciens hdv tournee' }]
 const people = (app: AppState): Action[] => app.accounts.flatMap((a) => (a.name
   ? [{ id: `a${a.id}`, name: a.name, detail: 'Personnage', icon: 'windows' as const, group: 'outils', does: { activate: a.id }, words: '' }] : []))
 

@@ -29,7 +29,7 @@
     sheet: "Clique sur un prix pour le corriger ou voir son détail, sur un nom pour le copier. ≈ : prix moyen, faute d'offre vue. L'étoile suit l'objet.",
     ranking: "Bénéfice après taxe. « Suivis » : les objets marqués d'une étoile. ≈ : d'après un prix moyen.",
     shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste. Les prix tiennent compte des lots. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant.",
-    review: "Ces prix manquent, sont anciens ou douteux. Les plus utiles à tes objets suivis et à tes courses d'abord.",
+    review: "Les prix dont dépendent tes objets suivis, tes courses, les meilleurs crafts du moment et ton stock. Revoir les prix : le nom est copié, colle-le dans l'HDV et ouvre l'objet. Son prix se lit tout seul et le nom suivant est copié. ≈ : seul le prix moyen est connu.",
     prefs: "« Mes métiers » n'utilise que les sous-crafts que tu peux faire.",
   }
   let query = $state('')
@@ -42,15 +42,15 @@
   let round = $state.raw<Round | null>(null)
   let review = $state.raw<Review[] | null>(null)
   let everything = $state(false)
-  const reasons = { missing: 'prix ?', suspicious: 'à vérifier', old: 'ancien' }
+  const reasons = { missing: 'prix ?', suspicious: 'à vérifier', average: '≈', old: 'ancien' }
 
   $effect(() => {
     void live.count
     void backend.invoke<Prefs>('craft_prefs').then((p) => (prefs = p))
     if (tab === 'ranking') void backend.invoke<Sheet[]>('craft_ranking').then((r) => (ranking = r))
     if (tab === 'review') void backend.invoke<Review[]>('craft_review').then((r) => (review = r))
-    if (tab === 'shopping') {
-      void backend.invoke<Shopping>('craft_shopping').then((s) => (shopping = s))
+    if (tab === 'shopping') void backend.invoke<Shopping>('craft_shopping').then((s) => (shopping = s))
+    if (tab === 'shopping' || tab === 'review') {
       void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
     }
   })
@@ -141,7 +141,9 @@
     </Few>
     {#if !sorted.length}<p class="empty"><b>Aucun objet suivi</b></p>{/if}
     {/if}
+  {:else if tab === 'review' && round?.kind === 'check'}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'review' && review}
+    {#if review.length}<button class="btn main" onclick={() => backend.invoke('round_check').then(live.bump)}><Icon name="play" />Revoir les prix</button>{/if}
     {#if edited}
       <div class="head"><h2><CopyName name={edited.name} /></h2><button class="btn" onclick={() => (edited = null)}>Terminé</button></div>
       {#key edited.id}<PriceEditor id={edited.id} saved={live.bump} />{/key}
@@ -153,7 +155,7 @@
       {/snippet}
     </Few>
     {#if !review.length && !edited}<p class="empty"><b>Rien à revoir</b></p>{/if}
-  {:else if tab === 'shopping' && round && !round.who}<RoundPanel {round} state={app} bump={live.bump} />
+  {:else if tab === 'shopping' && round?.kind === 'buy'}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'shopping' && shopping}
     {#if shopping.basket.length}
       <p class="sum" data-testid="shopping-total"><b>Total</b>{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>

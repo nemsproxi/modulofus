@@ -7,6 +7,7 @@
   import Flags from './Flags.svelte'
   import { kamas, parseCount, parsePrice, plural, signed } from './format'
   import Frame from './Frame.svelte'
+  import Icon from './Icon.svelte'
   import ItemPic from './ItemPic.svelte'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
@@ -40,6 +41,11 @@
     const price = parsePrice(text)
     if (price === undefined) return false
     change({ pack: price ?? 0 })
+  }
+  /** Les noms sont copiés l'un après l'autre : la tournée se suit dans Prix & craft. */
+  async function check() {
+    await backend.invoke('round_check', { items: view!.toCheck.map((c) => c.item.id) })
+    await backend.invoke('open_on', { id: 'craft', target: 'review' })
   }
   async function shop() {
     await backend.invoke('job_to_basket')
@@ -85,6 +91,7 @@
       {#if view.reached < goal.to}<p class="warn">Arrêt au niveau {view.reached} : prix manquants</p>{/if}
       {#if view.incomplete || editing}
         <details bind:open={missing}><summary>Prix manquants <span class="mut">{plural(view.incomplete, 'recette')}</span></summary>
+          {#if view.toCheck.length}<button class="btn wide" onclick={check}><Icon name="play" />Revoir les prix</button>{/if}
           {#if editing}
             <div class="head"><h2><CopyName name={editing.name} /></h2><button class="btn" onclick={() => (editing = null)}>Terminé</button></div>
             {#key editing.id}<PriceEditor id={editing.id} saved={live.bump} />{/key}

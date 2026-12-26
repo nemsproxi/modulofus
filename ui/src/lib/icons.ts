@@ -27,6 +27,7 @@ export const icons = {
   pin: '<path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  review: '<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.7L4 15.5M4 20v-4.5h4.5"/>',
   todo: '<path d="M4 6.5L5.5 8 8 5M4 13l1.5 1.5L8 11.5M4 19.5l1.5 1.5L8 18M12 7h8M12 13.5h8M12 20h8"/>',
   grid: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
   update: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>',

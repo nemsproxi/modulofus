@@ -6,9 +6,9 @@ use crate::crush::{demands, Mill};
 use crate::net::Net;
 use crate::share::Sharing;
 use crate::trades::Book;
-use crate::workshop::{now, Shop};
+use crate::workshop::{self, now, Shop};
 use modulofus_core::catalog::ItemId;
-use modulofus_core::round::{Buying, Clip, Leg, Round, Selling};
+use modulofus_core::round::{Buying, Checking, Clip, Leg, Purpose, Round, Selling};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stash::{self, Row};
 use modulofus_win::{clipboard, engine::App};
@@ -55,6 +55,7 @@ struct Notice {
 
 #[derive(serde::Serialize)]
 pub struct View {
+    kind: Purpose,
     /// Personnage qui vend.
     who: Option<String>,
     legs: Vec<Leg>,
@@ -67,12 +68,23 @@ pub async fn round_get(shop: State<'_, Shop>, net: State<'_, Net>, rounds: State
     let Some(round) = &mut turn.round else { return Ok(None) };
     round.settle(&shop, |who, item| net.stocks().count(who, item));
     let legs = round.legs(&shop, now());
-    Ok((!legs.is_empty()).then(|| View { who: round.who().map(String::from), legs }))
+    Ok((!legs.is_empty()).then(|| View { kind: round.purpose(), who: round.who().map(String::from), legs }))
 }
 #[tauri::command]
 pub async fn round_buy(handle: AppHandle, shop: State<'_, Shop>) -> Reply {
     let round = Buying::start(&shop.lock(), now());
     begin(&handle, Round::Buy(round), BTreeSet::new());
+    Ok(())
+}
+/// `items` : prix à revoir. Sans eux, ceux que Prix & craft conseille.
+#[tauri::command]
+pub async fn round_check(handle: AppHandle, items: Option<Vec<ItemId>>) -> Reply {
+    let items = items.unwrap_or_else(|| workshop::review(&handle).iter().map(|r| r.item.id).collect());
+    if items.is_empty() {
+        return Err("Aucun prix à revoir.".into());
+    }
+    let round = Checking::start(&handle.state::<Shop>().lock(), &items, now());
+    begin(&handle, Round::Check(round), BTreeSet::new());
     Ok(())
 }
 /// Pour le dernier personnage joué, ou le premier qui a quelque chose à vendre. `kept` : objets à laisser de côté. `first` : objet
@@ -168,6 +180,17 @@ pub fn bought(handle: &AppHandle, account: &str, list: &[(ItemId, u64)]) -> Repl
         }
     }
     shop.save()
+}
+
+/// Les offres de cet objet sont à l'écran.
+pub fn looked(handle: &AppHandle, item: ItemId) {
+    let shop = handle.state::<Shop>();
+    let shop = shop.lock();
+    let rounds = handle.state::<Rounds>();
+    let mut turn = lock(&rounds.0);
+    if let Some(Round::Check(tour)) = &mut turn.round {
+        tour.looked(&shop, item);
+    }
 }
 
 /// Lot mis en vente, vu avant que le stock ne baisse.

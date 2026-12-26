@@ -11,7 +11,7 @@
 </script>
 
 {#if leg}
-  <Notice tone="next" big={leg.item.name} line={`${next.who ? `${next.who} : ` : ''}${piles(leg, true)}`}>{#snippet sign()}<ItemPic icon={leg.item.icon} size={38} />{/snippet}</Notice>
+  <Notice tone="next" big={leg.item.name} line={leg.lots.length ? `${next.who ? `${next.who} : ` : ''}${piles(leg, true)}` : 'Prix à revoir'}>{#snippet sign()}<ItemPic icon={leg.item.icon} size={38} />{/snippet}</Notice>
 {:else}
   <Notice tone="ok" big="Tournée finie">{#snippet sign()}<Icon name="check" />{/snippet}</Notice>
 {/if}

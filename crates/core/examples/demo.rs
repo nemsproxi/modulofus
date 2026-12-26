@@ -121,7 +121,7 @@ fn main() {
         ] },
         "craft_demand": demands.item(iron),
         "craft_all": w.all_crafts(&Filter::default(), now),
-        "craft_review": w.review(now),
+        "craft_review": w.review(&[], now),
         "craft_read_list": w.read_list("2x Gelano\nPotion inconnue"),
         "trades_get": { "trades": book.all(), "summary": book.summary(None), "names": names },
         "trades_read": { "sales": read_sales("Banque : + 900 000 Kamas (vente : 1 Gelano).", &w.catalog, book.all()), "names": names },
@@ -134,7 +134,7 @@ fn main() {
         "craft_history": w.history(ring),
         "craft_ranking": w.ranking(now),
         "craft_shopping": w.shopping(now),
-        "round": { "who": null, "legs": Buying::start(&w, now).legs(&w, now) },
+        "round": { "kind": "buy", "who": null, "legs": Buying::start(&w, now).legs(&w, now) },
         "job_plan": w.job(now),
         "craft_jobs": w.jobs(),
         "craft_costs": w.costs(&[(scale, 4), (gelano, 1), (sub, 2), (ring, 1), (scale, 9), (scale, 1), (scale, 2)], now),
@@ -228,7 +228,7 @@ fn main() {
     }
     out["fortune_get"] = json!(fortune.view(&[("Kiwi-Bleu".to_string(), part(2_046_567, 4_100_000, 1_900_000))].into(), |_| true, now, 3600));
     let rows = modulofus_core::stash::sales(&w, &mill, &Default::default(), "Prune", &w.prefs().stock.iter().map(|(i, n)| (*i, *n)).collect(), &demands, now);
-    out["round_sale"] = json!({ "who": "Prune", "legs": Round::Sell(Selling::start("Prune", rows, &w)).legs(&w, now) });
+    out["round_sale"] = json!({ "kind": "sell", "who": "Prune", "legs": Round::Sell(Selling::start("Prune", rows, &w)).legs(&w, now) });
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
 }
