@@ -1,10 +1,14 @@
 <script lang="ts" module>
+  import type { Step } from '../workshop'
+
   /** À qui rendre la main : au jeu, à la fenêtre d'avant, ou à celle qui vient d'être ouverte. */
   export type Back = 'game' | 'before' | 'opened'
+  /** Conseils de la dernière ouverture : la fenêtre a tout de suite sa hauteur, les nouveaux arrivent aussitôt. */
+  let latest: Step[] = []
 </script>
 
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { type AppState, backend, type ModuleId } from '../api'
   import { type Action, actions, quick } from './actions'
   import { loot, quests } from 'virtual:noms'
@@ -20,6 +24,7 @@
   import { type Desk, spoken } from './desk'
   import { placeOf } from './modules'
   import { changes, onTarget } from './live.svelte'
+  import { places as doneIn, run as doStep, show, todo } from './todo'
   import { byKey, command, elsewhere, fold, key, MINE, search, type Place } from './world'
 
   /** `leave` : ce que fait la fenêtre une fois un résultat choisi. `stay` : les quêtes s'ouvrent dans cette même fenêtre. */
@@ -30,6 +35,8 @@
     verb: string; rank?: number
     /** Objet dont montrer l'image, et le prix si c'est lui le résultat. */
     item?: number; pic?: number; priced?: boolean
+    /** Un conseil : son geste et ce qu'il rapporte. */
+    sign?: IconName; value?: string
     /** Où trouver cet objet. */
     where?: () => Promise<unknown>
   }
@@ -61,6 +68,9 @@
     void live.count
     void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
   })
+  let steps = $state.raw(latest)
+  // Une fois par ouverture : ce classement lit toutes les recettes.
+  onMount(() => { if (!stay) void todo(app).then((s) => (steps = latest = s), () => (steps = latest = [])) })
   /** Objets de la recherche en cours : Entrée les attend. */
   let asked: Promise<unknown> = Promise.resolve()
   $effect(() => {
@@ -113,12 +123,16 @@
   const doing = (a: Action & { rank: number }): Result => ({ id: a.id, name: a.name, detail: a.detail, icon: a.icon, tone: a.group, run: act(a), verb: verbs(a), rank: a.rank })
   const line = (p: Place): Result => ({ id: `p${p.id ?? key(p)}`, name: p.name, run: go(p), icon: 'travel', tone: 'monde', verb: 'copier le trajet',
     detail: [p.kind, p.zone !== p.name && p.zone, elsewhere(p) && `à utiliser dans ${elsewhere(p)}`].filter(Boolean).join(', ') })
+  const advise = (s: Step): Result => {
+    const { name, count, line, value } = show(s)
+    return { id: `s${s.kind}`, name: `${name} ${count}`.trim(), detail: line, value, sign: doneIn[s.kind] as IconName, icon: doneIn[s.kind] as IconName, tone: placeOf(doneIn[s.kind])!.group.id, pic: s.item.icon, verb: 'ouvrir', run: async () => { await doStep(s); await leave('opened') } }
+  }
   const drops = new Map(loot)
   const grown = new Map(resources.map((r) => [r.id, r]))
   let results = $derived.by<Result[]>(() => {
     const words = fold(query).split(' ').filter(Boolean)
-    // Rien de tapé : ses propres lieux et ses favoris, prêts à copier.
-    if (!words.length) return usual.map(line)
+    // Rien de tapé : ses propres lieux et ses favoris, prêts à copier, puis quoi faire s'il reste de la place.
+    if (!words.length) return [...usual.map(line), ...(stay ? [] : steps.slice(0, Math.max(0, Math.min(3, MOST - usual.length))).map(advise))]
     const has = (name: string) => { const f = fold(name); return words.every((w) => f.includes(w)) }
     const known = new Set(items.map((i) => i.id))
     // « ortie » cherche une plante, pas toutes les sorties : un milieu de mot ne compte que faute de mieux.
@@ -195,7 +209,8 @@
     <div class={['line', { on: i === at }]} data-group={r.tone}>
       <button id={`result-${i}`} role="option" tabindex="-1" aria-selected={i === at} class="hit" onclick={() => once(r.run)} onpointermove={() => (at = i)}>
         <span class="tile"><ItemPic icon={found?.icon ?? r.pic ?? null} size={34} fallback={r.icon} /></span>
-        <span class="grow"><span class="cut">{r.name}</span><span class="mut cut" title={r.detail}>{r.detail}</span></span>
+        <span class="grow"><span class="cut">{r.name}</span><span class="about">{#if r.sign}<Icon name={r.sign} />{/if}<span class="mut cut" title={r.detail}>{r.detail}</span></span></span>
+        {#if r.value}<span class="worth"><b class="num good">{r.value}</b></span>{/if}
         {#if price !== null}<span class="worth"><b class="num">{found!.market === null ? '≈ ' : ''}{kamas(price)}</b><span class="facts">
           {#if found!.stock}<span class="fact num" title="En stock"><Icon name="stock" /><span class="sr">en stock </span>{kamas(found!.stock)}</span>{/if}
           {#if found!.profit != null}<span class={['fact num', { good: found!.profit > 0 }]} title="Bénéfice du craft"><Icon name="craft" /><span class="sr">craft </span>{signed(found!.profit)}</span>{/if}</span></span>{/if}
@@ -209,7 +224,7 @@
 {#if trouble}<p class="warn" role="alert">{trouble}</p>{/if}
 {#if !stay}<p class="keys mut">
   {#if results[at]}<span><kbd>Entrée</kbd> {results[at].verb}</span>{#if results[at].where}<span><kbd>Ctrl + Entrée</kbd> où trouver</span>{/if}
-  {:else if !query.trim()}{#if usual.length}<span><kbd>↓</kbd> choisir</span>{/if}<span><kbd>Tab</kbd> actions</span>{/if}</p>{/if}
+  {:else if !query.trim()}{#if results.length}<span><kbd>↓</kbd> choisir</span>{/if}<span><kbd>Tab</kbd> actions</span>{/if}</p>{/if}
 {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 
 <style>
@@ -223,7 +238,9 @@
   .tile :global(img) { animation: come .16s ease-out; }
   .worth { display: grid; justify-items: end; font-size: 13px; color: var(--mut); white-space: nowrap; }
   .worth b { font-size: 16px; font-weight: 600; color: var(--ink); }
-  .good { color: var(--h); }
+  .good, .worth .good { color: var(--h); }
+  .about { display: flex; align-items: center; gap: 6px; }
+  .about :global(.ic) { width: 14px; height: 14px; color: var(--h); }
   .where { flex: none; width: 36px; display: grid; place-items: center; color: var(--mut); }
   .where:hover { color: var(--h); }
   .facts { display: flex; gap: 12px; }

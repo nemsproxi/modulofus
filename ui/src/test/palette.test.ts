@@ -145,6 +145,33 @@ test('rien de tapé : les actions courantes d’un clic, et le minuteur s’écr
   expect(screen.getByRole('searchbox')).toHaveValue('minuteur ')
   expect(screen.getAllByRole('option')).toHaveLength(3)
 })
+test('rien de tapé : trois conseils au plus, après ses propres lieux, et jamais plus de huit lignes', async () => {
+  const base = invoke.getMockImplementation()!
+  let places = 1
+  invoke.mockImplementation((async (c: string, a: never) => {
+    if (c === 'todo_get') return demo.todo_get
+    if (c === 'desk_get') return { ...demo.desk_get, favorites: [], places: Array.from({ length: places }, (_, i) => ({ id: i, name: `Enclos ${i}`, x: i, y: 4 })) }
+    return base(c as never, a)
+  }) as never)
+  const lines = () => screen.queryAllByRole('option').map((o) => o.textContent!.replace(/\s+/g, ' ').trim())
+  const { unmount } = show()
+  await vi.waitFor(() => expect(lines()).toHaveLength(4))
+  expect(lines()[0]).toMatch(/^Enclos 0/)
+  expect(lines()[1]).toMatch(/^Écailles d'Ouroboulos ?1 lot à remettre en vente ?79 380$/)
+  // Au clavier comme le reste, et la main passe à la fenêtre ouverte.
+  await ask('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}')
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: '18424' })
+  await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith('close_palette', { to: 'opened' }))
+  expect(invoke.mock.calls.filter(([c]) => c === 'todo_get'), 'une fois par ouverture').toHaveLength(1)
+  await ask('astrub')
+  await vi.waitFor(() => expect(lines()[0]).toMatch(/astrub/i))
+  expect(lines().join()).not.toContain('à remettre en vente')
+  unmount()
+  places = 7
+  show()
+  await vi.waitFor(() => expect(lines()).toHaveLength(8))
+  expect(lines()[7]).toMatch(/^Écailles/)
+})
 test('liste courte : huit lignes, la suite en descendant', async () => {
   show()
   await ask('bouf')
