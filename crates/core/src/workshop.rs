@@ -1134,9 +1134,13 @@ impl Workshop {
         };
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
             let tries = readings(line);
-            if let Some((item, n)) = tries.iter().find_map(|(name, n)| Some((self.catalog.named(name)?, *n))) {
+            if let Some((item, n)) = tries.iter().find_map(|(name, n, bare)| {
+                let item = self.catalog.named(name)?;
+                // « Gelano 60 » dans un stuff : c'est son niveau.
+                Some((item, if *bare && item.equipment && *n == u64::from(item.level) { 1 } else { *n }))
+            }) {
                 add(item.id, n);
-            } else if let Some((set, n)) = tries.iter().find_map(|(name, n)| Some((self.catalog.set(name)?, *n))) {
+            } else if let Some((set, n)) = tries.iter().find_map(|(name, n, _)| Some((self.catalog.set(name)?, *n))) {
                 set.iter().for_each(|id| add(*id, n));
             } else {
                 unknown.push(line.to_string());
@@ -1296,21 +1300,43 @@ impl Workshop {
     }
 }
 
-/// Façons de lire une ligne : le nom entier d'abord, puis avec une quantité au début ou à la fin.
-fn readings(line: &str) -> Vec<(&str, u64)> {
+/// « 1000 », « 1 000 » ou « 1.000 ».
+fn count(text: &str) -> Option<u64> {
+    let groups: Vec<&str> = text.split([' ', '.', '\u{a0}', '\u{202f}']).collect();
+    let digits = groups.iter().all(|g| !g.is_empty() && g.bytes().all(|b| b.is_ascii_digit()));
+    let grouped = groups.len() == 1 || groups[0].len() <= 3 && groups[1..].iter().all(|g| g.len() == 3);
+    groups.concat().parse().ok().filter(|n| digits && grouped && *n > 0)
+}
+
+const TIMES: [char; 3] = ['x', 'X', '×'];
+
+/// Façons de lire une ligne : le nom entier d'abord, puis avec une quantité au début ou à la fin. Vrai pour un nombre nu à la
+/// fin : ce peut être un niveau.
+fn readings(line: &str) -> Vec<(&str, u64, bool)> {
     let line = line.trim_start_matches(['-', '*', '•', '·']).trim();
-    let mut out = vec![(line, 1)];
-    let number = |t: &str| t.parse::<u64>().ok().filter(|n| *n > 0);
-    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    if let Some(n) = number(&line[..digits]) {
-        let rest = line[digits..].trim_start();
-        out.push((rest.strip_prefix(['x', 'X', '×']).unwrap_or(rest).trim_start(), n));
-        out.push((rest, n));
+    let mut out = vec![(line, 1, false)];
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    let cuts = |text: &str| text.char_indices().map(|(at, _)| at).chain([text.len()]).filter(|at| digit(text[..*at].chars().next_back()) != digit(text[*at..].chars().next())).collect::<Vec<_>>();
+    // Le nombre le plus long d'abord : « 1 000 » n'est pas un, puis « 000 ».
+    let head = line.trim_start_matches(TIMES).trim_start();
+    for at in cuts(head).into_iter().rev() {
+        let Some(n) = count(&head[..at]) else { continue };
+        let rest = head[at..].trim_start();
+        out.push((rest.strip_prefix(TIMES).unwrap_or(rest).trim_start(), n, false));
+        out.push((rest, n, false));
     }
-    let end = line.trim_end_matches(')');
-    let digits = end.len() - end.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-    if let Some(n) = number(&end[end.len() - digits..]) {
-        out.push((end[..end.len() - digits].trim_end().trim_end_matches(['x', 'X', '×', '(', ':']).trim_end(), n));
+    let end = line.trim_end_matches(')').trim_end();
+    for at in cuts(end) {
+        let Some(n) = count(&end[at..]) else { continue };
+        let name = end[..at].trim_end_matches([' ', '\t', '(', ':']);
+        // « Silex 10 » avant « Sile x10 ».
+        out.push((name, n, true));
+        out.push((name.trim_end_matches(TIMES).trim_end_matches([' ', '\t', '(', ':']), n, false));
+        let level = ["niveau", "niv.", "niv", "nv.", "nv", "lvl"].iter().find_map(|w| {
+            let cut = name.len().checked_sub(w.len()).filter(|cut| name.is_char_boundary(*cut))?;
+            name[cut..].eq_ignore_ascii_case(w).then(|| name[..cut].trim_end_matches([' ', '\t', '(', ':', '-', ',']))
+        });
+        out.extend(level.map(|name| (name, 1, false)));
     }
     out
 }
@@ -1661,6 +1687,20 @@ mod tests {
         assert!(p.found.len() > 6, "une panoplie donne toutes ses pièces");
         assert_eq!(p.unknown, ["Potion inconnue"]);
         assert_eq!(p.owned, BTreeMap::from([(ring, 1)]), "seulement ce qui est dans la liste");
+    }
+    #[test]
+    fn chaque_facon_d_ecrire_une_quantite() {
+        let b = bench();
+        for (text, name, n) in [
+            ("1 000 Fer", "Fer", 1000), ("1.000 Fer", "Fer", 1000), ("Fer 1\u{202f}000", "Fer", 1000), ("Fer x10 000", "Fer", 10_000), ("Fer : 1 000", "Fer", 1000),
+            ("x10 Fer", "Fer", 10), ("× 10 Fer", "Fer", 10), ("10x Fer", "Fer", 10), ("Fer\t10", "Fer", 10), ("Fer - 10", "Fer", 10), ("Fer (10)", "Fer", 10), ("Silex x3", "Silex", 3), ("Silex 3", "Silex", 3),
+            ("Gelano 60", "Gelano", 1), ("Gelano (60)", "Gelano", 1), ("Gelano - Niveau 60", "Gelano", 1), ("Gelano (Niv. 60)", "Gelano", 1), ("Fer niv. 10", "Fer", 1),
+            ("Gelano x60", "Gelano", 60), ("60 Gelano", "Gelano", 60), ("Gelano 3", "Gelano", 3),
+        ] {
+            let p = b.w.read_list(text);
+            assert_eq!(p.found.iter().map(|l| (l.item.name.as_str(), l.quantity)).collect::<Vec<_>>(), [(name, n)], "{text}");
+        }
+        assert_eq!(b.w.read_list("Fer 10 50\nxyz").unknown.len(), 2);
     }
     #[test]
     fn ajouter_une_liste_aux_courses() {
