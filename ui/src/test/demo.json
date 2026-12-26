@@ -137,6 +137,7 @@
     ]
   },
   "craft_batch": {
+    "lack": null,
     "outlay": 33610,
     "picks": [
       {

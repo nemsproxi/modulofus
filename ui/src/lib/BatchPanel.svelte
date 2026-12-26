@@ -14,6 +14,7 @@
   const live = changes()
   let batch = $state.raw<Batch | null>(null)
   let error = $state('')
+  const lacks = { kamas: 'pas assez de kamas, courses comprises', room: 'tes bons crafts attendent déjà d\'être vendus', profit: 'rien d\'assez rentable' }
   /** Le jeu prévient sans arrêt, et ce calcul lit toutes les recettes. */
   const EVERY = 5000
   let last = -EVERY
@@ -51,6 +52,7 @@
       <button class="btn main" onclick={shop}><Icon name="deals" />Mettre aux courses</button>
     </section>
   {/if}
+{:else if batch?.lack && batch.lack !== 'prices'}<p class="mut">Fournée du jour : {lacks[batch.lack]}</p>
 {:else if batch}<button class="btn wide toggle" title="La fournée du jour demande des prix vus en HDV depuis moins d'un jour" onclick={check}><Icon name="craft" />Fournée du jour<span class="todo"><Icon name="review" />Revoir les prix</span></button>{/if}
 {#if error}<p class="warn" role="alert">{error}</p>{/if}
 

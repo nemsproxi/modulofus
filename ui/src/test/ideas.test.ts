@@ -101,9 +101,15 @@ test('la fournée est demandée en même temps que les idées : elle ne les pous
   expect(screen.queryByRole('button', { name: /Fournée/ }), 'rien à préparer sans idée').toBeNull()
 })
 test('fournée sans prix sûrs : ils se revoient d’un clic', async () => {
-  replies.craft_batch = { picks: [], outlay: 0, profit: 0 }
+  replies.craft_batch = { picks: [], outlay: 0, profit: 0, lack: 'prices' }
   render(IdeasModule, { state: sample() })
   await user.click(await screen.findByRole('button', { name: /^Fournée du jour ?Revoir les prix/ }))
   expect(invoke).toHaveBeenCalledWith('round_check')
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'review' }))
+})
+test('fournée vide pour une autre raison : elle est dite, sans prix à revoir', async () => {
+  replies.craft_batch = { picks: [], outlay: 0, profit: 0, lack: 'kamas' }
+  render(IdeasModule, { state: sample() })
+  expect(await screen.findByText('Fournée du jour : pas assez de kamas, courses comprises')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Revoir les prix/ })).toBeNull()
 })
