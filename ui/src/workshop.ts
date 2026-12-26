@@ -174,4 +174,4 @@ export interface Said { big: string; line: string }
 export type Advice = { put: number } | { low: number } | { high: number } | { blind: number } | { unchecked: number } | { alone: number } | 'noOffer' | 'unread' | { tooLow: number } | { tooHigh: number }
 /** Le même lot, déjà en vente : son retard sur le moins cher, et la taxe d'un changement de prix. */
 export type Standing = 'best' | { behind: { mine: number; gap: number; fee: number; days: number; wait: boolean } }
-export interface Copied { name: string; item: number; unknown?: boolean; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; demand: Demand | null; /** Seulement s'il est nettement au-dessus du prix copié. */ fair?: Fair | null; at: number }
+export interface Copied { name: string; item: number; equipment?: boolean; unknown?: boolean; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; demand: Demand | null; /** Seulement s'il est nettement au-dessus du prix copié. */ fair?: Fair | null; at: number }

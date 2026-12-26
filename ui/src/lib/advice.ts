@@ -7,9 +7,11 @@ export function priceOf(c: Copied): number | null {
   if (!a || typeof a !== 'object') return null
   return 'put' in a ? a.put : 'low' in a ? a.low : 'high' in a ? a.high : 'blind' in a ? a.blind : 'alone' in a ? a.alone : null
 }
-/** Prix copié, mais à regarder avant de coller. */
+/** Prix copié, mais à regarder avant de coller. Ce qui peut coûter le plus passe d'abord : de beaux jets bradés, puis un prix trop bas. */
 export function doubtful(c: Copied): string {
   if (c.fair?.price) return `Jets égaux : ${kamas(c.fair.price)}`
+  // Déjà le moins cher : c'est son propre prix.
+  if (c.equipment && priceOf(c) !== null && c.standing !== 'best') return 'Regarde ses jets'
   const a = c.advice
   if (!a || typeof a !== 'object') return ''
   return 'low' in a ? 'Bien sous le prix moyen' : 'high' in a ? 'Bien au-dessus du prix moyen' : 'blind' in a ? 'Prix moyen inconnu' : 'alone' in a ? 'Personne n\'en vend, estimé' : ''

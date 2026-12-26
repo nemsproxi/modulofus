@@ -70,6 +70,16 @@ test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien'
     expect(document.body).toHaveTextContent(/30 ?×/)
     tone('doubt')
   }
+  // Un équipement : le moins cher a peut-être de mauvais jets. Ça peut coûter plus que tout le reste.
+  for (const more of [{}, { advice: { low: 30 } }, { standing: behind({}) }] as Partial<Copied>[]) {
+    await rerender({ copied: line({ equipment: true, advice: { put: 30 }, ...more }) })
+    expect(plain()).toMatch(/30 ?×1 ?Regarde ses jets$/)
+    tone('doubt')
+  }
+  await rerender({ copied: line({ equipment: true, standing: 'best' }) })
+  expect(plain(), 'son propre prix ne le brade pas').not.toContain('jets')
+  await rerender({ copied: line({ equipment: true, advice: { tooLow: 9 }, lowest: 10 }) })
+  expect(plain()).toMatch(/Bien trop bas/)
   await rerender({ copied: line({ advice: null, lot: null, unknown: true, name: 'Chcvcux' }) })
   expect(plain()).toMatch(/Objet pas reconnu ?Chcvcux/)
   tone('no')
@@ -147,6 +157,12 @@ test('déjà en vente : la taxe du changement, et le conseil d’attendre ou non
   expect(text).toMatch(/Tu es le moins cher.*Attends : écart 25, taxe 158.*Invendu depuis 3 j, taxe 158.*À changer, taxe 158/)
   expect(screen.getByTitle(/^Le tien est à 7\s900, 25 de trop. Changer coûte 158 de taxe : attends ton tour$/)).toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: /Copier 7.87[45], / }), 'le prix reste copié').toHaveLength(4)
+})
+test('un équipement : ses jets à regarder, sur le dernier et sur ceux d’avant', async () => {
+  recent = [line({ item: 1, equipment: true }), line({ item: 2, equipment: true }), line({ item: 3 })]
+  show()
+  await screen.findAllByRole('button', { name: /Bave de Mol Usk/ })
+  expect(screen.getAllByText('Regarde ses jets')).toHaveLength(2)
 })
 test('un lot qui part mal d’habitude est dit, un lot inconnu non', async () => {
   recent = [line({ lot: 100, demand: { lot: 100, sold: 1, unsold: 2, waiting: 1, half: null, verdict: 'slow' } })]

@@ -41,7 +41,7 @@
       <span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
   {:else}<div class="last no"><span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small><small class="warn">Rien de copié. {whyNot(c)}</small></span></div>{/if}
   {#if c.fair?.price}<button class="btn wide" title={`${rivals(c.fair)}. Copier ce prix`} onclick={() => copy(String(c.fair!.price))}><Icon name="copy" />Jets égaux<b class="num">{kamas(c.fair.price)}</b></button>
-  {:else if doubtful(c)}<p class="verdict warn">{doubtful(c)}</p>{/if}
+  {:else if doubtful(c)}<p class="verdict warn"><Icon name="alert" />{doubtful(c)}</p>{/if}
   {#if own}<p class={['verdict', { mut: c.standing !== 'best' }]} title={own.long}>{own.short}</p>{/if}
   {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
 {/snippet}
@@ -86,5 +86,6 @@
   .last :global(.ic) { width: 16px; height: 16px; }
   .no { background: var(--field); color: var(--ink); filter: none; }
   .text b { font-size: 16px; font-weight: 600; }
-  .verdict { margin: -2px 2px 8px; }
+  .verdict { display: flex; align-items: center; gap: 6px; margin: -2px 2px 8px; }
+  .verdict :global(.ic) { width: 17px; height: 17px; }
 </style>

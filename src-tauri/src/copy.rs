@@ -64,6 +64,8 @@ const KEPT: usize = 12;
 pub struct Copied {
     name: String,
     item: ItemId,
+    /// Ses jets valent peut-être plus que le moins cher.
+    equipment: bool,
     lot: Option<u32>,
     /// Moins cher de cette taille de lot.
     lowest: Option<u64>,
@@ -354,7 +356,7 @@ impl Desk {
             // Mieux vaut le dire que se taire.
             if let Some(name) = self.stranger.take() {
                 self.named = true;
-                self.tell(&Copied { name, item: 0, unknown: true, lot: None, lowest: None, advice: None, standing: None, demand: None, fair: None, at: crate::workshop::now() });
+                self.tell(&Copied { name, item: 0, equipment: false, unknown: true, lot: None, lowest: None, advice: None, standing: None, demand: None, fair: None, at: crate::workshop::now() });
             }
         }
         match self.follow.see(sight, now) {
@@ -719,7 +721,8 @@ impl Desk {
         let fair = price.and_then(|price| self.fair(item, lot, lowest, own).filter(|f| f.above(price)));
         let learnt = || self.names.iter().find(|(_, id)| **id == item).map_or_else(|| "Objet".into(), |(name, _)| name.clone());
         let name = self.catalog.item(item).map_or_else(learnt, |i| i.name.clone());
-        let copied = Copied { name, item, unknown: false, lot, lowest, advice, standing, demand, fair, at: now };
+        let equipment = self.catalog.item(item).is_some_and(|i| i.equipment);
+        let copied = Copied { name, item, equipment, unknown: false, lot, lowest, advice, standing, demand, fair, at: now };
         if !std::mem::take(&mut self.quiet) {
             self.tell(&copied);
         }
