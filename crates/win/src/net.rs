@@ -53,6 +53,8 @@ struct Npcap {
     filter: unsafe extern "C" fn(Handle, *mut Program) -> c_int,
     free_code: unsafe extern "C" fn(*mut Program),
     next: unsafe extern "C" fn(Handle, *mut *const Header, *mut *const u8) -> c_int,
+    /// Propre à Windows : combien d'octets attendre avant de les donner.
+    least: unsafe extern "C" fn(Handle, c_int) -> c_int,
     link: unsafe extern "C" fn(Handle) -> c_int,
     close: unsafe extern "C" fn(Handle),
 }
@@ -97,6 +99,7 @@ impl Npcap {
                 filter: function!("pcap_setfilter"),
                 free_code: function!("pcap_freecode"),
                 next: function!("pcap_next_ex"),
+                least: function!("pcap_setmintocopy"),
                 link: function!("pcap_datalink"),
                 close: function!("pcap_close"),
             })
@@ -134,6 +137,8 @@ impl Npcap {
             if handle.is_null() {
                 return Err(CStr::from_ptr(error.as_ptr()).to_string_lossy().into_owned());
             }
+            // Sinon Npcap garde chaque message jusqu'à un quart de seconde : le prix de l'objet cliqué arriverait plus tard.
+            (self.least)(handle, 0);
             let link = (self.link)(handle);
             // Un VPN peut donner de l'IP sans enveloppe Ethernet : parler de VLAN y serait refusé.
             let port = wire::PORT;

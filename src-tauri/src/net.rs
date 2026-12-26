@@ -96,6 +96,10 @@ impl Net {
     pub fn sheet_since(&self, account: &str, item: ItemId, since: Instant) -> Option<Sheet> {
         lock(&self.heard).sheets.since(account, item, since, Instant::now())
     }
+    /// Fiche de l'objet affiché depuis `since` dans l'onglet Vente de ce compte.
+    pub fn sheet_now(&self, account: &str, item: ItemId, since: Instant) -> Option<Sheet> {
+        lock(&self.heard).sheets.current(account, item, since, Instant::now())
+    }
     /// Le jeu est écouté et compris : les offres d'un objet choisi vont arriver.
     pub fn hears(&self) -> bool {
         let status = lock(&self.status);
@@ -373,7 +377,7 @@ impl Desk {
                 let back = net.judge(|h| h.missed.clear());
                 if !known(item) {
                     // Le prix de l'objet d'avant est quand même retiré du presse-papiers.
-                    self.handle.state::<Copying>().offers(account);
+                    self.handle.state::<Copying>().offers(account, item);
                     return Ok(back);
                 }
                 let before = {
@@ -381,7 +385,7 @@ impl Desk {
                     heard.sheets.offers(account, item, offers.clone(), Instant::now());
                     heard.offers.insert(item, now)
                 };
-                self.handle.state::<Copying>().offers(account);
+                self.handle.state::<Copying>().offers(account, item);
                 let new = shop.lock().from(world, true).exact(item, &offers, None, now)?;
                 if new || before.is_none_or(|at| now - at > 5) {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));

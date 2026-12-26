@@ -306,6 +306,8 @@ pub struct Shown {
     /// Taille de lot, prix, et l'espace vide entre les deux : de l'encre à cet endroit, et un chiffre n'a pas été lu.
     pub offers: Vec<(u32, u64, Area)>,
     pub average: Option<u64>,
+    /// L'objet choisi est déjà en vente.
+    pub listed: bool,
     /// Prix de la vente choisie. Absent pour un objet pas encore en vente : son champ contient une proposition du jeu.
     pub price: Option<u64>,
 }
@@ -356,7 +358,7 @@ pub fn shown(lines: &[Line]) -> Option<Shown> {
             }
         }
     }
-    Some(Shown { offers, average, price })
+    Some(Shown { offers, average, listed, price })
 }
 
 impl Shown {
@@ -379,7 +381,7 @@ pub fn agreed(reads: &[Shown]) -> Shown {
         let price = twice(reads.iter().filter_map(|r| r.offers.iter().find(|o| o.0 == lot).map(|o| o.1)))?;
         reads.iter().flat_map(|r| &r.offers).find(|o| (o.0, o.1) == (lot, price)).copied()
     };
-    Shown { offers: LOTS.into_iter().filter_map(offer).collect(), average: twice(reads.iter().filter_map(|r| r.average)), price: twice(reads.iter().filter_map(|r| r.price)) }
+    Shown { offers: LOTS.into_iter().filter_map(offer).collect(), average: twice(reads.iter().filter_map(|r| r.average)), listed: reads.iter().any(|r| r.listed), price: twice(reads.iter().filter_map(|r| r.price)) }
 }
 
 /// Nom de l'objet : les lignes au-dessus de « Niv. ».
