@@ -71,7 +71,7 @@ test('montant illisible', async () => {
 
 /** Écoute réseau active, et deux personnages sur trois déjà suivis. */
 function listening(more: Partial<Purse> = {}) {
-  purse = { hands: [{ name: 'Kiwi-Bleu', kamas: 1_200_000, today: 200_000 }, { name: 'Prune', kamas: 300_000, today: 0 }], days: [{ at: 1_798_200_000, gain: 200_000 }], heard: ['Kiwi-Bleu'], run: null, sold: {}, ...more }
+  purse = { hands: [{ name: 'Kiwi-Bleu', kamas: 1_200_000, today: 200_000, at: 1_798_200_000 }, { name: 'Prune', kamas: 300_000, today: 0, at: 1_798_200_000 }], asleep: [], days: [{ at: 1_798_200_000, gain: 200_000 }], heard: ['Kiwi-Bleu'], run: null, sold: {}, ...more }
   const state = sample()
   state.settings.panels.network.enabled = true
   return state
@@ -97,6 +97,15 @@ test('avec l’écoute réseau, une session démarre et se termine sans rien tap
   expect(screen.queryByLabelText('Kamas maintenant')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Terminer' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { endSession: { kamas: 1_500_000, before: 1_400_000 } } })
+})
+test('un personnage pas vu depuis longtemps garde ses kamas, avec leur âge, et se retire', async () => {
+  const state = listening({ asleep: [{ name: 'Mangue', kamas: 45_000, today: 0, at: Math.floor(Date.now() / 1000) - 120 * 86_400 }] })
+  render(SessionModule, { state })
+  expect(await screen.findByText('il y a 120 j')).toBeInTheDocument()
+  expect(plain(document.body)).toContain('Total1 545 000')
+  expect(screen.getAllByRole('button', { name: /^Retirer : / }), 'pas les autres').toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: 'Retirer : Mangue' }))
+  expect(invoke).toHaveBeenLastCalledWith('purse_forget', { name: 'Mangue' })
 })
 test('fortune : total, gains, courbe et ce qui la compose', async () => {
   const day = 86_400

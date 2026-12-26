@@ -2,7 +2,7 @@
   import { backend, type AppState } from '../api'
   import { left, perHour, type Desk, type Session } from './desk'
   import type { Fortune, Purse } from '../workshop'
-  import { kamas as format, parsePrice, signed } from './format'
+  import { ago, kamas as format, parsePrice, signed } from './format'
   import Few from './Few.svelte'
   import FortuneView from './FortuneView.svelte'
   import Frame from './Frame.svelte'
@@ -25,7 +25,8 @@
   /** Les kamas arrivent du jeu : rien à taper. */
   let known = $derived(app.settings.panels.network.enabled && !!purse?.heard.length)
   let auto = $derived(open ? !!open.auto : known && !typing)
-  let total = $derived(purse?.hands.reduce((sum, h) => sum + h.kamas, 0) ?? 0)
+  let asleep = $derived(purse?.asleep ?? [])
+  let total = $derived([...(purse?.hands ?? []), ...asleep].reduce((sum, h) => sum + h.kamas, 0))
   let won = $derived(purse?.run ? purse.run.after - purse.run.before : 0)
   let waiting = $derived(app.accounts.flatMap((a) => (a.name && !purse?.heard.includes(a.name) ? [a.name] : [])))
   let past = $derived(sessions.filter((s) => s.endedAt !== null).reverse())
@@ -101,14 +102,18 @@
   {#if open}{@render timing()}{/if}
   {#if fortune}<FortuneView {fortune} />{/if}
   {#if !open}{@render timing()}{/if}
-  {#if purse?.hands.length}
+  {#if purse && purse.hands.length + asleep.length}
     <h3>Tes kamas</h3>
     <div class="list">
       {#each purse.hands as h (h.name)}
         <div class="row"><span class="grow">{h.name}{#if h.today}<span class={['today', h.today > 0 ? 'gain' : 'mut']} title="Aujourd'hui">{signed(h.today)}</span>{/if}</span><span class="num">{format(h.kamas)}</span></div>
       {/each}
+      {#each asleep as h (h.name)}
+        <div class="row"><span class="grow">{h.name} <span class="mut">{ago(h.at)}</span></span><span class="num">{format(h.kamas)}</span>
+          <button class="x" aria-label={`Retirer : ${h.name}`} title="Retirer" onclick={() => backend.invoke('purse_forget', { name: h.name })}><Icon name="close" /></button></div>
+      {/each}
     </div>
-    {#if purse.hands.length > 1 && !fortune}<p class="sum"><b>Total</b><b class="num">{format(total)}</b></p>{/if}
+    {#if purse.hands.length + asleep.length > 1 && !fortune}<p class="sum"><b>Total</b><b class="num">{format(total)}</b></p>{/if}
     <details><summary>Jour par jour</summary>
       {#each purse.days as d (d.at)}
         <div class="row"><span class="grow">{weekday(d.at)}</span><span class={['num', { gain: d.gain > 0 }]}>{signed(d.gain)}</span></div>

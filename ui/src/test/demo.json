@@ -2752,6 +2752,14 @@
     }
   ],
   "purse_get": {
+    "asleep": [
+      {
+        "at": 1787832000,
+        "kamas": 45000,
+        "name": "Mangue",
+        "today": 0
+      }
+    ],
     "days": [
       {
         "at": 1798196400,
@@ -2768,11 +2776,13 @@
     ],
     "hands": [
       {
+        "at": 1798196400,
         "kamas": 1234567,
         "name": "Kiwi-Bleu",
         "today": 214567
       },
       {
+        "at": 1798189200,
         "kamas": 812000,
         "name": "Prune",
         "today": -88000
@@ -2780,6 +2790,7 @@
     ],
     "heard": [
       "Kiwi-Bleu",
+      "Mangue",
       "Prune"
     ],
     "run": null,

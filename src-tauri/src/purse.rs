@@ -8,7 +8,7 @@ use modulofus_win::reader;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 pub struct Purses(Mutex<Purse>);
 
@@ -48,4 +48,11 @@ pub async fn purse_get(purses: State<'_, Purses>, desk: State<'_, Shared>, book:
     let purse = purses.lock();
     let run = sessions.last().filter(|s| s.auto && s.ended_at.is_none()).map(|s| purse.since(s.started_at));
     Ok(Reply { view: purse.view(now, shift(now)), run, sold })
+}
+
+#[tauri::command]
+pub async fn purse_forget(handle: AppHandle, purses: State<'_, Purses>, name: String) -> Result<(), String> {
+    purses.lock().forget(&name)?;
+    let _ = handle.emit("workshop", ());
+    Ok(())
 }

@@ -44,8 +44,8 @@ impl Wealth {
 fn points(handle: &AppHandle) -> BTreeMap<String, Point> {
     let now = now();
     let mut all: BTreeMap<String, Known> = BTreeMap::new();
-    for hand in handle.state::<Purses>().lock().view(now, shift(now)).hands {
-        all.entry(hand.name).or_default().kamas = Some(hand.kamas);
+    for (name, kamas) in handle.state::<Purses>().lock().amounts() {
+        all.entry(name).or_default().kamas = Some(kamas);
     }
     {
         let net = handle.state::<Net>();

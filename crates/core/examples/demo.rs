@@ -90,7 +90,7 @@ fn main() {
     }
     let demands = modulofus_core::demand::Demands::read(past.all(), now);
     let mut purse = modulofus_core::purse::Purse::open(&dir, now, 3600);
-    for (name, kamas, at) in [("Kiwi-Bleu", 610_000, now - 2 * day), ("Prune", 900_000, now - 2 * day), ("Kiwi-Bleu", 1_020_000, now - day), ("Prune", 812_000, now - 3 * hour), ("Kiwi-Bleu", 1_234_567, now - hour)] {
+    for (name, kamas, at) in [("Kiwi-Bleu", 610_000, now - 2 * day), ("Prune", 900_000, now - 2 * day), ("Kiwi-Bleu", 1_020_000, now - day), ("Prune", 812_000, now - 3 * hour), ("Kiwi-Bleu", 1_234_567, now - hour), ("Mangue", 45_000, now - 120 * day)] {
         purse.record(name, kamas, at).unwrap();
     }
     // Un objet suivi vu bien sous son prix habituel, un autre sous le prix choisi. Dans un atelier à part.

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 const DAY: i64 = 86_400;
 /// Au-delà, seul le dernier montant de chaque jour est gardé.
 const DETAILED: i64 = 3 * DAY;
+/// Au-delà, il ne reste que le dernier montant d'un personnage, mis à part.
 const KEPT: i64 = 90 * DAY;
 const DAYS_SHOWN: i64 = 7;
 
@@ -29,6 +30,8 @@ pub struct Hand {
     pub name: String,
     pub kamas: u64,
     pub today: i64,
+    /// Dernière fois que ce montant a été vu, à un jour près.
+    pub at: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -49,6 +52,8 @@ pub struct Run {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct View {
     pub hands: Vec<Hand>,
+    /// Personnages pas vus depuis longtemps : leurs kamas comptent toujours, mais ils ne jouent sans doute plus.
+    pub asleep: Vec<Hand>,
     /// Le plus récent d'abord.
     pub days: Vec<Day>,
     /// Personnages dont le jeu annonce les changements de kamas en ce moment.
@@ -94,12 +99,13 @@ impl Purse {
             points.sort_by_key(|p| p.at);
             let last_of_day: Vec<bool> = (0..points.len()).map(|i| points.get(i + 1).is_none_or(|next| day(next) != day(&points[i]))).collect();
             let mut last_of_day = last_of_day.into_iter();
+            let mut left = points.len();
             points.retain(|p| {
+                left -= 1;
                 let last = last_of_day.next() == Some(true);
-                now - p.at < DETAILED || last && now - p.at < KEPT
+                left == 0 || now - p.at < DETAILED || last && now - p.at < KEPT
             });
         }
-        hands.retain(|_, points| !points.is_empty());
         let purse = Self { path, hands, heard: BTreeSet::new(), seen: BTreeSet::new() };
         if purse.hands.values().map(Vec::len).sum::<usize>() < read {
             // Un échec laisse le fichier entier, relu la prochaine fois.
@@ -128,7 +134,8 @@ impl Purse {
         }
         let cut = self.seen.insert(name.to_string());
         let points = self.hands.entry(name.to_string()).or_default();
-        if points.last().is_some_and(|p| p.kamas == kamas) {
+        // Le même montant est noté une fois par jour, pour savoir de quand il date.
+        if points.last().is_some_and(|p| p.kamas == kamas && at - p.at < DAY) {
             return Ok(cut);
         }
         // L'horloge du PC a pu reculer.
@@ -139,6 +146,14 @@ impl Purse {
         // Le retour à la ligne vient d'abord : une écriture interrompue ne gâche pas la suivante.
         let written = OpenOptions::new().create(true).append(true).open(&self.path).and_then(|mut f| f.write_all(format!("\n{line}").as_bytes()));
         written.map(|()| true).map_err(|e| format!("Kamas non enregistrés : {e}"))
+    }
+
+    /// Personnage supprimé, ou qui a changé de nom. S'il rejoue, il revient tout seul.
+    pub fn forget(&mut self, name: &str) -> Result<(), String> {
+        self.hands.remove(name);
+        self.seen.remove(name);
+        self.heard.remove(name);
+        self.rewrite().map_err(|e| format!("Kamas non enregistrés : {e}"))
     }
 
     /// Plus rien n'est écouté.
@@ -169,12 +184,20 @@ impl Purse {
     /// Chaque changement depuis un instant.
     pub fn moves(&self, since: i64) -> Vec<Move> {
         let pairs = self.hands.values().flat_map(|points| points.windows(2));
-        pairs.filter(|p| p[1].at >= since).map(|p| Move { name: p[1].name.clone(), at: p[1].at, change: gap(p[1].kamas, p[0].kamas), cut: p[1].cut }).collect()
+        pairs.filter(|p| p[1].at >= since && p[1].kamas != p[0].kamas).map(|p| Move { name: p[1].name.clone(), at: p[1].at, change: gap(p[1].kamas, p[0].kamas), cut: p[1].cut }).collect()
+    }
+
+    /// Dernier montant connu de chaque personnage, même ancien : le perdre ferait baisser la fortune sans raison.
+    pub fn amounts(&self) -> BTreeMap<String, u64> {
+        self.hands.iter().map(|(name, points)| (name.clone(), points[points.len() - 1].kamas)).collect()
     }
 
     pub fn view(&self, now: i64, shift: i64) -> View {
         let midnight = now - (now + shift).rem_euclid(DAY);
-        let hand = |(name, points): (&String, &Vec<Point>)| Hand { name: name.clone(), kamas: points[points.len() - 1].kamas, today: gain(points, midnight - 1, now) };
+        let hand = |(name, points): (&String, &Vec<Point>)| {
+            let last = &points[points.len() - 1];
+            Hand { name: name.clone(), kamas: last.kamas, today: gain(points, midnight - 1, now), at: last.at }
+        };
         let day = |back: i64| {
             let (from, to) = (midnight - back * DAY - 1, midnight - back * DAY + DAY - 1);
             let moved = self.hands.values().any(|points| points.iter().any(|p| p.at > from && p.at <= to));
@@ -182,7 +205,8 @@ impl Purse {
         };
         let mut hands: Vec<Hand> = self.hands.iter().map(hand).collect();
         hands.sort_by(|a, b| b.kamas.cmp(&a.kamas).then_with(|| a.name.cmp(&b.name)));
-        View { hands, days: (0..DAYS_SHOWN).filter_map(day).collect(), heard: self.heard.clone() }
+        let (asleep, hands) = hands.into_iter().partition(|h| now - h.at >= KEPT);
+        View { hands, asleep, days: (0..DAYS_SHOWN).filter_map(day).collect(), heard: self.heard.clone() }
     }
 }
 
@@ -268,7 +292,7 @@ mod tests {
         p.record("Prune", 1000, NOON - 5).unwrap();
         p.record("Prune", 900, NOON).unwrap();
         let v = p.view(NOON, shift);
-        assert_eq!(v.hands, [Hand { name: "Prune".into(), kamas: 900, today: -100 }, Hand { name: "Kiwi-Bleu".into(), kamas: 180, today: 30 }]);
+        assert_eq!(v.hands, [Hand { name: "Prune".into(), kamas: 900, today: -100, at: NOON }, Hand { name: "Kiwi-Bleu".into(), kamas: 180, today: 30, at: late }]);
         assert_eq!(v.days.iter().map(|d| d.gain).collect::<Vec<_>>(), [-70, 50]);
         assert_eq!(v.heard.len(), 2);
         // Le lendemain, sans jouer.
@@ -289,7 +313,32 @@ mod tests {
         let later = Purse::open(dir.path(), NOON + 10 * DAY, 0);
         assert_eq!(later.hands["Kiwi-Bleu"].iter().map(|p| p.kamas).collect::<Vec<_>>(), [5]);
         assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 1);
-        assert!(Purse::open(dir.path(), NOON + 100 * DAY, 0).hands.is_empty());
+    }
+    #[test]
+    fn un_personnage_pas_vu_depuis_longtemps_garde_ses_kamas() {
+        let (mut p, dir) = purse();
+        p.record("Prune", 700, NOON - DAY).unwrap();
+        p.record("Prune", 900, NOON).unwrap();
+        p.record("Kiwi-Bleu", 50, NOON).unwrap();
+        // Kiwi-Bleu rejoue, sans rien gagner : son montant est revu, et ce n'est pas un changement.
+        let later = NOON + 60 * DAY;
+        let mut p = Purse::open(dir.path(), later, 0);
+        p.record("Kiwi-Bleu", 50, later).unwrap();
+        p.record("Kiwi-Bleu", 50, later + 60).unwrap();
+        assert!(p.moves(NOON + 1).is_empty());
+        let now = NOON + 100 * DAY;
+        let mut p = Purse::open(dir.path(), now, 0);
+        let v = p.view(now, 0);
+        assert_eq!(v.hands, [Hand { name: "Kiwi-Bleu".into(), kamas: 50, today: 0, at: later }]);
+        assert_eq!(v.asleep, [Hand { name: "Prune".into(), kamas: 900, today: 0, at: NOON }]);
+        assert_eq!(p.amounts(), BTreeMap::from([("Kiwi-Bleu".to_string(), 50), ("Prune".into(), 900)]));
+        assert_eq!(p.hands["Prune"].len(), 1, "le reste est oublié comme avant");
+        // De retour, son dernier montant sert de départ.
+        p.record("Prune", 1000, now).unwrap();
+        assert_eq!((p.view(now, 0).hands[0].today, p.view(now, 0).asleep.len()), (100, 0));
+        p.forget("Prune").unwrap();
+        let p = Purse::open(dir.path(), now, 0);
+        assert_eq!(p.hands.keys().collect::<Vec<_>>(), ["Kiwi-Bleu"]);
     }
     #[test]
     fn ventes_de_la_session() {

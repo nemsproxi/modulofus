@@ -116,9 +116,10 @@ export interface ToReview {
 }
 /** `unseen` : objets en vente dont le prix n'a pas été revu depuis longtemps. */
 export interface SalesReview { lines: ToReview[]; more: number; unseen: number }
-/** Kamas de chaque personnage. `run` : session en cours, si ses kamas viennent du jeu. `sold` : ventes en HDV par session. */
+export interface Hand { name: string; kamas: number; today: number; /** Vu pour la dernière fois. */ at: number }
+/** Kamas de chaque personnage. `asleep` : pas vus depuis longtemps. `run` : session en cours, si ses kamas viennent du jeu. `sold` : ventes en HDV par session. */
 export interface Purse {
-  hands: { name: string; kamas: number; today: number }[]; days: { at: number; gain: number }[]; heard: string[]
+  hands: Hand[]; asleep: Hand[]; days: { at: number; gain: number }[]; heard: string[]
   run: { before: number; after: number; gains: [string, number][] } | null; sold: Record<string, number>
 }
 /** Kamas, stock et ventes en cours de tous les personnages. `curve` : un point par jour relevé, le dernier à l'instant. `rough` : prix

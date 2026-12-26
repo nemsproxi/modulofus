@@ -133,6 +133,7 @@ fn main() {
             crush::crush_runes,
             crush::crush_coef,
             purse::purse_get,
+            purse::purse_forget,
             fortune::fortune_get,
             fortune::vault_empty,
             net::net_status,
