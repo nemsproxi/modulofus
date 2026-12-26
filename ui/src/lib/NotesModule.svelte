@@ -77,12 +77,12 @@
 </Frame>
 
 <style>
-  .task { display: flex; align-items: center; gap: 8px; min-height: 30px; line-height: 1.3; cursor: pointer; }
+  .task { display: flex; align-items: center; gap: 8px; min-height: var(--one); line-height: 1.3; cursor: pointer; }
   .task span { transition: color .16s; }
   .done span { text-decoration: line-through; color: var(--mut); }
   form { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 8px 0; }
-  form input { grid-column: 1 / -1; height: 34px; }
-  form select, form .btn { height: 34px; animation: arrive .16s ease-out; }
+  form input { grid-column: 1 / -1; }
+  form select, form .btn { height: var(--box); min-height: 0; animation: arrive .16s ease-out; }
   /* Grandit avec le texte. */
   textarea { display: block; min-height: 120px; max-height: 340px; padding: 8px 10px; field-sizing: content; resize: none; }
 </style>

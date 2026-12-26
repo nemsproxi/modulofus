@@ -44,6 +44,5 @@
 {/if}
 
 <style>
-  p { margin: 6px 0; }
   .to { padding-right: 6px; color: var(--ac); font-size: 16px; font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; }
 </style>

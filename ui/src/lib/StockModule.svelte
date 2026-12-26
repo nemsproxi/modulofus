@@ -59,7 +59,7 @@
   {#if round?.who}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if stash}
     {#if stash.rows.length}<p class="sum"><b>Valeur</b><b class="num">{kamas(stash.total)}</b></p>{/if}
-    {#if ready}<button class="btn all" onclick={sell}><Icon name="play" />Faire les ventes</button>{/if}
+    {#if ready}<button class="btn main" onclick={sell}><Icon name="play" />Faire les ventes</button>{/if}
     {#if error}<p class="warn" role="alert">{error}</p>{/if}
     <Few list={stash.rows} most={8} by={(r) => `${r.item.id}-${r.outlet}`}>
       {#snippet children(r)}
@@ -88,6 +88,4 @@
 </Frame>
 
 <style>
-  p { margin: 6px 0; }
-  .all { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0; }
 </style>

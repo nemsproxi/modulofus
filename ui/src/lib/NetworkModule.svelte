@@ -61,9 +61,8 @@
 </Frame>
 
 <style>
-  p { margin: 6px 0; }
   .on { display: flex; align-items: center; gap: 6px; font-weight: 600; }
   .on :global(.ic) { width: 16px; height: 16px; stroke-width: 2.6; }
-  .line { display: flex; align-items: center; gap: 10px; min-height: 28px; line-height: 1.3; }
-  details .line { min-height: 42px; }
+  .line { display: flex; align-items: center; gap: 10px; min-height: var(--one); line-height: 1.3; }
+  details .line { min-height: var(--two); }
 </style>

@@ -119,10 +119,10 @@
 <style>
   .top { display: flex; gap: 4px; margin-bottom: 6px; }
   .top input { flex: 1; }
-  .top select { width: 96px; height: 34px; }
+  .top select { width: 96px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { line-height: 1.3; }
-  .place { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 0; }
+  .place { flex: 1; display: flex; align-items: center; gap: 8px; min-height: var(--two); padding: 4px 0; }
   .warn { padding: 0; }
   .pos { color: var(--ac); font-size: 16px; font-weight: 600; }
   .star[aria-pressed='true'] { color: var(--ac); }

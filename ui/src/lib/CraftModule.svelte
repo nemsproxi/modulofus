@@ -156,7 +156,8 @@
   {:else if tab === 'shopping' && round && !round.who}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'shopping' && shopping}
     {#if shopping.basket.length}
-      <p class="grand" data-testid="shopping-total">Total{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>
+      <p class="sum" data-testid="shopping-total"><b>Total</b>{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>
+      {#if shopping.buy.length}<button class="btn main" onclick={() => backend.invoke('round_buy').then(live.bump)}><Icon name="play" />Faire les courses</button>{/if}
       {#if shopping.missing}<p class="warn">Il manque {shopping.missing} prix</p>{/if}
       <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
       <h3>Objectif</h3>
@@ -168,8 +169,7 @@
     {:else}<p class="empty"><b>Liste de courses vide</b></p>{/if}
     <PasteList saved={live.bump} />
     {#if shopping.basket.length}
-      {#if shopping.buy.length}<button class="btn all" onclick={() => backend.invoke('round_buy').then(live.bump)}><Icon name="play" />Faire les courses</button>
-      <h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
+      {#if shopping.buy.length}<h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
       {:else}<p class="empty"><b>Tu as tout</b></p>{/if}
       <Few list={shopping.buy} most={8} by={(line) => line.item.id}>
         {#snippet children({ item, quantity: n, cost })}
@@ -181,7 +181,7 @@
         {/snippet}
       </Few>
       {#if undoable}<p class="mut" role="status">Ajouté à ton stock <button class="small-link" onclick={undo}>Annuler</button></p>
-      {:else if shopping.buy.length}<button class="btn all" title="Ajoute ces quantités à ce que tu possèdes" onclick={haveAll}><Icon name="check" />J'ai tout acheté</button>{/if}
+      {:else if shopping.buy.length}<button class="btn wide" title="Ajoute ces quantités à ce que tu possèdes" onclick={haveAll}><Icon name="check" />J'ai tout acheté</button>{/if}
       <h3>À fabriquer</h3>
       {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} />
         {#if !feasible}<br /><span class="warn">métier trop bas</span>{/if}</span><span></span>
@@ -205,11 +205,9 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   .unit { width: 116px; margin: 4px 0; }
-  .all { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0; }
   .split { display: flex; justify-content: space-between; }
-  .buy { display: grid; grid-template-columns: 22px 1fr auto 46px; align-items: center; gap: 0 7px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--line); line-height: 1.3; }
+  .buy { display: grid; grid-template-columns: 22px 1fr auto 46px; align-items: center; gap: 0 7px; min-height: var(--one); padding: 2px 0; border-bottom: 1px solid var(--line); line-height: 1.3; }
   .buy > :nth-child(2) { overflow-wrap: anywhere; }
   .buy > p { grid-column: 2 / -1; margin: 0; }
   .editor { grid-column: 1 / -1; }

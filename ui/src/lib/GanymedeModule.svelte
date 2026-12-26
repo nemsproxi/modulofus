@@ -42,13 +42,13 @@
     <p class="mut">Étape {step.step} sur {step.steps}, {step.profile}</p>
     {#key step.step}<div class="list spots">
       {#each step.spots as s, i (`${s.x},${s.y}`)}
-        <button class={['btn', { main: i === 0, next: i > 0 }]} onclick={() => put(s)}><Icon name="copy" />{s.x},{s.y}</button>
+        <button class={['btn', { main: i === 0, wide: i > 0 }]} onclick={() => put(s)}><Icon name="copy" />{s.x},{s.y}</button>
       {:else}<p class="empty"><b>Pas de position ici</b></p>{/each}
     </div>{/key}
     <div class="row"><span class="grow">Copier à chaque étape</span><Switch label="Copier dès que l'étape change" on={auto} change={setAuto} /></div>
   {/if}
-  {#if app.companionOpen}<button class="btn next" onclick={() => run('companion_beside')}>Coller à ModuloFus</button>
-  {:else}<button class={['btn', step ? 'next' : 'main']} onclick={() => run('companion_open')}>Ouvrir Ganymède</button>{/if}
+  {#if app.companionOpen}<button class="btn wide" onclick={() => run('companion_beside')}>Coller à ModuloFus</button>
+  {:else}<button class={['btn', step ? 'wide' : 'main']} onclick={() => run('companion_open')}>Ouvrir Ganymède</button>{/if}
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
   <div class="row"><span class="grow">Ouvrir avec ModuloFus</span>
     <Switch label="Ouvrir avec ModuloFus" on={app.settings.companion.auto === true} change={(on) => run('companion_auto', { on })} /></div>
@@ -59,9 +59,6 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   .spots { display: grid; gap: 2px; margin: 8px 0; }
-  .btn { margin: 4px 0; }
   .spots .btn { margin: 0; }
-  .next { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; }
 </style>

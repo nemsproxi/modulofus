@@ -44,7 +44,6 @@
 {#if error}<p class="warn" role="alert">{error}</p>{/if}
 
 <style>
-  .row { min-height: 40px; }
   .text { padding: 4px 0; line-height: 1.3; }
   .warn { padding: 0; }
   .x :global(.ic) { width: 16px; height: 16px; transform: rotate(-90deg); }

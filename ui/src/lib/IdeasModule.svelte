@@ -92,8 +92,6 @@
 </Frame>
 
 <style>
-  p { margin: 8px 0; }
   span.wide { width: 104px; flex: none; }
-  .wide :global(input), .btn.wide { width: 100%; }
-  .btn.wide { text-align: center; }
+  .wide :global(input) { width: 100%; }
 </style>

@@ -101,7 +101,7 @@
       <Field label="À crafter" value={s.inBasket ? String(s.inBasket) : ''} commit={(t) => count(t, 0, (quantity) => backend.invoke('craft_set_basket', { id, quantity }))} /></div>
   {/if}
   {let lowest = $derived(s.offers.find((o) => o.lot === 1)?.price ?? 0)}
-  {#if lowest > 1}<button class="btn minus" onclick={() => copy(String(lowest - 1))}><Icon name="copy" />Copier 1 kama de moins<b class="num" aria-hidden="true">{kamas(lowest - 1)}</b></button>{/if}
+  {#if lowest > 1}<button class="btn wide" onclick={() => copy(String(lowest - 1))}><Icon name="copy" />Copier 1 kama de moins<b class="num" aria-hidden="true">{kamas(lowest - 1)}</b></button>{/if}
   <details><summary>Plus</summary>
     {#if s.craftable}<div class="row"><span class="grow">Obtenus par craft</span>
         <Field label="Objets obtenus par craft" value={String(s.makes)} commit={(t) => count(t, 1, (n) => backend.invoke('craft_change', { change: { makes: { item: id, count: n } } }))} /></div>
@@ -112,8 +112,6 @@
 {/if}
 
 <style>
-  .minus { display: flex; align-items: center; gap: 9px; width: 100%; margin: 8px 0 6px; }
-  .minus b { margin-left: auto; font-weight: 600; }
   .limit { width: 104px; flex: none; }
   .limit :global(input) { width: 100%; text-align: right; }
   .right { flex: 2; padding: 4px 0; text-align: right; }

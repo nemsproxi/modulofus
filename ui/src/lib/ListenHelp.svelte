@@ -26,7 +26,7 @@
 
 {#if !on}
   <div class="help">
-    <button type="button" class="btn" onclick={start}><Icon name="network" />Activer l'écoute réseau</button>
+    <button type="button" class="btn wide" onclick={start}><Icon name="network" />Activer l'écoute réseau</button>
     <p class="mut">Ankama peut y voir une infraction</p>
     {#if error}<p class="warn" role="alert">{error}</p>{/if}
   </div>
@@ -34,6 +34,5 @@
 
 <style>
   .help { margin: 8px 0; }
-  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
   p { margin: 5px 0 0; }
 </style>

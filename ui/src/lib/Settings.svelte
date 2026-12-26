@@ -138,5 +138,5 @@
   .key:disabled { opacity: .5; cursor: default; }
   .none { color: var(--mut); border-color: var(--edge); }
   .even { grid-auto-columns: auto; }
-  label.row { line-height: 1.3; padding-block: 5px; cursor: pointer; }
+  label.row { cursor: pointer; }
 </style>

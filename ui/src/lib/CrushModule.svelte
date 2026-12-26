@@ -122,9 +122,8 @@
 </Frame>
 
 <style>
-  p { margin: 6px 0; }
   .head { align-items: center; margin-top: 8px; }
-  .rune { display: flex; align-items: center; gap: 10px; min-height: 42px; line-height: 1.3; }
+  .rune { display: flex; align-items: center; gap: 10px; min-height: var(--two); line-height: 1.3; }
   .rune b { font-size: 16px; font-weight: 600; }
   .best { margin-left: 6px; }
   .gain { color: var(--ac); }

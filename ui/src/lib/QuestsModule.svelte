@@ -73,8 +73,6 @@
 
 <style>
   .head { margin-top: 10px; }
-  p { margin: 4px 0; }
-  .btn.main { margin: 8px 0 2px; }
   .even .btn { padding: 7px 2px; font-size: 13px; }
   .text { padding: 5px 0; line-height: 1.3; }
   .pos { color: var(--ac); font-weight: 600; }

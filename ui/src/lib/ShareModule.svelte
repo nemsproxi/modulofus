@@ -46,7 +46,6 @@
 </Frame>
 
 <style>
-  p { margin: 6px 0; }
   select { max-width: 150px; }
-  .line { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+  .line { display: flex; align-items: center; gap: 10px; min-height: var(--one); }
 </style>

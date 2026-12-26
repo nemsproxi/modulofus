@@ -152,16 +152,14 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   .head { margin-top: 10px; }
-  .btn.main { margin-top: 8px; }
   .text { padding: 4px 0; line-height: 1.3; }
   .fighter { display: block; padding: 2px 0 8px; line-height: 1.35; }
   .fighter > b { font-weight: 600; font-size: 15px; }
   .res { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin: 5px 0 3px; }
   .res > span { padding: 4px 0 5px; text-align: center; white-space: pre-line; font-size: 13px; line-height: 1.25; background: var(--field); }
   .res > .weak { background: var(--h); color: var(--hink); font-weight: 600; }
-  .line { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+  .line { display: flex; align-items: center; gap: 10px; min-height: var(--one); }
   .run { margin: 6px 0; line-height: 1.3; }
   .rules { white-space: pre-line; font-size: 13px; }
 </style>

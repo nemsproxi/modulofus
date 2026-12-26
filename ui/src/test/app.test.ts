@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import App from '../App.svelte'
-import { backend, sample, type AppState } from '../api'
+import { backend, pending, sample, type AppState } from '../api'
 import * as views from '../lib/views'
 
 // L'appli comme dans Tauri : le moteur annonce et répond quand il veut.
@@ -63,4 +63,42 @@ test('le dernier onglet demandé est montré, même si un autre a mis plus de te
   slow()
   await new Promise((r) => setTimeout(r, 50))
   expect(tab('Session')).toHaveAttribute('aria-selected', 'true')
+})
+
+test("la fenêtre garde sa hauteur d'avant jusqu'aux premières réponses, puis suit son contenu", async () => {
+  localStorage.setItem('haut-notes', '431')
+  invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
+  pending.count = 1
+  const { container } = render(App, { label: 'notes' })
+  await screen.findByRole('button', { name: 'Masquer' })
+  const page = container.querySelector<HTMLElement>('.root')!
+  expect(page.style.minHeight).toBe('431px')
+  await new Promise((r) => setTimeout(r, 60))
+  expect(page.style.minHeight, 'encore une réponse à venir').toBe('431px')
+  pending.count = 0
+  await vi.waitFor(() => expect(page.style.minHeight).toBe(''))
+})
+test('un moteur lent se voit, pareil partout, sans clignoter pour une réponse rapide', async () => {
+  invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
+  render(App, { label: 'notes' })
+  await screen.findByRole('button', { name: 'Masquer' })
+  const busy = (n: number) => { pending.count = n; pending.changed() }
+  busy(1)
+  await new Promise((r) => setTimeout(r, 100))
+  busy(0)
+  await new Promise((r) => setTimeout(r, 300))
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  busy(1)
+  expect(await screen.findByRole('progressbar', { name: 'Chargement' })).toBeInTheDocument()
+  busy(0)
+  await vi.waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull())
+})
+test('les flèches passent d’un onglet à l’autre', async () => {
+  invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
+  const user = userEvent.setup()
+  render(App, { label: 'trades' })
+  ;(await screen.findByRole('tab', { name: 'Achats & ventes' })).focus()
+  await user.keyboard('{ArrowLeft}')
+  await vi.waitFor(() => expect(screen.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true'))
+  await vi.waitFor(() => expect(screen.getByRole('tab', { name: 'Session' })).toHaveFocus())
 })

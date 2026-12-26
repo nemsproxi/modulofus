@@ -46,9 +46,18 @@ export interface AppState {
 /** Hors de Tauri (tests, aperçu dans un navigateur), les commandes ne font rien. */
 export const inTauri = '__TAURI_INTERNALS__' in window
 
+/** Réponses attendues du moteur. Un raccourci attend le joueur, pas le moteur. */
+export const pending = { count: 0, changed: () => {} }
+const QUIET = ['fit', 'capture_trigger']
+
 export const backend = {
-  invoke: async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
-    inTauri ? tauriInvoke<T>(command, args) : (undefined as T),
+  invoke: async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
+    if (!inTauri) return undefined as T
+    if (QUIET.includes(command)) return tauriInvoke<T>(command, args)
+    const count = (n: number) => { pending.count += n; pending.changed() }
+    count(1)
+    try { return await tauriInvoke<T>(command, args) } finally { count(-1) }
+  },
 }
 
 const KEYS: Record<number, string> = {

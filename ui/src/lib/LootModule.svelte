@@ -60,6 +60,5 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   .head { align-items: center; margin-top: 8px; }
 </style>

@@ -54,6 +54,6 @@
   .now .lot b { font-size: 16px; font-weight: 600; white-space: nowrap; }
   .lot .num { font-size: 15px; }
   .steer { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 6px 0; }
-  .steer .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; background: var(--field); border-color: transparent; }
+  .steer .btn { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--field); border-color: transparent; }
   .steer .btn:hover { background: var(--lift); }
 </style>

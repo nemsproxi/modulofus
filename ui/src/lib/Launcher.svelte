@@ -149,6 +149,7 @@
   .r.live { background: var(--h); color: var(--hink); }
   .r.live:focus-visible { outline-color: var(--hink); }
   .r[aria-expanded='true'] { background: var(--ink); color: var(--bg); }
+  .r[aria-expanded='true']:focus-visible { outline-color: var(--bg); }
   .r.repeat { background: #ff563c; color: #1d0500; }
   .r.update { background: #c1e02b; color: #1a2008; }
   .r.update :global(.ic) { animation: nudge 2.4s ease-in-out infinite; }

@@ -80,7 +80,7 @@
             <div class="row"><ItemPic icon={s.item.icon} /><span class="grow">{kamas(s.count)} × <CopyName name={s.item.name} /></span><span class="mut num">{s.from} à {s.to}</span></div>
           {/each}
         </div>
-        <button class="btn shop" onclick={shop} disabled={added === plan}>{added === plan ? 'Ajouté aux courses' : 'Ajouter aux courses'}</button>
+        <button class="btn wide" onclick={shop} disabled={added === plan}>{added === plan ? 'Ajouté aux courses' : 'Ajouter aux courses'}</button>
       {/if}
       {#if view.reached < goal.to}<p class="warn">Arrêt au niveau {view.reached} : prix manquants</p>{/if}
       {#if view.incomplete || editing}
@@ -111,11 +111,9 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   .goal { grid-template-columns: 1fr 68px 58px; }
-  .wide { width: 104px; flex: none; }
+  span.wide { width: 104px; flex: none; }
   .wide :global(input) { width: 100%; }
   .pack { margin: 6px 0; }
   .pack b { font-weight: 600; }
-  .shop { width: 100%; margin: 8px 0 4px; text-align: center; }
 </style>

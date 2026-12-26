@@ -143,7 +143,6 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   svg { display: block; width: 100%; margin: 8px 0; background: var(--field); }
   polygon { fill: none; stroke: var(--off); stroke-width: 3; stroke-linejoin: round; }
   .grid { stroke: var(--line); }
@@ -153,25 +152,23 @@
   .me { transition: transform .22s cubic-bezier(.3, 0, .2, 1); }
   .me .now { fill: var(--h); stroke: none; }
   .me .halo { fill: none; stroke: var(--h); stroke-width: 2; }
-  .stop { min-height: 30px; }
-  .btn + div { margin-top: 4px; }
   .stop.now { color: var(--h); font-weight: 600; }
   .stop.now .mut { color: inherit; }
   .n { min-width: 20px; }
   .at { min-width: 56px; }
   .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-  .cell { min-height: 40px; padding: 4px 8px 4px 10px; line-height: 1.2; background: var(--field); transition: background .12s, color .12s, box-shadow .12s; }
+  .cell { min-height: 44px; padding: 4px 8px 4px 10px; line-height: 1.2; background: var(--field); transition: background .12s, color .12s, box-shadow .12s; }
   .cell:hover { background: var(--lift); }
   .cell small { display: flex; justify-content: space-between; font-size: 13px; color: var(--mut); }
   .cell small b { font-weight: 400; color: var(--h); }
   .cell[aria-pressed='true'] { background: var(--h); color: var(--hink); font-weight: 600; }
   .cell[aria-pressed='true'] :is(small, b) { color: inherit; font-weight: 400; }
-  .ready { position: sticky; bottom: -12px; margin-top: 6px; padding: 4px 0 12px; background: var(--bg); animation: arrive .16s ease-out; }
+  .ready { position: sticky; bottom: -12px; margin-top: 6px; padding: 0 0 4px; background: var(--bg); animation: arrive .16s ease-out; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; }
-  .chip { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 9px; background: var(--h); color: var(--hink); font-weight: 600; border-radius: 3px; }
+  .chip { display: flex; align-items: center; gap: 6px; min-height: var(--one); padding: 3px 10px; background: var(--h); color: var(--hink); font-weight: 600; border-radius: 3px; }
   .chip :global(.ic) { width: 12px; height: 12px; stroke-width: 2.6; }
   .chip.other { background: var(--field); color: var(--ink); font-weight: 400; }
   .chip.other:hover { background: var(--lift); }
-  .zone { min-height: 46px; line-height: 1.3; }
+  .zone { min-height: var(--two); line-height: 1.3; }
   .zone b { font-size: 16px; font-weight: 600; }
 </style>

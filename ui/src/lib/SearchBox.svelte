@@ -192,7 +192,7 @@
   {/each}
 </div>
 {#if results.length > shown.length}<button class="more" tabindex="-1" onclick={() => { whole = true; field.focus() }}>Voir plus</button>{/if}
-{#if query.trim() && !results.length}<p class="mut none">Rien trouvé</p>{/if}
+{#if query.trim() && !results.length}<p class="empty"><b>Rien trouvé</b></p>{/if}
 {#if trouble}<p class="warn" role="alert">{trouble}</p>{/if}
 {#if !stay}<p class="keys mut">
   {#if results[at]}<span><kbd>Entrée</kbd> {results[at].verb}</span>{#if results[at].where}<span><kbd>Ctrl + Entrée</kbd> où trouver</span>{/if}
@@ -202,7 +202,7 @@
 <style>
   #results { margin-top: 6px; }
   .line { display: flex; align-items: stretch; animation: come .14s ease-out backwards; }
-  .hit { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 5px 8px; line-height: 1.25; }
+  .hit { flex: 1; display: flex; align-items: center; gap: 10px; min-height: var(--two); padding: 5px 8px; line-height: 1.25; }
   .on { background: var(--lift); box-shadow: inset 3px 0 var(--h); }
   .tile { flex: none; width: 38px; height: 38px; display: grid; place-items: center; background: var(--field); color: var(--h); }
   .tile :global(.pic) { color: inherit; }
@@ -213,7 +213,6 @@
   .good { color: var(--h); }
   .where { flex: none; width: 36px; display: grid; place-items: center; color: var(--mut); }
   .where:hover { color: var(--h); }
-  .none { margin: 8px 2px; }
   .facts { display: flex; gap: 12px; }
   .fact { display: flex; align-items: center; gap: 4px; }
   .fact :global(.ic) { width: 14px; height: 14px; }

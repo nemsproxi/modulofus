@@ -63,7 +63,7 @@
     <div class="even" role="group" aria-label="Ranger les fenêtres">
       {#each layouts as { id, name, icon } (id)}<button class="btn" onclick={() => backend.invoke('arrange', { layout: id })}><Icon name={icon} />{name}</button>{/each}
     </div>
-    {#if app.canUndoArrange}<button class="btn undo" onclick={() => backend.invoke('undo_arrange')}>Annuler</button>{/if}
+    {#if app.canUndoArrange}<button class="btn wide" onclick={() => backend.invoke('undo_arrange')}>Annuler</button>{/if}
   {/if}
   {#if app.newWindows}<p class="warn">{app.newWindows} nouvelle{app.newWindows > 1 ? 's' : ''} fenêtre{app.newWindows > 1 ? 's' : ''} Dofus</p>{/if}
   <button class={app.newWindows || !app.accounts.length ? 'btn main' : 'more'} onclick={() => backend.invoke('start_choice')}>Choisir mes fenêtres</button>
@@ -71,15 +71,14 @@
 
 <style>
   [role='listitem'] { border-bottom: 1px solid var(--line); }
-  [role='listitem'] > .row { min-height: 40px; border: 0; margin: 0 -6px; padding: 0 6px; }
+  [role='listitem'] > .row { border: 0; margin: 0 -6px; padding: 0 6px; }
   [role='listitem'] > .row:hover { background: var(--lift); }
   .active { background: var(--field); box-shadow: inset 3px 0 0 var(--h); }
   .active .who { color: var(--h); font-weight: 600; }
-  .who { min-height: 40px; font-size: 15px; }
+  .who { min-height: var(--one); font-size: 15px; }
   .faded { opacity: .4; }
   .grip { width: 16px; height: 28px; display: grid; place-items: center; cursor: grab; color: var(--mut); }
   .grip svg { width: 10px; height: 16px; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
   .even .btn { display: grid; justify-items: center; gap: 3px; padding: 8px 2px 6px; font-size: 13px; }
   .even :global(.ic) { width: 20px; height: 20px; color: var(--h); }
-  .undo { width: 100%; text-align: center; }
 </style>

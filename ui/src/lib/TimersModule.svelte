@@ -70,8 +70,7 @@
 </Frame>
 
 <style>
-  p { margin: 6px 0; }
-  .timer { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 2px; padding: 4px 6px 4px 12px; background: var(--field); line-height: 1.3; }
+  .timer { position: relative; display: flex; align-items: center; gap: 10px; min-height: var(--two); margin-bottom: 2px; padding: 4px 6px 4px 12px; background: var(--field); line-height: 1.3; }
   .timer b { font-size: 18px; font-weight: 600; }
   .timer.rang { background: var(--h); color: var(--hink); }
   .rang b { font-size: 15px; }

@@ -60,8 +60,8 @@
       {#snippet children(c)}
         {let price = $derived(priceOf(c))}
         {#if price !== null}
-          <button class="row go text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow"><span class="cut">{c.name} <span class="mut">×{kamas(c.lot!)}</span></span>{#if doubtful(c)}<span class="warn cut">{doubtful(c)}</span>{:else if resale(c)}<span class="mut cut" title={resale(c)!.long}>{resale(c)!.short}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
-        {:else}<div class="row text"><span class="grow"><span class="cut">{c.name}{#if c.lot}{' '}<span class="mut">×{kamas(c.lot)}</span>{/if}</span><span class="warn cut" title="Rien n'a été copié">{whyNot(c)}</span></span><span class="mut">rien</span></div>{/if}
+          <button class="row go two text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow"><span class="cut">{c.name} <span class="mut">×{kamas(c.lot!)}</span></span>{#if doubtful(c)}<span class="warn cut">{doubtful(c)}</span>{:else if resale(c)}<span class="mut cut" title={resale(c)!.long}>{resale(c)!.short}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
+        {:else}<div class="row two text"><span class="grow"><span class="cut">{c.name}{#if c.lot}{' '}<span class="mut">×{kamas(c.lot)}</span>{/if}</span><span class="warn cut" title="Rien n'a été copié">{whyNot(c)}</span></span><span class="mut">rien</span></div>{/if}
       {/snippet}
     </Few>
   {/if}
@@ -76,7 +76,6 @@
 <style>
   .report { margin-top: 6px; color: var(--mut); text-decoration: underline; text-underline-offset: 3px; }
   .report:hover { color: var(--ink); }
-  p { margin: 6px 0; }
   .last { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 10px 12px; line-height: 1.3; background: var(--h); color: var(--hink); font-weight: 600; animation: arrive .2s ease-out; }
   .last:hover { filter: brightness(1.08); }
   .last b { font-size: 22px; font-weight: 600; }
@@ -84,7 +83,6 @@
   .warn { padding: 0; }
   .last :global(.ic) { width: 16px; height: 16px; }
   .no { background: var(--field); color: var(--ink); filter: none; }
-  .text { min-height: 46px; line-height: 1.3; }
   .text b { font-size: 16px; font-weight: 600; }
   .verdict { margin: -2px 2px 8px; }
 </style>

@@ -80,7 +80,7 @@
       {/each}
       {#if waiting.length}<p class="mut" title="Comptés dès leur prochain changement de kamas">Pas encore comptés : {waiting.join(', ')}</p>{/if}
       {@render sales(open)}
-      <button class="btn stop"><Icon name="stop" />Terminer</button>
+      <button class="btn wide"><Icon name="stop" />Terminer</button>
     {:else if open}
       <p class="grand">{open.text || 'En cours'}<b class="num">{left(now - open.startedAt)}</b></p>
       <div class="fields one"><label>Kamas maintenant<input inputmode="decimal" autocomplete="off" aria-label="Kamas maintenant" bind:value={amount} /></label></div>
@@ -124,7 +124,7 @@
     <Few list={past} most={4} by={(s) => s.startedAt}>
       {#snippet children(s)}
         {let rate = $derived(hourly(s))}
-        <div class="row"><span class="grow text">{s.text || 'Session'}<br /><span class="mut">{date(s.startedAt)}, {left(s.endedAt! - s.startedAt)}</span>{@render sales(s)}</span>
+        <div class="row two"><span class="grow text">{s.text || 'Session'}<br /><span class="mut">{date(s.startedAt)}, {left(s.endedAt! - s.startedAt)}</span>{@render sales(s)}</span>
           <span class="num right"><b class={{ gain: s.after! > s.before }}>{signed(s.after! - s.before)}</b>{#if rate !== null}<br /><span class="mut">{signed(rate)} / h</span>{/if}</span>
           <button class="x" aria-label={`Retirer : ${s.text || 'Session'} du ${date(s.startedAt)}`} title="Retirer" onclick={() => change({ removeSession: s.startedAt })}><Icon name="close" /></button></div>
       {/snippet}
@@ -138,12 +138,10 @@
   .one { grid-template-columns: 1fr; }
   .start { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   .start input { flex: 1 1 100px; height: 42px; }
-  .start .btn { flex: 1 0 auto; width: auto; justify-content: center; }
+  .start .btn { flex: 1 0 auto; width: auto; margin: 0; }
   .start.auto .btn { flex-grow: 0; }
-  .stop { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0; }
   .gain { color: var(--ac); }
   .row b { font-weight: 600; }
-  .text { padding: 5px 0; line-height: 1.3; }
+  .text { padding: 5px 0; }
   .right { text-align: right; line-height: 1.3; }
-  summary { cursor: pointer; padding: 6px 0; }
 </style>

@@ -77,5 +77,4 @@
 </Frame>
 
 <style>
-  p { margin: 8px 0 0; }
 </style>

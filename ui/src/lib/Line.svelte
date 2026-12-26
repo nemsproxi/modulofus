@@ -33,7 +33,7 @@
   .line { display: flex; align-items: center; gap: 6px; margin: 0 -6px; border-bottom: 1px solid var(--line); transition: background .12s; }
   .line:hover, .on { background: var(--lift); }
   .on { border-color: transparent; }
-  .hit { flex: 1; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 5px 6px; line-height: 1.3; }
+  .hit { flex: 1; display: flex; align-items: center; gap: 8px; min-height: var(--two); padding: 5px 6px; line-height: 1.3; }
   .top { display: flex; align-items: center; gap: 6px; }
   .top > .mut:not(.cut), .tag { flex: none; }
   b { font-size: 16px; font-weight: 600; }

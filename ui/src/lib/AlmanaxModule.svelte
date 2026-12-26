@@ -130,7 +130,6 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   ul { list-style: none; margin: 0; padding: 0; }
   .gift { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 8px; }
   h2, .gift .grow { flex: 1 1 150px; }

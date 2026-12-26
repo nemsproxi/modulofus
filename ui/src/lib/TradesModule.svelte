@@ -119,7 +119,7 @@
         <label>Quantité<input aria-label="Quantité" inputmode="numeric" autocomplete="off" bind:value={quantity} /></label>
         <label>Prix total<input aria-label="Prix total" inputmode="decimal" autocomplete="off" bind:value={price} /></label>
       </div>
-      {#if selling && offer && offer.price > 1}<button type="button" class="btn wide" onclick={() => { price = String(offer.price - 1); void copy(price) }}><Icon name="copy" /><span class="grow">Copier 1 kama de moins</span><b class="num">{kamas(offer.price - 1)}</b></button>
+      {#if selling && offer && offer.price > 1}<button type="button" class="btn wide" onclick={() => { price = String(offer.price - 1); void copy(price) }}><Icon name="copy" />Copier 1 kama de moins<b class="num">{kamas(offer.price - 1)}</b></button>
         <p class={doubtful ? 'warn' : 'mut'}>Vu {ago(offer.at)}{doubtful ? ', à revérifier avant de vendre' : ''}</p>{/if}
       {#if selling && best?.lots.length}
         <p class="mut" title={`Meilleure découpe, avant taxe${best.left ? `, ${kamas(best.left)} sans lot` : ''}. Prix vus ${ago(oldest)}`}>{lots(best.lots)} : {kamas(best.total)}</p>
@@ -210,11 +210,8 @@
 </Frame>
 
 <style>
-  p { margin: 4px 0; }
   form { padding-bottom: 8px; }
   form .head { align-items: center; }
-  .wide { display: flex; align-items: center; gap: 8px; width: 100%; }
-  .btn.main { margin-top: 8px; }
   .paste { padding-bottom: 4px; }
   .sale { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 1px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .sale > b { font-size: 16px; font-weight: 600; justify-self: end; }
@@ -222,7 +219,7 @@
   .what { overflow-wrap: anywhere; }
   .reprice { grid-column: 1 / -1; padding: 0; animation: arrive .16s ease-out; }
   .period { margin: 14px 0 4px; }
-  .line, .past { display: flex; align-items: center; gap: 8px; min-height: 28px; }
-  .past { min-height: 44px; line-height: 1.3; }
+  .line, .past { display: flex; align-items: center; gap: 8px; min-height: var(--one); }
+  .past { min-height: var(--two); line-height: 1.3; }
   .gain { color: var(--ac); }
 </style>
