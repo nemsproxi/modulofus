@@ -50,11 +50,16 @@ impl Stocks {
 
     pub fn set(&mut self, name: &str, bag: &HashMap<ItemId, u64>, bank: &HashMap<ItemId, u64>, at: i64) -> Result<(), String> {
         let sorted = |m: &HashMap<ItemId, u64>| m.iter().map(|(i, n)| (*i, *n)).collect::<Items>();
-        let new = Holder { bag: sorted(bag), bank: sorted(bank), at };
+        let mut new = Holder { bag: sorted(bag), bank: sorted(bank), at };
         // Le personnage inconnu d'avant est sans doute celui-ci.
         self.holders.remove("");
-        // Les personnages d'un même compte partagent leur banque : la dernière vue compte pour tous.
+        // Les personnages d'un même compte partagent leur banque : la dernière vue compte pour tous. Sans nom, elle reste à celui
+        // qui l'avait.
         for other in self.holders.values_mut().filter(|o| same_bank(&o.bank, &new.bank)) {
+            if name.is_empty() {
+                new.bank.clear();
+                break;
+            }
             other.bank.clear();
         }
         self.holders.insert(name.to_string(), new);
@@ -142,10 +147,13 @@ impl OnSale {
     }
 }
 
-/// Deux banques qui ont au moins la moitié de leurs lignes identiques sont la même, vue à deux moments.
+/// La même banque, vue à deux moments : presque les mêmes objets, et quelques quantités qui n'ont pas bougé. Vidée ou remplie
+/// d'un coup, elle garde assez de lignes identiques pour que ce ne soit pas un hasard.
 fn same_bank(a: &Items, b: &Items) -> bool {
-    let common = a.iter().filter(|(item, count)| b.get(item) == Some(count)).count();
-    common > 0 && common * 2 >= a.len().min(b.len())
+    let items = a.keys().filter(|item| b.contains_key(item)).count();
+    let same = a.iter().filter(|(item, count)| b.get(item) == Some(count)).count();
+    let (small, big) = (a.len().min(b.len()), a.len().max(b.len()));
+    same > 0 && items * 3 >= big * 2 && same * 4 >= items || same >= 5 && same * 2 >= small
 }
 
 #[cfg(test)]
@@ -176,6 +184,34 @@ mod tests {
         s.add("Prune", 9, -20).unwrap();
         s.add("Inconnu", 1, 50).unwrap();
         assert_eq!(Stocks::open(d.path()).total(|_| true), m(&[(1, 16), (2, 140), (3, 7)]), "retrouvé au redémarrage");
+    }
+    #[test]
+    fn la_banque_partagee_ne_compte_qu_une_fois() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Stocks::open(d.path());
+        s.set("Kiwi", &m(&[(1, 5)]), &m(&[(312, 100), (3, 7), (4, 50), (5, 9)]), 1).unwrap();
+        // Le même compte, après avoir touché à trois objets sur quatre.
+        s.set("Prune", &m(&[]), &m(&[(312, 180), (3, 20), (4, 75), (5, 9)]), 2).unwrap();
+        assert_eq!(s.total(|_| true), m(&[(1, 5), (312, 180), (3, 20), (4, 75), (5, 9)]));
+        // Une petite banque qui a une ligne en commun est celle d'un autre compte.
+        s.set("Mangue", &m(&[]), &m(&[(5, 9)]), 3).unwrap();
+        assert_eq!((s.count("Prune", 312), s.count("Mangue", 5)), (180, 9));
+        // Mêmes ressources, mais aucune quantité pareille.
+        s.set("Mangue", &m(&[]), &m(&[(312, 10), (3, 2), (4, 5), (5, 1)]), 4).unwrap();
+        assert_eq!(s.count("Prune", 312), 180);
+        // Une grande banque presque vidée d'un coup.
+        let full: Vec<(u32, u64)> = (1000..1040).map(|i| (i, u64::from(i))).collect();
+        s.set("Kiwi", &m(&[]), &m(&full), 5).unwrap();
+        s.set("Prune", &m(&[]), &m(&full[..10]), 6).unwrap();
+        assert_eq!((s.count("Kiwi", 1030), s.count("Prune", 1009)), (0, 1009));
+    }
+    #[test]
+    fn une_fenetre_sans_nom_ne_prend_la_banque_de_personne() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Stocks::open(d.path());
+        s.set("Kiwi", &m(&[]), &m(&[(312, 100), (3, 7)]), 1).unwrap();
+        s.set("", &m(&[(1, 1)]), &m(&[(312, 100), (3, 7)]), 2).unwrap();
+        assert_eq!((s.count("Kiwi", 312), s.count("", 312), s.count("", 1)), (100, 0, 1));
     }
     #[test]
     fn le_stock_d_un_autre_serveur_ne_compte_pas() {
