@@ -142,6 +142,7 @@ fn main() {
             commands::take_tab,
             commands::hide_panel,
             commands::close_palette,
+            commands::tell,
             commands::back_to_game,
             trades::trades_get,
             trades::trades_change,

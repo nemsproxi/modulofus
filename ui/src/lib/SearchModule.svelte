@@ -13,5 +13,5 @@
 
 <Frame title="Recherche" state={app} pinned={app.settings.panels.search.pinned}
   help={shortcut ? `${triggerName(shortcut)} ouvre la recherche au milieu de l'écran, à tout moment.` : "Choisis un raccourci dans les réglages pour ouvrir la recherche à tout moment."}>
-  <SearchBox {leave} stay />
+  <SearchBox state={app} {leave} stay />
 </Frame>

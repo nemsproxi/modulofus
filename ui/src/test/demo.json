@@ -3107,6 +3107,44 @@
     ],
     "trades": 3
   },
+  "search_details": [
+    {
+      "average": null,
+      "craft": 23960,
+      "icon": 9321,
+      "id": 18424,
+      "market": 41500,
+      "profit": 16710,
+      "stock": 0
+    },
+    {
+      "average": null,
+      "craft": null,
+      "icon": 59653,
+      "id": 18368,
+      "market": 820,
+      "profit": null,
+      "stock": 5
+    },
+    {
+      "average": null,
+      "craft": 180,
+      "icon": 26018,
+      "id": 2543,
+      "market": 3900,
+      "profit": 3642,
+      "stock": 0
+    },
+    {
+      "average": null,
+      "craft": null,
+      "icon": 9047,
+      "id": 2469,
+      "market": null,
+      "profit": null,
+      "stock": 0
+    }
+  ],
   "stock_advice": {
     "more": 0,
     "rows": [

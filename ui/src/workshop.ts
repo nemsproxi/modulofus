@@ -153,6 +153,8 @@ export interface Leg {
 export interface Round { /** Personnage qui vend. Vide : ce sont des courses. */ who: string | null; legs: Leg[] }
 /** Annonce d'une tournée près de la souris. Sans étape, elle est finie. */
 export interface Notice { leg: Leg | null }
+/** Annonce demandée par la recherche flottante, une fois refermée. */
+export interface Said { big: string; line: string }
 
 /** Prix à mettre pour un lot. Une clé par cas, comme dans le moteur. */
 export type Advice = { put: number } | { low: number } | { high: number } | { blind: number } | { unchecked: number } | { alone: number } | 'noOffer' | 'unread' | { tooLow: number } | { tooHigh: number }

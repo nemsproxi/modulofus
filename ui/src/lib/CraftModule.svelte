@@ -61,7 +61,8 @@
   })
 
   function open(id: number) { selected = id; query = ''; tab = 'sheet' }
-  onTarget((id) => open(Number(id)))
+  /** Un objet, ou le nom d'un onglet. */
+  onTarget((target) => { if (target in tabs) tab = target as keyof typeof tabs; else if (Number(target)) open(Number(target)) })
   // La fiche suit l'objet survolé en jeu, sauf si le joueur est en train d'écrire ici.
   onSeen((id) => { if (tab === 'sheet' && !query && !document.activeElement?.matches('input, select')) selected = id })
   function set(command: string, id: number, text: string) {

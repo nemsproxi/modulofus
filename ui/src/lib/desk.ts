@@ -39,6 +39,13 @@ export function parseDuration(text: string): number | null {
   return Math.round(Number(m[1] ?? 0) * 3600) + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) || null
 }
 
+/** Durée dite simplement : « 10 min », « 1 h 30 », « 90 s ». */
+export function spoken(seconds: number): string {
+  if (seconds < 60 || seconds % 60) return seconds < 600 ? `${seconds} s` : left(seconds)
+  const [h, m] = [Math.floor(seconds / 3600), (seconds % 3600) / 60]
+  return h ? `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}` : `${m} min`
+}
+
 /** Temps restant. */
 export function left(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds))

@@ -72,6 +72,12 @@ pub async fn close_palette(handle: AppHandle, app: Shared<'_>, to: Back) -> Repl
     }
     Ok(())
 }
+/// Près de la souris, ce que la recherche flottante vient de lancer.
+#[tauri::command]
+pub async fn tell(handle: AppHandle, what: serde_json::Value) -> Reply {
+    crate::copy::tell(&handle, &what);
+    Ok(())
+}
 #[tauri::command]
 pub async fn hide_panel(handle: AppHandle, app: Shared<'_>, id: ModuleId) -> Reply {
     panels::hide_module(&handle, &app, id);

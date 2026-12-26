@@ -375,6 +375,19 @@ pub struct Glance {
     pub old: bool,
 }
 
+/// Image, prix, stock et bénéfice d'un objet trouvé par la recherche.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Found {
+    pub id: ItemId,
+    pub icon: u32,
+    /// Offre la moins chère à l'unité, sinon le prix moyen.
+    pub market: Option<u64>,
+    pub average: Option<u64>,
+    pub craft: Option<u64>,
+    pub profit: Option<i64>,
+    pub stock: u64,
+}
+
 /// Que faire de l'objet une fois fabriqué.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -783,6 +796,14 @@ impl Workshop {
             average: self.journal.average(id).map(|o| o.price),
             old: self.is_old(cheapest.map(|o| o.at), now) || self.is_old(complete.and_then(|c| c.oldest), now),
         })
+    }
+
+    /// Ligne de la recherche. `profit` : craft contre vente, taxe déduite, à l'unité.
+    pub fn found(&self, id: ItemId, now: i64) -> Option<Found> {
+        let (icon, view) = (self.catalog.item(id)?.icon, self.glance(id, now)?);
+        let profit = self.resale(id).zip(view.craft).map(|(income, cost)| income as i64 - cost as i64);
+        let stock = self.prefs.stock.get(&id).copied().unwrap_or(0);
+        Some(Found { id, icon, market: view.market, average: view.average, craft: view.craft, profit, stock })
     }
 
     pub fn history(&self, item: ItemId) -> &[Reading] {
@@ -1397,6 +1418,18 @@ mod tests {
         assert!(!none(Filter { job: Some(16), min: 80, max: 80 }));
         b.w.apply(Change::OnlyMyJobs(true));
         assert!(b.w.all_crafts(&Filter::default(), 1000).rows.is_empty(), "métier insuffisant");
+    }
+    #[test]
+    fn ligne_de_recherche() {
+        let (mut b, ring) = bench().ring();
+        let row = b.w.found(ring, 1000).unwrap();
+        assert_eq!((row.market, row.craft, row.profit, row.stock), (None, Some(29_900), None, 0));
+        b.set("Anneau Ouroboulos", 41_500);
+        b.w.set_stock(ring, 3);
+        let row = b.w.found(ring, 1000).unwrap();
+        assert_eq!((row.market, row.profit, row.stock), (Some(41_500), Some(10_770), 3), "comme dans Bons plans, taxe déduite");
+        assert!(row.icon > 0);
+        assert!(b.w.found(0, 1000).is_none());
     }
     #[test]
     fn idees_de_craft() {

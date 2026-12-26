@@ -1,0 +1,132 @@
+import { render, screen } from '@testing-library/svelte'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { backend, sample, type AppState } from '../api'
+import { actions, readTimer } from '../lib/actions'
+import { spoken } from '../lib/desk'
+import ModuleView from '../lib/ModuleView.svelte'
+import Palette from '../lib/Palette.svelte'
+import type { Round } from '../workshop'
+import demo from './demo.json'
+
+const user = userEvent.setup()
+const invoke = vi.spyOn(backend, 'invoke')
+let round: Round | null
+let refuse = ''
+let basket = true
+const ring = { id: 18424, name: 'Anneau Ouroboulos', kind: 'Anneau', level: 80, icon: 9321, equipment: true, craftable: true }
+beforeEach(() => {
+  localStorage.clear()
+  ;[round, refuse, basket] = [null, '', true]
+  invoke.mockReset()
+  invoke.mockImplementation((async (c: string, a: { text: string }) => {
+    if (c === refuse) throw 'Rien à vendre.'
+    if ((c === 'round_buy' && basket) || c === 'round_sell') round = demo.round as Round
+    if (c === 'round_stop') round = null
+    if (c === 'round_get') return round
+    if (c === 'craft_search') return 'anneau ouroboulos'.includes(a.text) ? [ring] : []
+    if (c === 'search_details') return [{ ...demo.search_details[0], stock: 2 }]
+  }) as never)
+})
+const show = (state: AppState = sample()) => render(Palette, { state })
+const ask = (text: string) => user.type(screen.getByRole('searchbox'), text)
+const calls = () => invoke.mock.calls.map(([c]) => c)
+
+test('un minuteur se dit de plusieurs façons', () => {
+  const cases: [string, [string, number] | null][] = [
+    ['minuteur 10', ['Minuteur', 600]], ['min 10', ['Minuteur', 600]], ['Minuteur 1h30 enclos', ['enclos', 5400]], ['minuteur mon four 45', ['mon four', 2700]], ['timer 10 min', ['Minuteur', 600]],
+    ['10 min', ['Minuteur', 600]], ['1h30', ['Minuteur', 5400]], ['90s', ['Minuteur', 90]],
+    ['10', null], ['minuteur', null], ['mineur 12', null], ['12 mines', null], ['', null], ['minuteur 0', null],
+  ]
+  for (const [text, want] of cases) expect(readTimer(text), text).toEqual(want && { text: want[0], seconds: want[1] })
+  expect([spoken(600), spoken(3600), spoken(5400), spoken(3900), spoken(90), spoken(3630)]).toEqual(['10 min', '1 h', '1 h 30', '1 h 05', '90 s', '1:00:30'])
+})
+test('les mots courants mènent à la bonne action', () => {
+  const first = (text: string) => actions(text, sample(), null)[0]?.name
+  expect(first('courses')).toBe('Faire les courses')
+  expect(first('vendre')).toBe('Faire les ventes')
+  expect(first('ventes')).toBe('Faire les ventes')
+  expect(first('prune')).toBe('Prune')
+  expect(first('donjons')).toBe('Donjons')
+  expect(first('métiers')).toBe('Métiers')
+  expect(first('minuteur')).toBe('Minuteur 10 min')
+  expect(first('zzz')).toBeUndefined()
+  expect(actions('s', sample(), null).length, 'jamais plus de trois').toBeLessThanOrEqual(3)
+  expect(actions('courses', sample(), demo.round as Round).map((a) => a.id)).toEqual(expect.arrayContaining(['skip', 'stop']))
+  // Un mot voisin ne passe pas devant l'objet qui le porte.
+  expect(actions('rune', sample(), null)[0].rank).toBeGreaterThan(1)
+})
+test('minuteur : lancé, module réveillé, main rendue au jeu, et dit près de la souris', async () => {
+  show()
+  await ask('minuteur 10{Enter}')
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('tell', { what: { big: '10 min', line: 'Minuteur lancé' } }))
+  expect(invoke).toHaveBeenCalledWith('desk_change', { change: { addTimer: { text: 'Minuteur', seconds: 600 } } })
+  expect(invoke, 'coupé, il ne sonnerait pas').toHaveBeenCalledWith('set_enabled', { id: 'timers', on: true })
+  expect(calls().indexOf('close_palette')).toBeLessThan(calls().indexOf('tell'))
+})
+test('tournées : lancées depuis la recherche, le premier objet annoncé au jeu', async () => {
+  localStorage.setItem('gardes', '[7]')
+  show()
+  await ask('courses{Enter}')
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('tell', { what: { leg: demo.round.legs[0] } }))
+  expect(invoke).toHaveBeenCalledWith('close_palette', { to: 'game' })
+  round = null
+  await user.click(await screen.findByRole('button', { name: 'Arrêter la tournée' }))
+  await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
+  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7] })
+})
+test('rien à acheter ou refus : la raison, et la recherche reste ouverte', async () => {
+  basket = false
+  const { unmount } = show()
+  await ask('courses{Enter}')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Ta liste de courses est vide')
+  expect(calls()).not.toContain('close_palette')
+  await ask(' ')
+  expect(screen.queryByRole('alert')).toBeNull()
+  unmount()
+  refuse = 'round_sell'
+  show()
+  await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Rien à vendre.')
+})
+test('un personnage ou un module, par son nom', async () => {
+  show()
+  await ask('prune{Enter}')
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('activate', { id: 2 }))
+  expect(invoke, 'la fenêtre affichée reste devant').toHaveBeenCalledWith('close_palette', { to: 'opened' })
+  await ask('almanax{Enter}')
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'almanax', target: '' }))
+})
+test('un objet : prix, stock et bénéfice du craft sur sa ligne', async () => {
+  show()
+  await ask('ouro')
+  const row = await screen.findByRole('option', { name: /Anneau Ouroboulos.*41\s?500.*en stock\s*2.*craft\s*\+16\s?710/ })
+  expect(row).toHaveAttribute('aria-selected', 'true')
+})
+test('rien de tapé : les actions courantes d’un clic, et le minuteur s’écrit tout seul', async () => {
+  show()
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Courses', 'Ventes', 'Minuteur', 'Kiwi-Bleu', 'Prune'])
+  await user.click(screen.getByRole('button', { name: 'Lancer un minuteur' }))
+  expect(screen.getByRole('searchbox')).toHaveValue('minuteur ')
+  expect(screen.getAllByRole('option')).toHaveLength(3)
+})
+test('liste courte : huit lignes, la suite en descendant', async () => {
+  show()
+  await ask('bouf')
+  expect(screen.getAllByRole('option')).toHaveLength(8)
+  await ask('{ArrowDown}'.repeat(8))
+  await vi.waitFor(() => expect(screen.getAllByRole('option').length).toBeGreaterThan(8))
+})
+test('Prix & craft s’ouvre sur l’onglet demandé, et ignore une demande vide', async () => {
+  let target = 'shopping'
+  const before = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a: never) => (c === 'take_target' ? target : before(c, a))) as never)
+  const place = { id: 'craft', state: sample() } as const
+  const { unmount } = render(ModuleView, place)
+  await vi.waitFor(() => expect(screen.getByRole('tab', { name: 'Courses' })).toHaveAttribute('aria-selected', 'true'))
+  unmount()
+  target = ''
+  render(ModuleView, place)
+  await new Promise((r) => setTimeout(r, 20))
+  expect(calls()).not.toContain('craft_sheet')
+})

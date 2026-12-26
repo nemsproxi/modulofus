@@ -156,6 +156,7 @@ fn main() {
     });
     out["watch_list"] = json!({ "signals": watched, "followed": 2 });
     out["watch_count"] = json!(2);
+    out["search_details"] = json!([ring, scale, sub, gelano].iter().filter_map(|i| w.found(*i, now)).collect::<Vec<_>>());
     out["purse_get"] = purse_get;
     // Parti la veille, revenu ce matin : trois lots de fer et un anneau ont quitté l'HDV, un autre est revenu.
     let (mut away, mut absent) = (modulofus_core::away::Away::open(&dir.join("absence")), Trades::open(&dir.join("absence")).0);

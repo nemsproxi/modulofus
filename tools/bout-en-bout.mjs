@@ -368,6 +368,13 @@ if (!only || only === 'launcher') {
     await page.keyboard.press('Escape')
     await settle(page)
     check((await closed()) === before + 1, where, 'Échap ne referme pas une fois exactement')
+    // Un minuteur se lance d'ici, puis la recherche rend la main au jeu.
+    const other = await closed()
+    await page.getByRole('searchbox').fill('minuteur 10')
+    await page.keyboard.press('Enter')
+    await settle(page)
+    if (how === 'refus') check((await text(page)).includes(REFUSAL) && (await closed()) === other, where, 'un minuteur refusé ne dit rien')
+    else check((await closed()) === other + 1 && (await page.evaluate(() => window.__faux.calls.includes('tell'))), where, 'un minuteur lancé ne rend pas la main')
     report(errors, where)
     await close()
   }

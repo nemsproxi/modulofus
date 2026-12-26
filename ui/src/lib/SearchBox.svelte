@@ -4,35 +4,41 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import { backend, type ModuleId } from '../api'
+  import { tick, untrack } from 'svelte'
+  import { type AppState, backend, type ModuleId } from '../api'
+  import { type Action, actions, quick } from './actions'
   import loot from '../data/butin.json'
   import quests from '../data/quetes.json'
   import { dungeons } from './dungeons'
   import { resources } from './harvest'
-  import type { Item } from '../workshop'
+  import type { Item, Round } from '../workshop'
   import { copy, toast } from './CopyName.svelte'
-  import { kamas } from './format'
+  import { kamas, signed } from './format'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
   import ItemPic from './ItemPic.svelte'
-  import type { Desk } from './desk'
+  import { readKept } from './kept'
+  import { type Desk, spoken } from './desk'
   import { placeOf } from './modules'
   import { changes, onTarget } from './live.svelte'
   import { byKey, command, elsewhere, fold, key, MINE, search, type Place } from './world'
 
   /** `leave` : ce que fait la fenêtre une fois un résultat choisi. `stay` : les quêtes s'ouvrent dans cette même fenêtre. */
-  let { leave: done, stay = false }: { leave: (to: Back) => Promise<unknown>; stay?: boolean } = $props()
-  type Tone = 'kamas' | 'monde' | 'aventure'
+  let { state: app, leave: done, stay = false }: { state: AppState; leave: (to: Back) => Promise<unknown>; stay?: boolean } = $props()
   interface Result {
-    id: string; name: string; detail: string; icon: IconName; tone: Tone; run: () => Promise<unknown>
+    id: string; name: string; detail: string; icon: IconName; tone: string; run: () => Promise<unknown>
+    /** Ce que fait Entrée. */
+    verb: string; rank?: number
     /** Objet dont montrer l'image, et le prix si c'est lui le résultat. */
-    item?: number; priced?: boolean
+    item?: number; pic?: number; priced?: boolean
     /** Où trouver cet objet. */
     where?: () => Promise<unknown>
   }
-  interface Detail { id: number; icon: number; market: number | null; average: number | null; craft: number | null }  const live = changes()
+  interface Detail { id: number; icon: number; market: number | null; average: number | null; craft: number | null; profit?: number | null; stock?: number }
+  const live = changes()
   const EACH = 6
+  /** Lignes montrées d'abord. */
+  const MOST = 8
   let query = $state('')
   let items = $state.raw<Item[]>([])
   let mine = $state.raw<Place[]>([])
@@ -40,6 +46,10 @@
   /** -1 : rien de choisi, Entrée ne fait rien. */
   let at = $state(-1)
   let field: HTMLInputElement
+  let round = $state.raw<Round | null>(null)
+  let whole = $state(false)
+  /** Pourquoi rien n'a été lancé. */
+  let trouble = $state('')
 
   $effect(() => {
     void live.count
@@ -49,7 +59,12 @@
     })
   })
   $effect(() => {
+    void live.count
+    void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
+  })
+  $effect(() => {
     const text = query
+    ;[whole, trouble] = [false, '']
     at = text.trim() ? 0 : -1
     if (!text.trim()) { items = []; return }
     void backend.invoke<Item[]>('craft_search', { text, craftable: false }).then((r) => { if (text === query) items = r ?? [] })
@@ -68,8 +83,34 @@
   const go = (p: Place) => async () => {
     await copy(command(p), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
     await leave()
+    if (!stay) await tell({ big: 'Trajet copié', line: elsewhere(p) ? `À utiliser dans ${elsewhere(p)}` : p.name })
   }
-  const line = (p: Place): Result => ({ id: `p${p.id ?? key(p)}`, name: p.name, run: go(p), icon: 'travel', tone: 'monde',
+  /** Fenêtre refermée : le résultat se lit près de la souris. */
+  const tell = (what: unknown) => backend.invoke('tell', { what }).catch(() => {})
+  const act = ({ does }: Action) => async () => {
+    trouble = ''
+    try {
+      if ('type' in does) { query = does.type; field.focus(); return }
+      if ('open' in does) return await goTo(does.open, does.target ?? '')()
+      if ('activate' in does) { await backend.invoke('activate', { id: does.activate }); return await leave('opened') }
+      if ('timer' in does) {
+        // Coupé, le module ne sonnerait pas.
+        if (!app.settings.panels.timers.enabled) await backend.invoke('set_enabled', { id: 'timers', on: true })
+        await backend.invoke('desk_change', { change: { addTimer: does.timer } })
+        await leave()
+        return await tell({ big: spoken(does.timer.seconds), line: does.timer.text === 'Minuteur' ? 'Minuteur lancé' : does.timer.text })
+      }
+      if (does.round === 'sell') await backend.invoke('round_sell', { kept: readKept() })
+      else await backend.invoke(`round_${does.round}`)
+      round = (await backend.invoke<Round | null>('round_get')) ?? null
+      if (!round && does.round === 'buy') { trouble = 'Ta liste de courses est vide'; return }
+      await leave()
+      if (does.round !== 'stop') await tell({ leg: round?.legs[0] ?? null })
+    } catch (e) { trouble = String(e) }
+  }
+  const verbs = (a: Action) => ('open' in a.does ? 'ouvrir' : 'activate' in a.does ? 'afficher' : 'lancer')
+  const doing = (a: Action & { rank: number }): Result => ({ id: a.id, name: a.name, detail: a.detail, icon: a.icon, tone: a.group, run: act(a), verb: verbs(a), rank: a.rank })
+  const line = (p: Place): Result => ({ id: `p${p.id ?? key(p)}`, name: p.name, run: go(p), icon: 'travel', tone: 'monde', verb: 'copier le trajet',
     detail: [p.kind, p.zone !== p.name && p.zone, elsewhere(p) && `à utiliser dans ${elsewhere(p)}`].filter(Boolean).join(', ') })
   const drops = new Map((loot.items as [number, string][]).map(([id, name]) => [id, name]))
   const grown = new Map(resources.map((r) => [r.id, r]))
@@ -85,26 +126,28 @@
     const places = [...mine.filter((p) => has(p.name)), ...near.filter((p) => !items.length || starts(p.name))].slice(0, EACH)
     const start = words.join(' ')
     /** Les noms qui commencent comme la recherche d'abord, quelle que soit leur sorte. */
-    const far = (r: Result) => { const f = fold(r.name); return f === start ? 0 : f.startsWith(start) ? 1 : has(r.name) ? 2 : 3 }
+    const far = (r: Result) => { if (r.rank !== undefined) return r.rank; const f = fold(r.name); return f === start ? 0 : f.startsWith(start) ? 1 : has(r.name) ? 2 : 3 }
     return [
+      ...actions(query, app, round).map(doing),
       ...items.slice(0, EACH).map((i): Result => {
         const crop = grown.get(i.id)
         const where = crop ? goTo('harvest', crop.name) : drops.has(i.id) ? goTo('loot', String(i.id)) : undefined
-        return { id: `i${i.id}`, name: i.name, detail: `${i.kind}, niv. ${i.level}`, run: goTo('craft', String(i.id)), icon: 'craft', tone: 'kamas', item: i.id, priced: true, where }
+        return { id: `i${i.id}`, name: i.name, detail: `${i.kind}, niv. ${i.level}`, run: goTo('craft', String(i.id)), icon: 'craft', tone: 'kamas', item: i.id, pic: i.icon, priced: true, verb: 'ouvrir', where }
       }),
       ...places.map(line),
       ...dungeons.filter((d) => has([d.name, ...d.bosses.map((b) => b.name)].join(' '))).slice(0, EACH)
-        .map((d): Result => ({ id: `d${d.name}`, name: d.name, detail: `Donjon, niv. ${d.level}`, run: goTo('dungeons', d.name), icon: 'dungeons', tone: 'aventure', item: d.keys[0]?.[0] })),
+        .map((d): Result => ({ id: `d${d.name}`, name: d.name, detail: `Donjon, niv. ${d.level}`, run: goTo('dungeons', d.name), verb: 'ouvrir', icon: 'dungeons', tone: 'aventure', item: d.keys[0]?.[0] })),
       ...(quests.quests as unknown as [number, string, number][]).filter((q) => has(q[1])).slice(0, EACH)
-        .map((q): Result => ({ id: `q${q[0]}`, name: q[1], detail: `Quête, niv. ${q[2]}`, run: goTo('quests', String(q[0])), icon: 'quests', tone: 'monde' })),
+        .map((q): Result => ({ id: `q${q[0]}`, name: q[1], detail: `Quête, niv. ${q[2]}`, run: goTo('quests', String(q[0])), verb: 'ouvrir', icon: 'quests', tone: 'monde' })),
       // Objets qui ne se vendent pas : seulement où les trouver.
       ...(loot.items as [number, string][]).filter((i) => !known.has(i[0]) && !grown.has(i[0]) && has(i[1])).slice(0, items.length ? 2 : EACH)
-        .map((i): Result => ({ id: `l${i[0]}`, name: i[1], detail: "Butin : où l'obtenir", run: goTo('loot', String(i[0])), icon: 'loot', tone: 'monde', item: i[0] })),
+        .map((i): Result => ({ id: `l${i[0]}`, name: i[1], detail: "Butin : où l'obtenir", run: goTo('loot', String(i[0])), verb: 'ouvrir', icon: 'loot', tone: 'monde', item: i[0] })),
     ].sort((a, b) => far(a) - far(b))
   })
+  let shown = $derived(whole ? results : results.slice(0, MOST))
   let details = $state.raw(new Map<number, Detail>())
   $effect(() => {
-    const wanted = [...new Set(results.flatMap((r) => r.item ?? []))]
+    const wanted = [...new Set(shown.flatMap((r) => r.item ?? []))]
     if (!wanted.length) return
     void backend.invoke<Detail[]>('search_details', { items: wanted }).then((l) => (details = new Map([...untrack(() => details), ...(l ?? []).map((d) => [d.id, d] as const)])))
   })
@@ -114,32 +157,46 @@
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (step && results.length) {
       e.preventDefault()
-      at = at < 0 ? (step > 0 ? 0 : results.length - 1) : (at + step + results.length) % results.length
-      document.getElementById(`result-${at}`)?.scrollIntoView?.({ block: 'nearest' })
+      // Descendre sous la dernière ligne montre la suite.
+      if (step > 0 && at === shown.length - 1 && shown.length < results.length) whole = true
+      const n = whole ? results.length : shown.length
+      at = at < 0 ? (step > 0 ? 0 : n - 1) : (at + step + n) % n
+      void tick().then(() => document.getElementById(`result-${at}`)?.scrollIntoView?.({ block: 'nearest' }))
     }
     if (e.key === 'Enter') void (e.ctrlKey ? (results[at]?.where ?? results[at]?.run) : results[at]?.run)?.()
   }
 </script>
 
 <!-- svelte-ignore a11y_autofocus -->
-<input type="search" autofocus data-first bind:this={field} bind:value={query} onkeydown={keys} autocomplete="off" spellcheck="false" aria-label="Chercher partout" placeholder="Objet, lieu, PNJ, donjon, quête"
+<input type="search" autofocus data-first bind:this={field} bind:value={query} onkeydown={keys} autocomplete="off" spellcheck="false" aria-label="Chercher partout" placeholder="Objet, lieu, personnage, minuteur 10"
   aria-controls="results" aria-activedescendant={at >= 0 && results.length ? `result-${at}` : undefined} />
+{#if !query.trim()}
+  <div class="quick" role="group" aria-label="Actions">
+    {#each quick(app, round) as a (a.id)}<button data-group={a.group} aria-label={a.name} title={a.name} onclick={act(a)}><Icon name={a.icon} /><span class="cut">{a.short ?? a.name}</span></button>{/each}
+  </div>
+{/if}
 <div id="results" role="listbox" aria-label="Résultats">
-  {#each results as r, i (r.id)}
+  {#each shown as r, i (r.id)}
     {let found = $derived(r.item ? details.get(r.item) : undefined)}
     {let price = $derived(r.priced ? (found?.market ?? found?.average ?? null) : null)}
     <div class={['line', { on: i === at }]} data-group={r.tone}>
       <button id={`result-${i}`} role="option" tabindex="-1" aria-selected={i === at} class="hit" onclick={r.run} onpointermove={() => (at = i)}>
-        <span class="tile"><ItemPic icon={found?.icon ?? null} size={34} fallback={r.icon} /></span>
+        <span class="tile"><ItemPic icon={found?.icon ?? r.pic ?? null} size={34} fallback={r.icon} /></span>
         <span class="grow"><span class="cut">{r.name}</span><span class="mut cut" title={r.detail}>{r.detail}</span></span>
-        {#if price !== null}<span class="worth"><b class="num">{found!.market === null ? '≈ ' : ''}{kamas(price)}</b>{#if found!.craft !== null}<br /><span class={['num', { good: found!.craft < price }]}>craft {kamas(found!.craft)}</span>{/if}</span>{/if}
+        {#if price !== null}<span class="worth"><b class="num">{found!.market === null ? '≈ ' : ''}{kamas(price)}</b><span class="facts">
+          {#if found!.stock}<span class="fact num" title="En stock"><Icon name="stock" /><span class="sr">en stock </span>{kamas(found!.stock)}</span>{/if}
+          {#if found!.profit != null}<span class={['fact num', { good: found!.profit > 0 }]} title="Bénéfice du craft"><Icon name="craft" /><span class="sr">craft </span>{signed(found!.profit)}</span>{/if}</span></span>{/if}
       </button>
       {#if r.where}<button class="where" tabindex="-1" aria-label={`Où trouver ${r.name}`} title="Où le trouver (Ctrl + Entrée)" onclick={r.where}><Icon name="loot" /></button>{/if}
     </div>
   {/each}
 </div>
-{#if query.trim() && !results.length}<p class="mut none">Rien trouvé</p>
-{:else if !query.trim() && !usual.length}<p class="mut none">Tes lieux et favoris viendront ici</p>{/if}
+{#if results.length > shown.length}<button class="more" tabindex="-1" onclick={() => { whole = true; field.focus() }}>Voir plus</button>{/if}
+{#if query.trim() && !results.length}<p class="mut none">Rien trouvé</p>{/if}
+{#if trouble}<p class="warn" role="alert">{trouble}</p>{/if}
+{#if !stay}<p class="keys mut">
+  {#if results[at]}<span><kbd>Entrée</kbd> {results[at].verb}</span>{#if results[at].where}<span><kbd>Ctrl + Entrée</kbd> où trouver</span>{/if}
+  {:else if !query.trim()}{#if usual.length}<span><kbd>↓</kbd> choisir</span>{/if}<span><kbd>Tab</kbd> actions</span>{/if}</p>{/if}
 {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 
 <style>
@@ -151,11 +208,22 @@
   .tile :global(.pic) { color: inherit; }
   .tile :global(.ic) { opacity: 1; }
   .tile :global(img) { animation: come .16s ease-out; }
-  .worth { text-align: right; font-size: 13px; color: var(--mut); white-space: nowrap; }
-  .worth b { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .worth { display: grid; justify-items: end; font-size: 13px; color: var(--mut); white-space: nowrap; }
+  .worth b { font-size: 16px; font-weight: 600; color: var(--ink); }
   .good { color: var(--h); }
   .where { flex: none; width: 36px; display: grid; place-items: center; color: var(--mut); }
   .where:hover { color: var(--h); }
   .none { margin: 8px 2px; }
+  .facts { display: flex; gap: 12px; }
+  .fact { display: flex; align-items: center; gap: 4px; }
+  .fact :global(.ic) { width: 14px; height: 14px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 2px; margin-top: 8px; }
+  .quick button { display: grid; justify-items: center; gap: 4px; padding: 10px 4px 7px; background: var(--field); font-size: 13px; transition: background .12s; }
+  .quick button:hover, .quick button:focus-visible { background: var(--lift); }
+  .quick .cut { max-width: 100%; }
+  .quick :global(.ic) { width: 22px; height: 22px; color: var(--h); }
+  .keys { display: flex; gap: 18px; min-height: 22px; margin: 10px 2px 0; }
+  kbd { padding: 1px 6px; font: inherit; color: var(--ink); background: var(--field); border-radius: 3px; }
   @keyframes come { from { opacity: 0; transform: translateY(-4px); } }
 </style>
