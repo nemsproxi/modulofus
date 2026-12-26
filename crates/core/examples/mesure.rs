@@ -1,0 +1,186 @@
+//! Temps et mémoire des calculs sur de gros volumes : un an de prix, 2 000 ventes, 1 500 objets en stock.
+//! `cargo run --release -p modulofus-core --example mesure [mots du nom]`
+
+use modulofus_core::catalog::{Catalog, ItemId};
+use modulofus_core::crush::{Crusher, Own};
+use modulofus_core::deals::Market;
+use modulofus_core::demand::Demands;
+use modulofus_core::fortune::{measure, Known};
+use modulofus_core::round::{Buying, Round};
+use modulofus_core::screen::{identify, Image};
+use modulofus_core::trades::{State, Trade, Trades};
+use modulofus_core::watch::Watch;
+use modulofus_core::wire::Stall;
+use modulofus_core::workshop::{Change, Filter, GoalChange, IdeaFilter, Workshop};
+use modulofus_core::{relist, sell, stash};
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write;
+use std::hint::black_box;
+use std::path::Path;
+use std::time::Instant;
+
+const NOW: i64 = 1_798_200_000;
+const DAY: i64 = 86_400;
+const WORLD: u16 = 352;
+const READINGS: usize = 200_000;
+
+/// Suite de nombres toujours la même.
+struct Dice(u64);
+impl Dice {
+    fn roll(&mut self, max: u64) -> u64 {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 33) % max
+    }
+}
+
+/// Mémoire du programme, en Mo.
+fn memory() -> f64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let line = status.lines().find(|l| l.starts_with("VmRSS")).unwrap_or_default();
+    line.split_whitespace().nth(1).and_then(|n| n.parse::<f64>().ok()).unwrap_or(0.0) / 1024.0
+}
+
+struct Bench(Vec<String>);
+impl Bench {
+    /// Temps du milieu sur plusieurs essais.
+    fn run<T>(&self, name: &str, mut work: impl FnMut() -> T) {
+        if !self.0.iter().all(|w| name.contains(w.as_str())) {
+            return;
+        }
+        let (start, mut times) = (Instant::now(), Vec::new());
+        while times.len() < 5 || start.elapsed().as_millis() < 400 && times.len() < 2000 {
+            let one = Instant::now();
+            black_box(work());
+            times.push(one.elapsed());
+        }
+        times.sort_unstable();
+        println!("{name:<44}{:>12.3} ms", times[times.len() / 2].as_secs_f64() * 1000.0);
+    }
+}
+
+/// Un an de jeu. Les objets courants reviennent souvent.
+fn fill(dir: &Path, catalog: &Catalog) {
+    let mut dice = Dice(7);
+    let mut ids: Vec<ItemId> = catalog.items().map(|i| i.id).collect();
+    ids.sort_unstable();
+    let base = |id: ItemId| 20 + u64::from(id).wrapping_mul(2_654_435_761) % 40_000;
+    let mut text = String::new();
+    for i in 0..READINGS {
+        let id = ids[(dice.roll(10_000) * dice.roll(10_000) / 10_000) as usize * 3 % ids.len()];
+        let lot = [1u32, 10, 100, 1000][dice.roll(4) as usize];
+        let price = base(id) * u64::from(lot) * (80 + dice.roll(40)) / 100;
+        let at = NOW - 365 * DAY + (365 * DAY - 60) * i as i64 / READINGS as i64;
+        writeln!(text, r#"{{"item":{id},"lot":{lot},"price":{price},"at":{at},"source":"network","world":{WORLD}}}"#).unwrap();
+    }
+    std::fs::write(dir.join("prix.jsonl"), text).unwrap();
+    let averages: HashMap<ItemId, u64> = ids.iter().map(|id| (*id, base(*id))).collect();
+    std::fs::write(dir.join("moyens.json"), json!({ "worlds": { WORLD.to_string(): (NOW - 3600, averages) } }).to_string()).unwrap();
+    let mut pick = |n: usize| -> Vec<ItemId> { (0..n).map(|_| ids[dice.roll(ids.len() as u64) as usize]).collect() };
+    let stock: BTreeMap<ItemId, u64> = pick(1600).into_iter().take(1500).enumerate().map(|(i, id)| (id, 1 + i as u64 * 7 % 900)).collect();
+    let crafts: Vec<ItemId> = catalog.recipes().map(|r| r.item).collect();
+    let basket: BTreeMap<ItemId, u64> = (0..10).map(|i| (crafts[i * 451], 5)).collect();
+    let followed: Vec<ItemId> = (0..30).map(|i| crafts[i * 150 + 3]).collect();
+    std::fs::write(dir.join("atelier.json"), json!({ "followed": followed, "basket": basket, "stock": stock, "world": WORLD }).to_string()).unwrap();
+    let sold = pick(300);
+    let trades: Vec<Trade> = (0..2000).map(|i| {
+        let state = match i { 1930.. => State::Listed, i if i % 5 == 0 => State::Bought, i if i % 13 == 0 => State::Withdrawn, _ => State::Sold };
+        let at = NOW - 300 * DAY + 300 * DAY * i / 2000;
+        let item = sold[i as usize % sold.len()];
+        Trade {
+            id: i as u32 + 1, item, state, quantity: [1, 10, 100][i as usize % 3], price: base(item) + i as u64, fees: 20, changes: 0, at,
+            closed_at: matches!(state, State::Sold | State::Withdrawn).then_some(at + (i % 9) * 20_000), line: String::new(), uid: Some(i as u64),
+            place: "Kiwi-Bleu|1f".into(), ends: Some(at + 28 * DAY), guessed: false,
+        }
+    }).collect();
+    std::fs::write(dir.join("ventes.json"), serde_json::to_string(&trades).unwrap()).unwrap();
+}
+
+fn main() {
+    let bench = Bench(std::env::args().skip(1).collect());
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let catalog = Catalog::embedded();
+    fill(dir, &catalog);
+
+    println!("Mémoire au départ {:.1} Mo", memory());
+    bench.run("catalogue : ouvrir", Catalog::embedded);
+    bench.run("atelier : ouvrir un an de prix", || Workshop::open_at(dir, NOW).0.prefs().stock.len());
+    let mut shop = Workshop::open_at(dir, NOW).0;
+    println!("Mémoire avec l'atelier {:.1} Mo", memory());
+    let mut mill = Crusher::open(dir);
+    let mut book = Trades::open(dir).0;
+    let gear: Vec<ItemId> = { let mut l: Vec<ItemId> = catalog.items().filter(|i| i.equipment && mill.breakable(i.id)).map(|i| i.id).collect(); l.sort_unstable(); l };
+    let own = |i: usize| Own { uid: i as u64, item: gear[i * 13 % gear.len()], effects: vec![(118, 20 + i as u32 % 10), (125, 40)], worn: i % 10 == 0 };
+    mill.set_gear("Kiwi-Bleu", (0..200).map(own).collect()).unwrap();
+    mill.set_worn("Kiwi-Bleu", &(0..200).map(own).collect::<Vec<_>>(), NOW).unwrap();
+    for i in 0..100 {
+        mill.set_coef(gear[i * 17 % gear.len()], Some(90.0 + i as f64), NOW - 1000 * i as i64).unwrap();
+    }
+    let mut market = Market::default();
+    for i in 0..40 {
+        market.set(WORLD, gear[i * 13], (0..60).map(|j| Stall { price: 5000 + j * 91, effects: vec![(118, 10 + j as u32 % 20), (125, 30)] }).collect(), NOW);
+    }
+    let near = |_: &str| true;
+    let demands = Demands::read(book.all(), NOW);
+
+    bench.run("demande : lire 2 000 ventes", || Demands::read(book.all(), NOW));
+    bench.run("journal des ventes : copier", || book.all().to_vec());
+    bench.run("journal des ventes : bilan", || book.summary(None));
+    bench.run("journal des ventes : lots en vente", || book.open_by());
+    bench.run("ventes à revoir", || relist::review(&shop, book.all(), 70, NOW));
+    bench.run("idées de craft", || shop.ideas(&IdeaFilter::default(), |i| mill.worth(&shop, i, NOW), &demands, NOW));
+    bench.run("tous les crafts", || shop.all_crafts(&Filter::default(), NOW));
+    bench.run("quoi faire du stock", || stash::stash(&shop, &mill, &BTreeSet::new(), |_| Vec::new(), &near, &demands, NOW));
+    bench.run("bonnes affaires", || market.deals(&shop, &mill, &[], NOW));
+    bench.run("lots à redécouper", || shop.splits(NOW - DAY));
+    bench.run("brisage : classement", || mill.ranking(&shop, NOW));
+    bench.run("brisage : ses objets", || mill.owned(&shop, &near, NOW));
+    let known = Known { kamas: Some(1), stock: Some([shop.prefs().stock.clone(), BTreeMap::new()]), worn: Vec::new(), sale: 5 };
+    bench.run("fortune", || measure(&shop, &known, NOW));
+    let mut watch = Watch::open(dir);
+    bench.run("objets suivis : signaux", || watch.look(&shop, book.all(), false, NOW));
+    bench.run("objets suivis : classement", || shop.ranking(NOW));
+    bench.run("prix à revoir", || shop.review(NOW));
+    bench.run("liste de courses", || shop.shopping(NOW));
+    let mut round = Round::Buy(Buying::start(&shop, NOW));
+    bench.run("tournée : un pas", || { round.settle(&shop, |_, _| 1); round.first(&shop, NOW) });
+    bench.run("tournée : la liste", || round.legs(&shop, NOW));
+    shop.apply(Change::Goal(GoalChange { from: Some(1), to: Some(200), ..GoalChange::default() }));
+    bench.run("métier de 1 à 200", || shop.job(NOW));
+    let ring = catalog.named("Gelano").unwrap().id;
+    bench.run("fiche d'un objet", || shop.sheet(ring, NOW));
+    bench.run("petite fenêtre au survol", || shop.glance(ring, NOW));
+    bench.run("relevés à partager", || shop.readings());
+    let busy = shop.readings().iter().map(|r| r.item).next().unwrap();
+    bench.run("prix reçu, déjà connu", || { let o = shop.offers(busy); shop.exact(busy, &o.iter().map(|o| (o.lot, Some(o.price))).collect(), None, NOW).unwrap() });
+
+    for text in ["g", "ge", "gelano", "anneau du", "rien de tel"] {
+        bench.run(&format!("recherche : {text}"), || catalog.search(text, false, 12));
+    }
+    bench.run("nom exact", || identify(&catalog, "Anneau Ouroboulos", Some(80)));
+    bench.run("nom mal lu, niveau connu", || identify(&catalog, "Anneau 0urobouios", Some(80)));
+    bench.run("nom mal lu, sans niveau", || identify(&catalog, "Anneau 0urobouios", None));
+    bench.run("nom inconnu", || identify(&catalog, "Bague de la Machine Perdue", None));
+
+    // Une fenêtre du jeu en 1920 × 1080, et l'onglet Vente d'un écran courant.
+    let mut dice = Dice(3);
+    let image = Image { w: 1920, h: 1080, pixels: (0..1920 * 1080 * 4).map(|_| dice.roll(256) as u8).collect() };
+    let copy = image.clone();
+    let tab = (60.0, 180.0, 420.0, 355.0);
+    bench.run("image : onglet inchangé", || image.same(&copy, tab));
+    bench.run("image : tableau inchangé", || image.same(&copy, (60.0, 360.0, 395.0, 660.0)));
+    bench.run("image : agrandir l'onglet deux fois", || image.enlarge(tab.0, tab.1, tab.2, tab.3, 2.0));
+    bench.run("image : agrandir l'onglet 2,7 fois", || image.enlarge(tab.0, tab.1, tab.2, tab.3, 2.7));
+    bench.run("image : toute la fenêtre à 1,5", || image.enlarge(0.0, 0.0, 1920.0, 1080.0, 1.5));
+    bench.run("image : encre d'un champ", || sell::ink(&image, (100.0, 300.0, 120.0, 18.0)));
+
+    let mut uid = 10_000;
+    bench.run("vente notée et enregistrée", || {
+        uid += 1;
+        let new = modulofus_core::wire::Listing { uid, item: ring, quantity: 1, price: uid, left: 28 * DAY };
+        book.listed(&new, "Kiwi-Bleu|1f", 200, NOW).unwrap();
+        book.removed(uid, NOW).unwrap();
+    });
+    println!("Mémoire à la fin {:.1} Mo", memory());
+}
