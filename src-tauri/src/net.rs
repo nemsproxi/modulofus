@@ -411,7 +411,7 @@ impl Desk {
                 };
                 self.handle.state::<Copying>().offers(account, item);
                 let new = shop.lock().from(world, true).exact(item, &offers, None, now)?;
-                round::looked(&self.handle, item);
+                round::looked(&self.handle, account, item);
                 if new || before.is_none_or(|at| now - at > 5) {
                     self.note("offers", item, 1, offers.values().flatten().min().copied().unwrap_or(0));
                     let _ = self.handle.emit("seen", item);

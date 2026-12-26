@@ -426,7 +426,7 @@ impl Scan {
                 let owned = sure.owned.filter(|_| !net.has_stock());
                 self.watcher.keep(account, &[Seen { owned, ..sure.clone() }]);
             }
-            round::looked(&self.watcher.handle, sure.item);
+            round::looked(&self.watcher.handle, account, sure.item);
             if self.last_market.replace(sure.item) != Some(sure.item) {
                 let _ = self.watcher.handle.emit("seen", sure.item);
             }

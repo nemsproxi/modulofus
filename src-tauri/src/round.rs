@@ -182,14 +182,15 @@ pub fn bought(handle: &AppHandle, account: &str, list: &[(ItemId, u64)]) -> Repl
     shop.save()
 }
 
-/// Les offres de cet objet sont à l'écran.
-pub fn looked(handle: &AppHandle, item: ItemId) {
+/// Les offres de cet objet sont à l'écran de ce personnage.
+pub fn looked(handle: &AppHandle, account: &str, item: ItemId) {
+    let world = handle.state::<Sharing>().home(account);
     let shop = handle.state::<Shop>();
     let shop = shop.lock();
     let rounds = handle.state::<Rounds>();
     let mut turn = lock(&rounds.0);
     if let Some(Round::Check(tour)) = &mut turn.round {
-        tour.looked(&shop, item);
+        tour.looked(&shop, item, world);
     }
 }
 

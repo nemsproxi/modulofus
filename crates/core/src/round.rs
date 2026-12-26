@@ -422,8 +422,9 @@ impl Checking {
     }
 
     /// Le joueur regarde les offres de cet objet. Sans offre, ou au même prix qu'à l'instant, le journal des prix n'en garde rien.
-    pub fn looked(&mut self, shop: &Workshop, item: ItemId) {
-        if !self.away(shop) {
+    /// `world` : serveur du personnage qui regarde. Inconnu ou autre que celui du marché, ses prix ne sont pas ceux à revoir.
+    pub fn looked(&mut self, shop: &Workshop, item: ItemId, world: World) {
+        if !self.away(shop) && world == shop.market() {
             self.list.retain(|i| i.id != item);
         }
     }
@@ -1063,7 +1064,7 @@ mod tests {
         assert_eq!(turn(&mut tour, &b.shop), [sand, orge, fo, ga], "son prix vient d'arriver");
         // Personne n'en vend : rien n'est noté, mais le joueur a regardé.
         let Round::Check(check) = &mut tour else { unreachable!() };
-        check.looked(&b.shop, orge);
+        check.looked(&b.shop, orge, 0);
         tour.take(ga);
         assert_eq!(turn(&mut tour, &b.shop), [ga, sand, fo]);
         tour.skip();
@@ -1077,11 +1078,16 @@ mod tests {
         b.shop.from(295, true);
         let mut tour = Checking::start(&b.shop, &[iron], NOW);
         b.shop.from(296, true).exact(iron, &[(1, Some(60))].into(), None, NOW + 9).unwrap();
-        tour.looked(&b.shop, iron);
+        tour.looked(&b.shop, iron, 296);
         tour.settle(&b.shop);
         assert_eq!(tour.list.len(), 1);
         b.shop.from(295, true);
-        tour.looked(&b.shop, iron);
+        // Un personnage sans serveur choisi, ou d'un autre serveur, regarde le même objet.
+        for world in [0, 296] {
+            tour.looked(&b.shop, iron, world);
+        }
+        assert_eq!(tour.list.len(), 1);
+        tour.looked(&b.shop, iron, 295);
         assert!(tour.list.is_empty());
     }
 }
