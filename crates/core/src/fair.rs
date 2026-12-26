@@ -124,7 +124,7 @@ impl Board {
         let price = first.and_then(|ref i| {
             let most = if sure { ABSURD } else { ALONE };
             let limit = self.average.into_iter().chain(self.middle(*i)).min()?.saturating_mul(most);
-            (price(i) <= limit).then(|| (price(i) - 1).max(1))
+            (price(i) <= limit).then(|| price(i).saturating_sub(1).max(1))
         });
         Fair { price, sure: sure && price.is_some(), better: good.len(), worse, at: self.at }
     }
