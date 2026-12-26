@@ -48,22 +48,22 @@
               onchange={(e) => backend.invoke('set_checked', { name: a.name, on: e.currentTarget.checked })} />
           {/if}
         </div>
-        {#if app.repeat && !a.sameShape}<p class="warn">Taille différente, le clic peut tomber à côté</p>{/if}
+        {#if app.repeat && !a.sameShape}<p class="warn">Taille différente, clic décalé</p>{/if}
       </div>
     {:else}
-      <p class="empty"><b>Aucune fenêtre choisie</b>Lance Dofus, puis choisis les fenêtres de tes personnages.</p>
+      <p class="empty"><b>Aucune fenêtre choisie</b></p>
     {/each}
   </div>
   <div class="row">
-    <span class="grow">Même clic partout<br /><span class="mut">Sur les personnages cochés</span></span>
+    <span class="grow" title="Sur les personnages cochés">Même clic partout</span>
     <Switch label="Même clic partout" on={app.repeat} change={(on) => backend.invoke('set_repeat', { on })} />
   </div>
   {#if app.accounts.length > 1}
-    <h3>Ranger les fenêtres</h3>
+    <h3>Ranger</h3>
     <div class="even" role="group" aria-label="Ranger les fenêtres">
       {#each layouts as { id, name, icon } (id)}<button class="btn" onclick={() => backend.invoke('arrange', { layout: id })}><Icon name={icon} />{name}</button>{/each}
     </div>
-    {#if app.canUndoArrange}<button class="btn undo" onclick={() => backend.invoke('undo_arrange')}>Remettre comme avant</button>{/if}
+    {#if app.canUndoArrange}<button class="btn undo" onclick={() => backend.invoke('undo_arrange')}>Annuler</button>{/if}
   {/if}
   {#if app.newWindows}<p class="warn">{app.newWindows} nouvelle{app.newWindows > 1 ? 's' : ''} fenêtre{app.newWindows > 1 ? 's' : ''} Dofus</p>{/if}
   <button class={app.newWindows || !app.accounts.length ? 'btn main' : 'more'} onclick={() => backend.invoke('start_choice')}>Choisir mes fenêtres</button>

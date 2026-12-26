@@ -60,7 +60,7 @@
         {#if t.repeat !== 'never'}<span class="mut">{names[t.repeat]}</span>{/if}
         <button class="x" aria-label={`Retirer : ${t.text}`} title="Retirer" onclick={() => change({ removeTask: t.id })}><Icon name="close" /></button>
       </div>
-    {:else}<p class="empty"><b>Rien à ne pas oublier</b>Une tâche peut revenir chaque jour ou chaque semaine : elle se décoche toute seule.</p>{/each}
+    {:else}<p class="empty"><b>Aucune tâche</b></p>{/each}
     <form onsubmit={add}>
       <input aria-label="Nouvelle tâche" placeholder="Nouvelle tâche" maxlength="200" autocomplete="off" bind:value={text} />
       {#if text.trim()}

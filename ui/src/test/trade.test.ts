@@ -49,7 +49,7 @@ test('fenêtres : alertes, rangement et retour', async () => {
   expect(screen.getByTitle("Appelle, n° 1 dans la file")).toHaveTextContent('1')
   await user.click(screen.getByRole('button', { name: 'Mosaïque' }))
   expect(invoke).toHaveBeenCalledWith('arrange', { layout: 'grid' })
-  await user.click(screen.getByRole('button', { name: 'Remettre comme avant' }))
+  await user.click(screen.getByRole('button', { name: 'Annuler' }))
   expect(invoke).toHaveBeenCalledWith('undo_arrange')
 })
 test('le jeu est plus récent que les données', async () => {

@@ -40,7 +40,8 @@
   }
 </script>
 
-<Frame title="Minuteurs" state={app} pinned={app.settings.panels.timers.pinned}>
+<Frame title="Minuteurs" state={app} pinned={app.settings.panels.timers.pinned}
+  help="Un son te prévient, même pendant que tu joues. Tu peux masquer cette fenêtre, mais laisse le module activé : coupé, il ne sonne plus.">
   {#each desk?.timers ?? [] as t (t.id)}
     {let rest = $derived(t.endsAt === null ? null : t.endsAt - now)}
     <div class={['timer', { rang: t.rang && rest === null }]}>
@@ -55,7 +56,7 @@
           <button aria-label={`Retirer : ${t.text}`} title="Retirer" onclick={() => change({ removeTimer: t.id })}><Icon name="close" /></button></span>
       {/if}
     </div>
-  {:else}<p class="empty"><b>Aucun minuteur</b>Enclos, four, récolte : un son te prévient, même pendant que tu joues.</p>{/each}
+  {:else}<p class="empty"><b>Aucun minuteur</b></p>{/each}
   <form onsubmit={add}>
     <div class="fields">
       <label>Nom<input aria-label="Nom" placeholder="facultatif" maxlength="200" autocomplete="off" bind:value={text} /></label>
@@ -66,7 +67,6 @@
       {#each quick as [name, seconds] (seconds)}<button type="button" class="btn" title="Lancer tout de suite" onclick={() => start(seconds)}>{name}</button>{/each}</div>{/if}
   </form>
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
-  {#if desk?.timers.some((t) => t.endsAt !== null)}<p class="mut">Tu peux masquer cette fenêtre, mais laisse le module activé : coupé, il ne sonne plus.</p>{/if}
 </Frame>
 
 <style>

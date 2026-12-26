@@ -4,6 +4,7 @@
   import { copy, toast } from './CopyName.svelte'
   import Input from './Field.svelte'
   import { kamas, parseCount, plural } from './format'
+  import Few from './Few.svelte'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import { circuit, type Field, fields, fieldWorth, jobs, length, resources } from './harvest'
@@ -84,10 +85,11 @@
   }
 </script>
 
-<Frame title="Récolte" state={app} pinned={app.settings.panels.harvest.pinned}>
+<Frame title="Récolte" state={app} pinned={app.settings.panels.harvest.pinned}
+  help="Le gain compte 1 ressource par récolte, donc un minimum. Le temps se mesure tout seul avec le bouton du haut. Le tour ne tient pas compte des murs et laisse de côté les cartes trop isolées.">
   {#if zone}
     <div class="head"><h2>{zone.name}</h2><button class="small-link" onclick={() => (zone = null)}>Zones</button></div>
-    <p class="mut">{plural(loop.length, 'carte')}, {plural(loop.reduce((s, p) => s + p.count, 0), 'ressource')}, {plural(length(loop), 'déplacement')}{zone.world === 'intérieur' ? ', en intérieur ou sous terre' : ''}</p>
+    <p class="mut">{plural(loop.length, 'carte')}, {plural(loop.reduce((s, p) => s + p.count, 0), 'ressource')}{zone.world === 'intérieur' ? ', en intérieur' : ''}</p>
     <svg viewBox="0 0 {WIDE} {map.height}" role="img" aria-label="Circuit dans {zone.name}">
       {#each map.cols as n (n)}<path class="grid" d="M{map.px(n)} {TOP}V{map.height}" /><text x={map.px(n)} y="16" text-anchor="middle">{n}</text>{/each}
       {#each map.rows as n (n)}<path class="grid" d="M{LEFT} {map.py(n)}H{WIDE}" /><text x={LEFT - 5} y={map.py(n) + 4.5} text-anchor="end">{n}</text>{/each}
@@ -101,27 +103,27 @@
     <div>
       {#each loop.slice(from, full ? undefined : from + SHOWN) as p, k (from + k)}
         {let i = $derived(from + k)}
-        <button class={['row go stop', { now: i === step }]} aria-label={`Carte ${i + 1} : ${p.x},${p.y}, ${plural(p.count, 'ressource')}`} aria-current={i === step ? 'step' : undefined} onclick={() => go(i)}><span class="mut n">{i + 1}</span><span class="num at">{p.x},{p.y}</span><span class="grow mut">{i === step ? 'copiée' : ''}</span><span class={{ mut: i !== step }}>{plural(p.count, 'ressource')}</span></button>
+        <button class={['row go stop', { now: i === step }]} aria-label={`Carte ${i + 1} : ${p.x},${p.y}, ${plural(p.count, 'ressource')}`} aria-current={i === step ? 'step' : undefined} onclick={() => go(i)}><span class="mut n">{i + 1}</span><span class="num at">{p.x},{p.y}</span><span class="grow mut">{i === step ? 'copiée' : ''}</span><span class={['num', { mut: i !== step }]} title={plural(p.count, 'ressource')}>{p.count}</span></button>
       {/each}
     </div>
     {#if loop.length > SHOWN}<button class="more" aria-expanded={full} onclick={() => (full = !full)}>{full ? 'Seulement les prochaines' : `Voir les ${loop.length} cartes`}</button>{/if}
     {#if worth?.value}
       <div class="tiles">
-        <div><span>Par tour</span><b>{kamas(worth.value)}</b></div>
+        <div><span>Par tour, min.</span><b>{kamas(worth.value)}</b></div>
         <div><span>Par heure</span>{#key laps}<b class="bump">{speed ? kamas(hourly(worth.value, speed.ms)) : 'à mesurer'}</b>{/key}</div>
         {#if speed}<div title={`Moyenne sur ${speed.tries}`}><span>Un tour</span><b>{clock(speed.ms)}</b></div>{/if}
       </div>
-      <p class="mut">Au moins, à 1 ressource par récolte{worth.unknown ? `, ${plural(worth.unknown, 'prix', 'prix')} inconnu${worth.unknown > 1 ? 's' : ''}` : ''}.{speed ? '' : ' Ton temps se mesure tout seul avec le bouton du haut.'}</p>
+      {#if worth.unknown}<p class="mut">{worth.unknown} prix manquant{worth.unknown > 1 ? 's' : ''}</p>{/if}
     {/if}
-    <div class="row"><span class="grow">Cartes au plus<br /><span class="mut">Ordre sans tenir compte des murs, cartes trop isolées laissées de côté</span></span><Input label="Cartes au plus" value={String(most)} commit={(t) => { const n = parseCount(t, 2, 80); if (n === null) return false; most = n; step = -1; started = 0; save() }} /></div>
+    <div class="row"><span class="grow">Cartes au plus</span><Input label="Cartes au plus" value={String(most)} commit={(t) => { const n = parseCount(t, 2, 80); if (n === null) return false; most = n; step = -1; started = 0; save() }} /></div>
   {:else if choosing}
     <div role="tablist" class="tabs">
       {#each jobs as j (j)}<button role="tab" aria-selected={job === j} onclick={() => { job = j; save() }}>{j}</button>{/each}
     </div>
-    {#if !picked.size}<p class="mut">Que veux-tu récolter ? Tu peux en choisir plusieurs.</p>{/if}
+    {#if !picked.size}<p class="mut">Que veux-tu récolter ?</p>{/if}
     <div class="cells">
       {#each resources.filter((r) => r.job === job) as r (r.id)}
-        <button class="cell" aria-pressed={picked.has(r.id)} aria-label={`${r.name}, niveau ${r.level}${cost(r.id)}`} onclick={() => toggle(r.id)}>{short(r.name)}<small>niv. {r.level}{cost(r.id)}</small></button>
+        <button class="cell" aria-pressed={picked.has(r.id)} aria-label={`${r.name}, niveau ${r.level}${cost(r.id)}`} onclick={() => toggle(r.id)}>{short(r.name)}<small>niv. {r.level}{#if prices.has(r.id)}<b>{kamas(prices.get(r.id)!)}</b>{/if}</small></button>
       {/each}
     </div>
     {#if picked.size}<div class="ready"><button class="btn main" onclick={() => (choosing = false)}>Voir les zones<b>{found.length}</b></button></div>{/if}
@@ -130,12 +132,12 @@
       {#each resources.filter((r) => picked.has(r.id)) as r (r.id)}<button class="chip" aria-label={`Retirer : ${r.name}`} title="Retirer" onclick={() => toggle(r.id)}>{short(r.name)}<Icon name="close" /></button>{/each}
       <button class="chip other" onclick={() => (choosing = true)}>{picked.size ? 'Changer' : 'Choisir des ressources'}</button>
     </div>
-    <div class="list">
-      {#each found.slice(0, 40) as z (z.key)}
-        <button class="row go zone" onclick={() => open(z)}><span class="grow">{z.name}{elsewhere(spot(0, 0, z.world)) ? ` (${z.world})` : ''}<br /><span class="mut">{plural(z.stops.length, 'carte')}</span></span><b class="num">{kamas(z.count)}</b></button>
-      {:else}<p class="empty"><b>Aucune ressource choisie</b>Choisis ce que tu récoltes : les zones les plus fournies s'affichent, avec un circuit prêt à suivre.</p>{/each}
-    </div>
-    {#if found.length}<p class="mut">Nombre de ressources par zone, la plus fournie d'abord.</p>{/if}
+    <Few list={found.slice(0, 40)} most={8} by={(z) => z.key}>
+      {#snippet children(z)}
+        <button class="row go zone" title={plural(z.count, 'ressource')} onclick={() => open(z)}><span class="grow"><span class="cut">{z.name}{elsewhere(spot(0, 0, z.world)) ? ` (${z.world})` : ''}</span><span class="mut">{plural(z.stops.length, 'carte')}</span></span><b class="num">{kamas(z.count)}</b></button>
+      {/snippet}
+    </Few>
+    {#if !found.length}<p class="empty"><b>Aucune ressource choisie</b></p>{/if}
   {/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
@@ -160,9 +162,10 @@
   .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
   .cell { min-height: 40px; padding: 4px 8px 4px 10px; line-height: 1.2; background: var(--field); transition: background .12s, color .12s, box-shadow .12s; }
   .cell:hover { background: var(--lift); }
-  .cell small { display: block; font-size: 13px; color: var(--mut); }
+  .cell small { display: flex; justify-content: space-between; font-size: 13px; color: var(--mut); }
+  .cell small b { font-weight: 400; color: var(--h); }
   .cell[aria-pressed='true'] { background: var(--h); color: var(--hink); font-weight: 600; }
-  .cell[aria-pressed='true'] small { color: inherit; font-weight: 400; }
+  .cell[aria-pressed='true'] :is(small, b) { color: inherit; font-weight: 400; }
   .ready { position: sticky; bottom: -12px; margin-top: 6px; padding: 4px 0 12px; background: var(--bg); animation: arrive .16s ease-out; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; }
   .chip { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 9px; background: var(--h); color: var(--hink); font-weight: 600; border-radius: 3px; }

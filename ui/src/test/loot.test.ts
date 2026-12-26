@@ -38,7 +38,7 @@ test('butin : zones de récolte', async () => {
 test('butin : rien trouvé', async () => {
   render(LootModule, { state: sample() })
   await user.type(screen.getByRole('searchbox'), 'zzzz')
-  expect(await screen.findByText(/Aucun monstre ni zone de récolte connu/)).toBeInTheDocument()
+  expect(await screen.findByText('Aucune source connue')).toBeInTheDocument()
 })
 
 test('kamas par heure', () => {

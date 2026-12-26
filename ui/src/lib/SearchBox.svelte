@@ -65,7 +65,7 @@
     await leave()
   }
   const line = (p: Place): Result => ({ id: `p${p.id ?? key(p)}`, name: p.name, run: go(p), icon: 'travel', tone: 'monde',
-    detail: ['Copier le trajet', p.kind, p.zone !== p.name && p.zone, elsewhere(p) && `à utiliser dans ${elsewhere(p)}`].filter(Boolean).join(', ') })
+    detail: [p.kind, p.zone !== p.name && p.zone, elsewhere(p) && `à utiliser dans ${elsewhere(p)}`].filter(Boolean).join(', ') })
   const drops = new Map((loot.items as [number, string][]).map(([id, name]) => [id, name]))
   const grown = new Map(resources.map((r) => [r.id, r]))
   let results = $derived.by<Result[]>(() => {
@@ -89,7 +89,7 @@
       }),
       ...places.map(line),
       ...dungeons.filter((d) => has([d.name, ...d.bosses.map((b) => b.name)].join(' '))).slice(0, EACH)
-        .map((d): Result => ({ id: `d${d.name}`, name: d.name, detail: `Donjon, niv. ${d.level}, ${d.bosses.map((b) => b.name).join(', ')}`, run: goTo('dungeons', d.name), icon: 'dungeons', tone: 'aventure', item: d.keys[0]?.[0] })),
+        .map((d): Result => ({ id: `d${d.name}`, name: d.name, detail: `Donjon, niv. ${d.level}`, run: goTo('dungeons', d.name), icon: 'dungeons', tone: 'aventure', item: d.keys[0]?.[0] })),
       ...(quests.quests as unknown as [number, string, number][]).filter((q) => has(q[1])).slice(0, EACH)
         .map((q): Result => ({ id: `q${q[0]}`, name: q[1], detail: `Quête, niv. ${q[2]}`, run: goTo('quests', String(q[0])), icon: 'quests', tone: 'monde' })),
       // Objets qui ne se vendent pas : seulement où les trouver.
@@ -126,7 +126,7 @@
     <div class={['line', { on: i === at }]} data-group={r.tone}>
       <button id={`result-${i}`} role="option" tabindex="-1" aria-selected={i === at} class="hit" onclick={r.run} onpointermove={() => (at = i)}>
         <span class="tile"><ItemPic icon={found?.icon ?? null} size={34} fallback={r.icon} /></span>
-        <span class="grow">{r.name}<br /><span class="mut">{r.detail}</span></span>
+        <span class="grow"><span class="cut">{r.name}</span><span class="mut cut" title={r.detail}>{r.detail}</span></span>
         {#if price !== null}<span class="worth"><b class="num">{found!.market === null ? '≈ ' : ''}{kamas(price)}</b>{#if found!.craft !== null}<br /><span class={['num', { good: found!.craft < price }]}>craft {kamas(found!.craft)}</span>{/if}</span>{/if}
       </button>
       {#if r.where}<button class="where" tabindex="-1" aria-label={`Où trouver ${r.name}`} title="Où le trouver (Ctrl + Entrée)" onclick={r.where}><Icon name="loot" /></button>{/if}
@@ -134,7 +134,7 @@
   {/each}
 </div>
 {#if query.trim() && !results.length}<p class="mut none">Rien trouvé</p>
-{:else if !query.trim() && !usual.length}<p class="mut none">Tes lieux et tes favoris s'afficheront ici.</p>{/if}
+{:else if !query.trim() && !usual.length}<p class="mut none">Tes lieux et favoris viendront ici</p>{/if}
 {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 
 <style>

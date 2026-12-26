@@ -46,7 +46,7 @@ test('fiche : trajet, clé, faiblesse et guide', async () => {
   expect(screen.getByText('Air 5 %')).toHaveClass('weak')
   await user.click(screen.getByRole('button', { name: 'Copier le trajet' }))
   expect(writeText).toHaveBeenCalledWith('/travel 2,-34')
-  await user.click(screen.getByRole('button', { name: 'Ouvrir le guide' }))
+  await user.click(screen.getByRole('button', { name: 'Guide' }))
   expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.dofuspourlesnoobs.com/cour-du-bouftou-royal.html' })
   await user.click(screen.getByRole('button', { name: 'Chercher' }))
   expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://www.google.com/search?q=site%3Adofuspourlesnoobs.com%20Cour%20du%20Bouftou%20Royal' })
@@ -99,7 +99,11 @@ test('guide : adresse directe seulement quand elle est sûre', () => {
 test('rentabilité pour toute l’équipe', async () => {
   render(DungeonsModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Rentabilité' }))
-  expect(await screen.findByText(/pour 3 personnages/)).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Aide' }))
+  expect(screen.getByRole('note')).toHaveTextContent('pour 3 personnages')
+  // Une clé sans prix suivi : le gain est annoncé comme approché.
+  expect((await screen.findAllByRole('button', { name: /entrée incomplète.*≈ \+/ })).length).toBeGreaterThan(0)
+  expect(screen.getAllByRole('button', { name: /niv\. \d+/i })).toHaveLength(8)
 })
 test('quête : départ, étape et guide', async () => {
   render(QuestsModule, { state: sample() })
@@ -107,6 +111,6 @@ test('quête : départ, étape et guide', async () => {
   await user.click(await screen.findByRole('button', { name: /^Wogew l'hewmite/ }))
   await user.click(screen.getByRole('button', { name: /Vaincre 1 × Wabbit Gm/ }))
   expect(writeText).toHaveBeenCalledWith('/travel 25,-8')
-  await user.click(screen.getByRole('button', { name: 'Fiche DofusDB' }))
+  await user.click(screen.getByRole('button', { name: 'DofusDB' }))
   expect(invoke).toHaveBeenCalledWith('open_site', { url: 'https://dofusdb.fr/fr/database/quest/18' })
 })

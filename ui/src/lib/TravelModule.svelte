@@ -36,12 +36,15 @@
   let all = $derived(kind === MINE ? own : [...(kind ? [] : own), ...search(query, kind, Infinity)])
   let found = $derived(all.slice(0, LIMIT))
   let shown = $derived(query.trim() || kind ? found : [...mine, ...favorites.flatMap((k) => byKey.get(k) ?? [])])
+  let whole = $state(false)
+  // Une autre recherche repart d'une liste courte.
+  $effect(() => { void [query, kind]; whole = false })
   const go = (p: Place) => copy(travel(p, space), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
   /** Où c'est, et le zaap le plus proche, sans répéter le nom de la zone. */
   function where(p: Place) {
     const near = p.kind === 'Zaap' ? null : nearestZaap(p)
     const zaap = near && near.distance > 0 && `zaap ${near.zaap.name === p.zone ? '' : `${near.zaap.name} `}à ${plural(near.distance, 'carte')}`
-    return [p.kind, p.zone !== p.name && p.zone, p.world, zaap].filter(Boolean).join(', ')
+    return [p.zone !== p.name && p.zone ? p.zone : p.kind !== MINE && p.kind, zaap].filter(Boolean).join(', ')
   }
   async function add(e: SubmitEvent) {
     e.preventDefault()
@@ -66,7 +69,8 @@
   }
 </script>
 
-<Frame title="Déplacements" state={app} pinned={app.settings.panels.travel.pinned}>
+<Frame title="Déplacements" state={app} pinned={app.settings.panels.travel.pinned}
+  help="Un clic, ou Entrée, copie la commande /travel à coller dans le chat de Dofus. L'étoile garde un lieu ici. Tous les PNJ n'ont pas de position dans les fichiers du jeu.">
   <div class="top">
     <input type="search" aria-label="Chercher un PNJ, un zaap ou un lieu" placeholder="PNJ, zaap, lieu, zone" autocomplete="off" bind:value={query}
       onkeydown={(e) => e.key === 'Enter' && shown[0] && go(shown[0])} />
@@ -76,23 +80,24 @@
       {#each kinds as k (k)}<option value={k}>{k}</option>{/each}
     </select>
   </div>
-  {#if !query.trim() && !kind && !shown.length}<p class="empty"><b>Cherche où tu veux aller</b>Un clic, ou Entrée, copie la commande /travel à coller dans le chat de Dofus. L'étoile garde un lieu ici.</p>{/if}
+  {#if !query.trim() && !kind && !shown.length}<p class="empty"><b>Cherche où tu veux aller</b></p>{/if}
   <ul class="list">
-    {#each shown as p (p.id ?? key(p))}
+    {#each whole ? shown : shown.slice(0, 8) as p (p.id ?? key(p))}
       {let starred = $derived(favorites.includes(key(p)))}
       <li class="row go">
         <button class="place" onclick={() => go(p)}>
-          <span class="grow">{p.name}{#if p.level}<span class="mut">, niv. {p.level}</span>{/if}<br /><span class="mut">{where(p)}</span>
-            {#if elsewhere(p)}<br /><span class="warn">Commande à utiliser une fois dans {elsewhere(p)}</span>{/if}</span>
+          <span class="grow"><span class="cut">{p.name}{#if p.level}<span class="mut">, niv. {p.level}</span>{/if}</span>
+            {#if elsewhere(p)}<span class="warn cut">À utiliser dans {elsewhere(p)}</span>{:else}<span class="mut cut" title={[p.kind, where(p)].filter(Boolean).join(', ')}>{where(p)}</span>{/if}</span>
           <b class="num pos">{p.x},{p.y}</b>
         </button>
         {#if p.id !== undefined}
           <button class="x" aria-label={`Supprimer : ${p.name}`} title="Supprimer" onclick={() => remove(p)}><Icon name="close" /></button>
         {:else}<button class="x star" aria-pressed={starred} aria-label={`${starred ? 'Retirer des favoris' : 'Ajouter aux favoris'} : ${p.name}`} title="Favori" onclick={() => star(p)}><Icon name="star" /></button>{/if}
       </li>
-    {:else}{#if query.trim()}<li class="empty"><b>Rien trouvé</b>Tous les PNJ n'ont pas de position dans les fichiers du jeu.</li>{/if}{/each}
+    {:else}{#if query.trim()}<li class="empty"><b>Rien trouvé</b></li>{/if}{/each}
   </ul>
-  {#if (query.trim() || kind) && all.length > LIMIT}<p class="mut">{LIMIT} premiers sur {kamas(all.length)}, précise ta recherche</p>{/if}
+  {#if shown.length > 8 && !whole}<button class="more" onclick={() => (whole = true)}>Voir plus</button>
+  {:else if (query.trim() || kind) && all.length > LIMIT}<p class="mut">{LIMIT} sur {kamas(all.length)}</p>{/if}
   {#if adding}
     <form onsubmit={add}>
       <div class="fields">
@@ -104,8 +109,8 @@
   {/if}
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
   {#if !adding}<button class="more" onclick={() => (adding = true)}>Ajouter un lieu</button>{/if}
-  <details><summary class="mut">La commande ne marche pas ?</summary>
-    <label class="row"><span class="grow">Espace au lieu de la virgule<br /><span class="mut">/travel -12 5</span></span>
+  <details><summary class="mut">Commande refusée ?</summary>
+    <label class="row"><span class="grow">Écrire « /travel -12 5 »</span>
       <input type="checkbox" aria-label="Espace au lieu de la virgule" checked={space} onchange={(e) => setSpace(e.currentTarget.checked)} /></label>
   </details>
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}

@@ -2,6 +2,7 @@
   import type { AppState } from '../api'
   import data from '../data/quetes.json'
   import { copy, toast } from './CopyName.svelte'
+  import Few from './Few.svelte'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import { guide, openSite, questPage, searchGuide } from './links'
@@ -45,28 +46,28 @@
   {:else}<div class="row"><span class="grow text">{text}</span></div>{/if}
 {/snippet}
 
-<Frame title="Quêtes" state={app} pinned={app.settings.panels.quests.pinned}>
+<Frame title="Quêtes" state={app} pinned={app.settings.panels.quests.pinned}
+  help="Clique sur une position pour copier son trajet. Toutes les étapes n'en ont pas dans les fichiers du jeu.">
   <input type="search" aria-label="Chercher une quête ou un PNJ" placeholder="Quête ou PNJ de départ" autocomplete="off" bind:value={query}
     onkeydown={(e) => e.key === 'Enter' && found[0] && open(found[0])} />
   {#if query.trim()}
     <div class="list">
       {#each found as q (q.id)}{@render choice(q)}
-      {:else}<p class="empty"><b>Aucune quête trouvée</b>Essaie un seul mot de son nom, ou le PNJ qui la donne.</p>{/each}
+      {:else}<p class="empty"><b>Aucune quête trouvée</b></p>{/each}
     </div>
   {:else if picked}
     {let start = $derived(picked.start)}
     <div class="head"><h2>{picked.name}</h2><button class="small-link" onclick={() => (picked = null)}>Dernières</button></div>
-    <p class="mut">Niveau {picked.level}{start?.[0] ? `, départ : ${start[0]}` : ''}</p>
+    <p class="mut">Niv. {picked.level}{start?.[0] ? `, ${start[0]}` : ''}</p>
     {#if start}<button class="btn main" onclick={() => go(start[1], start[2], start[3])}><Icon name="copy" />Copier le départ<b aria-hidden="true">{start[1]},{start[2]}</b></button>{/if}
-    <div class="even">{#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Ouvrir le guide</button>{/if}
+    <div class="even">{#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Guide</button>{/if}
       <button class="btn" onclick={() => openSite(searchGuide(picked!.name))}>{guide(picked.name) ? 'Chercher' : 'Chercher un guide'}</button>
-      <button class="btn" onclick={() => openSite(questPage(picked!.id))}>Fiche DofusDB</button></div>
-    {#each picked.steps as [name, goals], i (i)}{#if picked.steps.length > 1 || name !== picked.name}<h3>{name}</h3>{/if}<div class="list">{#each goals as g, j (j)}{@render goal(g)}{/each}</div>{/each}
-    <p class="mut">Clique sur une position pour copier son trajet. Toutes les étapes n'en ont pas dans les fichiers du jeu.</p>
+      <button class="btn" onclick={() => openSite(questPage(picked!.id))}>DofusDB</button></div>
+    {#each picked.steps as [name, goals], i (i)}{#if picked.steps.length > 1 || name !== picked.name}<h3>{name}</h3>{/if}<Few list={goals} most={8} by={(_, j) => j}>{#snippet children(g)}{@render goal(g)}{/snippet}</Few>{/each}
   {:else if last.length}
     <h3>Dernières vues</h3>
     <div class="list">{#each last as q (q.id)}{@render choice(q)}{/each}</div>
-  {:else}<p class="empty"><b>Cherche une quête</b>Tu auras son départ à copier, ses étapes avec leurs positions, et son guide.</p>{/if}
+  {:else}<p class="empty"><b>Cherche une quête</b></p>{/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 

@@ -200,7 +200,7 @@ test('les comptes : afficher, sans nom, taille différente', async () => {
   await user.click(screen.getByRole('button', { name: 'Prune' }))
   expect(invoke).toHaveBeenCalledWith('activate', { id: 2 })
   expect(screen.getByText('Non connecté')).toBeInTheDocument()
-  expect(screen.getByText('Taille différente, le clic peut tomber à côté')).toBeInTheDocument()
+  expect(screen.getByText('Taille différente, clic décalé')).toBeInTheDocument()
 })
 test('aucun compte ouvert', () => {
   show(WindowsModule, (s) => { s.accounts = [] })
@@ -277,7 +277,7 @@ test('Ganymède introuvable : la raison est affichée', async () => {
   show(GanymedeModule)
   await user.click(screen.getByRole('button', { name: 'Ouvrir Ganymède' }))
   expect(await screen.findByText(/pas installé à l'endroit habituel/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Choisir un autre programme' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Autre programme' })).toBeInTheDocument()
 })
 
 test('version affichée, et mise à jour proposée sans s’imposer', async () => {

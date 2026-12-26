@@ -22,6 +22,7 @@
   let stock = $state.raw<Record<string, number>>({})
   let loaded = $state(false)
   let choosing = $state(false)
+  let whole = $state(false)
   let editing = $state<string | null>(null)
   // `live.count` avance chaque minute : la page change toute seule à minuit.
   let today = $derived((live.count, almanaxDay(new Date())))
@@ -77,28 +78,27 @@
 {/snippet}
 {#snippet count(date: string, quantity: number, w: Need)}
   {let parts = $derived([
-    team.length > 1 && w.need && `${kamas(quantity)} par personnage`,
-    w.stock && w.missing && `${kamas(w.stock)} en stock, il en manque ${kamas(w.missing)}`,
+    team.length > 1 && w.need && `${kamas(quantity)} chacun`,
+    w.stock && w.missing && `${kamas(w.stock)} en stock, manque ${kamas(w.missing)}`,
   ].filter(Boolean).join(', '))}
   {#if parts}<p class="mut">{parts}</p>{/if}
-  {#if w.missing && costs[date]}<p class="hint"><CostHint cost={costs[date]!} /></p>{/if}
 {/snippet}
 
 <Frame title="Almanax" state={app} pinned={app.settings.panels.almanax.pinned}>
   {#if shown.length}
     {let [[date, id, name, quantity, receiver, bonus, reward], w] = $derived([shown[0], wanted[0]])}
     <section aria-label="Aujourd'hui">
-      <p class="mut">Aujourd'hui, {receiver}</p>
+      <p class="mut" title={`Offrande à ${receiver}`}>Aujourd'hui</p>
       <div class="gift"><ItemPic {id} size={32} /><h2>{#if w.need}{kamas(w.need)} ×{' '}{/if}<CopyName {name} /></h2>
         {#if !w.need}<span class="tag">fait</span>{:else if !w.missing}<span class="tag">en stock</span>
         {:else}{#if costs[date]?.craft}<span class="tag">à crafter</span>{/if}{@render price(date, name)}{/if}</div>
       {@render count(date, quantity, w)}
-      {#if editing === date && w.missing}<PriceEditor {id} saved={live.bump} />{/if}
+      {#if editing === date && w.missing}{#if costs[date]}<CostHint cost={costs[date]!} />{/if}<PriceEditor {id} saved={live.bump} />{/if}
       {#if names.length === 1 && team.length}
         <div class="team"><label class="one"><input type="checkbox" aria-label={`Offrande faite : ${team[0]}`} checked={done.has(team[0])} onchange={(e) => offer(team[0], e.currentTarget.checked)} /><span>Offrande faite</span></label></div>
       {:else if names.length}
-        <div class="head"><h3>{choosing ? "Qui fait l'Almanax ?" : `Offrande faite : ${done.size} sur ${team.length}`}</h3>
-          <button class="small-link" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>{choosing ? 'Terminé' : 'Choisir les personnages'}</button></div>
+        <div class="head"><h3>{choosing ? "Qui fait l'Almanax ?" : `Offrande ${done.size}/${team.length}`}</h3>
+          <button class="small-link" title="Choisir les personnages" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>{choosing ? 'Terminé' : 'Équipe'}</button></div>
         <div class="team" role="group" aria-label={choosing ? "Qui fait l'Almanax" : 'Offrande faite'}>
           {#if choosing}
             {#each names as n (n)}<label><input type="checkbox" aria-label={`Compter ${n}`} checked={!offered.away.includes(n)}
@@ -109,10 +109,10 @@
           {/if}
         </div>
       {/if}
-      <p>{bonus}</p>
-      {#if reward}<p class="mut">Récompense : {kamas(reward)} kamas{team.length > 1 ? ' par personnage' : ''}.</p>{/if}
+      <button class={['bonus', { whole }]} aria-expanded={whole} title={bonus} onclick={() => (whole = !whole)}>{bonus}</button>
+      {#if reward}<p class="mut">+{kamas(reward)} kamas{team.length > 1 ? ' chacun' : ''}</p>{/if}
     </section>
-    <h3>Les jours suivants</h3>
+    <h3>Ensuite</h3>
     <ul>
       {#each shown.slice(1) as [date, id, name, quantity, receiver, bonus], i (date)}
         {let w = $derived(wanted[i + 1])}
@@ -121,7 +121,7 @@
           <div class="day">
             <div class="gift"><span class="grow">{kamas(w.need)} × <CopyName {name} /></span>{#if w.missing}{#if costs[date]?.craft}<span class="tag">à crafter</span>{/if}{@render price(date, name)}{/if}</div>
             {@render count(date, quantity, w)}
-            {#if editing === date && w.missing}<PriceEditor {id} saved={live.bump} />{/if}
+            {#if editing === date && w.missing}{#if costs[date]}<CostHint cost={costs[date]!} />{/if}<PriceEditor {id} saved={live.bump} />{/if}
             <p class="mut">{long(date)}, {receiver}</p>
             <p>{bonus}</p>
           </div>
@@ -139,7 +139,8 @@
   h2, .gift .grow { flex: 1 1 150px; }
   h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.25; }
   section .price { font-size: 18px; font-weight: 600; }
-  .hint :global(br) { display: none; }
+  .bonus { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 6px 0; line-height: 1.4; }
+  .bonus.whole { display: block; }
   .team { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 4px 0 8px; }
   .team label { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; background: var(--field); cursor: pointer; transition: background .12s, color .12s; }
   .team label:hover { background: var(--lift); }

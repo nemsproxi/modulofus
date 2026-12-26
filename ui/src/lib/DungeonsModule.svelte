@@ -2,12 +2,14 @@
   import { backend, type AppState } from '../api'
   import CopyName, { copy, toast } from './CopyName.svelte'
   import { bossLoot, type Dungeon, dungeons, elements, entry, items, others, rate, type Monster, type Worth } from './dungeons'
+  import Few from './Few.svelte'
   import Field from './Field.svelte'
   import { kamas, parseCount, percent, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import ItemPic from './ItemPic.svelte'
   import { guide, openSite, searchGuide } from './links'
+  import Line from './Line.svelte'
   import { changes, onTarget } from './live.svelte'
   import { clock, forget, hourly, note, pace } from './pace'
   import { lastSeen, remember } from './seen'
@@ -82,7 +84,8 @@
   </div>
 {/snippet}
 
-<Frame title="Donjons" state={app} pinned={app.settings.panels.dungeons.pinned}>
+<Frame title="Donjons" state={app} pinned={app.settings.panels.dungeons.pinned}
+  help={tab === 'sheet' ? `Taux et prix du butin à ${mine.prospecting} de prospection, réglable dans Rentabilité. Chronomètre un run pour voir le gain par heure.` : `Butin moyen des boss, moins les clés, pour ${plural(team, 'personnage')}. ≥ : il manque des prix de butin. ≈ : il manque un prix d'entrée. Chronomètre un run pour voir le gain par heure.`}>
   <div role="tablist" class="tabs">
     {#each Object.entries(tabs) as [id, name] (id)}
       <button role="tab" aria-selected={tab === id} onclick={() => (tab = id as keyof typeof tabs)}>{name}</button>
@@ -95,7 +98,7 @@
     {#if query.trim()}
       <div class="list">
         {#each found.slice(0, 40) as d (d.name)}{@render choice(d)}
-        {:else}<p class="empty"><b>Aucun donjon trouvé</b>Cherche aussi par le nom du boss.</p>{/each}
+        {:else}<p class="empty"><b>Aucun donjon trouvé</b></p>{/each}
       </div>
     {:else if !picked}
       {#if last.length}<h3>Derniers vus</h3><div class="list">{#each last as d (d.name)}{@render choice(d)}{/each}</div><h3>Tous</h3>{/if}
@@ -104,30 +107,30 @@
       {/each}
     {:else}
       <div class="head"><h2>{picked.name}</h2><button class="small-link" onclick={() => (picked = null)}>Tous</button></div>
-      <p class="mut">Niveau conseillé {picked.level}, {plural(picked.rooms, 'salle')}</p>
+      <p class="mut">Niv. {picked.level}, {plural(picked.rooms, 'salle')}</p>
       {#if picked.at}<button class="btn main" onclick={() => go(picked!)}><Icon name="copy" />Copier le trajet<b aria-hidden="true">{picked.at[0]},{picked.at[1]}</b></button>{/if}
       <div class="even">
-        {#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Ouvrir le guide</button>{/if}
+        {#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Guide</button>{/if}
         <button class="btn" onclick={() => openSite(searchGuide(picked!.name))}>{guide(picked.name) ? 'Chercher' : 'Chercher un guide'}</button>
       </div>
       <h3>Boss</h3>
       {#each picked.bosses as m (m.id)}{@render fighter(m, true)}{/each}
-      {#each picked.notes as [name, text], i (i)}<details open={picked.notes.length === 1}><summary>Mécanique : {name}</summary><p class="rules">{text}</p></details>{/each}
+      {#each picked.notes as [name, text], i (i)}<details><summary>{name}</summary><p class="rules">{text}</p></details>{/each}
 
-      <h3>Entrée et butin{picked.bosses.some((b) => b.loot.length) ? `, à ${mine.prospecting} de prospection` : ''}</h3>
+      <h3>Entrée et butin</h3>
       {#each picked.keys as [id, n] (id)}
         <div class="line"><ItemPic id={others[id] ? undefined : id} /><span class="grow">{n > 1 ? `${n} × ` : ''}<CopyName name={items[id] ?? others[id] ?? `Objet ${id}`} /></span>
-          <span class={['num', { mut: others[id] }]}>{others[id] ? 'prix non suivi' : worth.get(id)?.cost == null ? 'prix ?' : `−${kamas(worth.get(id)!.cost! * n)}`}</span></div>
+          <span class={['num', { mut: others[id] }]}>{others[id] ? 'non suivi' : worth.get(id)?.cost == null ? 'prix ?' : `−${kamas(worth.get(id)!.cost! * n)}`}</span></div>
       {/each}
       {#each picked.bosses.flatMap((b) => b.loot) as [id, base], i (i)}
         <div class="line"><ItemPic {id} /><span class="grow"><CopyName name={items[id] ?? `Objet ${id}`} /></span><span class="mut">{percent(rate(base, mine.prospecting))}</span>
           <span class="num">{worth.get(id)?.sale == null ? 'prix ?' : kamas(worth.get(id)!.sale!)}</span></div>
       {/each}
       {let took = $derived(lasts(picked.name))}
-      <div class="line run"><span class="grow">{#if took}{clock(took.ms)} en moyenne,<br /><span class="mut">sur {took.tries} <button class="small-link" onclick={() => { forget(`donjon|${picked!.name}`); timed += 1 }}>effacer</button></span>{:else}<span class="mut">Pour voir le gain par heure</span>{/if}</span>
-        <button class="btn" onclick={() => chrono(picked!)}>{run?.name === picked.name ? 'Run fini' : 'Chronométrer un run'}</button></div>
-      {#if missed}<p class="mut">Durée non retenue : il faut entre 20 secondes et 2 heures.</p>{/if}
-      {#if run && run.name !== picked.name}<p class="mut">Un run est en cours dans {run.name}.</p>{/if}
+      <div class="line run"><span class="grow">{#if took}{clock(took.ms)}<br /><span class="mut">sur {took.tries} <button class="small-link" onclick={() => { forget(`donjon|${picked!.name}`); timed += 1 }}>effacer</button></span>{:else}Durée d'un run{/if}</span>
+        <button class="btn" onclick={() => chrono(picked!)}>{run?.name === picked.name ? 'Run fini' : 'Chronométrer'}</button></div>
+      {#if missed}<p class="mut">Non retenu : entre 20 s et 2 h</p>{/if}
+      {#if run && run.name !== picked.name}<p class="mut">En cours : {run.name}</p>{/if}
 
       {#if picked.others.length}<details><summary>Autres monstres <span class="mut">{picked.others.length}</span></summary>{#each picked.others as m (m.id)}{@render fighter(m, false)}{/each}</details>{/if}
       {#if picked.quests.length}<details><summary>Quêtes liées <span class="mut">{picked.quests.length}</span></summary>{#each picked.quests as [id, name] (id)}<button class="row go" onclick={() => backend.invoke('open_on', { id: 'quests', target: String(id) })}><span class="grow">{name}</span></button>{/each}</details>{/if}
@@ -135,15 +138,15 @@
     {/if}
   {:else}
     <div class="row"><span class="grow">Ta prospection</span><Field label="Ta prospection" value={String(mine.prospecting)} commit={(t) => set('prospecting', t, 2000)} /></div>
-    <div class="list">
-      {#each ranking as r (r.d.name)}
+    <Few list={ranking} most={8} by={(r) => r.d.name}>
+      {#snippet children(r)}
         {let took = $derived(lasts(r.d.name))}
-        <button class="row go" aria-label={r.d.name} onclick={() => open(r.d)}><span class="grow text">{r.d.name}<br />
-            <span class="mut">niv. {r.d.level}, entrée {kamas(r.key!)}{r.d.keys.some(([id]) => others[id]) ? ' plus un objet au prix non suivi' : ''}{r.loot.unknown ? `, ${plural(r.loot.unknown, 'objet')} sans prix` : ''}</span></span>
-          <span class="num right"><b class={{ gain: r.gain > 0 }}>{signed(r.gain)}</b>{#if took}<br /><span class="mut">{signed(hourly(r.gain, took.ms))} par heure</span>{/if}</span></button>
-      {:else}<p class="empty"><b>Pas encore assez de prix</b>Ouvre l'HDV sur les butins de boss et les clés : leurs prix se relèvent tout seuls.</p>{/each}
-    </div>
-    {#if ranking.length}<p class="mut">Butin moyen des boss, moins les clés, pour {plural(team, 'personnage')}. Les autres monstres s'ajoutent en plus. Chronomètre un run dans une fiche pour voir le gain par heure.</p>{/if}
+        {let unsure = $derived(r.d.keys.some(([id]) => others[id]))}
+        <Line name={r.d.name} run={() => open(r.d)} good={r.gain > 0} value={`${unsure ? '≈ ' : r.loot.unknown ? '≥ ' : ''}${signed(r.gain)}`}
+          line={[`Niv. ${r.d.level}`, unsure ? 'entrée incomplète' : `entrée ${kamas(r.key!)}`, took && `${signed(hourly(r.gain, took.ms))} / h`].filter(Boolean).join(', ')} />
+      {/snippet}
+    </Few>
+    {#if !ranking.length}<p class="empty"><b>Pas encore assez de prix</b></p>{/if}
   {/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
@@ -160,8 +163,5 @@
   .res > .weak { background: var(--h); color: var(--hink); font-weight: 600; }
   .line { display: flex; align-items: center; gap: 10px; min-height: 30px; }
   .run { margin: 6px 0; line-height: 1.3; }
-  .gain { color: var(--ac); }
-  .right { text-align: right; line-height: 1.3; }
-  .right b { font-size: 16px; font-weight: 600; }
   .rules { white-space: pre-line; font-size: 13px; }
 </style>

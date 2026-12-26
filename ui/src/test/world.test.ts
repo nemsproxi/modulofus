@@ -56,15 +56,17 @@ test('un lieu d’un autre monde prévient avant le clic et dans le message', as
   const place = places.find((p) => p.world === 'Srambad')!
   await user.type(await screen.findByRole('searchbox'), place.name)
   const row = screen.getAllByRole('listitem').find((r) => plain(r).includes('Srambad'))!
-  expect(plain(row)).toContain('Commande à utiliser une fois dans Srambad')
+  expect(plain(row)).toContain('À utiliser dans Srambad')
   await user.click(within(row).getAllByRole('button')[0])
   expect(await screen.findByText(/^Copié : .*, à utiliser une fois dans Srambad$/)).toBeInTheDocument()
 })
 test('une liste coupée le dit', async () => {
   render(TravelModule, { state: sample() })
   await user.selectOptions(await screen.findByLabelText('Type de lieu'), 'PNJ')
+  expect(screen.getAllByRole('listitem')).toHaveLength(8)
+  await user.click(screen.getByRole('button', { name: 'Voir plus' }))
   expect(screen.getAllByRole('listitem')).toHaveLength(200)
-  expect(plain(document.body)).toMatch(/200 premiers sur 2 4\d\d, précise ta recherche/)
+  expect(plain(document.body)).toMatch(/200 sur 2 4\d\d/)
 })
 test('commande /travel et zaap le plus proche', () => {
   const ax = search('mage ax')[0]
@@ -95,6 +97,7 @@ test('filtre, favori et espace au lieu de la virgule', async () => {
   await user.click(screen.getByRole('button', { name: 'Retirer des favoris : Casper Kolateur' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { favorite: { place: (desk.favorites as string[])[0], on: false } } })
   await user.selectOptions(screen.getByLabelText('Type de lieu'), 'Zaap')
+  await user.click(screen.getByRole('button', { name: 'Voir plus' }))
   expect(screen.getAllByRole('listitem')).toHaveLength(48)
   await user.click(screen.getByRole('checkbox', { name: 'Espace au lieu de la virgule' }))
   await user.click(screen.getAllByRole('button', { name: /^Château d'Amakna/ })[0])
@@ -131,7 +134,7 @@ test('ses lieux : à l’accueil, dans la recherche, avec leur zaap, et supprima
   desk.places = [{ id: 4, name: 'Mon enclos', x: 3, y: -21 }]
   render(TravelModule, { state: sample() })
   const row = (await screen.findAllByRole('listitem'))[0]
-  expect(plain(row)).toMatch(/Mon enclos.*Mes lieux.*zaap/)
+  expect(plain(row)).toMatch(/Mon enclos.*zaap Cité d'Astrub à 5 cartes/)
   await user.click(within(row).getByRole('button', { name: /^Mon enclos/ }))
   expect(writeText).toHaveBeenCalledWith('/travel 3,-21')
   await user.type(screen.getByRole('searchbox'), 'enclos')
@@ -145,7 +148,9 @@ test('ses lieux : à l’accueil, dans la recherche, avec leur zaap, et supprima
 test('PNJ introuvable : dire pourquoi', async () => {
   render(TravelModule, { state: sample() })
   await user.type(await screen.findByRole('searchbox'), 'zzzz')
-  expect(screen.getByText(/Tous les PNJ n'ont pas de position dans les fichiers du jeu/)).toBeInTheDocument()
+  expect(screen.getByText('Rien trouvé')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Aide' }))
+  expect(screen.getByRole('note')).toHaveTextContent("Tous les PNJ n'ont pas de position dans les fichiers du jeu")
 })
 
 const gift = 27734 // Joli cadeau de Nowel, 4 par personnage le 25 décembre 2026
@@ -174,7 +179,7 @@ test('Almanax du jour, bonus, coût et jours suivants', async () => {
   const text = plain(document.body)
   expect(text).toContain('4 × Joli cadeau de Nowel')
   expect(text).toContain('Petits plaisirs de Nowel')
-  expect(text, 'un seul personnage : rien de plus à lire').not.toContain('par personnage')
+  expect(text, 'un seul personnage : rien de plus à lire').not.toContain('chacun')
   expect(await today().findByText('400')).toBeInTheDocument()
   expect(following()).toHaveLength(6)
   const tomorrow = following()[0].querySelector('details')!
@@ -188,14 +193,14 @@ test('Almanax de l’équipe : personnages connus, moins le stock et ceux qui l�
   expect(await today().findByText('300')).toBeInTheDocument()
   const text = () => today().getByRole('group').parentElement!.textContent!.replace(/\s+/g, ' ')
   expect(text()).toContain('8 × Joli cadeau de Nowel')
-  expect(text()).toContain('4 par personnage, 5 en stock, il en manque 3')
-  expect(text()).toContain('5 981 kamas par personnage')
-  expect(text()).toContain('Offrande faite : 1 sur 3')
+  expect(text()).toContain('4 chacun, 5 en stock, manque 3')
+  expect(text()).toContain('5 981 kamas chacun')
+  expect(text()).toContain('Offrande 1/3')
   expect(today().getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['Kiwi-Bleu', 'Prune', 'Mangue'].map((n) => `Offrande faite : ${n}`))
   expect(plain(following()[0]), 'demain, toute l’équipe').toContain('12 × Poil de barbe du Shamansot')
   await user.click(today().getByRole('checkbox', { name: 'Offrande faite : Mangue' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { offered: { character: 'Mangue', day: '2026-12-25', on: true } } })
-  await user.click(screen.getByRole('button', { name: 'Choisir les personnages' }))
+  await user.click(screen.getByRole('button', { name: 'Équipe' }))
   await user.click(screen.getByRole('checkbox', { name: 'Compter Mirabelle' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { almanaxFor: { character: 'Mirabelle', on: true } } })
 })
