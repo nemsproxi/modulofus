@@ -203,20 +203,24 @@ mod poids {
     }
 
     /// Relancer l'appli montre la barre, masquée depuis longtemps : combien de temps reste-t-elle vide ?
-    fn reopen(bar: isize) {
+    /// `all` : les fenêtres masquées. Au premier lancement, la barre s'ouvre avec l'accueil : sa largeur ne la désigne pas.
+    fn reopen(all: &[isize]) {
         // Une appli tombée entre-temps ne doit pas être relancée : le contrôle qui suit doit le voir.
-        let Some((pid, _)) = family().into_iter().next().filter(|_| game::exists(bar)) else { return };
+        let Some((pid, _)) = family().into_iter().next().filter(|_| all.iter().any(|w| game::exists(*w))) else {
+            return println!("[poids] réouverture | pas mesurée : l'appli n'est plus là");
+        };
         let mut path = [0u16; 1024];
         let mut len = path.len() as u32;
         let known = unsafe {
             OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).map(|p| Owned::new(p)).and_then(|p| QueryFullProcessImageNameW(*p, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut len))
         };
-        if known.is_err() {
-            return;
+        if let Err(e) = known {
+            return println!("[poids] réouverture | pas mesurée : {e}");
         }
         let quiet = Command::new(String::from_utf16_lossy(&path[..len as usize])).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-        let shown = quiet.ok().and_then(|_| wait(Duration::from_secs(3), || game::visible(bar)));
-        let full = shown.and_then(|_| wait(Duration::from_secs(3), || drawn(bar)));
+        let shown = quiet.ok().and_then(|_| wait(Duration::from_secs(3), || all.iter().any(|w| game::visible(*w))));
+        let bar = all.iter().find(|w| game::visible(**w));
+        let full = shown.zip(bar).and_then(|(_, bar)| wait(Duration::from_secs(3), || drawn(*bar)));
         println!("[poids] réouverture | barre visible après {shown:?} ms, dessinée {full:?} ms plus tard");
     }
 
@@ -239,9 +243,8 @@ mod poids {
         over("tout masqué, mise au repos", seconds(5));
         sleep(seconds(9));
         over("tout masqué, au repos depuis longtemps", seconds(5));
-        if let Some(bar) = bar {
-            reopen(bar);
-        }
+        let all: Vec<isize> = shut.modules.iter().copied().chain(bar).collect();
+        reopen(&all);
     }
 }
 
