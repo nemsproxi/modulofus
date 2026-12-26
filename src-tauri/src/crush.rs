@@ -1,10 +1,12 @@
 //! Commandes du module Brisage. Le calcul est dans `modulofus_core::crush`.
 
 use crate::net::Net;
+use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use modulofus_core::crush::{Crushed, Crusher, Fusion};
+use modulofus_core::demand::Demands;
 use modulofus_core::deals::{Deal, Market};
 use modulofus_core::stash::{self, Stash};
 use modulofus_core::workshop::{Idea, IdeaFilter, Split};
@@ -74,12 +76,17 @@ pub async fn crush_coef(handle: AppHandle, mill: State<'_, Mill>, id: ItemId, va
     let _ = handle.emit("workshop", ());
     Ok(())
 }
+fn demands(shop: &Shop, book: &Book, sharing: &Sharing) -> Demands {
+    let market = shop.lock().market();
+    Demands::read(&book.here(market, sharing), now())
+}
 /// Crafts qui rapportent, à vendre ou à briser.
 #[tauri::command]
-pub async fn craft_ideas(shop: State<'_, Shop>, mill: State<'_, Mill>, filter: IdeaFilter) -> Reply<Vec<Idea>> {
+pub async fn craft_ideas(shop: State<'_, Shop>, mill: State<'_, Mill>, book: State<'_, Book>, sharing: State<'_, Sharing>, filter: IdeaFilter) -> Reply<Vec<Idea>> {
+    let demands = demands(&shop, &book, &sharing);
     let shop = shop.lock();
     let mill = mill.lock();
-    Ok(shop.ideas(&filter, |item| mill.worth(&shop, item), now()))
+    Ok(shop.ideas(&filter, |item| mill.worth(&shop, item), &demands, now()))
 }
 /// Annonces à saisir et lots à redécouper, d'après les prix des dernières 24 heures.
 #[tauri::command]
@@ -93,8 +100,16 @@ pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: 
 }
 /// Quoi faire de tout le stock. `kept` : objets à laisser de côté.
 #[tauri::command]
-pub async fn stock_advice(shop: State<'_, Shop>, mill: State<'_, Mill>, net: State<'_, Net>, kept: BTreeSet<ItemId>) -> Reply<Stash> {
+pub async fn stock_advice(
+    shop: State<'_, Shop>,
+    mill: State<'_, Mill>,
+    net: State<'_, Net>,
+    book: State<'_, Book>,
+    sharing: State<'_, Sharing>,
+    kept: BTreeSet<ItemId>,
+) -> Reply<Stash> {
+    let demands = demands(&shop, &book, &sharing);
     let shop = shop.lock();
     let mill = mill.lock();
-    Ok(stash::stash(&shop, &mill, &kept, |item| net.places(item), now()))
+    Ok(stash::stash(&shop, &mill, &kept, |item| net.places(item), &demands, now()))
 }

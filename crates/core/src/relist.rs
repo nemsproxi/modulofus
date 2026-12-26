@@ -1,6 +1,7 @@
 //! Ventes en cours à revoir : passées derrière un autre vendeur, invendues depuis longtemps, ou bientôt rendues.
 
 use crate::catalog::ItemId;
+use crate::demand::SLOW;
 use crate::prices::Offer;
 use crate::sell::{standing, Key, Mine, Standing};
 use crate::trades::{State, Trade};
@@ -9,8 +10,6 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 const DAY: i64 = 86_400;
-/// Au même prix depuis tout ce temps, un lot ne part pas.
-const SLOW: i64 = 7 * DAY;
 const SOON: i64 = 3 * DAY;
 const SHOWN: usize = 30;
 

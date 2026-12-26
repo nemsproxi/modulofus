@@ -9,7 +9,7 @@ import type { Copied, SalesReview, ToReview } from '../workshop'
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
 const now = Date.now() / 1000
-const line = (more: Partial<Copied>): Copied => ({ name: 'Bave de Mol Usk', item: 1, lot: 1, lowest: 7875, advice: { put: 7874 }, standing: null, at: now, ...more })
+const line = (more: Partial<Copied>): Copied => ({ name: 'Bave de Mol Usk', item: 1, lot: 1, lowest: 7875, advice: { put: 7874 }, standing: null, demand: null, at: now, ...more })
 let recent: Copied[]
 let review: SalesReview | undefined
 beforeEach(() => {
@@ -101,6 +101,16 @@ test('déjà en vente : la taxe du changement, et le conseil d’attendre ou non
   expect(text).toContain("Le tien, à 7 900, ne part pas depuis 3 jours. À changer, taxe 158")
   expect(text).toContain('Le tien est à 9 000, 1 125 de trop. À changer, taxe 158')
   expect(screen.getAllByRole('button', { name: /Copier 7.87[45], / }), 'le prix reste copié').toHaveLength(4)
+})
+test('un lot qui part mal d’habitude est dit, un lot inconnu non', async () => {
+  recent = [line({ lot: 100, demand: { lot: 100, sold: 1, unsold: 2, waiting: 1, half: null, verdict: 'slow' } })]
+  const { unmount } = show()
+  expect(await screen.findByText('Se vend mal par 100 : 1 vendu, 3 invendus')).toBeInTheDocument()
+  unmount()
+  recent = [line({ demand: { lot: 1, sold: 2, unsold: 0, waiting: 0, half: null, verdict: 'unsure' } })]
+  show()
+  await screen.findByRole('button', { name: /Bave de Mol Usk/ })
+  expect(plain()).not.toContain('2 vendus')
 })
 test('près de la souris, le conseil tient en deux lignes avec la quantité', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 100, standing: behind({}) }) })

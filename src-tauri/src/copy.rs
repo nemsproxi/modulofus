@@ -9,6 +9,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::catalog::{Catalog, ItemId};
+use modulofus_core::demand::{Demand, Demands};
 use modulofus_core::paste::{Follow, Step};
 use modulofus_core::screen::Image;
 use modulofus_core::sell::{self, Advice, Area, Chosen, Key, Mine, Sheet, Shown, Standing};
@@ -53,6 +54,8 @@ pub struct Copied {
     advice: Option<Advice>,
     /// Le même lot est déjà en vente : ce qu'un changement de prix coûterait.
     standing: Option<Standing>,
+    /// Comment part ce lot d'habitude.
+    demand: Option<Demand>,
     at: i64,
 }
 
@@ -389,7 +392,11 @@ impl Desk {
             _ => sell::advise(item, lot, sheet, &keys, floor),
         });
         let now = crate::workshop::now();
-        let tax = self.handle.state::<crate::workshop::Shop>().lock().prefs().tax;
+        let (tax, market) = {
+            let shop = self.handle.state::<crate::workshop::Shop>();
+            let shop = shop.lock();
+            (shop.prefs().tax, shop.market())
+        };
         // Le moins cher est à un autre de ses personnages : pas de taxe à payer pour se dépasser soi-même.
         let cheapest = lot.zip(lowest).map(|(lot, price)| Key { item, lot, price });
         let relative = cheapest.is_some_and(|k| family.contains(&k) && !mine.contains(&k));
@@ -409,8 +416,11 @@ impl Desk {
                 self.given.push((Key { item, lot, price }, Instant::now()));
             }
         }
+        // Après la copie, qui n'attend pas ce calcul.
+        let trades = self.handle.state::<Book>().here(market, &self.handle.state::<Sharing>());
+        let demand = lot.and_then(|lot| Demands::read(&trades, now).near(item, u64::from(lot)));
         let name = self.catalog.item(item).map_or_else(|| "Objet".into(), |i| i.name.clone());
-        let copied = Copied { name, item, lot, lowest, advice, standing, at: now };
+        let copied = Copied { name, item, lot, lowest, advice, standing, demand, at: now };
         self.tell(&copied);
         let copying = self.handle.state::<Copying>();
         {

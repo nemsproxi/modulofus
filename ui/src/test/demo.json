@@ -175,6 +175,14 @@
       "uncompared": false
     }
   ],
+  "craft_demand": {
+    "half": 25200,
+    "lot": 100,
+    "sold": 3,
+    "unsold": 0,
+    "verdict": "quick",
+    "waiting": 0
+  },
   "craft_history": [
     {
       "at": 1797768000,
@@ -230,6 +238,7 @@
     {
       "careful": false,
       "cost": 23960,
+      "demand": null,
       "estimated": false,
       "income": 52240,
       "item": {
@@ -252,6 +261,7 @@
     {
       "careful": false,
       "cost": 180,
+      "demand": null,
       "estimated": false,
       "income": 3822,
       "item": {
@@ -274,6 +284,7 @@
     {
       "careful": false,
       "cost": 285,
+      "demand": null,
       "estimated": false,
       "income": 411,
       "item": {
@@ -2604,6 +2615,7 @@
       {
         "careful": false,
         "craft": null,
+        "demand": null,
         "estimated": false,
         "item": {
           "craftable": true,
@@ -2635,6 +2647,14 @@
       {
         "careful": false,
         "craft": null,
+        "demand": {
+          "half": null,
+          "lot": 10,
+          "sold": 1,
+          "unsold": 0,
+          "verdict": "slow",
+          "waiting": 3
+        },
         "estimated": false,
         "item": {
           "craftable": false,
@@ -2666,6 +2686,7 @@
       {
         "careful": false,
         "craft": null,
+        "demand": null,
         "estimated": false,
         "item": {
           "craftable": false,
@@ -2697,6 +2718,14 @@
       {
         "careful": false,
         "craft": null,
+        "demand": {
+          "half": 25200,
+          "lot": 100,
+          "sold": 3,
+          "unsold": 0,
+          "verdict": "quick",
+          "waiting": 0
+        },
         "estimated": false,
         "item": {
           "craftable": false,
@@ -2733,6 +2762,7 @@
       {
         "careful": false,
         "craft": null,
+        "demand": null,
         "estimated": false,
         "item": {
           "craftable": true,
@@ -2764,6 +2794,7 @@
       {
         "careful": false,
         "craft": null,
+        "demand": null,
         "estimated": false,
         "item": {
           "craftable": false,

@@ -75,10 +75,13 @@ export interface NetStatus {
   kamas: Record<string, number>; stock: number; averages: number
   recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold' | 'crushed'; name: string; quantity: number; price: number }[]
 }
+/** Comment partent les ventes du joueur, par lot de cette taille. `half` : secondes en moins desquelles la moitié est partie. */
+export interface Demand { lot: number; sold: number; unsold: number; waiting: number; half: number | null; verdict: 'quick' | 'steady' | 'slow' | 'unsure' }
 /** Que faire d'un objet possédé. `craft` : fabrication qui rapporte plus que le vendre. `places` : qui l'a. */
 export interface StockRow {
   item: Item; quantity: number; outlet: 'sell' | 'crush'; value: number; lots: [number, number][]; estimated: boolean; old: boolean; careful: boolean
-  craft: { id: number; name: string; profit: number; ready: number } | null
+  craft: { id: number; name: string; profit: number; ready: number; demand: Demand | null } | null
+  demand: Demand | null
   places: { name: string; bank: boolean; count: number }[]
 }
 export interface Stash { rows: StockRow[]; more: number; total: number; unpriced: number }
@@ -107,12 +110,12 @@ export interface Deals { deals: Deal[]; splits: Split[]; watched: number }
 export interface CrushRunes { fusions: { from: string; to: string; cost: number; value: number; gain: number }[]; unpriced: string[] }
 export interface Idea {
   item: Item; job: string; outlet: 'sell' | 'crush'; cost: number; outlay: number; income: number; profit: number; margin: number
-  ready: number; estimated: boolean; old: boolean; careful: boolean
+  ready: number; estimated: boolean; old: boolean; careful: boolean; demand: Demand | null
 }
-export interface IdeaFilter { sort: 'profit' | 'margin'; ready: boolean; budget: number | null; real: boolean }
+export interface IdeaFilter { sort: 'profit' | 'margin' | 'selling'; ready: boolean; budget: number | null; real: boolean }
 
 /** Prix à mettre pour un lot. Une clé par cas, comme dans le moteur. */
 export type Advice = { put: number } | 'noOffer' | 'noAverage' | 'unread' | { tooLow: number } | { tooHigh: number }
 /** Le même lot, déjà en vente : son retard sur le moins cher, et la taxe d'un changement de prix. */
 export type Standing = 'best' | { behind: { mine: number; gap: number; fee: number; days: number; wait: boolean } }
-export interface Copied { name: string; item: number; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; at: number }
+export interface Copied { name: string; item: number; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; demand: Demand | null; at: number }

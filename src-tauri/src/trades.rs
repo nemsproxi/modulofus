@@ -3,6 +3,8 @@
 use crate::share::Sharing;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
+use modulofus_core::demand::{Demand, Demands};
+use modulofus_core::prices::World;
 use modulofus_core::relist::{self, Review};
 use modulofus_core::trades::{read_sales, Sales, Summary, Trade, TradeChange, Trades};
 use modulofus_win::engine::App;
@@ -16,6 +18,15 @@ type Reply<T = ()> = Result<T, String>;
 impl Book {
     pub fn lock(&self) -> MutexGuard<'_, Trades> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Journal du marché suivi : une vente faite sur un autre serveur de jeu ne se compare pas à ces prix.
+    pub fn here(&self, market: World, sharing: &Sharing) -> Vec<Trade> {
+        let here = |t: &&Trade| {
+            let world = sharing.home(t.seller());
+            world == 0 || market == 0 || world == market
+        };
+        self.lock().all().iter().filter(here).cloned().collect()
     }
 }
 
@@ -65,11 +76,12 @@ pub async fn trades_read(book: State<'_, Book>, shop: State<'_, Shop>, text: Str
 #[tauri::command]
 pub async fn sales_review(app: State<'_, Arc<App>>, book: State<'_, Book>, shop: State<'_, Shop>, sharing: State<'_, Sharing>) -> Reply<Review> {
     let market = shop.lock().market();
-    // Une vente faite sur un autre serveur de jeu ne se compare pas à ces prix.
-    let here = |t: &Trade| {
-        let world = sharing.home(t.place.split('|').next().unwrap_or_default());
-        world == 0 || market == 0 || world == market
-    };
-    let trades: Vec<Trade> = book.lock().all().iter().filter(|t| here(t)).cloned().collect();
+    let trades = book.here(market, &sharing);
     Ok(relist::review(&shop.lock(), &trades, app.settings().price_floor, now()))
+}
+/// Comment se vendent ceux du joueur. Rien : il n'en a jamais vendu.
+#[tauri::command]
+pub async fn craft_demand(book: State<'_, Book>, shop: State<'_, Shop>, sharing: State<'_, Sharing>, id: ItemId) -> Reply<Option<Demand>> {
+    let market = shop.lock().market();
+    Ok(Demands::read(&book.here(market, &sharing), now()).item(id))
 }

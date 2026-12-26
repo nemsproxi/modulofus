@@ -66,6 +66,12 @@ impl Trade {
     fn owner(&self) -> Option<&str> {
         self.place.split_once('|').map(|(name, _)| name)
     }
+
+    /// Personnage de cette ligne, par son HDV ou par son chat. Vide : inconnu.
+    pub fn seller(&self) -> &str {
+        let chat = || self.line.strip_prefix("chat|").and_then(|l| l.split('|').next());
+        self.owner().or_else(chat).unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

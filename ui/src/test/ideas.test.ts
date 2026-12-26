@@ -36,6 +36,19 @@ test('les filtres sont envoyés et retenus', async () => {
   render(IdeasModule, { state: sample() })
   expect(invoke).toHaveBeenCalledWith('craft_ideas', { filter })
 })
+test('ce qui part d’abord : l’ordre est demandé au moteur, et le manque de ventes est dit', async () => {
+  const slow = { lot: 1, sold: 0, unsold: 2, waiting: 1, half: null, verdict: 'slow' }
+  replies.craft_ideas = demo.craft_ideas.map((i) => ({ ...i, demand: i === idea ? { ...slow, verdict: 'unsure' } : null }))
+  render(IdeasModule, { state: sample() })
+  await screen.findByRole('button', { name: 'Anneau Ouroboulos' })
+  expect(plain()).not.toMatch(/invendu|pas encore vendu assez/)
+  await user.click(screen.getByRole('radio', { name: 'Ce qui part' }))
+  expect(invoke).toHaveBeenLastCalledWith('craft_ideas', { filter: { sort: 'selling', ready: false, budget: null, real: false } })
+  expect(plain()).toContain("Tu n'as pas encore vendu assez de ces objets")
+  replies.craft_ideas = [{ ...idea, demand: slow }]
+  await user.click(screen.getByRole('radio', { name: 'Bénéfice' }))
+  expect(await screen.findByText('Se vend mal : aucun vendu, 3 invendus')).toBeInTheDocument()
+})
 test('aucune idée : la raison dépend des filtres', async () => {
   replies.craft_ideas = []
   render(IdeasModule, { state: sample() })

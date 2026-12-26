@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte'
+import { cleanup, render, screen, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
@@ -52,6 +52,21 @@ test('la fiche montre coût, décision et revente', async () => {
   expect(plain(document.body)).toContain('Revente : +16 710 kamas après taxe')
   expect(screen.getByText('à crafter')).toBeInTheDocument()
   expect(screen.getByText(/Au moins un prix date de plus de 24 h/)).toBeInTheDocument()
+})
+test('la fiche dit si ça part, ou qu’on ne le sait pas', async () => {
+  const cases: [unknown, string][] = [
+    [demo.craft_demand, 'Part vite par 100 : 3 vendus, la moitié en moins de 7 h'],
+    [{ ...demo.craft_demand, half: 12 * 86400, verdict: 'slow' }, 'Se vend lentement par 100 : 3 vendus, la moitié en moins de 12 jours'],
+    [{ ...demo.craft_demand, lot: 1, sold: 2, half: null, verdict: 'unsure' }, '2 vendus en 3 mois : trop peu pour dire si ça part vite'],
+    [{ ...demo.craft_demand, lot: 1, half: null, verdict: 'unsure' }, '3 vendus en 3 mois : délai inconnu'],
+    [null, 'Pas vendu par toi depuis 3 mois : impossible de dire si ça part vite'],
+  ]
+  for (const [demand, text] of cases) {
+    replies.craft_demand = demand
+    await openRing()
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    cleanup()
+  }
 })
 test("cliquer sur un nom le copie", async () => {
   await openRing()

@@ -3,6 +3,7 @@
   import type { Copied } from '../workshop'
   import { lotOf, priceOf, resale, whyNot } from './advice'
   import { copy, toast } from './CopyName.svelte'
+  import { sells } from './demand'
   import Field from './Field.svelte'
   import { ago, kamas, parseCount } from './format'
   import Frame from './Frame.svelte'
@@ -32,6 +33,7 @@
       <span class="grow">{c.name}<br /><small>{lotOf(c)}, copié {ago(c.at)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
   {:else}<div class="last no"><span class="grow">{c.name}<br /><small>{lotOf(c)}, {ago(c.at)}</small><br /><small class="warn">{whyNot(c)} : rien n'a été copié</small></span></div>{/if}
   {#if resale(c)}<p class={['verdict', { mut: c.standing !== 'best' }]}>{resale(c)!.long}</p>{/if}
+  {#if sells(c.demand)}<p class={['verdict', c.demand!.verdict === 'slow' ? 'warn' : 'mut']}>{sells(c.demand)}</p>{/if}
 {/snippet}
 
 <Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}>

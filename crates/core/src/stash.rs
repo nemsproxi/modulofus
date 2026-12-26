@@ -2,6 +2,7 @@
 
 use crate::catalog::ItemId;
 use crate::crush::Crusher;
+use crate::demand::{Demand, Demands};
 use crate::prices::Offer;
 use crate::stock::Place;
 use crate::workshop::{IdeaFilter, ItemView, Outlet, Workshop};
@@ -20,6 +21,7 @@ pub struct Better {
     /// Bénéfice par fabrication, l'ingrédient compté à sa valeur, et nombre de fabrications possibles.
     pub profit: i64,
     pub ready: u64,
+    pub demand: Option<Demand>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -37,6 +39,8 @@ pub struct Row {
     /// En vente bien au-dessus du prix moyen : le calcul prend un prix plus prudent.
     pub careful: bool,
     pub craft: Option<Better>,
+    /// Comment partent ceux que le joueur a déjà mis en vente.
+    pub demand: Option<Demand>,
     pub places: Vec<Place>,
 }
 
@@ -71,7 +75,7 @@ fn best_sale(quantity: u64, price: impl Fn(u32) -> Option<u64>) -> (u64, Vec<(u3
 }
 
 /// `kept` : objets que le joueur ne veut pas voir ici. `places` : où se trouve chaque objet.
-pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places: impl Fn(ItemId) -> Vec<Place>, now: i64) -> Stash {
+pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places: impl Fn(ItemId) -> Vec<Place>, demands: &Demands, now: i64) -> Stash {
     let old = |at: i64| now - at > shop.prefs().old_after * 3600;
     // Pas à vendre : ce qui est porté, et ce que la liste de courses va utiliser.
     let mut busy: HashMap<ItemId, u64> = HashMap::new();
@@ -85,11 +89,11 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
     }
     let spare = |item: &ItemId| shop.prefs().stock.get(item).copied().unwrap_or(0).saturating_sub(busy.get(item).copied().unwrap_or(0));
     let mut better: HashMap<ItemId, Better> = HashMap::new();
-    for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i), now) {
+    for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i), demands, now) {
         let Some(recipe) = shop.catalog.recipe(idea.item.id) else { continue };
         let ready = recipe.ingredients.iter().map(|(i, n)| spare(i) / (*n).max(1)).min().unwrap_or(0);
         for (ingredient, _) in recipe.ingredients.iter().filter(|_| ready > 0) {
-            let new = Better { id: idea.item.id, name: idea.item.name.clone(), profit: idea.profit, ready };
+            let new = Better { id: idea.item.id, name: idea.item.name.clone(), profit: idea.profit, ready, demand: idea.demand };
             let gain = |b: &Better| b.profit.saturating_mul(b.ready as i64);
             if better.get(ingredient).is_none_or(|known| gain(known) < gain(&new)) {
                 better.insert(*ingredient, new);
@@ -110,7 +114,7 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
         if quantity == 0 {
             continue;
         }
-        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, places: places(*item) };
+        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, demand: None, places: places(*item) };
         let mut runes = crushed.remove(item).unwrap_or_default();
         runes.truncate(quantity as usize);
         if !runes.is_empty() {
@@ -135,7 +139,9 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
             all.unpriced += 1;
             continue;
         };
-        all.rows.push(Row { craft: better.remove(item), ..sale });
+        let main = sale.lots.iter().max_by_key(|(lot, n)| u64::from(*lot) * n).map(|(lot, _)| u64::from(*lot));
+        let demand = main.map_or_else(|| demands.item(*item), |lot| demands.near(*item, lot));
+        all.rows.push(Row { craft: better.remove(item), demand, ..sale });
     }
     all.rows.sort_by(|a, b| b.value.cmp(&a.value).then_with(|| a.item.name.cmp(&b.item.name)));
     all.total = all.rows.iter().map(|r| r.value).sum();
@@ -174,7 +180,7 @@ mod tests {
             id
         }
         fn stash(&self, kept: &[ItemId]) -> Stash {
-            stash(&self.shop, &self.mill, &kept.iter().copied().collect(), |_| Vec::new(), NOW)
+            stash(&self.shop, &self.mill, &kept.iter().copied().collect(), |_| Vec::new(), &Demands::default(), NOW)
         }
     }
 
@@ -231,6 +237,24 @@ mod tests {
         let s = b.stash(&[]);
         assert_eq!((s.rows.len(), s.rows[0].outlet, s.rows[0].quantity), (1, Outlet::Crush, 2), "jamais plus que le stock");
         assert!(s.rows[0].value > 200);
+    }
+    #[test]
+    fn comment_part_le_lot_conseille() {
+        use crate::demand::Verdict;
+        let mut b = Bench::new();
+        let iron = b.has("Fer", 230, &[(100, 5001), (10, 401)], None);
+        let mut book = crate::trades::Trades::open(b._dir.path()).0;
+        for uid in 0..3 {
+            let lot = |uid, quantity| crate::wire::Listing { uid, item: iron, quantity, price: 9, left: crate::wire::SALE_LASTS };
+            book.listed(&lot(uid, 100), "Kiwi-Bleu|1", 0, NOW - 9 * 86_400).unwrap();
+            book.listed(&lot(uid + 10, 10), "Kiwi-Bleu|1", 0, NOW - 86_400).unwrap();
+            book.sold("Kiwi-Bleu", iron, 10, 9, NOW - 80_000).unwrap();
+        }
+        let demands = Demands::read(book.all(), NOW);
+        let s = stash(&b.shop, &b.mill, &BTreeSet::new(), |_| Vec::new(), &demands, NOW);
+        let d = s.rows[0].demand.unwrap();
+        assert_eq!((s.rows[0].lots[0].0, d.lot, d.verdict), (100, 100, Verdict::Slow), "les lots de 100 restent en vente, ceux de 10 partent");
+        assert!(b.stash(&[]).rows[0].demand.is_none());
     }
     #[test]
     fn un_craft_rapporte_plus_que_l_ingredient() {

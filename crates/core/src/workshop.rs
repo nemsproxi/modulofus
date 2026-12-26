@@ -1,6 +1,7 @@
 //! Atelier : réunit catalogue, prix et préférences, et prépare ce que l'interface affiche.
 
 use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
+use crate::demand::{Demand, Demands};
 use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
@@ -396,6 +397,8 @@ pub struct Idea {
     pub old: bool,
     /// Vendu bien au-dessus du prix moyen : le calcul prend un prix plus prudent.
     pub careful: bool,
+    /// Comment se vendent ceux du joueur. `None` : jamais vendu, ou à briser.
+    pub demand: Option<Demand>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -404,6 +407,8 @@ pub enum IdeaSort {
     #[default]
     Profit,
     Margin,
+    /// Ce qui part bien d'abord, ce qui reste en vente à la fin.
+    Selling,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -875,7 +880,7 @@ impl Workshop {
     }
 
     /// Crafts qui rapportent. `crush` : valeur des runes d'un objet, taxe déduite, si son coefficient est connu.
-    pub fn ideas(&self, filter: &IdeaFilter, crush: impl Fn(ItemId) -> Option<u64>, now: i64) -> Vec<Idea> {
+    pub fn ideas(&self, filter: &IdeaFilter, crush: impl Fn(ItemId) -> Option<u64>, demands: &Demands, now: i64) -> Vec<Idea> {
         let calc = self.calc();
         let idea = |recipe: &Recipe| {
             let makes = self.makes(recipe.item);
@@ -913,12 +918,14 @@ impl Workshop {
                 estimated: average || cost.estimated,
                 old: self.is_old(Some(offer.at), now) || self.is_old(cost.oldest, now),
                 careful: careful && runes.is_none(),
+                demand: demands.item(recipe.item).filter(|_| runes.is_none()),
             })
         };
         let mut list: Vec<Idea> = self.catalog.recipes().filter(|r| calc.can_craft(r)).filter_map(idea).collect();
         list.sort_by(|a, b| {
             let key = |i: &Idea| if filter.sort == IdeaSort::Margin { i.margin } else { i.profit };
-            key(b).cmp(&key(a)).then_with(|| a.item.name.cmp(&b.item.name))
+            let sells = |i: &Idea| if filter.sort == IdeaSort::Selling { Demand::rank(i.demand.as_ref()) } else { 0 };
+            sells(a).cmp(&sells(b)).then(key(b).cmp(&key(a))).then_with(|| a.item.name.cmp(&b.item.name))
         });
         list.truncate(CRAFTS_SHOWN);
         list
@@ -1360,7 +1367,7 @@ mod tests {
     #[test]
     fn idees_de_craft() {
         let (mut b, ring) = bench().ring();
-        let get = |b: &Bench, f: IdeaFilter, runes: Option<u64>| b.w.ideas(&f, |i| runes.filter(|_| i == ring), 1000);
+        let get = |b: &Bench, f: IdeaFilter, runes: Option<u64>| b.w.ideas(&f, |i| runes.filter(|_| i == ring), &Demands::default(), 1000);
         assert!(get(&b, IdeaFilter::default(), None).iter().all(|i| i.item.id != ring), "sans prix de vente");
         b.set("Anneau Ouroboulos", 41_500);
         let first = |b: &Bench, f, runes| get(b, f, runes).into_iter().find(|i| i.item.id == ring);
@@ -1387,6 +1394,35 @@ mod tests {
         b.w.set_price(ring, AVERAGE, Some(60_000), 1001).unwrap();
         assert!(first(&b, IdeaFilter::default(), None).unwrap().estimated);
         assert!(first(&b, IdeaFilter { real: true, ..Default::default() }, None).is_none());
+    }
+    #[test]
+    fn ce_qui_se_vend_d_abord_sans_rien_cacher() {
+        let (mut b, ring) = bench().ring();
+        b.set("Anneau Ouroboulos", 41_500);
+        // Un craft moins rentable que l'anneau.
+        let substrate = b.id("Substrat de Fascine");
+        for (item, _) in b.w.catalog.recipe(substrate).unwrap().ingredients.clone() {
+            b.w.set_price(item, 1, Some(1), 1000).unwrap();
+        }
+        let day = 86_400;
+        let now = 100 * day;
+        let dir = tempfile::tempdir().unwrap();
+        let mut book = crate::trades::Trades::open(dir.path()).0;
+        for uid in 0..3 {
+            let left = crate::wire::SALE_LASTS;
+            let lot = |uid, item| crate::wire::Listing { uid, item, quantity: 1, price: 10, left };
+            book.listed(&lot(uid, ring), "Kiwi-Bleu|1", 0, now - 9 * day).unwrap();
+            book.listed(&lot(uid + 10, substrate), "Kiwi-Bleu|1", 0, now - day).unwrap();
+            book.sold("Kiwi-Bleu", substrate, 1, 10, now - day + 60).unwrap();
+        }
+        let demands = Demands::read(book.all(), now);
+        let order = |sort| -> Vec<ItemId> {
+            b.w.ideas(&IdeaFilter { sort, ..Default::default() }, |_| None, &demands, now).iter().map(|i| i.item.id).filter(|i| [ring, substrate].contains(i)).collect()
+        };
+        assert_eq!(order(IdeaSort::Profit), [ring, substrate]);
+        assert_eq!(order(IdeaSort::Selling), [substrate, ring], "l'anneau attend depuis 9 jours, mais reste dans la liste");
+        let crushed = b.w.ideas(&IdeaFilter::default(), |i| (i == ring).then_some(90_000), &demands, now);
+        assert!(crushed.iter().find(|i| i.item.id == ring).unwrap().demand.is_none(), "brisé, il ne se vend pas");
     }
     #[test]
     fn prix_a_revoir_en_priorite() {

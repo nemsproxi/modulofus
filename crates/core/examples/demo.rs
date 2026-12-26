@@ -72,6 +72,16 @@ fn main() {
         one.all()[0].clone()
     };
     let waiting = [sale(1, iron, 100, 3700, 5 * hour), sale(2, ring, 1, 45_000, 9 * day), sale(3, scale, 1, 900, 26 * day)];
+    // Le fer part en quelques heures, les écailles restent en vente.
+    let mut past = Trades::open(&dir.join("passe")).0;
+    for (uid, item, quantity, after) in [(1, iron, 100, 4 * hour), (2, iron, 100, 7 * hour), (3, iron, 100, 30 * hour), (4, scale, 10, 0), (5, scale, 10, 0), (6, scale, 10, 0), (7, scale, 10, 5 * day)] {
+        let listed = now - 12 * day;
+        past.listed(&modulofus_core::wire::Listing { uid, item, quantity, price: 900 + uid, left: modulofus_core::wire::SALE_LASTS }, "Kiwi-Bleu|1", 200, listed).unwrap();
+        if after > 0 {
+            past.sold("Kiwi-Bleu", item, quantity, 900 + uid, listed + after).unwrap();
+        }
+    }
+    let demands = modulofus_core::demand::Demands::read(past.all(), now);
     let mut purse = modulofus_core::purse::Purse::open(&dir, now, 3600);
     for (name, kamas, at) in [("Kiwi-Bleu", 610_000, now - 2 * day), ("Prune", 900_000, now - 2 * day), ("Kiwi-Bleu", 1_020_000, now - day), ("Prune", 812_000, now - 3 * hour), ("Kiwi-Bleu", 1_234_567, now - hour)] {
         purse.record(name, kamas, at).unwrap();
@@ -81,7 +91,7 @@ fn main() {
     purse_get["sold"] = json!({});
     let mut out = json!({
         "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },
-        "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), now),
+        "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), &demands, now),
         "crush_owned": mill.owned(&w),
         "crush_ranking": mill.ranking(&w),
         "crush_sheet": mill.sheet(&w, ring),
@@ -96,6 +106,7 @@ fn main() {
             { "at": now - 70, "what": "listed", "name": "Anneau Ouroboulos", "quantity": 1, "price": 41_499 },
             { "at": now - 120, "what": "offers", "name": "Fer", "quantity": 1, "price": 68 },
         ] },
+        "craft_demand": demands.item(iron),
         "craft_all": w.all_crafts(&Filter::default(), now),
         "craft_review": w.review(now),
         "craft_read_list": w.read_list("2x Gelano\nPotion inconnue"),
@@ -138,7 +149,7 @@ fn main() {
         w.set_stock(item, count);
     }
     let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
-    out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, now));
+    out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &demands, now));
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
 }

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { backend } from '../api'
-  import type { Force, Sheet } from '../workshop'
+  import type { Demand, Force, Sheet } from '../workshop'
   import CopyName, { copy } from './CopyName.svelte'
   import { itemPage, openSite } from './links'
   import CostHint from './CostHint.svelte'
+  import { sells, sellsOrNot } from './demand'
   import Field from './Field.svelte'
   import Flags from './Flags.svelte'
   import Icon from './Icon.svelte'
@@ -14,12 +15,14 @@
   let { id, oldAfter }: { id: number; oldAfter: number } = $props()
   const live = changes()
   let s = $state.raw<Sheet | null>(null)
+  let demand = $state.raw<Demand | null | undefined>()
   let editing = $state<number | null>(null)
 
   $effect(() => {
     void live.count
     const wanted = id
     void backend.invoke<Sheet | null>('craft_sheet', { id: wanted }).then((r) => { if (wanted === id) s = r })
+    void backend.invoke<Demand | null>('craft_demand', { id: wanted }).then((d) => { if (wanted === id) demand = d ?? null })
   })
   const edit = (item: number) => (editing = editing === item ? null : item)
 
@@ -61,9 +64,10 @@
       {:else if s.saving === 0}<b>Même prix</b>
       {:else}<b>{s.decision === 'craft' ? 'Crafter' : 'Acheter'}, {kamas(Math.abs(s.saving!))} d'économie</b>{/if}
       {#if s.profit !== null}<span class="mut">Revente : {signed(s.profit)} kamas après taxe{s.margin !== null ? ` (${signed(Math.round(s.margin / 100))} %)` : ''}</span>{/if}
+      {#if demand !== undefined}<span class={['sells', demand?.verdict === 'slow' ? 'warn' : 'mut']}>{sellsOrNot(demand)}</span>{/if}
     </div>
     <Flags suspicious={s.craft.suspicious || s.priceSuspicious} estimated={s.craft.estimated || s.priceEstimated} old={s.craft.old || s.priceOld} {oldAfter} />
-  {/if}
+  {:else if sells(demand)}<p class={demand!.verdict === 'slow' ? 'warn' : 'mut'}>{sells(demand)}</p>{/if}
 
   {#each s.ingredients as { item, quantity, cost, forced } (item.id)}
     <div class="row">
@@ -108,5 +112,6 @@
   .duel .won span { color: inherit; font-weight: 600; }
   .duel .won .price { border-color: currentColor; color: inherit; }
   .decision { margin-bottom: 8px; }
+  .decision .sells { display: block; padding: 0; }
   .decision b { display: block; font-size: 15px; font-weight: 600; }
 </style>
