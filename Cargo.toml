@@ -6,3 +6,7 @@ resolver = "2"
 lto = "thin"
 strip = true
 panic = "abort"
+
+# Agrandir une image avant de la lire prendrait dix fois plus de temps que dans l'appli : les tests ne mesureraient plus rien.
+[profile.dev.package.modulofus-core]
+opt-level = 2
