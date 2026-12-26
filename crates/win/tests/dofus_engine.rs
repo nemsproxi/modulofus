@@ -150,6 +150,9 @@ fn personnages_connus_repris_sans_question() {
     assert!(wait_for(|| b.names().len() == 2));
     assert!(!b.app.view().choosing, "Mangue est déjà refusée, et l'écran de connexion n'est personne");
     assert!(b.app.starting(), "une mise à jour peut encore s'installer");
+    let told = b.app.diagnostic();
+    assert!(told.contains("3.8.4.9, personnage") && told.contains("Personnages suivis : 2"), "{told}");
+    assert!(["Kiwi", "Prune", "Mangue", "Iop"].iter().all(|n| !told.contains(n)), "aucun titre : {told}");
     // Un inconnu : une seule question, sans lâcher les autres.
     let new = TestWindow::new("Fraise - Sram - 3.8.4.9", 440, 300, 200, 100);
     assert!(wait_for(|| b.app.view().choosing));

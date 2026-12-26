@@ -2,7 +2,7 @@
   import { type AppState, backend } from '../api'
   import type { Copied } from '../workshop'
   import { doubtful, hold, lotOf, priceOf, resale, whyNot } from './advice'
-  import { copy, say, toast } from './CopyName.svelte'
+  import { copy, say, SEND, toast } from './CopyName.svelte'
   import { sells, slow } from './demand'
   import Few from './Few.svelte'
   import Field from './Field.svelte'
@@ -30,8 +30,8 @@
     void backend.invoke('set_price_floor', { percent })
   }
   async function journal() {
-    await navigator.clipboard.writeText(await backend.invoke<string>('copy_journal'))
-    say('journal des copies')
+    await navigator.clipboard.writeText(await backend.invoke<string>('diagnostic'))
+    say('le journal', `. ${SEND}`)
   }
 </script>
 
@@ -49,7 +49,7 @@
   {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
 {/snippet}
 
-{#snippet report()}<button class="report" title="À coller dans la conversation avec Claude quand un prix n'est pas copié" onclick={journal}>Copier le journal</button>{/snippet}
+{#snippet report()}<button class="report" title="À envoyer quand un prix n'est pas copié" onclick={journal}>Copier le journal</button>{/snippet}
 <Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}
   help="1 kama sous le moins cher de la même quantité, ou ton prix si c'est déjà toi. Changer un prix coûte la taxe à chaque fois : si l'écart est plus petit, attends. Pour un équipement, compare les jets." more={report}>
   {#if unsure}<p class="empty"><b>Personnages à confirmer</b>Sans ça, aucun prix n'est copié pour eux</p>

@@ -2,6 +2,7 @@
   import { open, save } from '@tauri-apps/plugin-dialog'
   import BackgroundSettings from './BackgroundSettings.svelte'
   import Icon from './Icon.svelte'
+  import { SEND } from './CopyName.svelte'
   import Switch from './Switch.svelte'
   import { themes } from './themes'
   import UpdateNotice from './UpdateNotice.svelte'
@@ -71,7 +72,7 @@
   })
   const diagnostic = () => files(async () => {
     await navigator.clipboard.writeText(await backend.invoke<string>('diagnostic'))
-    return 'Copié. Colle-le dans la conversation avec Claude.'
+    return `Copié. ${SEND}. Aucun nom de personnage dedans.`
   })
 </script>
 

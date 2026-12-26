@@ -6,7 +6,7 @@ use crate::desk::Shared as Desk;
 use crate::trades::Book;
 use crate::workshop::Shop;
 use modulofus_core::desk::Content;
-use modulofus_core::accounts::WindowId;
+use modulofus_core::accounts::{without_names, WindowId};
 use modulofus_core::input::{Action, Trigger};
 use modulofus_core::files;
 use modulofus_core::import::{self, Parts};
@@ -225,11 +225,24 @@ pub async fn dismiss_warning(app: Shared<'_>) -> Reply {
     app.dismiss_warning();
     Ok(())
 }
+/// Ce qu'il faut pour comprendre une panne, à envoyer à quelqu'un : ni personnage, ni titre de fenêtre, ni nom de session Windows.
 #[tauri::command]
-pub async fn diagnostic(handle: AppHandle, app: Shared<'_>, copying: State<'_, crate::copy::Copying>) -> Reply<String> {
+pub async fn diagnostic(
+    handle: AppHandle,
+    app: Shared<'_>,
+    copying: State<'_, crate::copy::Copying>,
+    net: State<'_, crate::net::Net>,
+    screen: State<'_, crate::screen::Watch>,
+    sharing: State<'_, crate::share::Sharing>,
+) -> Reply<String> {
     let (summary, lines) = copying.report();
     let started = handle.path().app_config_dir().map(|d| crate::start::told(&d)).unwrap_or_default();
-    Ok(format!("{summary}\n{}Lancement : {started}\n{lines}", app.diagnostic()))
+    let sight = screen.lock().error.clone().unwrap_or_else(|| "prête".into());
+    let text = format!("{summary}\n{}Écoute réseau : {}\nLecture de l'écran : {sight}\nLancement : {started}\n{lines}", app.diagnostic(), net.told());
+    let mut names = app.everyone();
+    names.extend(sharing.homes().into_keys());
+    names.extend(std::env::var("USERNAME"));
+    Ok(without_names(&text, &names))
 }
 #[tauri::command]
 pub async fn arrange(app: Shared<'_>, layout: Layout) -> Reply {

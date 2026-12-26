@@ -63,6 +63,8 @@ test('nouveaux raccourcis et thème', async () => {
     expect(screen.getByRole('button', { name: `${name} : aucun` })).toBeInTheDocument()
   }
   expect([...document.querySelectorAll('h2')].map((h) => h.textContent), 'quatre parties : tout tient sans défiler').toEqual(['En arrière-plan', 'Raccourcis', 'Même clic partout', 'ModuloFus'])
+  await user.click(screen.getByRole('button', { name: 'Diagnostic' }))
+  expect(await screen.findByRole('status')).toHaveTextContent("Copié. Envoie-le à la personne qui t'a donné ModuloFus. Aucun nom de personnage dedans.")
   await user.selectOptions(screen.getByRole('combobox', { name: 'Thème' }), 'Brakmar')
   expect(invoke).toHaveBeenCalledWith('set_theme', { theme: 'brakmar' })
 })

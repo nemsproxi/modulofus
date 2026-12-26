@@ -44,6 +44,13 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 
 ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu actives **Prix partagés**, il envoie les prix que tu vois en HDV (objet, lot, prix, heure, serveur de jeu) avec une empreinte anonyme qui change chaque jour : jamais ton pseudo, tes kamas, ton stock ni tes ventes. Il va sur Internet seulement pour ses mises à jour et les prix partagés (partage.modulofus.workers.dev), la chasse au trésor (dofusdb.fr, si tu l'ouvres), les images des objets (dofusdu.de, qui voit donc quelles images sont demandées, jamais tes quantités ni tes prix), Npcap (npcap.com, si tu l'installes) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
 
+## Un souci ?
+
+- **Aucun prix copié dans l'HDV** : ouvre **Ventes > Prix à mettre**, il dit ce qui manque.
+- **Les fenêtres de ModuloFus restent cachées** : mets Dofus en mode fenêtré.
+- **Rien n'arrive par l'écoute réseau** : regarde **Réglages > Écoute réseau**. Il manque peut-être Npcap, ou Dofus vient de changer de version.
+- **Autre chose** : **Réglages > Diagnostic** copie un texte. Envoie-le à la personne qui t'a donné ModuloFus. Il ne contient ni nom de personnage, ni titre de fenêtre, ni nom de session Windows.
+
 ## Mises à jour
 
 ModuloFus compare sa version à la dernière publiée sur son serveur. S'il y en a une plus récente, il la télécharge, vérifie son empreinte et l'installe au lancement ou à la fermeture, jamais pendant que tu joues. Tout se coupe dans **Réglages > Mises à jour**.

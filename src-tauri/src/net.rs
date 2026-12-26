@@ -109,6 +109,19 @@ impl Net {
     pub fn sheet_now(&self, account: &str, item: ItemId, since: Instant) -> Option<Sheet> {
         lock(&self.heard).sheets.current(account, item, since, Instant::now())
     }
+    /// En une ligne, pour le diagnostic.
+    pub fn told(&self) -> String {
+        let s = lock(&self.status);
+        let phase = match s.phase {
+            Phase::Off => "coupée",
+            Phase::Missing => "Npcap manque",
+            Phase::Failed => "en panne",
+            Phase::Listening if s.lost => "ne comprend plus Dofus",
+            Phase::Listening if s.traffic => "Dofus est entendu",
+            Phase::Listening => "rien ne vient de Dofus",
+        };
+        format!("{phase}, {} objets en stock, {} prix moyens{}", s.stock, s.averages, s.error.as_ref().map(|e| format!(", {e}")).unwrap_or_default())
+    }
     /// Le jeu est écouté et compris : les offres d'un objet choisi vont arriver.
     pub fn hears(&self) -> bool {
         let status = lock(&self.status);

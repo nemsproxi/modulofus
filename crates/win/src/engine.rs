@@ -3,7 +3,7 @@
 
 use crate::{click, companion, game, hook::Hooks, snap};
 use modulofus_core::accounts::{
-    character_name, game_version, has_game_version, is_dofus, newer_game, merge_order, refuse_choice, remember_choice, stranger, Choice, sort_accounts, step, Account, GameWindow, WindowId};
+    character_name, game_version, has_game_version, is_dofus, newer_game, merge_order, refuse_choice, remember_choice, stranger, title_told, Choice, sort_accounts, step, Account, GameWindow, WindowId};
 use modulofus_core::catalog::GAME_VERSION;
 use modulofus_core::geometry::{self, bring_back, Layout, Rect};
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
@@ -693,6 +693,14 @@ impl App {
         self.emit();
     }
 
+    /// Tous les personnages que les réglages connaissent, ouverts ou non.
+    pub fn everyone(&self) -> Vec<String> {
+        let inner = lock(&self.inner);
+        let s = &inner.settings;
+        let open = inner.accounts.iter().filter_map(|a| a.name.as_ref()).chain(&s.remembered).chain(&s.refused).chain(&s.order).chain(&s.repeat_unchecked);
+        open.cloned().chain(inner.windows.iter().filter_map(|w| character_name(&w.title))).collect()
+    }
+
     /// Personnage du compte suivi qui tourne dans ce programme.
     pub fn account_of(&self, process: u32) -> Option<String> {
         let inner = lock(&self.inner);
@@ -822,25 +830,30 @@ impl App {
         self.emit();
     }
 
-    /// Texte à envoyer quand une fenêtre n'est pas reconnue. Ne sort pas du PC sans l'utilisateur.
+    /// Texte à envoyer quand quelque chose ne marche pas. Ne sort pas du PC sans l'utilisateur, et ne cite aucun titre de fenêtre.
     pub fn diagnostic(&self) -> String {
         let inner = lock(&self.inner);
         let mut out = format!(
-            "ModuloFus {}, administrateur : {}, clic : {:?}\nÉcrans : {:?}\n",
+            "ModuloFus {}, administrateur : {}, clic : {:?}\nÉcrans : {:?}\nPersonnages suivis : {}, à confirmer : {}\nModules : {:?}\nCopie du prix : {}\n",
             self.version,
             self.self_elevated,
             inner.settings.click_method,
             game::screens(),
+            inner.accounts.len(),
+            inner.choosing,
+            inner.settings.panels.iter().filter(|(id, p)| p.enabled && id.home().is_none_or(|h| h == **id)).map(|(id, _)| id).collect::<Vec<_>>(),
+            inner.settings.copy_price,
         );
+        let followed: Vec<WindowId> = inner.accounts.iter().map(|a| a.id).collect();
         drop(inner);
         let useful = |w: &game::Window| {
             let p = w.process.to_lowercase();
-            p.contains("dofus") || p.contains("ganymede") || has_game_version(&w.title)
+            p.contains("dofus") || p.contains("ganymede") || followed.contains(&w.id)
         };
         for w in game::list(|_| true).into_iter().filter(useful) {
             out += &format!(
-                "{} | {} | {} | {}x{} | réduite : {} | administrateur : {:?}\n",
-                w.process, w.title, w.class, w.w, w.h, w.minimized, w.elevated
+                "{} | {} | {} | {}x{} | suivie : {} | réduite : {} | administrateur : {:?}\n",
+                w.process, title_told(&w.title), w.class, w.w, w.h, followed.contains(&w.id), w.minimized, w.elevated
             );
         }
         out

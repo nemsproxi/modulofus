@@ -67,6 +67,37 @@ pub fn character_name(title: &str) -> Option<String> {
     (!name.is_empty() && !login).then(|| name.to_string())
 }
 
+/// Ce qu'un titre permet de reconnaître, sans le citer : il porte le nom du personnage.
+pub fn title_told(title: &str) -> String {
+    let who = if character_name(title).is_some() { "personnage" } else { "écran de connexion" };
+    game_version(title).map_or_else(|| "sans version".into(), |v| format!("{v}, {who}"))
+}
+
+/// Texte à confier à quelqu'un d'autre : les noms donnés n'y sont plus. Un nom d'une ou deux lettres est laissé, il effacerait
+/// n'importe quoi.
+pub fn without_names(text: &str, names: &[String]) -> String {
+    let same = |a: char, b: char| a == b || a.to_lowercase().eq(b.to_lowercase());
+    let names: Vec<Vec<char>> = names.iter().map(|n| n.trim().chars().collect()).filter(|n: &Vec<char>| n.len() > 2).collect();
+    let text: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        let fits = |n: &&Vec<char>| text[at..].len() >= n.len() && text[at..].iter().zip(n.iter()).all(|(a, b)| same(*a, *b));
+        // Le plus long d'abord : « Kiwi » ne doit pas laisser « -Bleu » derrière lui.
+        match names.iter().filter(fits).map(Vec::len).max() {
+            Some(n) => {
+                out.push('…');
+                at += n;
+            }
+            None => {
+                out.push(text[at]);
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
 /// Fenêtres cochées par le joueur depuis le lancement de ModuloFus.
 #[derive(Clone, Debug, Default)]
 pub struct Choice {
@@ -230,6 +261,15 @@ mod tests {
         // Prune était choisie et ne l'est plus ; Absent n'est pas ouvert et reste retenu.
         assert_eq!(remember_choice(&old, &open, &[1, 3]), ["Absent", "Kiwi"]);
         assert_eq!(remember_choice(&old, &open, &[1, 2]), ["Absent", "Kiwi", "Prune"]);
+    }
+    #[test]
+    fn un_texte_a_confier_ne_nomme_personne() {
+        let names = ["Kiwi".to_string(), "Kiwi-Bleu".into(), "Prune".into(), "Élodie".into(), "Al".into(), " ".into()];
+        assert_eq!(without_names("lu « kiwi-bleu : Sable Fin », PRUNE, C:\\Users\\élodie\\x", &names), "lu « … : Sable Fin », …, C:\\Users\\…\\x");
+        assert_eq!(without_names("Alliage 3.8", &names), "Alliage 3.8", "trop court pour être sûr");
+        assert_eq!(title_told("Kiwi-Bleu - Iop - 3.8.4.9 - Release"), "3.8.4.9, personnage");
+        assert_eq!(title_told("Dofus 3.8.4.9"), "3.8.4.9, écran de connexion");
+        assert_eq!(title_told("Dofus"), "sans version");
     }
     #[test]
     fn seul_un_personnage_jamais_vu_est_a_demander() {

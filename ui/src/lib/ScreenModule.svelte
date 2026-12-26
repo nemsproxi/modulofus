@@ -1,7 +1,7 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
   import type { ScreenStatus } from '../workshop'
-  import { copy, toast } from './CopyName.svelte'
+  import { say, SEND, toast } from './CopyName.svelte'
   import Few from './Few.svelte'
   import { ago, kamas, plural } from './format'
   import Frame from './Frame.svelte'
@@ -17,7 +17,10 @@
     void backend.invoke<ScreenStatus>('screen_status').then((s) => (status = s))
   })
   const offers = (list: [number, number | null][]) => list.map(([lot, price]) => `${kamas(lot)} : ${price === null ? 'aucune offre' : kamas(price)}`).join(', ')
-  const text = async () => copy((await backend.invoke<string>('screen_text')) || 'rien', '. Colle-le dans la conversation avec Claude')
+  async function text() {
+    await navigator.clipboard.writeText((await backend.invoke<string>('screen_text')) || 'rien')
+    say('le texte lu', `. ${SEND}`)
+  }
 </script>
 
 <Frame title="Lecture automatique" state={app} pinned={app.settings.panels.screen.pinned}
@@ -40,7 +43,7 @@
   <details><summary>Objet pas reconnu ?</summary>
     <p class="mut">Survole-le 2 secondes, puis copie. Peut contenir des messages du chat.</p>
     <div class="buttons"><button class="btn" onclick={text}>Copier le texte lu</button></div></details>
-  {#if toast.text}<p class="toast" role="status">{toast.text.slice(0, 60)}</p>{/if}
+  {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
 <style>

@@ -16,7 +16,7 @@ beforeEach(() => {
   recent = []
   review = undefined
   invoke.mockReset()
-  invoke.mockImplementation((async (c: string) => (c === 'copy_status' ? recent : c === 'sales_review' ? review : c === 'copy_journal' ? 'copie : 1 réussie sur 2' : undefined)) as never)
+  invoke.mockImplementation((async (c: string) => (c === 'copy_status' ? recent : c === 'sales_review' ? review : c === 'diagnostic' ? 'copie : 1 réussie sur 2' : undefined)) as never)
 })
 const plain = () => document.body.textContent!.replace(/\s/g, ' ')
 function show(network = true) {
@@ -48,6 +48,7 @@ test('le journal des copies se prend derrière le « ? »', async () => {
   await user.click(screen.getByRole('button', { name: 'Aide' }))
   await user.click(screen.getByRole('button', { name: 'Copier le journal' }))
   expect(await navigator.clipboard.readText()).toBe('copie : 1 réussie sur 2')
+  expect(plain()).toContain("Envoie-le à la personne qui t'a donné ModuloFus")
 })
 test('rien de copié : il dit quoi faire', async () => {
   show()
