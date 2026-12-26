@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { onDestroy, untrack } from 'svelte'
   import { backend, type AppState } from '../api'
-  import { untrack } from 'svelte'
   import type { Change, Draft, Item, Prefs, Review, Round, Sheet, Shopping } from '../workshop'
   import CopyName, { toast } from './CopyName.svelte'
   import CostHint from './CostHint.svelte'
@@ -72,6 +72,18 @@
     const quantity = parseCount(text)
     if (quantity === null) return false
     void backend.invoke(command, { id, quantity }).then(live.bump)
+  }
+  /** Vidé à l'instant : quelques secondes pour revenir en arrière. */
+  let emptied = $state.raw<{ said: string; back: Change } | null>(null)
+  let soon: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(soon))
+  function empty(what: 'basket' | 'stock') {
+    emptied = what === 'basket'
+      ? { said: 'Liste vidée', back: { restoreBasket: Object.fromEntries(shopping!.basket.map((b) => [b.item.id, b.quantity])) } }
+      : { said: 'Stock vidé', back: { restoreStock: shopping!.stock } }
+    clearTimeout(soon)
+    soon = setTimeout(() => (emptied = null), 10_000)
+    void clear(what === 'basket' ? 'clearBasket' : 'clearStock')
   }
   const clear = (change: Change) => backend.invoke('craft_change', { change }).then(live.bump)
   /** Ce que « J'ai tout acheté » vient de changer, pour revenir en arrière. */
@@ -172,7 +184,7 @@
         {#if buying}<p class="mut">Acheté <button class="small-link" onclick={() => clear({ force: { item: item.id, way: null } })}>Le fabriquer</button></p>
         {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>{saving ? `Acheter : ${kamas(saving)} de moins` : `HDV : ${kamas(buyPrice)}`} <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}</div>
       {/each}
-      <PasteList saved={live.bump} draft={pasting} /></details>
+      <PasteList saved={live.bump} draft={pasting} /><button class="small-link" onclick={() => empty('basket')}>Vider la liste</button></details>
     {:else}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} draft={pasting} />{/if}
     {#if shopping.basket.length}
       {#if shopping.buy.length}<details name="courses" open><summary>À acheter <span class="mut">{shopping.buy.length}</span><span class="mut own-title">Possédé</span></summary>
@@ -204,10 +216,8 @@
       {/each}
       </details>
     {/if}
-    <div class="even">
-      {#if shopping.basket.length}<button class="btn" onclick={() => clear('clearBasket')}>Vider la liste</button>{/if}
-      {#if Object.keys(shopping.stock).length}<button class="btn" onclick={() => clear('clearStock')}>Vider le stock</button>{/if}
-    </div>
+    {#if emptied}<p class="end mut" role="status">{emptied.said} <button class="small-link" onclick={() => { void clear(emptied!.back); emptied = null }}>Annuler</button></p>
+    {:else if Object.keys(shopping.stock).length}<p class="end"><button class="small-link" onclick={() => empty('stock')}>Vider le stock</button></p>{/if}
   {:else if tab === 'prefs' && prefs}
     <PrefsView {prefs} saved={live.bump} />
   {/if}
@@ -216,6 +226,8 @@
 
 <style>
   .unit { width: 116px; margin: 4px 0; }
+  .end { min-height: 20px; margin: 10px 0 0; }
+  details > .small-link { display: block; margin: 2px 0 10px; }
   summary .tag { margin-left: auto; }
   .own-title { margin-left: auto; }
   details:not([open]) .own-title { display: none; }

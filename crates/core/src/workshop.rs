@@ -112,6 +112,9 @@ pub enum Change {
     Alert { item: ItemId, price: Option<u64> },
     ClearBasket,
     ClearStock,
+    /// Vidé par erreur. Ce qui est arrivé depuis reste comme il est.
+    RestoreBasket(BTreeMap<ItemId, u64>),
+    RestoreStock(BTreeMap<ItemId, u64>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -582,6 +585,8 @@ impl Workshop {
             Change::Alert { item, price } => set(&mut p.alerts, item, price.unwrap_or(0).min(MAX_PRICE)),
             Change::ClearBasket => p.basket.clear(),
             Change::ClearStock => p.stock.clear(),
+            Change::RestoreBasket(old) => give_back(&mut p.basket, old),
+            Change::RestoreStock(old) => give_back(&mut p.stock, old),
         });
     }
 
@@ -1380,6 +1385,13 @@ fn set(map: &mut BTreeMap<ItemId, u64>, item: ItemId, quantity: u64) {
     }
 }
 
+/// Remet ce qui manque, sans toucher à ce que le jeu ou le joueur a noté entre-temps.
+fn give_back(map: &mut BTreeMap<ItemId, u64>, old: BTreeMap<ItemId, u64>) {
+    for (item, quantity) in old.into_iter().filter(|(_, n)| *n > 0) {
+        map.entry(item).or_insert(quantity.min(MAX_QUANTITY));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1590,6 +1602,25 @@ mod tests {
         assert_eq!(b.w.shopping(1000).in_stock.len(), 1, "même sans objectif");
         b.w.apply(Change::ClearStock);
         assert!(b.w.shopping(1000).in_stock.is_empty());
+    }
+    #[test]
+    fn vide_par_erreur_et_remis() {
+        let (mut b, ring) = bench().ring();
+        let (scale, sand) = (b.id("Écailles d'Ouroboulos"), b.id("Sable Fin"));
+        b.w.set_basket(ring, 2);
+        b.w.set_stock(scale, 200);
+        b.w.set_stock(sand, 7);
+        let (basket, stock) = (b.w.prefs().basket.clone(), b.w.prefs().stock.clone());
+        b.w.apply(Change::ClearBasket);
+        b.w.apply(Change::ClearStock);
+        // Le jeu a redonné une quantité entre-temps : c'est la bonne.
+        b.w.set_stock(scale, 150);
+        // Comme l'interface l'envoie : les numéros d'objet y sont du texte.
+        let sent = |change: Change| serde_json::from_value(serde_json::to_value(change).unwrap()).unwrap();
+        b.w.apply(sent(Change::RestoreBasket(basket.clone())));
+        b.w.apply(sent(Change::RestoreStock(stock)));
+        assert_eq!(b.w.prefs().basket, basket);
+        assert_eq!(b.w.prefs().stock, [(scale, 150), (sand, 7)].into());
     }
     #[test]
     fn changements_separes_sans_s_ecraser() {

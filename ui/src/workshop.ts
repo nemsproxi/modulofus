@@ -38,7 +38,7 @@ export interface JobView {
   perk: { kind: 'xp' | 'saves' | 'more'; percent: number; day: string; ahead: number } | null
 }
 export type Change = { tax: number } | { oldAfter: number } | { onlyMyJobs: boolean } | { jobLevel: { job: number; level: number } }
-  | { makes: { item: number; count: number } } | { goal: Partial<JobGoal> } | { force: { item: number; way: Force | null } } | { alert: { item: number; price: number | null } } | 'clearBasket' | 'clearStock'
+  | { makes: { item: number; count: number } } | { goal: Partial<JobGoal> } | { force: { item: number; way: Force | null } } | { alert: { item: number; price: number | null } } | 'clearBasket' | 'clearStock' | { restoreBasket: Record<number, number> } | { restoreStock: Record<number, number> }
 export interface Prefs {
   followed: number[]; basket: Record<string, number>; stock: Record<string, number>; yields: Record<string, number>
   tax: number; oldAfter: number; onlyMyJobs: boolean; jobLevels: Record<string, number>; server: string; job: JobGoal
