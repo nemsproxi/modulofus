@@ -1,5 +1,6 @@
 //! Temps et mémoire des calculs sur de gros volumes : un an de prix, 2 000 ventes, 1 500 objets en stock.
 //! `cargo run --release -p modulofus-core --example mesure [mots du nom]`
+//! La dernière colonne résume le résultat : elle ne doit pas bouger quand un calcul est seulement accéléré.
 
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::crush::{Crusher, Own};
@@ -15,7 +16,8 @@ use modulofus_core::workshop::{Change, Filter, GoalChange, IdeaFilter, Workshop}
 use modulofus_core::{relist, sell, stash};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt::Write;
+use std::fmt::{Debug, Write};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::hint::black_box;
 use std::path::Path;
 use std::time::Instant;
@@ -44,7 +46,7 @@ fn memory() -> f64 {
 struct Bench(Vec<String>);
 impl Bench {
     /// Temps du milieu sur plusieurs essais.
-    fn run<T>(&self, name: &str, mut work: impl FnMut() -> T) {
+    fn run<T: Debug>(&self, name: &str, mut work: impl FnMut() -> T) {
         if !self.0.iter().all(|w| name.contains(w.as_str())) {
             return;
         }
@@ -55,7 +57,9 @@ impl Bench {
             times.push(one.elapsed());
         }
         times.sort_unstable();
-        println!("{name:<44}{:>12.3} ms", times[times.len() / 2].as_secs_f64() * 1000.0);
+        let mut hash = DefaultHasher::new();
+        format!("{:?}", work()).hash(&mut hash);
+        println!("{name:<44}{:>12.3} ms   {:08x}", times[times.len() / 2].as_secs_f64() * 1000.0, hash.finish() as u32);
     }
 }
 
@@ -104,7 +108,7 @@ fn main() {
     fill(dir, &catalog);
 
     println!("Mémoire au départ {:.1} Mo", memory());
-    bench.run("catalogue : ouvrir", Catalog::embedded);
+    bench.run("catalogue : ouvrir", || Catalog::embedded().items().count());
     bench.run("atelier : ouvrir un an de prix", || Workshop::open_at(dir, NOW).0.prefs().stock.len());
     let mut shop = Workshop::open_at(dir, NOW).0;
     println!("Mémoire avec l'atelier {:.1} Mo", memory());
@@ -124,7 +128,7 @@ fn main() {
     let near = |_: &str| true;
     let demands = Demands::read(book.all(), NOW);
 
-    bench.run("demande : lire 2 000 ventes", || Demands::read(book.all(), NOW));
+    bench.run("demande : lire 2 000 ventes", || { let d = Demands::read(book.all(), NOW); book.all().iter().map(|t| d.item(t.item)).collect::<Vec<_>>() });
     bench.run("journal des ventes : copier", || book.all().to_vec());
     bench.run("journal des ventes : bilan", || book.summary(None));
     bench.run("journal des ventes : lots en vente", || book.open_by());
