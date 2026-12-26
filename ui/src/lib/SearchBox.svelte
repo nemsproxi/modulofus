@@ -7,8 +7,7 @@
   import { tick, untrack } from 'svelte'
   import { type AppState, backend, type ModuleId } from '../api'
   import { type Action, actions, quick } from './actions'
-  import loot from '../data/butin.json'
-  import quests from '../data/quetes.json'
+  import { loot, quests } from 'virtual:noms'
   import { dungeons } from './dungeons'
   import { resources } from './harvest'
   import type { Item, Round } from '../workshop'
@@ -112,7 +111,7 @@
   const doing = (a: Action & { rank: number }): Result => ({ id: a.id, name: a.name, detail: a.detail, icon: a.icon, tone: a.group, run: act(a), verb: verbs(a), rank: a.rank })
   const line = (p: Place): Result => ({ id: `p${p.id ?? key(p)}`, name: p.name, run: go(p), icon: 'travel', tone: 'monde', verb: 'copier le trajet',
     detail: [p.kind, p.zone !== p.name && p.zone, elsewhere(p) && `à utiliser dans ${elsewhere(p)}`].filter(Boolean).join(', ') })
-  const drops = new Map((loot.items as [number, string][]).map(([id, name]) => [id, name]))
+  const drops = new Map(loot)
   const grown = new Map(resources.map((r) => [r.id, r]))
   let results = $derived.by<Result[]>(() => {
     const words = fold(query).split(' ').filter(Boolean)
@@ -137,10 +136,10 @@
       ...places.map(line),
       ...dungeons.filter((d) => has([d.name, ...d.bosses.map((b) => b.name)].join(' '))).slice(0, EACH)
         .map((d): Result => ({ id: `d${d.name}`, name: d.name, detail: `Donjon, niv. ${d.level}`, run: goTo('dungeons', d.name), verb: 'ouvrir', icon: 'dungeons', tone: 'aventure', item: d.keys[0]?.[0] })),
-      ...(quests.quests as unknown as [number, string, number][]).filter((q) => has(q[1])).slice(0, EACH)
+      ...quests.filter((q) => has(q[1])).slice(0, EACH)
         .map((q): Result => ({ id: `q${q[0]}`, name: q[1], detail: `Quête, niv. ${q[2]}`, run: goTo('quests', String(q[0])), verb: 'ouvrir', icon: 'quests', tone: 'monde' })),
       // Objets qui ne se vendent pas : seulement où les trouver.
-      ...(loot.items as [number, string][]).filter((i) => !known.has(i[0]) && !grown.has(i[0]) && has(i[1])).slice(0, items.length ? 2 : EACH)
+      ...loot.filter((i) => !known.has(i[0]) && !grown.has(i[0]) && has(i[1])).slice(0, items.length ? 2 : EACH)
         .map((i): Result => ({ id: `l${i[0]}`, name: i[1], detail: "Butin : où l'obtenir", run: goTo('loot', String(i[0])), verb: 'ouvrir', icon: 'loot', tone: 'monde', item: i[0] })),
     ].sort((a, b) => far(a) - far(b))
   })

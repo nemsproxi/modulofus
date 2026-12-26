@@ -9,7 +9,7 @@
   import Line from './Line.svelte'
   import { itemPage, monsterPage, openSite } from './links'
   import { onTarget } from './live.svelte'
-  import { fold } from './world'
+  import { fold } from './place'
 
   let { state: app }: { state: AppState } = $props()
   type Row = [number, string, [number, number, number, number][], number[]]

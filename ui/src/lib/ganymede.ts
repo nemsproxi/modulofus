@@ -1,6 +1,6 @@
 import { backend } from '../api'
 import { say } from './CopyName.svelte'
-import { command, spot } from './world'
+import { command, spot } from './place'
 
 export interface Step { profile: string; guide: string; step: number; steps: number; spots: { x: number; y: number }[] }
 type Spot = Step['spots'][number]

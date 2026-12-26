@@ -10,7 +10,7 @@
   import { circuit, type Field, fields, fieldWorth, jobs, length, resources } from './harvest'
   import { changes, onTarget } from './live.svelte'
   import { clock, hourly, note, pace } from './pace'
-  import { command, elsewhere, spot } from './world'
+  import { command, elsewhere, spot } from './place'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()

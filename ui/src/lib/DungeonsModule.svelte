@@ -13,7 +13,7 @@
   import { changes, onTarget } from './live.svelte'
   import { clock, forget, hourly, note, pace } from './pace'
   import { lastSeen, remember } from './seen'
-  import { command, elsewhere, fold, spot } from './world'
+  import { command, elsewhere, fold, spot } from './place'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()

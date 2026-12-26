@@ -8,7 +8,7 @@
   import { guide, openSite, questPage, searchGuide } from './links'
   import { onTarget } from './live.svelte'
   import { lastSeen, remember } from './seen'
-  import { command, elsewhere, fold, spot } from './world'
+  import { command, elsewhere, fold, spot } from './place'
 
   let { state: app }: { state: AppState } = $props()
   type Goal = [string, number?, number?, string?]
