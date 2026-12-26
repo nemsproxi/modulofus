@@ -34,6 +34,8 @@ export interface JobView {
   goal: JobGoal; steps: { item: Item; count: number; from: number; to: number }[]
   reached: number; cost: number; resale: number; resaleEstimated: boolean; suspicious: boolean; old: boolean; estimated: boolean; incomplete: number
   toCheck: { item: Item; recipes: number }[]
+  /** Bonus de l'Almanax du jour, ou le prochain : XP comptée dans le plan, ingrédients économisés, objets en plus. */
+  perk: { kind: 'xp' | 'saves' | 'more'; percent: number; day: string; ahead: number } | null
 }
 export type Change = { tax: number } | { oldAfter: number } | { onlyMyJobs: boolean } | { jobLevel: { job: number; level: number } }
   | { makes: { item: number; count: number } } | { goal: Partial<JobGoal> } | { force: { item: number; way: Force | null } } | { alert: { item: number; price: number | null } } | 'clearBasket' | 'clearStock'

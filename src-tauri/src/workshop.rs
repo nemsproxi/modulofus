@@ -103,12 +103,12 @@ pub async fn craft_set_stock(handle: AppHandle, shop: Shared<'_>, id: ItemId, qu
     shop.change(&handle, |w| w.set_stock(id, quantity))
 }
 #[tauri::command]
-pub async fn job_plan(shop: Shared<'_>) -> Reply<JobView> {
-    Ok(shop.lock().job(now()))
+pub async fn job_plan(shop: Shared<'_>, today: String) -> Reply<JobView> {
+    Ok(shop.lock().job(&today, now()))
 }
 #[tauri::command]
-pub async fn job_to_basket(handle: AppHandle, shop: Shared<'_>) -> Reply {
-    shop.change(&handle, |w| w.job_to_basket(now()))
+pub async fn job_to_basket(handle: AppHandle, shop: Shared<'_>, today: String) -> Reply {
+    shop.change(&handle, |w| w.job_to_basket(&today, now()))
 }
 #[tauri::command]
 pub async fn craft_all(shop: Shared<'_>, filter: Filter) -> Reply<AllCrafts> {

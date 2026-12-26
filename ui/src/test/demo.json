@@ -453,6 +453,7 @@
       2469
     ],
     "forced": {},
+    "goals": {},
     "job": {
       "bonus": 0,
       "cap": 30,
@@ -2302,6 +2303,12 @@
     },
     "incomplete": 361,
     "old": true,
+    "perk": {
+      "ahead": 2,
+      "day": "2027-05-21",
+      "kind": "xp",
+      "percent": 50
+    },
     "reached": 84,
     "resale": 203350,
     "resaleEstimated": false,

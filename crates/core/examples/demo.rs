@@ -135,7 +135,7 @@ fn main() {
         "craft_ranking": w.ranking(now),
         "craft_shopping": w.shopping(now),
         "round": { "kind": "buy", "who": null, "legs": Buying::start(&w, now).legs(&w, now) },
-        "job_plan": w.job(now),
+        "job_plan": w.job("2027-05-19", now),
         "craft_jobs": w.jobs(),
         "craft_costs": w.costs(&[(scale, 4), (gelano, 1), (sub, 2), (ring, 1), (scale, 9), (scale, 1), (scale, 2)], now),
         "desk_get": {

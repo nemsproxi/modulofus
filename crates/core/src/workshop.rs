@@ -1,5 +1,6 @@
 //! Atelier : réunit catalogue, prix et préférences, et prépare ce que l'interface affiche.
 
+use crate::almanax::{self, Perk};
 use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
 use crate::crush::Coef;
 use crate::demand::{Demand, Demands};
@@ -64,6 +65,8 @@ pub struct Prefs {
     pub job_levels: BTreeMap<JobId, u16>,
     pub server: String,
     pub job: JobGoal,
+    /// Niveaux de départ et visé des métiers déjà regardés.
+    pub goals: BTreeMap<JobId, (u16, u16)>,
     /// Serveur de jeu du marché suivi.
     pub world: World,
 }
@@ -83,6 +86,7 @@ impl Default for Prefs {
             job_levels: BTreeMap::new(),
             server: String::new(),
             job: JobGoal::default(),
+            goals: BTreeMap::new(),
             world: 0,
         }
     }
@@ -293,6 +297,8 @@ pub struct JobView {
     /// Recettes utilisables écartées faute de prix.
     pub incomplete: usize,
     pub to_check: Vec<ToCheck>,
+    /// Bonus de l'Almanax. Son XP est comptée s'il est du jour.
+    pub perk: Option<Perk>,
 }
 
 /// Quelles recettes classer.
@@ -532,9 +538,18 @@ impl Workshop {
                 p.yields.insert(item, count.min(MAX_QUANTITY));
             }
             Change::Goal(g) => {
-                p.job.job = g.job.unwrap_or(p.job.job);
+                // Chaque métier garde ses niveaux : changer de métier ne demande rien à retaper.
+                if let Some(job) = g.job.filter(|job| *job != p.job.job) {
+                    p.goals.insert(p.job.job, (p.job.from, p.job.to));
+                    let level = || p.job_levels.get(&job).copied().unwrap_or(1).max(1);
+                    (p.job.from, p.job.to) = p.goals.get(&job).copied().unwrap_or_else(|| (level(), next_goal(level())));
+                    p.job.job = job;
+                }
                 p.job.from = g.from.unwrap_or(p.job.from).clamp(1, MAX_LEVEL);
                 p.job.to = g.to.unwrap_or(p.job.to).clamp(1, MAX_LEVEL);
+                if g.from.is_some() && g.to.is_none() && p.job.to <= p.job.from {
+                    p.job.to = next_goal(p.job.from);
+                }
                 p.job.resale = g.resale.unwrap_or(p.job.resale);
                 p.job.cap = g.cap.unwrap_or(p.job.cap).clamp(1, MAX_CAP);
                 p.job.bonus = g.bonus.unwrap_or(p.job.bonus).min(500);
@@ -1174,7 +1189,8 @@ impl Workshop {
         }
     }
 
-    pub fn job(&self, now: i64) -> JobView {
+    /// `today` : jour de l'Almanax. Vide : inconnu.
+    pub fn job(&self, today: &str, now: i64) -> JobView {
         let goal = JobGoal {
             from: self.prefs.job.from.clamp(1, MAX_LEVEL),
             to: self.prefs.job.to.clamp(1, MAX_LEVEL),
@@ -1209,7 +1225,9 @@ impl Workshop {
             let net = (cost.total / BATCH) as i64 - resale as i64;
             candidates.push(Candidate { item: recipe.item, level: recipe.level, xp_ratio: recipe.xp_ratio, net });
         }
-        let plan = level_up(goal.from, goal.to, &candidates, goal.cap.max(1), goal.bonus);
+        let perk = self.catalog.jobs.get(&goal.job).and_then(|name| almanax::perk(name, today));
+        let gift = perk.as_ref().filter(|p| p.ahead == 0 && p.kind == almanax::Kind::Xp).map_or(0, |p| p.percent);
+        let plan = level_up(goal.from, goal.to, &candidates, goal.cap.max(1), goal.bonus + gift);
         let made: Vec<(ItemId, u64)> = plan
             .steps
             .iter()
@@ -1243,6 +1261,7 @@ impl Workshop {
             estimated: total.estimated,
             incomplete,
             to_check,
+            perk,
             goal,
         }
     }
@@ -1250,8 +1269,8 @@ impl Workshop {
 
 impl Workshop {
     /// Ajoute le plan de métier du moment à la liste de courses.
-    pub fn job_to_basket(&mut self, now: i64) {
-        for step in self.job(now).steps {
+    pub fn job_to_basket(&mut self, today: &str, now: i64) {
+        for step in self.job(today, now).steps {
             let quantity = step.count * self.makes(step.item.id) + self.prefs.basket.get(&step.item.id).copied().unwrap_or(0);
             self.set_basket(step.item.id, quantity);
         }
@@ -1275,6 +1294,11 @@ fn readings(line: &str) -> Vec<(&str, u64)> {
         out.push((end[..end.len() - digits].trim_end().trim_end_matches(['x', 'X', '×', '(', ':']).trim_end(), n));
     }
     out
+}
+
+/// Palier suivant : 20, 40, 60…
+fn next_goal(level: u16) -> u16 {
+    ((level / 20 + 1) * 20).min(MAX_LEVEL)
 }
 
 fn set(map: &mut BTreeMap<ItemId, u64>, item: ItemId, quantity: u64) {
@@ -1440,8 +1464,8 @@ mod tests {
     fn changements_separes_sans_s_ecraser() {
         let mut b = bench();
         b.w.apply(Change::Tax(150));
-        b.w.apply(Change::Goal(GoalChange { to: Some(120), ..Default::default() }));
         b.w.apply(Change::Goal(GoalChange { from: Some(500), cap: Some(1_000_000), ..Default::default() }));
+        b.w.apply(Change::Goal(GoalChange { to: Some(120), ..Default::default() }));
         b.w.apply(Change::JobLevel { job: 16, level: 999 });
         b.w.apply(Change::Tax(99_999));
         let p = b.w.prefs();
@@ -1720,15 +1744,50 @@ mod tests {
         let (mut b, ring) = bench().ring();
         goal(&mut b);
         b.w.set_price(ring, 1, Some(41_500), 1000 - 30 * 3600).unwrap();
-        assert!(b.w.job(1000).old, "prix de vente trop vieux");
+        assert!(b.w.job("", 1000).old, "prix de vente trop vieux");
         b.w.set_price(ring, 1, Some(900_000), 1000).unwrap();
-        let j = b.w.job(1000);
+        let j = b.w.job("", 1000);
         assert!(j.suspicious && !j.old);
         let (mut b, ring) = bench().ring();
         goal(&mut b);
         b.w.set_price(ring, AVERAGE, Some(41_500), 1000).unwrap();
-        assert!(b.w.job(1000).resale_estimated);
-        assert_eq!(b.w.job(1000).steps.len(), 1);
+        assert!(b.w.job("", 1000).resale_estimated);
+        assert_eq!(b.w.job("", 1000).steps.len(), 1);
+    }
+    #[test]
+    fn chaque_metier_garde_ses_niveaux() {
+        let mut b = bench();
+        let goal = |b: &mut Bench, change: GoalChange| {
+            b.w.apply(Change::Goal(change));
+            let job = &b.w.prefs().job;
+            (job.job, job.from, job.to)
+        };
+        assert_eq!(goal(&mut b, GoalChange { from: Some(80), ..Default::default() }), (16, 80, 100), "le palier suivant, sans rien taper de plus");
+        assert_eq!(goal(&mut b, GoalChange { to: Some(84), ..Default::default() }), (16, 80, 84));
+        b.w.apply(Change::JobLevel { job: 26, level: 47 });
+        assert_eq!(goal(&mut b, GoalChange { job: Some(26), ..Default::default() }), (26, 47, 60), "le niveau déjà dit dans Calcul");
+        assert_eq!(goal(&mut b, GoalChange { job: Some(24), ..Default::default() }), (24, 1, 20));
+        assert_eq!(goal(&mut b, GoalChange { job: Some(16), ..Default::default() }), (16, 80, 84), "retrouvé");
+        assert_eq!(goal(&mut b, GoalChange { from: Some(200), ..Default::default() }), (16, 200, 200));
+    }
+    #[test]
+    fn le_bonus_de_l_almanax_se_compte_tout_seul() {
+        let (mut b, _) = bench().ring();
+        b.set("Anneau Ouroboulos", 41_500);
+        b.w.apply(Change::Goal(GoalChange { from: Some(80), to: Some(90), ..Default::default() }));
+        let count = |b: &Bench, day: &str| b.w.job(day, 1000).steps.iter().map(|s| s.count).sum::<u64>();
+        let plain = count(&b, "");
+        assert_eq!(count(&b, "2027-05-20"), plain, "demain seulement");
+        assert_eq!(b.w.job("2027-05-20", 1000).perk.map(|p| (p.percent, p.ahead)), Some((50, 1)));
+        let gift = count(&b, "2027-05-21");
+        assert!(gift < plain, "{gift} et {plain}");
+        b.w.apply(Change::Goal(GoalChange { bonus: Some(50), ..Default::default() }));
+        assert_eq!(count(&b, ""), gift, "comme 50 % tapés à la main");
+        assert!(count(&b, "2027-05-21") < gift, "un événement s'y ajoute");
+        assert_eq!(count(&b, "2027-03-01"), gift, "des ingrédients économisés ne donnent pas d'XP");
+        b.w.apply(Change::ClearBasket);
+        b.w.job_to_basket("2027-05-21", 1000);
+        assert_eq!(b.w.prefs().basket.values().sum::<u64>(), count(&b, "2027-05-21"), "les courses suivent le plan montré");
     }
     #[test]
     fn plan_de_metier_vers_les_courses() {
@@ -1736,18 +1795,18 @@ mod tests {
         b.set("Anneau Ouroboulos", 41_500);
         b.w.apply(Change::Makes { item: ring, count: 2 });
         b.w.apply(Change::Goal(GoalChange { from: Some(80), to: Some(82), ..Default::default() }));
-        let count = b.w.job(1000).steps[0].count;
+        let count = b.w.job("", 1000).steps[0].count;
         b.w.set_basket(ring, 1);
-        b.w.job_to_basket(1000);
+        b.w.job_to_basket("", 1000);
         assert_eq!(b.w.prefs().basket[&ring], 1 + 2 * count);
     }
     #[test]
     fn une_recette_du_niveau_vise_ne_sert_a_rien() {
         let (mut b, _) = bench().ring();
         b.w.apply(Change::Goal(GoalChange { from: Some(79), to: Some(80), resale: Some(false), ..Default::default() }));
-        let at_79 = b.w.job(1000).incomplete;
+        let at_79 = b.w.job("", 1000).incomplete;
         b.w.apply(Change::Goal(GoalChange { to: Some(81), ..Default::default() }));
-        assert!(b.w.job(1000).incomplete > at_79);
+        assert!(b.w.job("", 1000).incomplete > at_79);
         assert!(b.w.jobs().iter().all(|(_, name)| name != "Base"));
     }
     #[test]
@@ -1755,19 +1814,19 @@ mod tests {
         let (mut b, ring) = bench().ring();
         b.set("Anneau Ouroboulos", 41_500);
         b.w.apply(Change::Goal(GoalChange { from: Some(80), to: Some(81), ..Default::default() }));
-        let j = b.w.job(1000);
+        let j = b.w.job("", 1000);
         assert_eq!((j.steps.len(), j.steps[0].item.id, j.steps[0].count), (1, ring, 1));
         assert_eq!((j.cost, j.resale, j.reached), (29_900, 40_670, 81));
         assert!(j.incomplete > 0 && !j.to_check.is_empty());
         assert!(j.to_check.windows(2).all(|w| w[0].recipes >= w[1].recipes));
         b.w.apply(Change::Goal(GoalChange { resale: Some(false), ..Default::default() }));
-        assert_eq!(b.w.job(1000).resale, 0);
+        assert_eq!(b.w.job("", 1000).resale, 0);
         // Sans prix de vente connu, la recette est écartée si on compte sur la revente.
         let (mut c, _) = bench().ring();
         c.w.apply(Change::Goal(GoalChange { from: Some(80), to: Some(81), ..Default::default() }));
-        assert!(c.w.job(1000).steps.is_empty());
+        assert!(c.w.job("", 1000).steps.is_empty());
         c.w.apply(Change::Goal(GoalChange { resale: Some(false), ..Default::default() }));
-        assert_eq!(c.w.job(1000).steps.len(), 1);
+        assert_eq!(c.w.job("", 1000).steps.len(), 1);
     }
     #[test]
     fn les_calculs_suivent_le_marche_regarde() {

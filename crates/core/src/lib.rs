@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod prices;
 pub mod cost;
 pub mod jobs;
+pub mod almanax;
 pub mod stock;
 pub mod trades;
 pub mod vault;

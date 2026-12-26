@@ -274,6 +274,23 @@ test('plan de métier', async () => {
   await user.selectOptions(screen.getByLabelText('Métier'), 'Alchimiste')
   expect(invoke).toHaveBeenCalledWith('craft_change', { change: { goal: { job: 26 } } })
 })
+test('le bonus de l’Almanax se dit tout seul', async () => {
+  const cases: [object | null, string][] = [
+    [{ kind: 'xp', percent: 50, day: '2027-02-02', ahead: 0 }, "Aujourd'hui : +50 % d'XP"],
+    [{ kind: 'saves', percent: 15, day: '2027-02-02', ahead: 1 }, "Demain : 15 % d'ingrédients économisés"],
+    [{ kind: 'more', percent: 25, day: '2027-02-02', ahead: 5 }, "Mardi 2 février : +25 % d'objets"],
+  ]
+  for (const [perk, text] of cases) {
+    replies.job_plan = { ...demo.job_plan, perk }
+    render(JobsModule, { state: sample() })
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    cleanup()
+  }
+  replies.job_plan = { ...demo.job_plan, perk: null }
+  render(JobsModule, { state: sample() })
+  await screen.findByTestId('job-total')
+  expect(screen.queryByTitle('Almanax')).toBeNull()
+})
 test('objectif hors d’atteinte : le plan le dit', async () => {
   replies.job_plan = { ...demo.job_plan, reached: 82, goal: { ...demo.job_plan.goal, to: 100 } }
   render(JobsModule, { state: sample() })
@@ -289,7 +306,7 @@ test('la revente estimée ou douteuse se voit dans le bilan', async () => {
 test('ajouter aux courses, puis changer d’objectif', async () => {
   render(JobsModule, { state: sample() })
   await user.click(await screen.findByRole('button', { name: 'Ajouter aux courses' }))
-  expect(invoke).toHaveBeenCalledWith('job_to_basket')
+  expect(invoke).toHaveBeenCalledWith('job_to_basket', { today: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
   expect(screen.getByRole('button', { name: 'Ajouté aux courses' })).toBeDisabled()
   replies.job_plan = { ...demo.job_plan, steps: [{ ...demo.job_plan.steps[0], count: 9 }] }
   await user.selectOptions(screen.getByLabelText('Métier'), 'Alchimiste')

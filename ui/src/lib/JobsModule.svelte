@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { backend, type AppState } from '../api'
+  import { almanaxDay } from './almanax'
   import type { Item, JobGoal, JobView, Prefs } from '../workshop'
   import CopyName, { toast } from './CopyName.svelte'
   import Field from './Field.svelte'
@@ -28,9 +29,14 @@
   onMount(() => { void backend.invoke<[number, string][]>('craft_jobs').then((j) => (jobs = j ?? [])) })
   $effect(() => {
     const turn = live.count
-    void backend.invoke<JobView>('job_plan').then((v) => { if (turn === live.count) view = v })
+    void backend.invoke<JobView>('job_plan', { today: almanaxDay(new Date()) }).then((v) => { if (turn === live.count) view = v })
     void backend.invoke<Prefs>('craft_prefs').then((p) => (oldAfter = p?.oldAfter ?? 24))
   })
+  /** Attendre un bonus proche peut valoir le coup. */
+  function gift({ kind, percent, day, ahead }: NonNullable<JobView['perk']>): string {
+    const when = ahead === 0 ? "Aujourd'hui" : ahead === 1 ? 'Demain' : new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+    return `${when.charAt(0).toUpperCase()}${when.slice(1)} : ${{ xp: `+${percent} % d'XP`, saves: `${percent} % d'ingrédients économisés`, more: `+${percent} % d'objets` }[kind]}`
+  }
   const change = (goal: Partial<JobGoal>) => void backend.invoke('craft_change', { change: { goal } }).then(live.bump)
   function number(text: string, max: number, apply: (n: number) => Partial<JobGoal>, min = 1) {
     const n = parseCount(text, min, max)
@@ -48,13 +54,13 @@
     await backend.invoke('open_on', { id: 'craft', target: 'review' })
   }
   async function shop() {
-    await backend.invoke('job_to_basket')
+    await backend.invoke('job_to_basket', { today: almanaxDay(new Date()) })
     added = plan
   }
 </script>
 
 <Frame title="Métiers" state={app} pinned={app.settings.panels.jobs.pinned}
-  help="L'XP vient de l'ancienne formule du jeu, sans les sous-crafts. Compare-la à un vrai craft avant d'acheter beaucoup.">
+  help="Chaque métier garde ses niveaux. L'XP de l'Almanax du jour est déjà comptée, celle d'un événement s'ajoute dans Réglages. L'XP vient de l'ancienne formule du jeu, sans les sous-crafts. Compare-la à un vrai craft avant d'acheter beaucoup.">
   {#if view}
     {let goal = $derived(view.goal)}
     <div class="fields goal">
@@ -65,6 +71,7 @@
       <label>Au<Field label="Niveau visé" value={String(goal.to)} commit={(t) => number(t, 200, (to) => ({ to }))} /></label>
     </div>
 
+    {#if view.perk}<p class={['perk', { now: !view.perk.ahead }]} title="Almanax"><Icon name="almanax" />{gift(view.perk)}</p>{/if}
     {#if goal.to <= goal.from}<p class="empty"><b>Vise un niveau plus haut</b></p>
     {:else}
       {#if view.steps.length}
@@ -108,7 +115,7 @@
       <div class="row"><span class="grow">Compter la revente</span><Switch label="Compter la revente" on={goal.resale} change={(resale) => change({ resale })} /></div>
       <div class="row"><span class="grow">Exemplaires maximum</span>
         <Field label="Exemplaires par objet" value={String(goal.cap)} commit={(t) => number(t, 999, (cap) => ({ cap }))} /></div>
-      <div class="row"><span class="grow">Bonus d'XP (%)</span>
+      <div class="row"><span class="grow">XP d'un événement (%)</span>
         <Field label="Bonus d'XP (%)" value={String(goal.bonus)} commit={(t) => number(t, 500, (bonus) => ({ bonus }), 0)} /></div>
       <div class="row"><span class="grow">Prix d'un pack métier</span>
         <span class="wide"><Field label="Prix d'un pack métier" small={false} mode="decimal" placeholder="aucun" value={goal.pack ? kamas(goal.pack) : ''} commit={pack} /></span></div>
@@ -121,6 +128,8 @@
   .goal { grid-template-columns: 1fr 68px 58px; }
   span.wide { width: 104px; flex: none; }
   .wide :global(input) { width: 100%; }
+  .perk { display: flex; align-items: center; gap: 8px; margin: 8px 0; color: var(--mut); }
+  .perk.now { color: var(--ac); }
   .pack { margin: 6px 0; }
   .pack b { font-weight: 600; }
 </style>
