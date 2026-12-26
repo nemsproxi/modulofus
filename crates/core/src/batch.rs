@@ -2,7 +2,7 @@
 //! récents que le joueur a vus lui-même : un prix moyen, ancien ou venu d'un autre joueur ne fait dépenser personne.
 
 use crate::catalog::{ItemId, Recipe};
-use crate::cost::Cost;
+use crate::cost::{Cost, Force};
 use crate::demand::{Demand, Demands, Verdict};
 use crate::todo::LEAST;
 use crate::trades::{State, Trade};
@@ -84,7 +84,7 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         let (profit, lot, quantity, demand) = ways.max_by_key(|(profit, lot, ..)| (if sold > 0 { *profit } else { 0 }, Reverse(*lot)))?;
         Some(Pick { item: view, quantity, lot, profit, demand })
     };
-    let wanted = |r: &&Recipe| calc.can_craft(r) && !prefs.basket.contains_key(&r.item);
+    let wanted = |r: &&Recipe| calc.can_craft(r) && !prefs.basket.contains_key(&r.item) && prefs.forced.get(&r.item) != Some(&Force::Buy);
     let mut list: Vec<Pick> = shop.catalog.recipes().filter(wanted).filter_map(pick).collect();
     list.sort_by(|a, b| (Demand::rank(a.demand.as_ref()), Reverse(a.profit), &a.item.name).cmp(&(Demand::rank(b.demand.as_ref()), Reverse(b.profit), &b.item.name)));
     // Les courses déjà prévues prennent leur part du stock.
@@ -114,6 +114,7 @@ mod tests {
     use crate::prices::Offer;
     use crate::trades::Trades;
     use crate::wire::{Listing, SALE_LASTS};
+    use crate::workshop::Change;
     use std::collections::HashMap;
 
     const NOW: i64 = 10_000_000;
@@ -239,5 +240,8 @@ mod tests {
         assert!(b.get(None).outlay < outlay, "ce que tu as déjà ne s'achète pas");
         b.shop.set_basket(b.ring, 1);
         assert!(b.get(None).picks.is_empty(), "déjà dans les courses");
+        b.shop.set_basket(b.ring, 0);
+        b.shop.apply(Change::Force { item: b.ring, way: Some(Force::Buy) });
+        assert!(b.get(None).picks.is_empty(), "la liste l'achèterait tout fait");
     }
 }
