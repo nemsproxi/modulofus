@@ -58,7 +58,7 @@
           <Line icon={p.item.icon} name={p.item.name} count={`×${kamas(p.quantity)}`} value={signed(p.profit)} good line={[pace(p.demand) || (!p.job && 'Pour essayer'), p.job && `${p.job[0]} niv. ${p.job[1]}`].filter(Boolean).join(', ')} run={() => show(String(p.item.id))} />
         {/snippet}
       </Few>
-      <p class="sum"><b>À acheter</b><b class="num">{kamas(batch.outlay)}</b></p>
+      <p class="sum"><b>Dépense</b><b class="num">{kamas(batch.outlay)}</b></p>
       <!-- Rien à acheter : la liste montre tout de suite quoi fabriquer. -->
       <button class="btn main" onclick={shop}>{#if batch.outlay}<Icon name="play" />Faire les courses{:else}<Icon name="craft" />Fabriquer{/if}</button>
     </section>

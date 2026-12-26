@@ -80,7 +80,7 @@ test('tous les crafts, filtrés par métier et niveau', async () => {
 })
 test('prix à revoir', async () => {
   show(CraftModule)
-  await user.click(screen.getByRole('tab', { name: 'À revoir' }))
+  await user.click(screen.getByRole('tab', { name: 'Prix' }))
   const first = demo.craft_review[0].item.name
   expect(await screen.findByRole('button', { name: `Copier ${first}` })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: `Prix de ${first}` }))

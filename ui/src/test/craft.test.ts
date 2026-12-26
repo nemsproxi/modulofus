@@ -207,7 +207,7 @@ test('suivre et ajouter aux courses', async () => {
   await openRing()
   await user.click(screen.getByRole('button', { name: 'Suivre' }))
   expect(invoke).toHaveBeenCalledWith('craft_follow', { id: ring, on: false })
-  const field = screen.getByLabelText('À crafter')
+  const field = screen.getByLabelText('Aux courses')
   await user.clear(field)
   await user.type(field, '7{Enter}')
   expect(invoke).toHaveBeenCalledWith('craft_set_basket', { id: ring, quantity: 7 })
@@ -240,7 +240,7 @@ test('courses : achats, lots, stock et sous-crafts', async () => {
   expect(plain(await screen.findByTestId('shopping-total'))).toMatch(/\d kamas/)
   // Ce qui s'achète est sous les yeux, le reste se résume sur sa ligne.
   const parts = [...document.querySelectorAll('details')].map((d) => [plain(d.querySelector('summary')!).trim(), d.open])
-  expect(parts).toEqual([['Objectif Anneau Ouroboulos ×2', false], ['À acheter 6Possédé', true], ['À rassembler Kiwi-Bleu, Prune', false], ['À fabriquer 2', false]])
+  expect(parts).toEqual([['Objectif Anneau Ouroboulos ×2', false], ['Manquants 6Possédé', true], ['À rassembler Kiwi-Bleu, Prune', false], ['À fabriquer 2', false]])
   const text = plain(document.body)
   expect(text).toContain("17 × Écailles d'Ouroboulos")
   expect(text).toMatch(/À fabriquer.*4 × Substrat de Fascine.*2 × Anneau Ouroboulos/)

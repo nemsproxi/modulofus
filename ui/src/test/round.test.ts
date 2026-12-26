@@ -100,7 +100,7 @@ test('sans rien pour voir les achats, il le dit', async () => {
 })
 test('prix à revoir : lancés d’un clic, sans quantité ni total, à leur place', async () => {
   render(CraftModule, { state: sample() })
-  await user.click(screen.getByRole('tab', { name: 'À revoir' }))
+  await user.click(screen.getByRole('tab', { name: 'Prix' }))
   await user.click(await screen.findByRole('button', { name: 'Revoir les prix' }))
   const now = await screen.findByTestId('round')
   expect(plain(now)).toMatch(/^\s*Fer ?Avant : 505\s*$/)

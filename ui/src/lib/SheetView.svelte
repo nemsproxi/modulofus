@@ -107,8 +107,8 @@
   {/each}
 
   {#if s.craftable}
-    <div class="row"><span class="grow">À crafter</span>
-      <Field label="À crafter" value={s.inBasket ? String(s.inBasket) : ''} commit={(t) => count(t, 0, (quantity) => backend.invoke('craft_set_basket', { id, quantity }))} /></div>
+    <div class="row"><span class="grow">Aux courses</span>
+      <Field label="Aux courses" value={s.inBasket ? String(s.inBasket) : ''} commit={(t) => count(t, 0, (quantity) => backend.invoke('craft_set_basket', { id, quantity }))} /></div>
   {/if}
   {let lowest = $derived(s.offers.find((o) => o.lot === 1)?.price ?? 0)}
   {#if lowest > 1}<button class="btn wide" onclick={() => copy(String(lowest - 1))}><Icon name="copy" />Copier 1 kama de moins<b class="num" aria-hidden="true">{kamas(lowest - 1)}</b></button>{/if}

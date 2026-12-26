@@ -46,7 +46,9 @@ test('les mots courants mènent à la bonne action', () => {
   const first = (text: string) => actions(text, sample(), null)[0]?.name
   expect(first('courses')).toBe('Faire les courses')
   expect(first('vendre')).toBe('Faire les ventes')
-  expect(first('ventes')).toBe('Faire les ventes')
+  expect(first('ventes'), 'la fenêtre de ce nom, comme dans la barre').toBe('Ventes')
+  expect(first('faire les ventes')).toBe('Faire les ventes')
+  expect(first('absence')).toBe('Ventes')
   expect(first('revoir')).toBe('Revoir les prix')
   expect(first('prune')).toBe('Prune')
   expect(first('donjons')).toBe('Donjons')
@@ -140,7 +142,7 @@ test('un objet : prix, stock et bénéfice du craft sur sa ligne', async () => {
 })
 test('rien de tapé : les actions courantes d’un clic, et le minuteur s’écrit tout seul', async () => {
   show()
-  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Courses', 'Ventes', 'Prix', 'Minuteur', 'Kiwi-Bleu', 'Prune'])
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Courses', 'Vendre', 'Prix', 'Minuteur', 'Kiwi-Bleu', 'Prune'])
   await user.click(screen.getByRole('button', { name: 'Lancer un minuteur' }))
   expect(screen.getByRole('searchbox')).toHaveValue('minuteur ')
   expect(screen.getAllByRole('option')).toHaveLength(3)

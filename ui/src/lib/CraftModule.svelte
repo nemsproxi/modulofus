@@ -25,12 +25,12 @@
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
-  const tabs = { sheet: 'Fiche', ranking: 'Classement', shopping: 'Courses', review: 'À revoir', prefs: 'Calcul' }
+  const tabs = { sheet: 'Fiche', ranking: 'Classement', shopping: 'Courses', review: 'Prix', prefs: 'Calcul' }
   let tab = $state<keyof typeof tabs>('sheet')
   const help = {
     sheet: "Clique sur un prix pour le corriger ou voir son détail, sur un nom pour le copier. ≈ : prix moyen, faute d'offre vue. L'étoile suit l'objet.",
     ranking: "Bénéfice après taxe. « Suivis » : les objets marqués d'une étoile. ≈ : d'après un prix moyen.",
-    shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste dans Objectif. Les prix tiennent compte des lots. À rassembler : ce que tes personnages ont déjà, et chez qui. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant.",
+    shopping: "Ajoute des objets depuis leur fiche, avec « Aux courses », ou colle une liste dans Objectif. Les prix tiennent compte des lots. À rassembler : ce que tes personnages ont déjà, et chez qui. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant. Un objet fabriqué quitte la liste à ta prochaine ouverture de l'HDV.",
     review: "Les prix dont dépendent tes objets suivis, tes courses, les meilleurs crafts du moment et ton stock. Revoir les prix : le nom est copié, colle-le dans l'HDV et ouvre l'objet. Son prix se lit tout seul et le nom suivant est copié. ≈ : seul le prix moyen est connu.",
     prefs: "« Mes métiers » n'utilise que les sous-crafts que tu peux faire.",
   }
@@ -117,7 +117,7 @@
 <Frame title="Prix & craft" state={app} pinned={app.settings.panels.craft.pinned} help={help[tab]}>
   <div role="tablist" class="tabs">
     {#each Object.entries(tabs) as [id, name] (id)}
-      <button role="tab" aria-selected={tab === id} onclick={() => (tab = id as keyof typeof tabs)}>{name}</button>
+      <button role="tab" title={id === 'review' ? 'Prix à revoir' : undefined} aria-selected={tab === id} onclick={() => (tab = id as keyof typeof tabs)}>{name}</button>
     {/each}
   </div>
 
@@ -192,7 +192,7 @@
       <PasteList saved={live.bump} draft={pasting} /><button class="small-link" onclick={() => empty('basket')}>Vider la liste</button></details>
     {:else}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} draft={pasting} />{/if}
     {#if shopping.basket.length}
-      {#if shopping.buy.length}<details name="courses" open><summary>À acheter <span class="mut">{shopping.buy.length}</span><span class="mut own-title">Possédé</span></summary>
+      {#if shopping.buy.length}<details name="courses" open><summary>Manquants <span class="mut">{shopping.buy.length}</span><span class="mut own-title">Possédé</span></summary>
       <Few list={shopping.buy} by={(line) => line.item.id}>
         {#snippet children({ item, quantity: n, cost })}
           <div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} /></span>

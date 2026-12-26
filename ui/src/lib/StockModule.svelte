@@ -84,7 +84,7 @@
     </Few>
     {#if !stash.rows.length}<p class="empty"><b>{stash.unpriced || kept.length ? 'Rien à vendre' : 'Pas encore de stock'}</b></p>{/if}
     {#if !stash.rows.length && !stash.unpriced && !kept.length}<ListenHelp state={app} />{/if}
-    {#if aside}<p class="mut">{aside}{#if kept.length}{' '}<button class="small-link" onclick={() => keep([])}>Tout revoir</button>{/if}</p>{/if}
+    {#if aside}<p class="mut">{aside}{#if kept.length}{' '}<button class="small-link" onclick={() => keep([])}>Ne plus garder</button>{/if}</p>{/if}
   {/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>

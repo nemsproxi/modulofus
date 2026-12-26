@@ -77,7 +77,7 @@ test('« Je garde » écarte un objet, et s’en souvient', async () => {
   unmount()
   render(StockModule, { state: sample() })
   expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [1] })
-  await user.click(await screen.findByRole('button', { name: 'Tout revoir' }))
+  await user.click(await screen.findByRole('button', { name: 'Ne plus garder' }))
   expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [] })
 })
 test('sans stock, il dit comment il arrive', async () => {
