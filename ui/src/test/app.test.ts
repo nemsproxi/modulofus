@@ -95,6 +95,18 @@ test('un moteur lent se voit, pareil partout, sans clignoter pour une réponse r
   busy(0)
   await vi.waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull())
 })
+test('le premier geste est annoncé, une seule fois', async () => {
+  invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
+  const user = userEvent.setup()
+  render(App, { label: 'notes' })
+  await screen.findByRole('button', { name: 'Masquer' })
+  const told = () => invoke.mock.calls.filter(([c]) => c === 'acted').length
+  expect(told(), 'ouvrir la fenêtre n’est pas un geste').toBe(0)
+  await user.click(document.body)
+  expect(told()).toBe(1)
+  await user.click(document.body)
+  expect(told()).toBe(1)
+})
 test('une demande arrêtée par une erreur du moteur finit par être abandonnée', async () => {
   vi.useFakeTimers()
   try {

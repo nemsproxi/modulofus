@@ -43,6 +43,12 @@ type Reply<T = ()> = Result<T, String>;
 pub async fn get_state(app: Shared<'_>) -> Reply<AppState> {
     Ok(app.view())
 }
+/// Premier geste du joueur dans une fenêtre de ModuloFus.
+#[tauri::command]
+pub async fn acted(app: Shared<'_>) -> Reply {
+    app.acted();
+    Ok(())
+}
 #[tauri::command]
 pub async fn set_enabled(handle: AppHandle, app: Shared<'_>, id: ModuleId, on: bool) -> Reply {
     panels::set_enabled(&handle, &app, id, on);

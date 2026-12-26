@@ -51,6 +51,8 @@ struct Inner {
     /// Le joueur n'a rien décidé depuis le lancement : ses personnages connus sont repris, et seul un inconnu est demandé.
     alone: bool,
     launched: Instant,
+    /// Il a déjà fait un geste dans ModuloFus, ou s'est servi d'un raccourci.
+    acted: bool,
     update: Update,
     whats_new: Option<String>,
     accounts: Vec<Account>,
@@ -194,6 +196,7 @@ impl App {
                 first_choice: true,
                 alone: true,
                 launched: Instant::now(),
+                acted: false,
                 update: Update::default(),
                 whats_new: None,
                 accounts: Vec::new(),
@@ -530,6 +533,7 @@ impl App {
             other => other,
         };
         let decision = inner.router.route(event, foreground);
+        inner.acted |= decision != Decision::Pass;
         drop(inner);
         match decision {
             Decision::Pass => false,
@@ -746,10 +750,15 @@ impl App {
         self.emit();
     }
 
-    /// ModuloFus vient d'être lancé, et le joueur n'a encore rien choisi.
+    /// ModuloFus vient d'être lancé, et le joueur n'a encore rien choisi ni rien fait.
     pub fn starting(&self) -> bool {
         let inner = lock(&self.inner);
-        inner.first_choice || inner.alone && inner.launched.elapsed() < LAUNCH
+        !inner.acted && (inner.first_choice || inner.alone && inner.launched.elapsed() < LAUNCH)
+    }
+
+    /// Le joueur se sert de l'appli : elle ne redémarre plus d'elle-même.
+    pub fn acted(&self) {
+        lock(&self.inner).acted = true;
     }
 
     /// Montre les nouveautés si la version a changé depuis le dernier lancement.

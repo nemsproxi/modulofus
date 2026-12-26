@@ -126,9 +126,13 @@
     // Après l'abonnement, pour ne manquer aucun changement. Un état annoncé entre-temps est plus récent que cette réponse.
     void unlisten?.then(() => backend.invoke<AppState>('get_state')).then((s) => (app ??= s))
     const unhurt = inTauri ? listen('mishap', mishap) : null
+    // Dès le premier geste, une mise à jour ne redémarre plus l'appli d'elle-même.
+    const acted = () => void backend.invoke('acted')
+    const gestures = ['pointerdown', 'keydown'] as const
+    gestures.forEach((name) => addEventListener(name, acted, { once: true, capture: true }))
     const size = new ResizeObserver(fit)
     size.observe(page)
-    return () => { size.disconnect(); void unhurt?.then((stop) => stop()); void asked?.then((stop) => stop()); void unlisten?.then((stop) => stop()) }
+    return () => { size.disconnect(); gestures.forEach((name) => removeEventListener(name, acted, true)); void unhurt?.then((stop) => stop()); void asked?.then((stop) => stop()); void unlisten?.then((stop) => stop()) }
   })
 </script>
 

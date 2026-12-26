@@ -176,6 +176,25 @@ fn personnages_connus_repris_sans_question() {
 }
 
 #[test]
+fn le_premier_geste_repousse_la_mise_a_jour() {
+    let _g = start();
+    let (kiwi, prune, _mangue) = accounts();
+    let b = known(&["Kiwi", "Prune"], &["Mangue"]);
+    assert!(wait_for(|| b.names().len() == 2));
+    bring(&kiwi);
+    assert!(!b.press(Trigger::Mouse(MouseButton::Left), 5, 5));
+    assert!(b.app.starting(), "jouer n'est pas se servir de ModuloFus");
+    assert!(b.press(X2, 5, 5));
+    assert!(wait_for(|| game::foreground() == Some(prune.0)));
+    assert!(!b.app.starting(), "un raccourci en est un");
+    // Dans une fenêtre de ModuloFus, c'est la page qui le dit.
+    let b = known(&["Kiwi", "Prune"], &["Mangue"]);
+    assert!(b.app.starting());
+    b.app.acted();
+    assert!(!b.app.starting());
+}
+
+#[test]
 fn file_d_alertes() {
     let _g = start();
     let (kiwi, prune, mangue) = accounts();

@@ -117,6 +117,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::acted,
             commands::set_enabled,
             commands::show_panel,
             commands::hide_window,
