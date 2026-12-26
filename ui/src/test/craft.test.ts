@@ -264,6 +264,19 @@ test('réglages de calcul', async () => {
   expect(invoke).toHaveBeenCalledWith('craft_change', { change: { onlyMyJobs: true } })
 })
 
+test('courses : chez qui prendre ce qu’on a déjà', async () => {
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await user.click(await screen.findByRole('button', { name: /^Prune En banque 1 objet$/ }))
+  await user.click(screen.getAllByRole('button', { name: "Copier Écailles d'Ouroboulos" }).at(-1)!)
+  expect(writeText).toHaveBeenCalledWith("Écailles d'Ouroboulos")
+  cleanup()
+  replies.craft_gather = []
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await screen.findByText('À fabriquer')
+  expect(screen.queryByText('À rassembler'), 'tout est dans un sac, ou stock inconnu').toBeNull()
+})
 test('plan de métier', async () => {
   render(JobsModule, { state: sample() })
   expect(plain(await screen.findByTestId('job-total'))).toContain('119 700')

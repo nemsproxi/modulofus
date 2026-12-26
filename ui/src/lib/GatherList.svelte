@@ -1,0 +1,31 @@
+<script lang="ts">
+  import { backend } from '../api'
+  import type { Stop } from '../workshop'
+  import CopyName from './CopyName.svelte'
+  import Few from './Few.svelte'
+  import { kamas, plural } from './format'
+  import ItemPic from './ItemPic.svelte'
+  import Line from './Line.svelte'
+  import { changes } from './live.svelte'
+
+  /** Ingrédients déjà possédés par d'autres personnages, ou en banque : un passage par ligne. */
+  const live = changes()
+  let stops = $state.raw<Stop[]>([])
+  let opened = $state<string | number | null>(null)
+  $effect(() => {
+    void live.count
+    void backend.invoke<Stop[]>('craft_gather').then((s) => (stops = s ?? []))
+  })
+  const key = (s: Stop) => `${s.name}${s.bank}`
+</script>
+
+{#if stops.length}
+  <h3>À rassembler</h3>
+  <Few list={stops} by={key}>
+    {#snippet children(s)}
+      <Line key={key(s)} bind:opened icon={s.items[0].item.icon} name={s.name || '?'} line={s.bank ? 'En banque' : 'Dans son sac'} value={plural(s.items.length, 'objet')}>
+        {#each s.items as { item, quantity } (item.id)}<div class="row"><ItemPic icon={item.icon} /><span class="grow">{kamas(quantity)} × <CopyName name={item.name} /></span></div>{/each}
+      </Line>
+    {/snippet}
+  </Few>
+{/if}

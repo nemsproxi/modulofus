@@ -197,6 +197,8 @@ fn main() {
     }
     let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
     out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &|_| true, &demands, now));
+    let held = |item| if item == scale { vec![place("Prune", true, 40), place("Kiwi-Bleu", false, 5)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock.get(&item).copied().unwrap_or(0))] };
+    out["craft_gather"] = json!(modulofus_core::gather::gather(&w, held, &|_| true, now));
     // Une ligne par source : ventes à reprendre et dépassées, prix haut, craft tout prêt, offrande. Dans un atelier à part.
     let mut other = Workshop::open(&dir.join("a-faire")).0;
     let copper = id(&w, "Cuivre");

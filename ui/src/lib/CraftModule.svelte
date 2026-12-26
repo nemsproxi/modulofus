@@ -10,6 +10,7 @@
   import Frame from './Frame.svelte'
   import { ago, plural } from './format'
   import AllCraftsView from './AllCraftsView.svelte'
+  import GatherList from './GatherList.svelte'
   import Icon from './Icon.svelte'
   import ItemPic from './ItemPic.svelte'
   import Line from './Line.svelte'
@@ -28,7 +29,7 @@
   const help = {
     sheet: "Clique sur un prix pour le corriger ou voir son détail, sur un nom pour le copier. ≈ : prix moyen, faute d'offre vue. L'étoile suit l'objet.",
     ranking: "Bénéfice après taxe. « Suivis » : les objets marqués d'une étoile. ≈ : d'après un prix moyen.",
-    shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste. Les prix tiennent compte des lots. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant.",
+    shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste. Les prix tiennent compte des lots. À rassembler : ce que tes personnages ont déjà, et chez qui. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant.",
     review: "Les prix dont dépendent tes objets suivis, tes courses, les meilleurs crafts du moment et ton stock. Revoir les prix : le nom est copié, colle-le dans l'HDV et ouvre l'objet. Son prix se lit tout seul et le nom suivant est copié. ≈ : seul le prix moyen est connu.",
     prefs: "« Mes métiers » n'utilise que les sous-crafts que tu peux faire.",
   }
@@ -184,6 +185,7 @@
       </Few>
       {#if undoable}<p class="mut" role="status">Ajouté à ton stock <button class="small-link" onclick={undo}>Annuler</button></p>
       {:else if shopping.buy.length}<button class="btn wide" title="Ajoute ces quantités à ce que tu possèdes" onclick={haveAll}><Icon name="check" />J'ai tout acheté</button>{/if}
+      <GatherList />
       <h3>À fabriquer</h3>
       {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} />
         {#if !feasible}<br /><span class="warn">métier trop bas</span>{/if}</span><span></span>

@@ -31,6 +31,7 @@ pub mod relist;
 pub mod demand;
 pub mod watch;
 pub mod stash;
+pub mod gather;
 pub mod round;
 pub mod fortune;
 pub mod away;

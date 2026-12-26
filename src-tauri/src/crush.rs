@@ -8,6 +8,7 @@ use modulofus_core::catalog::ItemId;
 use modulofus_core::crush::{Crushed, Crusher, Fusion};
 use modulofus_core::demand::Demands;
 use modulofus_core::deals::{Deal, Market};
+use modulofus_core::gather::{gather, Stop};
 use modulofus_core::stash::{self, Stash};
 use modulofus_core::workshop::{Idea, IdeaFilter, Split};
 use std::collections::BTreeSet;
@@ -107,6 +108,13 @@ pub async fn market_deals(shop: State<'_, Shop>, mill: State<'_, Mill>, stands: 
     let stands = stands.lock();
     let now = now();
     Ok(Deals { deals: stands.deals(&shop, &mill, &own, now), splits: shop.splits(now - 86_400), watched: stands.len(now) })
+}
+/// Chez qui prendre ce que la liste de courses utilise déjà.
+#[tauri::command]
+pub async fn craft_gather(shop: State<'_, Shop>, net: State<'_, Net>, sharing: State<'_, Sharing>) -> Reply<Vec<Stop>> {
+    let shop = shop.lock();
+    let near = sharing.near(shop.market());
+    Ok(gather(&shop, |item| net.places(item), &near, now()))
 }
 /// Quoi faire de tout le stock. `kept` : objets à laisser de côté.
 #[tauri::command]

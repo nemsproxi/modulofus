@@ -257,6 +257,80 @@
     "verdict": "quick",
     "waiting": 0
   },
+  "craft_gather": [
+    {
+      "bank": false,
+      "items": [
+        {
+          "item": {
+            "craftable": true,
+            "equipment": false,
+            "icon": 26018,
+            "id": 2543,
+            "kind": "Substrat",
+            "level": 80,
+            "name": "Substrat de Fascine"
+          },
+          "quantity": 4
+        },
+        {
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 48691,
+            "id": 18366,
+            "kind": "Poudre",
+            "level": 80,
+            "name": "Sable Fin"
+          },
+          "quantity": 6
+        },
+        {
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 59653,
+            "id": 18368,
+            "kind": "Peau",
+            "level": 80,
+            "name": "Écailles d'Ouroboulos"
+          },
+          "quantity": 5
+        },
+        {
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 107738,
+            "id": 18371,
+            "kind": "Carapace",
+            "level": 80,
+            "name": "Carapace du Mantiscore"
+          },
+          "quantity": 10
+        }
+      ],
+      "name": "Kiwi-Bleu"
+    },
+    {
+      "bank": true,
+      "items": [
+        {
+          "item": {
+            "craftable": false,
+            "equipment": false,
+            "icon": 59653,
+            "id": 18368,
+            "kind": "Peau",
+            "level": 80,
+            "name": "Écailles d'Ouroboulos"
+          },
+          "quantity": 17
+        }
+      ],
+      "name": "Prune"
+    }
+  ],
   "craft_history": [
     {
       "at": 1797768000,

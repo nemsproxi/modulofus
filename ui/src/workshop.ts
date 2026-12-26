@@ -48,6 +48,8 @@ export interface CraftRow {
 }
 export interface AllCrafts { rows: CraftRow[]; complete: number; incomplete: number }
 export interface Review { item: Item; reason: 'missing' | 'suspicious' | 'average' | 'old'; uses: number; at: number | null }
+/** Où prendre des ingrédients déjà possédés. `bank` : banque ou havre-sac de ce personnage. */
+export interface Stop { name: string; bank: boolean; items: { item: Item; quantity: number }[] }
 export interface Pasted { found: Count[]; unknown: string[] }
 export interface Trade {
   id: number; item: number; state: 'bought' | 'listed' | 'sold' | 'withdrawn'; quantity: number; price: number; fees: number
