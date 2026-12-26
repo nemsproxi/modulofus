@@ -14,7 +14,7 @@ import engine from '../../../crates/core/src/settings.rs?raw'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
-beforeEach(() => { invoke.mockReset(); invoke.mockResolvedValue(undefined) })
+beforeEach(() => { invoke.mockReset(); invoke.mockResolvedValue(undefined); localStorage.setItem('accueil', '1') })
 
 function show(component: any, change: (s: AppState) => void = () => {}) {
   const state = sample()

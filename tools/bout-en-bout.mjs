@@ -348,6 +348,25 @@ if (!only || only === 'launcher') {
     }
   }
 
+  // Accueil d'un nouveau joueur, jusqu'au bout puis passé.
+  for (const how of Object.keys(answers)) {
+    const { page, errors, close } = await open('launcher', how, { state: everything((s) => { for (const [id, p] of Object.entries(s.settings.panels)) p.enabled = ['windows', 'screen'].includes(id); s.choosing = true }), width: 48 + 344 })
+    const where = `Accueil, ${how}`
+    await page.getByRole('button', { name: 'Continuer' }).click()
+    await settle(page)
+    if (how === 'refus') check((await text(page)).includes(REFUSAL), where, 'un refus ne dit rien')
+    else {
+      await page.getByRole('button', { name: 'Non merci' }).click()
+      const out = await page.evaluate(overflowing)
+      check(!out.length, where, `dépasse : ${out.join(', ')}`)
+      await page.getByRole('button', { name: "C'est parti" }).click()
+      await settle(page)
+      check(await page.getByText('Quelles fenêtres sont tes personnages ?').isVisible(), where, 'le choix des fenêtres ne suit pas')
+    }
+    report(errors, where)
+    await close()
+  }
+
   console.log('Recherche flottante')
   for (const how of Object.keys(answers)) {
     const { page, errors, close } = await open('palette', how, { width: 640 })

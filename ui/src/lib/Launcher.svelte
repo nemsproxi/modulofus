@@ -7,19 +7,25 @@
   import type { IconName } from './icons'
   import { LOST, relay } from './listening'
   import { changes } from './live.svelte'
+  import ModuleCells from './ModuleCells.svelte'
   import { groups, type Pane } from './modules'
   import Settings from './Settings.svelte'
   import { BAR, DRAWER, shell } from './shell.svelte'
   import TodoList from './TodoList.svelte'
   import UpdateNotice from './UpdateNotice.svelte'
+  import Welcome from './Welcome.svelte'
+  import { isNew, welcomed } from './welcome'
   import type { NetStatus } from '../workshop'
 
   let { state: app }: { state: AppState } = $props()
   type Drawer = 'modules' | 'todo' | 'settings' | 'notice'
   let wanted = $state<Drawer | null>(null)
   let installing = $derived(app.update.status === 'installing')
+  /** Premier lancement. */
+  let greeting = $state(untrack(() => isNew(app)))
+  function greeted() { welcomed(); greeting = false }
   /** Le choix des fenêtres attend une réponse : le moteur ne suit aucun personnage avant. */
-  let asking = $derived(app.choosing || installing)
+  let asking = $derived(app.choosing || installing || greeting)
   const heard = changes()
   let lost = $state(false)
   /** Objets suivis vus à bon prix, pas encore montrés dans À acheter. */
@@ -42,10 +48,11 @@
   let drawer = $derived<Drawer | null>(asking ? 'notice' : (wanted ?? (messages.some((m) => !closed.includes(m)) ? 'notice' : null)))
   let stop = $derived(app.settings.bindings.find(([, a]) => sameAction(a, 'stopRepeat'))?.[0])
   let update = $derived(app.update.status === 'ready' || app.update.status === 'available' ? app.update.version : null)
-  const titles = { modules: 'Mes modules', todo: 'Que faire maintenant', settings: 'Réglages', notice: 'ModuloFus' }
+  let titles = $derived({ modules: 'Mes modules', todo: 'Que faire maintenant', settings: 'Réglages', notice: greeting ? 'Bienvenue' : 'ModuloFus' })
 
   $effect(() => { shell.width = drawer ? BAR + DRAWER : null })
   function go(to: Drawer | null) {
+    if (greeting) greeted()
     if (app.choosing) void backend.invoke('skip_choice')
     closed = messages
     wanted = to
@@ -110,21 +117,12 @@
             <button class="btn" onclick={() => backend.invoke('dismiss_news')}>Compris</button></div>
         {/if}
         {#if installing}<!-- Rien à choisir : l'appli redémarre. -->
+        {:else if greeting}<Welcome state={app} done={greeted} />
         {:else if app.choosing && drawer === 'notice'}<ChooseWindows state={app} />
         {:else if drawer === 'settings'}<Settings state={app} />
         {:else if drawer === 'todo'}<TodoList state={app} />
         {:else if drawer === 'modules'}
-          {#each groups as g (g.id)}
-            <div data-group={g.id}>
-              <h3>{g.title}</h3>
-              <div class="cells">
-                {#each g.panes as p (p.id)}
-                  <button class="cell" role="switch" aria-checked={on(p)} aria-label={p.name} title={p.tabs?.map((t) => t.name).join(', ')} onclick={() => backend.invoke('set_enabled', { id: p.id, on: !on(p) })}>
-                    <Icon name={p.id as IconName} /><span>{p.name}</span></button>
-                {/each}
-              </div>
-            </div>
-          {/each}
+          <ModuleCells {on} change={(p, value) => backend.invoke('set_enabled', { id: p.id, on: value })} />
           <p class="mut version">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</p>
         {/if}
       </div>
@@ -144,7 +142,7 @@
   .count { position: absolute; top: 2px; right: 4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; }
   .r + .r { margin-top: 1px; }
   .r:hover { background: var(--hover); }
-  .r:active :global(.ic), .cell:active { transform: scale(.94); }
+  .r:active :global(.ic) { transform: scale(.94); }
   .r:focus-visible { outline-offset: -2px; }
   .r.live { background: var(--h); color: var(--hink); }
   .r.live:focus-visible { outline-color: var(--hink); }
@@ -162,14 +160,6 @@
   .pin[aria-pressed='true'] { color: var(--ink); }
   .pin[aria-pressed='true'] :global(.ic) { fill: currentColor; }
   .page { padding: 2px 14px 14px; max-height: 700px; overflow-y: auto; }
-  h3 { color: var(--h); font-size: 14px; }
-  .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-  .cells .cell { display: flex; align-items: center; gap: 8px; width: auto; min-height: 44px; height: auto; padding: 4px 6px 4px 10px; border-radius: 0; background: var(--field); color: var(--mut); transition: background .12s, color .12s, box-shadow .12s, transform .12s; }
-  .cells .cell::after { content: none; }
-  .cells .cell[aria-checked='true'] { background: var(--field); color: var(--ink); box-shadow: inset 3px 0 0 var(--h); }
-  .cells .cell:hover { background: var(--lift); }
-  .cell[aria-checked='true'] :global(.ic) { color: var(--h); }
-  .cell span { line-height: 1.2; }
   .version { margin: 12px 0 0; }
   .news { margin: 6px 0; padding: 8px 10px; background: var(--field); }
   .news ul { margin: 4px 0 8px; padding-left: 18px; }

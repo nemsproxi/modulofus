@@ -11,6 +11,8 @@ export interface Settings {
   panels: Record<ModuleId, PanelState>
   bindings: [Trigger, Action][]
   order: string[]
+  /** Personnages déjà choisis une fois. */
+  remembered?: string[]
   repeat_unchecked: string[]
   click_method: ClickMethod
   companion: { pinned: boolean; auto: boolean | null }
