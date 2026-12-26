@@ -407,7 +407,15 @@ impl Trades {
     pub fn sold(&mut self, account: &str, item: ItemId, quantity: u64, price: u64, now: i64) -> Result<bool, String> {
         let same = |t: &Trade| (t.item, t.quantity, t.price) == (item, quantity, price);
         // Deux personnages peuvent vendre le même lot au même prix.
-        let Some(id) = self.find_open(|t| same(t) && t.owner() == Some(account)).or_else(|| self.find_open(|t| same(t) && t.owner().is_none())) else { return Ok(false) };
+        if account.is_empty() {
+            let mut owners = self.list.iter().filter(|t| t.state == State::Listed && same(t)).map(Trade::owner);
+            let first = owners.next();
+            if owners.any(|o| Some(o) != first) {
+                return Ok(false);
+            }
+        }
+        let own = |t: &Trade| account.is_empty() || t.owner() == Some(account);
+        let Some(id) = self.find_open(|t| same(t) && own(t)).or_else(|| self.find_open(|t| same(t) && t.owner().is_none())) else { return Ok(false) };
         self.apply(TradeChange::Sold(id), 0, now).map(|()| true)
     }
 
@@ -638,6 +646,17 @@ mod tests {
         t.follow_chat(&[seen], "Mangue", 200, 90_000_000, 90_000_000).unwrap();
         assert_eq!(t.open_lots("Kiwi").len(), 1);
         assert!(!t.sold("Prune", RING, 1, 500, 40).unwrap(), "elle n'en a plus : le chat s'en charge");
+    }
+    #[test]
+    fn vente_annoncee_avant_de_connaitre_le_personnage() {
+        let (mut t, _d) = book();
+        let l = |uid, price| Listing { uid, item: RING, quantity: 1, price, left: SALE_LASTS };
+        for (uid, price, place) in [(1, 500, "Kiwi-Bleu|1"), (2, 500, "Kiwi-Bleu|2"), (3, 70, "Kiwi-Bleu|1"), (4, 70, "Prune|1")] {
+            t.listed(&l(uid, price), place, 200, 10).unwrap();
+        }
+        assert!(t.sold("", RING, 1, 500, 20).unwrap(), "un seul vendeur possible");
+        assert!(!t.sold("", RING, 1, 70, 30).unwrap(), "à qui ? le chat le dira");
+        assert_eq!(t.all().iter().map(|t| t.state).collect::<Vec<_>>(), [State::Sold, State::Listed, State::Listed, State::Listed]);
     }
     #[test]
     fn lots_identiques_vendus_un_par_un() {
