@@ -4,6 +4,7 @@
 use crate::catalog::{ItemId, Recipe};
 use crate::cost::Cost;
 use crate::demand::{Demand, Demands, Verdict};
+use crate::todo::LEAST;
 use crate::trades::{State, Trade};
 use crate::workshop::{ItemView, Workshop};
 use serde::Serialize;
@@ -14,6 +15,11 @@ const MOST: usize = 5;
 const TRIES: usize = 60;
 /// Bénéfice minimum, en pour cent du coût : moins, un prix qui bouge le mange.
 const WORTH: i64 = 10;
+
+/// Lots identiques d'une ressource achetés au prix vu : au-delà, il monte.
+const DEEP: u64 = 30;
+/// Un objet jamais vendu ne s'essaie pas par lots plus gros.
+const TRIAL: u64 = 100;
 
 /// Objet à fabriquer pour le vendre par lots de `lot`.
 #[derive(Clone, Debug, Serialize)]
@@ -34,14 +40,16 @@ pub struct Batch {
     pub profit: i64,
 }
 
-/// Lots que l'HDV absorbe sans attendre, d'après les ventes du joueur. Un objet jamais vendu s'essaie avec un seul.
-fn room(demand: Option<&Demand>) -> u64 {
-    match demand.map(|d| d.verdict) {
+/// Unités que l'HDV absorbe sans attendre par lots de `lot`, d'après les ventes du joueur. `sold` : unités vendues en tout.
+/// Trois vendus un par un ne disent pas que des lots de mille partiront.
+fn room(demand: Option<&Demand>, sold: u64, lot: u64) -> u64 {
+    let lots = match demand.map(|d| d.verdict) {
         Some(Verdict::Quick) => 3,
         Some(Verdict::Steady) => 2,
         Some(Verdict::Unsure) | None => 1,
         Some(Verdict::Slow) => 0,
-    }
+    };
+    if sold > 0 { sold.min(lots * lot) } else if lot <= TRIAL { lots * lot } else { 0 }
 }
 
 /// `trades` : journal du marché suivi. `purse` : kamas à ne pas dépasser. Ce qui est déjà dans les courses n'est pas proposé.
@@ -49,7 +57,7 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
     let prefs = shop.prefs();
     let calc = shop.calc();
     let fresh = |at: i64| now - at <= prefs.old_after * 3600;
-    let sure = |c: &Cost| c.complete() && !c.shared && !c.estimated && !c.suspicious && c.oldest.is_none_or(fresh);
+    let sure = |c: &Cost| c.complete() && c.deepest <= DEEP && !c.shared && !c.estimated && !c.suspicious && c.oldest.is_none_or(fresh);
     // Déjà en vente ou dans les sacs : autant de moins à fabriquer.
     let waiting = |item: ItemId| {
         let listed: u64 = trades.iter().filter(|t| t.item == item && t.state == State::Listed).map(|t| t.quantity).sum();
@@ -59,17 +67,21 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         let (item, view) = (recipe.item, shop.view_id(recipe.item)?);
         let usual = shop.average(item).map(|a| a.price);
         let ways = shop.offers(item).into_iter().filter(|o| !o.shared && fresh(o.at) && !shop.suspicious(item, o.lot) && (o.lot == 1 || !view.equipment));
+        let (sold, waits) = (demands.units(item), waiting(item));
         let ways = ways.filter_map(|offer| {
             let lot = u64::from(offer.lot);
             let demand = demands.near(item, lot);
-            let quantity = (room(demand.as_ref()) * lot).saturating_sub(waiting(item)) / lot * lot;
-            let cost = calc.craft(item, quantity).filter(|c| quantity > 0 && sure(c))?;
             // Une offre seule et hors de prix ne se vendra pas : au plus une fois et demie le prix moyen.
             let price = usual.map_or(offer.price, |u| offer.price.min(u.saturating_mul(lot).saturating_mul(3) / 2));
-            let profit = (prefs.after_tax(price.saturating_sub(1)) * (quantity / lot)) as i64 - cost.total as i64;
-            (profit > 0 && profit.saturating_mul(100) >= (cost.total as i64).saturating_mul(WORTH)).then_some((profit, offer.lot, quantity, demand))
+            // Moins de lots, quand les ingrédients manqueraient au prix vu.
+            (1..=room(demand.as_ref(), sold, lot).saturating_sub(waits) / lot).rev().find_map(|lots| {
+                let cost = calc.craft(item, lots * lot).filter(sure)?.total as i64;
+                let profit = (prefs.after_tax(price.saturating_sub(1)) * lots) as i64 - cost;
+                (profit >= LEAST as i64 && profit.saturating_mul(100) >= cost.saturating_mul(WORTH)).then_some((profit, offer.lot, lots * lot, demand))
+            })
         });
-        let (profit, lot, quantity, demand) = ways.max_by_key(|(profit, lot, ..)| (*profit, Reverse(*lot)))?;
+        // Jamais vendu : le plus petit lot, pour essayer.
+        let (profit, lot, quantity, demand) = ways.max_by_key(|(profit, lot, ..)| (if sold > 0 { *profit } else { 0 }, Reverse(*lot)))?;
         Some(Pick { item: view, quantity, lot, profit, demand })
     };
     let wanted = |r: &&Recipe| calc.can_craft(r) && !prefs.basket.contains_key(&r.item);
@@ -148,6 +160,10 @@ mod tests {
         let mut b = Bench::new();
         assert_eq!(b.count(), 1, "jamais vendu : un seul pour essayer");
         b.sells(5 * 3600);
+        assert_eq!(b.count(), 2, "trop d'ingrédients à prendre un par un pour trois");
+        for (item, n) in b.shop.catalog.recipe(b.ring).unwrap().ingredients.clone() {
+            b.shop.set_price(item, 10, Some(9900 / n), NOW).unwrap();
+        }
         assert_eq!(b.count(), 3, "part en quelques heures");
         b.list(9, b.ring, NOW - 60);
         b.shop.set_stock(b.ring, 1);
@@ -157,6 +173,36 @@ mod tests {
         let mut b = Bench::new();
         b.sells(15 * DAY);
         assert_eq!(b.count(), 0, "reste en vente");
+    }
+    #[test]
+    fn trois_vendus_a_l_unite_ne_font_pas_trois_mille() {
+        let mut b = Bench::new();
+        // Une ressource dont chaque sorte d'ingrédient coûte environ 1 000.
+        let part = |b: &Bench, i: &ItemId| b.shop.catalog.recipe(*i).is_none();
+        let item = b.shop.catalog.recipes().find(|r| !b.shop.view_id(r.item).unwrap().equipment && r.ingredients.iter().all(|(i, _)| part(&b, i))).unwrap().item;
+        let parts = b.shop.catalog.recipe(item).unwrap().ingredients.clone();
+        for (i, n) in &parts {
+            b.shop.exact(*i, &[(1, Some(1000 / n + 1))].into(), None, NOW).unwrap();
+        }
+        b.shop.set_price(b.ring, 1, None, NOW + 1).unwrap();
+        b.shop.exact(item, &[(1, Some(10_000)), (10, Some(95_000)), (100, Some(900_000)), (1000, Some(8_000_000))].into(), None, NOW).unwrap();
+        let one = |b: &Bench| b.get(None).picks.iter().map(|p| (p.item.id, p.quantity, p.lot)).collect::<Vec<_>>();
+        assert_eq!(one(&b), [(item, 1, 1)], "jamais vendu : le plus petit lot");
+        for uid in 1..=3 {
+            b.list(uid, item, NOW - 20 * DAY);
+            b.book.sold("Kiwi-Bleu", item, 1, 100_000, NOW - 20 * DAY + 3600).unwrap();
+        }
+        assert_eq!(one(&b), [(item, 3, 1)]);
+        // Vendu par cent : mais au prix d'une seule unité, les ingrédients de cent n'y sont pas.
+        for uid in 11..=13 {
+            b.book.listed(&Listing { uid, item, quantity: 100, price: 900_000, left: SALE_LASTS }, "Kiwi-Bleu|1", 200, NOW - 20 * DAY).unwrap();
+            b.book.sold("Kiwi-Bleu", item, 100, 900_000, NOW - 20 * DAY + 3600).unwrap();
+        }
+        assert!(one(&b)[0].1 < 100, "{:?}", one(&b));
+        for (i, n) in &parts {
+            b.shop.exact(*i, &[(1, Some(1000 / n + 1)), (100, Some(90_000 / n))].into(), None, NOW + 1).unwrap();
+        }
+        assert_eq!(one(&b), [(item, 300, 100)]);
     }
     #[test]
     fn seulement_des_prix_recents_que_le_joueur_a_vus() {

@@ -101,6 +101,8 @@ pub struct Cost {
     pub uncompared: bool,
     /// Un sous-craft serait moins cher, mais les métiers du joueur ne le permettent pas.
     pub blocked: bool,
+    /// Lots identiques à acheter, au plus, pour une même ressource. Rien ne dit que l'HDV en a autant à ce prix.
+    pub deepest: u64,
 }
 
 impl Cost {
@@ -121,6 +123,7 @@ impl Cost {
             shared: false,
             uncompared: false,
             blocked: false,
+            deepest: 0,
         }
     }
 
@@ -131,6 +134,7 @@ impl Cost {
         self.shared |= other.shared;
         self.uncompared |= other.uncompared;
         self.blocked |= other.blocked;
+        self.deepest = self.deepest.max(other.deepest);
         self.oldest = self.oldest.into_iter().chain(other.oldest).min();
         for item in &other.missing {
             if !self.missing.contains(item) {
@@ -194,6 +198,7 @@ impl Calculator<'_> {
             cost.suspicious = p.lots.iter().any(|(lot, _)| self.journal.suspicious(item, *lot));
             cost.total = p.total;
             cost.surplus = p.quantity.saturating_sub(quantity);
+            cost.deepest = p.lots.iter().map(|(_, n)| *n).max().unwrap_or(0);
             cost.lots = p.lots;
         } else if let Some(average) = self.journal.average(item) {
             cost.total = average.price.saturating_mul(quantity);

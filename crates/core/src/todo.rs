@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 
 const SHOWN: usize = 5;
 /// En dessous, ça ne vaut pas d'ouvrir l'HDV.
-const LEAST: u64 = 1000;
+pub(crate) const LEAST: u64 = 1000;
 /// Fabrications comptées : au-delà, le prix baisse avant d'avoir tout vendu.
 const BATCH: u64 = 10;
 

@@ -127,6 +127,11 @@ impl Demands {
         self.0.get(&item)?.iter().copied().max_by_key(|d| (d.known(), d.sold + d.unsold + d.waiting))
     }
 
+    /// Unités vendues depuis trois mois, tous lots réunis.
+    pub fn units(&self, item: ItemId) -> u64 {
+        self.0.get(&item).map_or(0, |list| list.iter().map(|d| d.lot * d.sold as u64).sum())
+    }
+
     /// Cette taille de lot, ou à défaut celle dont on sait le plus.
     pub fn near(&self, item: ItemId, lot: u64) -> Option<Demand> {
         let exact = self.0.get(&item)?.iter().copied().find(|d| d.lot == lot && d.known());

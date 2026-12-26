@@ -225,6 +225,8 @@ fn main() {
         other.set_stock(item, count * 2 + if item == sand { 80 } else { 0 });
     }
     other.set_stock(copper, 600);
+    // Assez pour l'offrande et pour les anneaux.
+    other.set_stock(sand, other.prefs().stock[&sand] + 80);
     let waiting = [sale(7, blade, 1, 2600, 5 * hour), sale(8, iron, 100, 3900, 5 * hour), sale(9, iron, 100, 3900, 5 * hour), sale(10, scale, 100, 81_000, 27 * day)];
     let spare = |item| if item == copper { 600 } else { 0 };
     let moves = modulofus_core::moves::Moves::open(&dir.join("a-faire")).look(&other, &[], spare, false, now);
