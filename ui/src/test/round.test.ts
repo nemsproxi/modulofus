@@ -89,6 +89,8 @@ test('près de la souris : le suivant, puis la fin', async () => {
   expect(plain()).toMatch(/Fer ?3 × 10, 4 à 60/)
   await rerender({ next: { leg: leg(1, 'Fer', { lots: [{ size: 1, count: 23, price: null }], quantity: 23 }) } })
   expect(plain(), 'la quantité ne se lit que là').toMatch(/Fer ?23 à l'unité/)
+  await rerender({ next: { leg: leg(1, 'Fer', { lots: [{ size: 1, count: 23, price: null }], quantity: 23 }), who: 'Prune' } })
+  expect(plain(), 'chez qui il est').toMatch(/Fer ?Prune : 23 à l'unité/)
   await rerender({ next: { leg: null } })
   expect(plain()).toContain('Tournée finie')
 })

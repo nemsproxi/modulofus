@@ -424,4 +424,9 @@ fn annonce_le_compte_actif_apres_un_clic_dans_une_autre_fenetre() {
     // Le clic arrive avant le relevé suivant.
     b.press(Trigger::Mouse(MouseButton::Left), 5, 5);
     assert!(wait_for(|| shown(prune.0)));
+    // Une fenêtre qui n'est pas un compte passe devant : Prune reste le dernier joué.
+    let other = TestWindow::new("Bloc-notes", 660, 0, 200, 200);
+    bring(&other);
+    assert!(wait_for(|| b.app.view().accounts.iter().all(|a| !a.active)));
+    assert_eq!(b.app.last_account().as_deref(), Some("Prune"));
 }

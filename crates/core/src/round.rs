@@ -265,12 +265,14 @@ pub struct Selling {
     done: BTreeSet<(String, ItemId)>,
     /// L'onglet Vente montrait un objet. Depuis quand il n'en montre plus.
     tab: Option<Option<Instant>>,
+    /// Objet pour lequel la tournée a été lancée.
+    asked: Option<ItemId>,
 }
 
 impl Selling {
     /// `rows` : voir `stash::sales`. Vide : rien à vendre.
     pub fn start(who: &str, rows: Vec<Row>, shop: &Workshop) -> Self {
-        let mut tour = Self { who: String::new(), list: Vec::new(), done: BTreeSet::new(), tab: None };
+        let mut tour = Self { who: String::new(), list: Vec::new(), done: BTreeSet::new(), tab: None, asked: None };
         tour.follow(who, rows, shop);
         tour
     }
@@ -278,6 +280,9 @@ impl Selling {
     /// Le joueur est passé sur ce personnage, ou son stock vient d'arriver. Faux s'il n'a rien à vendre : la tournée reste telle
     /// quelle.
     pub fn follow(&mut self, who: &str, rows: Vec<Row>, shop: &Workshop) -> bool {
+        if self.waits() && self.who != who {
+            return false;
+        }
         let new = rows.into_iter().filter(|r| !self.done.contains(&(who.into(), r.item.id))).filter_map(|r| Sale::new(r, shop));
         let mut list: Vec<Sale> = new.collect();
         list.sort_by_key(|s| std::cmp::Reverse(s.value));
@@ -348,8 +353,19 @@ impl Selling {
         let at = self.list.iter().position(|s| s.item.id == item);
         if let Some(at) = at {
             self.list[..=at].rotate_right(1);
+            self.asked = self.asked.filter(|asked| *asked == item);
         }
         at.is_some()
+    }
+
+    /// Commence par cet objet, et reste sur ce personnage tant que l'objet n'est ni vendu ni passé.
+    pub fn ask(&mut self, item: ItemId) -> bool {
+        let found = self.take(item);
+        self.asked = found.then_some(item);
+        found
+    }
+    pub fn waits(&self) -> bool {
+        self.asked.is_some_and(|item| self.list.iter().any(|s| s.item.id == item))
     }
 
     /// `held` : ce que ce personnage a encore.
@@ -762,6 +778,27 @@ mod tests {
         assert!(!sell.take(b.shop.catalog.named("Cuivre").unwrap().id), "elle n'en a pas");
         assert!(sell.follow("Kiwi-Bleu", rows(), &b.shop));
         assert_eq!(tour(&sell)[0].0, "Sable Fin", "ce qui a été passé ne revient pas");
+    }
+    #[test]
+    fn un_objet_demande_se_vend_avant_de_suivre_un_autre_personnage() {
+        let b = bench();
+        let rows = || vec![row(&b, "Fer", 100, &[(100, 1)], 500), row(&b, "Sable Fin", 10, &[(10, 1)], 90)];
+        let sand = b.shop.catalog.named("Sable Fin").unwrap().id;
+        let ask = || {
+            let mut sell = Selling::start("Prune", rows(), &b.shop);
+            assert!(!sell.ask(b.shop.catalog.named("Cuivre").unwrap().id) && !sell.waits());
+            assert!(sell.ask(sand) && sell.waits());
+            assert!(!sell.follow("Kiwi-Bleu", rows(), &b.shop), "Prune a l'objet demandé");
+            assert!(sell.follow("Prune", rows(), &b.shop), "son stock plus récent compte");
+            assert_eq!((sell.who(), tour(&sell)[0].0.as_str()), ("Prune", "Sable Fin"));
+            sell
+        };
+        // Passé, tout mis en vente, ou remplacé par un autre choix : la tournée suit de nouveau.
+        for done in [Selling::skip as fn(&mut Selling), |s| { let first = s.list[0].item.id; s.settle(|_, i| if i == first { 0 } else { 100 }) }, |s| { s.take(s.list[1].item.id); }] {
+            let mut sell = ask();
+            done(&mut sell);
+            assert!(!sell.waits() && sell.follow("Kiwi-Bleu", rows(), &b.shop));
+        }
     }
     #[test]
     fn un_stock_plus_recent_refait_la_liste_sans_perdre_l_objet_en_cours() {

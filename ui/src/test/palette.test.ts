@@ -21,7 +21,8 @@ beforeEach(() => {
   invoke.mockReset()
   invoke.mockImplementation((async (c: string, a: { text: string }) => {
     if (c === refuse) throw 'Rien à vendre.'
-    if ((c === 'round_buy' && basket) || c === 'round_sell') round = demo.round as Round
+    if (c === 'round_buy' && basket) round = demo.round as Round
+    if (c === 'round_sell') round = demo.round_sale as Round
     if (c === 'round_stop') round = null
     if (c === 'round_get') return round
     if (c === 'craft_search') return 'anneau ouroboulos'.includes(a.text) ? [ring] : []
@@ -74,6 +75,7 @@ test('tournées : lancées depuis la recherche, le premier objet annoncé au jeu
   await user.click(await screen.findByRole('button', { name: 'Arrêter la tournée' }))
   await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
   expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7] })
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('tell', { what: expect.objectContaining({ who: 'Prune' }) }))
 })
 test('rien à acheter ou refus : la raison, et la recherche reste ouverte', async () => {
   basket = false

@@ -152,7 +152,8 @@ export interface Leg {
 /** Tournée en cours. Le nom de la première étape est dans le presse-papiers. */
 export interface Round { /** Personnage qui vend. Vide : ce sont des courses. */ who: string | null; legs: Leg[] }
 /** Annonce d'une tournée près de la souris. Sans étape, elle est finie. */
-export interface Notice { leg: Leg | null }
+/** `who` : personnage qui vend, dit au départ. */
+export interface Notice { leg: Leg | null; who?: string }
 /** Annonce demandée par la recherche flottante, une fois refermée. */
 export interface Said { big: string; line: string }
 

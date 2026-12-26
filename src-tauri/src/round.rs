@@ -75,19 +75,19 @@ pub async fn round_buy(handle: AppHandle, shop: State<'_, Shop>) -> Reply {
     begin(&handle, Round::Buy(round), BTreeSet::new());
     Ok(())
 }
-/// Pour le personnage devant, ou le premier qui a quelque chose à vendre. `kept` : objets à laisser de côté. `first` : objet
+/// Pour le dernier personnage joué, ou le premier qui a quelque chose à vendre. `kept` : objets à laisser de côté. `first` : objet
 /// par lequel commencer, avec le personnage qui l'a.
 #[tauri::command]
 pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<'_, Net>, kept: BTreeSet<ItemId>, first: Option<ItemId>) -> Reply {
     if !net.has_stock() {
         return Err("Il faut l'écoute réseau et le jeu ouvert pour connaître ton stock.".into());
     }
-    let front = app.view().accounts.into_iter().find(|a| a.active).and_then(|a| a.name);
+    let last = app.last_account();
     let others = net.stocks().names();
-    for who in front.into_iter().chain(others) {
+    for who in last.into_iter().chain(others) {
         let rows = sales(&handle, &who, &kept);
         let mut tour = Selling::start(&who, rows, &handle.state::<Shop>().lock());
-        if tour.who() == who && !who.is_empty() && first.is_none_or(|item| tour.take(item)) {
+        if tour.who() == who && !who.is_empty() && first.is_none_or(|item| tour.ask(item)) {
             begin(&handle, Round::Sell(tour), kept);
             return Ok(());
         }
@@ -219,14 +219,14 @@ fn follow(handle: &AppHandle) {
     let rounds = handle.state::<Rounds>();
     let (name, kept) = {
         let mut turn = lock(&rounds.0);
-        let who = match &turn.round {
-            Some(Round::Sell(tour)) => tour.who().to_string(),
+        let (who, waits) = match &turn.round {
+            Some(Round::Sell(tour)) => (tour.who().to_string(), tour.waits()),
             _ => return,
         };
         let Some(name) = front.filter(|name| *name != who) else { return turn.other = None };
         match &mut turn.other {
             Some((other, since, tried)) if *other == name => {
-                if *tried || since.elapsed() < STAYS {
+                if *tried || waits || since.elapsed() < STAYS {
                     return;
                 }
                 *tried = true;

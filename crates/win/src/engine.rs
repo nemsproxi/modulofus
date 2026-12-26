@@ -692,6 +692,13 @@ impl App {
         Some((front, account.name.clone().unwrap_or_default()))
     }
 
+    /// Personnage affiché, ou le dernier qui l'a été : une fenêtre de ModuloFus peut être devant.
+    pub fn last_account(&self) -> Option<String> {
+        let inner = lock(&self.inner);
+        let last = inner.active.or(inner.last)?;
+        inner.accounts.iter().find(|a| a.id == last)?.name.clone()
+    }
+
     /// Rend la main au jeu après une recherche.
     pub fn back_to_game(&self) {
         let last = lock(&self.inner).last;

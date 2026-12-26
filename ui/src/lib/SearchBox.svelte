@@ -104,7 +104,7 @@
       round = (await backend.invoke<Round | null>('round_get')) ?? null
       if (!round && does.round === 'buy') { trouble = 'Ta liste de courses est vide'; return }
       await leave()
-      if (does.round !== 'stop') await tell({ leg: round?.legs[0] ?? null })
+      if (does.round !== 'stop') await tell({ leg: round?.legs[0] ?? null, who: round?.who ?? undefined })
     } catch (e) { trouble = String(e) }
   }
   const verbs = (a: Action) => ('open' in a.does ? 'ouvrir' : 'activate' in a.does ? 'afficher' : 'lancer')
