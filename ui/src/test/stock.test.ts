@@ -60,4 +60,6 @@ test('« Je garde » écarte un objet, et s’en souvient', async () => {
 test('sans stock, il dit comment il arrive', async () => {
   render(StockModule, { state: sample() })
   expect(await screen.findByText(/Ton stock arrive tout seul/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: "Activer l'écoute réseau" })).toBeInTheDocument()
+  expect(plain(), 'le risque est dit avant le clic').toContain('Ankama peut y voir une infraction')
 })

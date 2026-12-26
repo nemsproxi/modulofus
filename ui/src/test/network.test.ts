@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import BackgroundSettings from '../lib/BackgroundSettings.svelte'
 import Launcher from '../lib/Launcher.svelte'
+import ListenHelp from '../lib/ListenHelp.svelte'
 import NetworkModule from '../lib/NetworkModule.svelte'
 import type { NetStatus } from '../workshop'
 
@@ -60,6 +61,19 @@ test('l’écoute ne comprend plus le jeu : plus rien ne laisse croire que ses p
   state.settings.panels.screen.enabled = false
   render(NetworkModule, { state })
   expect(await screen.findByText(/active la lecture automatique/)).toBeInTheDocument()
+})
+test('activée depuis une liste vide : s’il manque Npcap, tout se fait sur place', async () => {
+  show({ phase: 'missing' }).unmount()
+  const state = sample()
+  const { rerender } = render(ListenHelp, { state })
+  expect(screen.queryByRole('button', { name: 'Installer Npcap' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: "Activer l'écoute réseau" }))
+  expect(invoke).toHaveBeenCalledWith('set_enabled', { id: 'network', on: true })
+  const on = sample()
+  on.settings.panels.network.enabled = true
+  await rerender({ state: on })
+  expect(await screen.findByRole('button', { name: 'Installer Npcap' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: "Activer l'écoute réseau" })).toBeNull()
 })
 test('réglages : la ligne de l’écoute dit ce qui ne va pas', async () => {
   show({ phase: 'listening', traffic: true, lost: true }).unmount()

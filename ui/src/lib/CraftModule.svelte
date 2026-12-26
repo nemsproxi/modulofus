@@ -9,6 +9,7 @@
   import Frame from './Frame.svelte'
   import { ago, plural } from './format'
   import AllCraftsView from './AllCraftsView.svelte'
+  import Icon from './Icon.svelte'
   import ItemPic from './ItemPic.svelte'
   import { changes, onSeen, onTarget } from './live.svelte'
   import PasteList from './PasteList.svelte'
@@ -54,6 +55,22 @@
     void backend.invoke(command, { id, quantity }).then(live.bump)
   }
   const clear = (change: Change) => backend.invoke('craft_change', { change }).then(live.bump)
+  /** Ce que « J'ai tout acheté » vient de changer, pour revenir en arrière. */
+  let bought = $state.raw<{ id: number; before: number; after: number }[]>([])
+  // Un stock corrigé depuis, à la main ou par le jeu, ne doit pas être écrasé.
+  let undoable = $derived(bought.length > 0 && bought.every((b) => shopping?.stock[b.id] === b.after))
+  async function setStock(list: { id: number; quantity: number }[]) {
+    for (const line of list) await backend.invoke('craft_set_stock', line)
+    live.bump()
+  }
+  function haveAll() {
+    bought = shopping!.buy.map(({ item, quantity: n }) => ({ id: item.id, before: shopping!.stock[item.id] ?? 0, after: (shopping!.stock[item.id] ?? 0) + n }))
+    void setStock(bought.map((b) => ({ id: b.id, quantity: b.after })))
+  }
+  function undo() {
+    void setStock(bought.map((b) => ({ id: b.id, quantity: b.before })))
+    bought = []
+  }
   let percent = $state(false)
   let sorted = $derived(percent ? [...ranking].sort((a, b) => (b.margin ?? -Infinity) - (a.margin ?? -Infinity)) : ranking)
   let editing = $state<number | null>(null)
@@ -90,7 +107,7 @@
       <label><input type="radio" name="scope" checked={!everything} onchange={() => (everything = false)} />Mes objets suivis</label>
       <label><input type="radio" name="scope" checked={everything} onchange={() => (everything = true)} />Tous les crafts</label>
     </div>
-    {#if everything}<AllCraftsView {open} />{:else}
+    {#if everything}<AllCraftsView state={app} {open} />{:else}
     {#if ranking.length}
       <div class="head"><h3>Bénéfice après taxe</h3>
         <div class="pick unit" role="radiogroup" aria-label="Trier">
@@ -135,7 +152,8 @@
     {:else}<p class="empty"><b>Ta liste de courses est vide</b>Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste.</p>{/if}
     <PasteList saved={live.bump} />
     {#if shopping.basket.length}
-      <h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
+      {#if shopping.buy.length}<h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
+      {:else}<p class="empty"><b>Tu as tout</b>Il ne reste qu'à fabriquer.</p>{/if}
       <div class="list">
         {#each shopping.buy as { item, quantity: n, cost } (item.id)}
           <div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} /></span>
@@ -146,6 +164,8 @@
             {#if editing === item.id}<div class="editor"><PriceEditor id={item.id} saved={live.bump} /></div>{/if}</div>
         {/each}
       </div>
+      {#if undoable}<p class="mut" role="status">Ajouté à ce que tu possèdes. <button class="small-link" onclick={undo}>Annuler</button></p>
+      {:else if shopping.buy.length}<button class="btn all" title="Ajoute ces quantités à ce que tu possèdes" onclick={haveAll}><Icon name="check" />J'ai tout acheté</button>{/if}
       <h3>À fabriquer</h3>
       {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} />
         {#if !feasible}<br /><span class="warn">tes métiers ne le permettent pas</span>{/if}</span><span></span>
@@ -176,6 +196,7 @@
   li .warn { padding: 0; }
   .gain { color: var(--ac); }
   .unit { width: 116px; margin: 4px 0; }
+  .all { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 8px 0; }
   .split { display: flex; justify-content: space-between; }
   .buy { display: grid; grid-template-columns: 22px 1fr auto 46px; align-items: center; gap: 0 7px; min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--line); line-height: 1.3; }
   .buy > :nth-child(2) { overflow-wrap: anywhere; }

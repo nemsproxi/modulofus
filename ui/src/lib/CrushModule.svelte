@@ -8,6 +8,7 @@
   import { ago, kamas, percent, plural, runes, signed } from './format'
   import Frame from './Frame.svelte'
   import ItemPic from './ItemPic.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes, onTarget } from './live.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -64,6 +65,7 @@
       {#each list as c, i (i)}<CrushRow {c} sale {open} />
       {:else}<p class="empty"><b>Aucun équipement vu</b>Avec l'écoute réseau, ouvre l'HDV : tes équipements arrivent ici avec leurs vrais jets.</p>{/each}
     </div>
+    {#if !list.length}<ListenHelp state={app} />{/if}
     {#if list.length}<p class="mut">Ce que rapportent les runes, après taxe, de plus que la vente de l'objet.{list.some((c) => c.trust === 'old') ? " ≈ : coefficient de plus d'un jour, brise un seul objet pour vérifier." : ''}</p>{/if}
   {:else if tab === 'ranking' && list}
     <div class="list">

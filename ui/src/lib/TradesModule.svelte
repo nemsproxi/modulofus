@@ -6,6 +6,7 @@
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import ItemPic from './ItemPic.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
   import { bestSale } from './sale'
 
@@ -170,8 +171,9 @@
             </form>
           {/if}
         </div>
-      {:else}<p class="empty"><b>Rien en vente</b>{app.settings.panels.network.enabled ? "Mets un objet en vente à l'HDV : il s'ajoute ici tout seul." : "Active l'écoute réseau dans les réglages pour que tes ventes s'ajoutent toutes seules, ou note-les ici."}</p>{/each}
+      {:else}<p class="empty"><b>Rien en vente</b>{app.settings.panels.network.enabled ? "Mets un objet en vente à l'HDV : il s'ajoute ici tout seul." : "L'écoute réseau note tes ventes toute seule. Sinon, note-les ici."}</p>{/each}
     </div>
+    {#if !listed.length}<ListenHelp state={app} />{/if}
     {#if listed.length > 5}<button class="more" onclick={() => (whole.listed = !whole.listed)}>{whole.listed ? 'Seulement les dernières' : `Voir les ${listed.length} objets en vente`}</button>{/if}
 
     <div class="pick period" role="radiogroup" aria-label="Durée">

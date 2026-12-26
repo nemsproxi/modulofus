@@ -6,6 +6,7 @@
   import { ago, kamas, plural } from './format'
   import Frame from './Frame.svelte'
   import ItemPic from './ItemPic.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
   import WatchList from './WatchList.svelte'
 
@@ -47,6 +48,7 @@
       {:else}<p class="empty"><b>Aucun lot à redécouper</b>Les prix vus depuis 24 heures sont comparés. Ouvre des ressources en HDV pour en ajouter.</p>{/each}
     {/if}
   </div>
+  {#if found && !found.watched && !(tab === 'deals' ? found.deals : found.splits).length}<ListenHelp state={app} />{/if}
   {#if tab === 'deals' && found?.deals.length}<p class="mut">Après taxe, face aux annonces de jets au moins équivalents. Les malus ne comptent pas : regarde l'objet avant d'acheter.</p>{/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>

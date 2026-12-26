@@ -19,6 +19,7 @@ beforeEach(() => {
   invoke.mockImplementation((async (c: string, a?: { items: number[] }) => (c === 'craft_worth' ? a!.items.map((i) => [i, 1000, 500]) : undefined)) as never)
 })
 const plain = () => document.body.textContent!.replace(/\s+/g, ' ')
+const plainOf = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim()
 const royal = dungeons.find((d) => d.name === 'Cour du Bouftou Royal')!
 
 test('données : boss, clé, résistances et noms', () => {
@@ -62,6 +63,34 @@ test('fiche : mécanique du boss et quêtes liées, qui existent toutes', async 
   const [id, name] = dungeons.find((d) => d.name === 'Donjon du Comte Harebourg')!.quests[0]
   await user.click(screen.getByRole('button', { name }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'quests', target: String(id) })
+})
+test('liste : rangée par niveau et repliée, les derniers vus en premier', async () => {
+  const { container, unmount } = render(DungeonsModule, { state: sample() })
+  const bands = [...container.querySelectorAll('details')]
+  expect(bands.map((b) => plainOf(b.querySelector('summary')!))).toEqual([expect.stringMatching(/^Niveaux 1 à 50 \d+$/), expect.stringMatching(/^Niveaux 51 à 100/), expect.stringMatching(/^Niveaux 101 à 150/), expect.stringMatching(/^Niveaux 151 à 199/), expect.stringMatching(/^Niveau 200/)])
+  expect(bands.every((b) => !b.open)).toBe(true)
+  expect(container.querySelectorAll('details button'), 'aucun donjon oublié').toHaveLength(dungeons.length)
+  expect(screen.queryByText('Derniers vus')).toBeNull()
+  for (const name of ['bouftou royal', 'comte harebourg']) await user.type(screen.getByRole('searchbox'), `${name}{Enter}`)
+  unmount()
+  const again = render(DungeonsModule, { state: sample() })
+  expect(screen.getByText('Derniers vus')).toBeInTheDocument()
+  const recent = [...again.container.querySelectorAll('.list button')].map((b) => plainOf(b))
+  expect(recent).toEqual(['Donjon du Comte Harebourgniv. 200', 'Cour du Bouftou Royalniv. 30'])
+})
+test('quête : la dernière ouverte revient, avec les précédentes', async () => {
+  const { unmount } = render(QuestsModule, { state: sample() })
+  const names: string[] = []
+  for (const word of ['wogew', 'eternelle moisson']) {
+    await user.type(screen.getByRole('searchbox'), `${word}{Enter}`)
+    names.push(screen.getByRole('heading', { level: 2 }).textContent!)
+  }
+  unmount()
+  render(QuestsModule, { state: sample() })
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(names[1])
+  await user.click(screen.getByRole('button', { name: 'Dernières' }))
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${names[0]}`) }))
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(names[0])
 })
 test('guide : adresse directe seulement quand elle est sûre', () => {
   expect([guide('Clairière du Chêne Mou'), guide("Antre d'El Piko"), guide('Quoi ?')]).toEqual([null, null, null])

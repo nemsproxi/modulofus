@@ -47,9 +47,11 @@ test('rien de copié : il dit quoi faire', async () => {
   show()
   expect(await screen.findByText("Clique sur un objet dans l'onglet Vente")).toBeInTheDocument()
 })
-test('sans l’écoute réseau, il le dit', () => {
+test('sans l’écoute réseau, il le dit, et un clic l’active', async () => {
   show(false)
-  expect(plain()).toContain('Écoute réseau dans les réglages')
+  expect(plain()).toContain("C'est l'écoute réseau qui les donne")
+  await user.click(screen.getByRole('button', { name: "Activer l'écoute réseau" }))
+  expect(invoke).toHaveBeenCalledWith('set_enabled', { id: 'network', on: true })
 })
 test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 1000, advice: { put: 29_636 } }) })

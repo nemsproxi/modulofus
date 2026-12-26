@@ -219,6 +219,36 @@ test('courses : achats, lots, stock et sous-crafts', async () => {
   await user.type(field, '9{Enter}')
   expect(invoke).toHaveBeenCalledWith('craft_set_stock', { id: demo.resource.item.id, quantity: 9 })
 })
+test('« J’ai tout acheté » remplit ce que tu possèdes, et se défait', async () => {
+  const lines = demo.craft_shopping.buy.map((l) => ({ id: l.item.id, n: l.quantity }))
+  const stock: Record<string, number> = { ...demo.craft_shopping.stock }
+  const base = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a: { id: number; quantity: number }) => {
+    if (c === 'craft_set_stock') { stock[a.id] = a.quantity; return }
+    if (c === 'craft_shopping') return { ...demo.craft_shopping, stock: { ...stock }, buy: Object.keys(stock).length > 1 && lines.every((l) => stock[l.id] > 0) ? [] : demo.craft_shopping.buy }
+    return base(c as never, a as never)
+  }) as never)
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await user.click(await screen.findByRole('button', { name: "J'ai tout acheté" }))
+  const scales = demo.resource.item.id
+  // 5 déjà là, 17 à acheter.
+  expect(invoke).toHaveBeenCalledWith('craft_set_stock', { id: scales, quantity: 22 })
+  expect(await screen.findByText('Tu as tout')).toBeInTheDocument()
+  expect(invoke.mock.calls.filter(([c]) => c === 'craft_set_stock')).toHaveLength(lines.length)
+  await user.click(screen.getByRole('button', { name: 'Annuler' }))
+  expect(await screen.findByRole('button', { name: "J'ai tout acheté" })).toBeInTheDocument()
+  expect(stock[scales]).toBe(5)
+  expect(lines.filter((l) => l.id !== scales).every((l) => stock[l.id] === 0)).toBe(true)
+})
+test('le prix à 1 kama de moins se lit avant de le copier', async () => {
+  await openRing()
+  await user.click(screen.getByRole('button', { name: "Prix de Écailles d'Ouroboulos" }))
+  const link = await screen.findByRole('button', { name: 'Copier 1 kama de moins : Lot de 1' })
+  expect(link).toHaveTextContent('Copier 819')
+  await user.click(link)
+  expect(writeText).toHaveBeenCalledWith('819')
+})
 test('réglages de calcul', async () => {
   render(CraftModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Calcul' }))

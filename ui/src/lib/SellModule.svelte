@@ -8,6 +8,7 @@
   import { ago, kamas, parseCount } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
   import SalesReview from './SalesReview.svelte'
   import Switch from './Switch.svelte'
@@ -38,8 +39,9 @@
 
 <Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}>
   {#if !app.settings.panels.network.enabled}
-    <p class="empty"><b>Il manque les prix exacts</b>Active l'Écoute réseau dans les réglages : c'est elle qui les donne.</p>
+    <p class="empty"><b>Il manque les prix exacts</b>C'est l'écoute réseau qui les donne.</p>
   {/if}
+  <ListenHelp state={app} />
   {#if recent.length}
     {#key `${recent[0].item}-${recent[0].lot}-${recent[0].at}`}{@render last(recent[0])}{/key}
   {:else if app.settings.panels.network.enabled}

@@ -10,6 +10,7 @@
   import { guide, openSite, searchGuide } from './links'
   import { changes, onTarget } from './live.svelte'
   import { clock, forget, hourly, note, pace } from './pace'
+  import { lastSeen, remember } from './seen'
   import { command, elsewhere, fold, spot } from './world'
 
   let { state: app }: { state: AppState } = $props()
@@ -53,7 +54,14 @@
     if (run?.name === d.name) { missed = !note(`donjon|${d.name}`, Date.now() - run.at); run = null; timed += 1 }
     else run = { name: d.name, at: Date.now() }
   }
-  function open(d: Dungeon) { picked = d; query = ''; tab = 'sheet' }
+  let recent = $state.raw(lastSeen<string>('donjons-vus'))
+  let last = $derived(recent.flatMap((name) => dungeons.find((d) => d.name === name) ?? []))
+  function open(d: Dungeon) { picked = d; query = ''; tab = 'sheet'; recent = remember('donjons-vus', d.name) }
+  /** Rangés par niveau. Le 200 a sa ligne : c'est là qu'il y en a le plus. */
+  const bands = ([[1, 50], [51, 100], [101, 150], [151, 199], [200, 200]] as const)
+    .map(([low, high]) => ({ name: low === high ? `Niveau ${low}` : `Niveaux ${low} à ${high}`, list: dungeons.filter((d) => d.level >= low && d.level <= high) }))
+  /** Reste déplié au retour d'une fiche. */
+  let opened = $state<Record<string, boolean>>({})
   onTarget((name) => { const d = dungeons.find((d) => d.name === name); if (d) open(d) })
   function go(d: Dungeon) {
     const p = spot(...d.at!)
@@ -63,6 +71,9 @@
   const weak = (m: Monster) => Math.min(...m.percent)
 </script>
 
+{#snippet choice(d: Dungeon)}
+  <button class="row go" onclick={() => open(d)}><span class="grow">{d.name}</span><span class="mut">niv. {d.level}</span></button>
+{/snippet}
 {#snippet fighter(m: Monster, boss: boolean)}
   <div class="fighter">
     <b>{m.name}</b> <span class="mut">niv. {m.level}, {kamas(m.life)} PV, {m.ap} PA, {m.mp} PM</span>
@@ -81,12 +92,16 @@
   {#if tab === 'sheet'}
     <input type="search" aria-label="Chercher un donjon ou un boss" placeholder="Donjon ou boss" autocomplete="off" bind:value={query}
       onkeydown={(e) => e.key === 'Enter' && found[0] && open(found[0])} />
-    {#if query.trim() || !picked}
+    {#if query.trim()}
       <div class="list">
-        {#each found.slice(0, query.trim() ? 40 : 200) as d (d.name)}
-          <button class="row go" onclick={() => open(d)}><span class="grow">{d.name}</span><span class="mut">niv. {d.level}</span></button>
+        {#each found.slice(0, 40) as d (d.name)}{@render choice(d)}
         {:else}<p class="empty"><b>Aucun donjon trouvé</b>Cherche aussi par le nom du boss.</p>{/each}
       </div>
+    {:else if !picked}
+      {#if last.length}<h3>Derniers vus</h3><div class="list">{#each last as d (d.name)}{@render choice(d)}{/each}</div><h3>Tous</h3>{/if}
+      {#each bands as b (b.name)}
+        <details bind:open={opened[b.name]}><summary>{b.name} <span class="mut">{b.list.length}</span></summary>{#each b.list as d (d.name)}{@render choice(d)}{/each}</details>
+      {/each}
     {:else}
       <div class="head"><h2>{picked.name}</h2><button class="small-link" onclick={() => (picked = null)}>Tous</button></div>
       <p class="mut">Niveau conseillé {picked.level}, {plural(picked.rooms, 'salle')}</p>

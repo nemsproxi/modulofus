@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { backend } from '../api'
+  import { type AppState, backend } from '../api'
   import type { AllCrafts } from '../workshop'
   import Field from './Field.svelte'
   import { kamas, parseCount, plural, signed } from './format'
   import ItemPic from './ItemPic.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
 
-  let { open }: { open: (id: number) => void } = $props()
+  let { state: app, open }: { state: AppState; open: (id: number) => void } = $props()
   const live = changes()
   let jobs = $state.raw<[number, string][]>([])
   let filter = $state.raw<{ job: number | null; min: number; max: number }>({ job: null, min: 1, max: 200 })
@@ -43,6 +44,7 @@
         <span class="num"><b class={{ gain: r.profit > 0 }}>{r.estimated ? '≈ ' : ''}{signed(r.profit)}</b><br /><span class="mut">{signed(Math.round(r.margin / 100))} %</span></span></button>
     {:else}<p class="empty"><b>Aucune recette dont tu connais tous les prix</b>Fais défiler l'HDV avec l'écoute réseau active : les prix s'ajoutent tout seuls.</p>{/each}
   </div>
+  {#if !all.rows.length}<ListenHelp state={app} />{/if}
   {#if all.complete > all.rows.length}<p class="mut">Les {all.rows.length} meilleurs sur {kamas(all.complete)}</p>{/if}
   {#if all.incomplete}<p class="mut">{plural(all.incomplete, 'recette')} {all.incomplete > 1 ? 'écartées' : 'écartée'}, il manque des prix</p>{/if}
 {/if}

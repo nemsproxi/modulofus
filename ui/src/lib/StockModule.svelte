@@ -7,6 +7,7 @@
   import { kamas, lots, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import ItemPic from './ItemPic.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -53,8 +54,9 @@
             {signed(r.craft.profit)} chacun, {plural(r.craft.ready, 'faisable')}{r.craft.demand?.verdict === 'slow' ? ', mais les tiens se vendent mal' : ''}</span>{/if}
       </div>
     {:else}
-      {#if !stash.unpriced && !kept.length}<p class="mut">Ton stock arrive tout seul : en entier avec l'<b>Écoute réseau</b> quand tu ouvres l'HDV, sinon objet par objet quand tu regardes leur fiche.</p>
-      {:else}<p class="mut">Rien à vendre pour l'instant.</p>{/if}
+      {#if !stash.unpriced && !kept.length}<p class="empty"><b>Ton stock arrive tout seul</b>En entier avec l'écoute réseau quand tu ouvres l'HDV, sinon objet par objet quand tu regardes leur fiche.</p>
+        <ListenHelp state={app} />
+      {:else}<p class="empty">Rien à vendre pour l'instant.</p>{/if}
     {/each}
     {#if stash.more}<p class="mut">Et {plural(stash.more, 'autre')} de moindre valeur.</p>{/if}
     {#if stash.unpriced}<p class="mut">{plural(stash.unpriced, 'objet')} sans prix connu.</p>{/if}

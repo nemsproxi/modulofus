@@ -6,6 +6,7 @@
   import { kamas as format, parsePrice, signed } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
+  import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -87,7 +88,7 @@
       </div>
       <button class="btn main">Démarrer</button>
       {#if auto}<p class="mut">Tes kamas se comptent tout seuls. <button type="button" class="small-link" onclick={() => (typing = true)}>Les taper moi-même</button></p>
-      {:else if !app.settings.panels.network.enabled}<p class="mut">Avec l'<b>Écoute réseau</b> (dans les réglages), tes kamas se comptent tout seuls.</p>{/if}
+      {:else if !app.settings.panels.network.enabled}<p class="mut">Avec l'écoute réseau, tes kamas se comptent tout seuls.</p><ListenHelp state={app} />{/if}
     {/if}
   </form>
   {#if error}<p class="warn" role="alert">{error}</p>{/if}

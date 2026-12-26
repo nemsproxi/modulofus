@@ -45,10 +45,9 @@
     {#each fields as { lot, label } (lot)}
       {let known = $derived(current(lot))}
       <div class="row">
-        <span class="grow">{label}</span>
-        {#if known}<button class="mut link" aria-label={`Toujours ce prix : ${label}`} title="Toujours ce prix : cliquer pour le confirmer"
-          onclick={() => record(lot, known.price)}>{ago(known.at)}{known.shared ? ', autre joueur' : ''}</button>{/if}
-        {#if known && lot > 0 && known.price > 1}<button class="mut link" aria-label={`Copier 1 kama de moins : ${label}`} title="Copier 1 kama de moins" onclick={() => copy(String(known.price - 1))}>−1</button>{/if}
+        <span class="grow">{label}{#if known}<span class="known"><button class="mut link" aria-label={`Toujours ce prix : ${label}`} title="Toujours ce prix : cliquer pour le confirmer"
+              onclick={() => record(lot, known.price)}>{ago(known.at)}{known.shared ? ', autre joueur' : ''}</button>
+            {#if lot > 0 && known.price > 1}<button class="small-link" aria-label={`Copier 1 kama de moins : ${label}`} title="Copier 1 kama de moins" onclick={() => copy(String(known.price - 1))}>Copier {kamas(known.price - 1)}</button>{/if}</span>{/if}</span>
         <span class="wide"><Field {label} small={false} mode="decimal" placeholder={lot === 0 ? 'inconnu' : 'aucune offre'} value={known ? kamas(known.price) : ''}
           commit={(text) => save(lot, text)} /></span>
       </div>
@@ -61,6 +60,7 @@
 
 <style>
   .editor { margin: 2px 0 8px; padding: 4px 10px 8px; background: var(--field); }
+  .known { display: flex; flex-wrap: wrap; gap: 0 10px; line-height: 1.3; }
   .wide { width: 104px; flex: none; }
   .wide :global(input) { width: 100%; }
 </style>
