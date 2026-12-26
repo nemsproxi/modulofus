@@ -35,7 +35,7 @@ const INTERFACES: [f32; 2] = [0.9, 1.05];
 /// est cassée. Première mesure sur un vrai Windows : 98 %.
 const FLOOR: usize = 90;
 /// Par réglage : le tout tient en moins d'une minute, même sur une machine lente.
-const BUDGET: Duration = Duration::from_secs(6);
+const BUDGET: Duration = Duration::from_secs(8);
 
 /// Écrit même si le test réussit : seuls `print!` et `eprint!` sont retenus par cargo.
 macro_rules! say {
@@ -317,6 +317,22 @@ fn search(reader: &Reader, shot: &Image) -> Option<Area> {
     sell::chosen_area(&reader.read(shot, (0.0, 0.0, shot.w as f32, shot.h as f32), scale))
 }
 
+/// Mesure seulement : une ligne du tableau relue à part, en bande, aux échelles données. Rend le prix lu à chacune.
+fn strip(reader: &Reader, shot: &Image, words: &[Line], row: usize) -> Vec<Option<u64>> {
+    let Some((x, y, w, _)) = sell::price_field(words) else { return Vec::new() };
+    // `price_field` : une capitale à gauche du titre, une demie au-dessus, dix-huit de large.
+    let h = w / 18.0;
+    let middle = y + (0.5 + 39.8 + 4.3 * row as f32) * h;
+    let band = (x + 6.0 * h, middle - 1.7 * h, 17.5 * h, 3.4 * h);
+    [2.0, 3.0, 4.0, 5.0].iter().map(|scale| {
+        let mut line: Vec<_> = reader.read(shot, band, *scale).into_iter().flatten().collect();
+        line.sort_by(|a, b| a.x.total_cmp(&b.x));
+        // La taille de lot est à gauche, le prix à droite.
+        let digits: String = line.iter().filter(|w| w.x > x + 11.0 * h).flat_map(|w| w.text.chars()).filter(char::is_ascii_digit).collect();
+        digits.parse().ok()
+    }).collect()
+}
+
 /// Tableau « Actuellement en vente », comme `Desk::table`.
 fn table(reader: &Reader, shot: &Image, area: Area) -> (Vec<(u32, u64)>, Option<u64>) {
     let all = sell::table(shot, |scale| reader.read(shot, area, scale));
@@ -397,6 +413,8 @@ fn lit_l_onglet_vente() {
     // Essais, noms, quantités, quantités fausses.
     let mut total = [0; 4];
     let mut false_prices = 0;
+    // Par échelle : lignes, justes, fausses, ratées par le tableau, dont retrouvées.
+    let mut strips = [[0usize; 5]; 4];
     say!("fenêtre | interface | lettre | noms | quantités | noms avec les offres du jeu | tableaux | temps par objet");
     for (n, setup) in Setup::all().enumerate() {
         let started = Instant::now();
@@ -448,6 +466,19 @@ fn lit_l_onglet_vente() {
             // Trois lectures de plus : un objet sur trois suffit.
             if let Some(place) = found.table.filter(|_| turn % 3 == 0) {
                 let read = table(&reader, &shot, place);
+                if let Some(area) = area {
+                    let words = reader.read(&shot, area, 2.0);
+                    for (row, (_, cost)) in case.offers.iter().enumerate() {
+                        let missed = usize::from(!read.0.iter().any(|p| p.1 == *cost));
+                        for (n, price) in strip(&reader, &shot, &words, row).into_iter().enumerate() {
+                            strips[n][0] += 1;
+                            strips[n][1] += usize::from(price == Some(*cost));
+                            strips[n][2] += usize::from(price.is_some_and(|p| p != *cost));
+                            strips[n][3] += missed;
+                            strips[n][4] += missed * usize::from(price == Some(*cost));
+                        }
+                    }
+                }
                 let right = read == (case.offers.clone(), Some(case.average));
                 false_prices += read.0.iter().filter(|row| !case.offers.contains(row)).count() + usize::from(read.1.is_some_and(|a| a != case.average));
                 tables = [tables[0] + 1, tables[1] + usize::from(right)];
@@ -463,6 +494,9 @@ fn lit_l_onglet_vente() {
     }
     for miss in &misses {
         say!("raté : {miss}");
+    }
+    for ([all, good, bad, missed, saved], scale) in strips.into_iter().zip([2, 3, 4, 5]) {
+        say!("bande ×{scale} : {good} justes et {bad} fausses sur {all} lignes ; {saved} retrouvées sur {missed} ratées");
     }
     let [done, names, lots, wrong] = total;
     say!("TOTAL : {names} noms et {lots} quantités sur {done}, {wrong} quantités fausses, {false_prices} prix faux");
