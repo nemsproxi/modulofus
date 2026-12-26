@@ -5,7 +5,7 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Fenêtre | Onglet | À quoi ça sert |
 |---|---|---|
 | Prix & craft | | crafter ou acheter, revente ou brisage après taxe, historique, liste de courses et tournée d'achats objet par objet |
-| Bons plans | À crafter | les crafts les plus rentables d'après tes prix, ton stock et tes ventes, et la fournée du jour prête à mettre aux courses |
+| Bons plans | À crafter | les crafts les plus rentables d'après tes prix, ton stock et tes ventes, et la fournée du jour, courses lancées d'un clic |
 | | À acheter | tes objets suivis à bon prix, les prix qui bougent, les équipements sous-cotés d'après leurs jets et les lots à redécouper |
 | | Mon stock | quoi vendre, briser ou fabriquer avec ce que tu possèdes, et une tournée de vente objet par objet |
 | | Métiers | les recettes les moins chères pour monter un métier, bonus de l'Almanax compris |
