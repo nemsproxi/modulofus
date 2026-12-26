@@ -34,7 +34,7 @@
         {#snippet side()}<button class="x" aria-label={`Copier ${m.item.name}`} title="Copier le nom" onclick={() => copy(m.item.name)}><Icon name="copy" /></button>{/snippet}
         <Facts list={[
           ["D'habitude", each(m, m.usual)],
-          [m.up ? 'Tu en as' : 'Par mois', kamas(m.count)],
+          [m.up ? 'Tu en as' : 'Il en manque', kamas(m.count)],
           ['Vu', ago(m.at)],
           ['À vérifier', m.item.equipment && 'ses jets'],
         ]} />

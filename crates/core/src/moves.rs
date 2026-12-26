@@ -32,7 +32,7 @@ pub struct Move {
     pub price: u64,
     pub usual: u64,
     pub at: i64,
-    /// Combien il peut en vendre, ou combien il en utilise en un mois.
+    /// Combien il peut en vendre, ou combien il lui en manque pour un mois.
     pub count: u64,
     /// Ce que l'écart représente sur cette quantité.
     pub stake: u64,
@@ -108,9 +108,18 @@ fn needs(shop: &Workshop, trades: &[Trade], now: i64) -> BTreeMap<ItemId, u64> {
         let seen = bought.entry(t.item).or_default();
         *seen = (seen.0 + 1, seen.1 + t.quantity);
     }
-    needs.extend(bought.into_iter().filter(|(_, (times, _))| *times > 1).map(|(item, (_, count))| (item, count)));
-    let mut crafts: BTreeMap<ItemId, u64> = shop.prefs().followed.iter().map(|i| (*i, 1)).collect();
-    for (item, count) in shop.prefs().basket.iter().map(|(i, n)| (*i, *n)).chain(recent().filter(|t| t.state != State::Bought).map(|t| (t.item, t.quantity))) {
+    needs.extend(bought.iter().filter(|(_, (times, _))| *times > 1).map(|(item, (_, count))| (*item, *count)));
+    let mut crafts: BTreeMap<ItemId, u64> = BTreeMap::new();
+    for t in recent().filter(|t| t.state != State::Bought) {
+        *crafts.entry(t.item).or_default() += t.quantity;
+    }
+    for (item, count) in &mut crafts {
+        // Acheté puis remis en vente, ou d'un métier qu'il n'a pas : il ne l'a pas fabriqué.
+        let resold = bought.get(item).map_or(0, |(_, n)| *n);
+        let able = shop.catalog.recipe(*item).is_none_or(|r| shop.prefs().job_levels.get(&r.job).is_none_or(|level| *level >= r.level));
+        *count = if able { count.saturating_sub(resold) } else { 0 };
+    }
+    for (item, count) in shop.prefs().followed.iter().map(|i| (*i, 1)).chain(shop.prefs().basket.iter().map(|(i, n)| (*i, *n))) {
         *crafts.entry(item).or_default() += count;
     }
     for (craft, count) in crafts {
@@ -160,8 +169,10 @@ impl Moves {
         let memory = self.worlds.entry(shop.market()).or_default();
         let mut list: Vec<(Move, bool)> = Vec::new();
         let owned = shop.prefs().stock.keys().map(|i| (*i, true, spare(*i)));
+        // Ce qu'il a déjà n'est pas à acheter.
+        let short = |id: ItemId, need: u64| need.saturating_sub(shop.prefs().stock.get(&id).copied().unwrap_or(0));
         // Un objet suivi qui baisse fait déjà signe au-dessus.
-        let needed = needs(shop, trades, now).into_iter().filter(|(i, _)| !shop.prefs().followed.contains(i)).map(|(i, n)| (i, false, n));
+        let needed = needs(shop, trades, now).into_iter().filter(|(i, _)| !shop.prefs().followed.contains(i)).map(|(i, n)| (i, false, short(i, n)));
         for (id, up, count) in owned.chain(needed).filter(|(.., count)| *count > 0) {
             let past = memory.averages.get(&id);
             let Some((level, new)) = level(shop, trades, id, up, past, now) else { continue };
@@ -333,6 +344,35 @@ mod tests {
         assert!(b.look(false, NOW).is_empty());
         b.book.listed(&Listing { uid: 1, item: ring, quantity: 1, price: 90_000, left: SALE_LASTS }, "Prune|1", 200, NOW - DAY).unwrap();
         assert_eq!(b.look(false, NOW), [(false, 1, 6000, count, 3000 * count)]);
+    }
+    #[test]
+    fn ce_qu_il_a_deja_n_est_pas_a_acheter() {
+        let mut b = Bench::new();
+        b.see(100, 3000, NOW);
+        b.buys();
+        b.shop.set_stock(b.iron, 400);
+        assert_eq!(b.look(false, NOW), [(false, 100, 3000, 600, 6000)]);
+        b.shop.set_stock(b.iron, 1000);
+        assert!(b.look(false, NOW).is_empty(), "de quoi tenir un mois");
+    }
+    #[test]
+    fn revendu_ou_hors_de_son_metier_n_est_pas_fabrique() {
+        let mut b = Bench::new();
+        let ring = b.shop.catalog.named("Anneau Ouroboulos").unwrap().id;
+        let recipe = b.shop.catalog.recipe(ring).unwrap().clone();
+        let (part, count) = recipe.ingredients[0];
+        b.iron = part;
+        (0..5).rev().for_each(|d| b.see(1, if d > 0 { 9000 } else { 6000 }, NOW - d * DAY));
+        for uid in 0..3 {
+            b.book.listed(&Listing { uid, item: ring, quantity: 1, price: 90_000 + uid, left: SALE_LASTS }, "Prune|1", 200, NOW - DAY).unwrap();
+        }
+        assert_eq!(b.look(false, NOW)[0].3, 3 * count);
+        b.book.apply(TradeChange::Buy { item: ring, quantity: 1, price: 50_000 }, 200, NOW - 2 * DAY).unwrap();
+        assert_eq!(b.look(false, NOW)[0].3, 2 * count, "un des trois était acheté");
+        b.shop.apply(Change::JobLevel { job: recipe.job, level: recipe.level - 1 });
+        assert!(b.look(false, NOW).is_empty(), "son métier ne le permet pas");
+        b.shop.apply(Change::JobLevel { job: recipe.job, level: recipe.level });
+        assert_eq!(b.look(false, NOW)[0].3, 2 * count);
     }
     #[test]
     fn un_meme_signal_ne_revient_pas() {

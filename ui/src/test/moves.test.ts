@@ -22,7 +22,7 @@ test('prix qui bougent : quoi vendre, quoi stocker, et de combien', async () => 
   render(DealsModule, { state: sample() })
   expect(await screen.findByRole('button', { name: /^Écailles d'Ouroboulos.*Vends, 10.900 les 10 ?\+38 %/ })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /^Carapace du Mantiscore.*Stocke, 1.600.*−30 %/ }))
-  expect(plain()).toMatch(/D'habitude2 300 ?Par mois10 ?Vuil y a 5 min/)
+  expect(plain()).toMatch(/D'habitude2 300 ?Il en manque10 ?Vuil y a 5 min/)
 })
 test('un prix moyen du jeu le dit', async () => {
   list = [{ ...list[0], lot: 0, price: 56, usual: 40 }]
