@@ -106,6 +106,15 @@ fn tableau_des_moins_chers() {
         assert!(x < 31.0 && x + w > 172.0 && y < 156.0 && y + h > 182.0 && y + h < 200.0, "{x} {y} {w} {h}");
         let (x, y, w, h) = sell::shown_area(&lines).unwrap();
         assert!(x < 28.0 && y < 132.0 && x + w > 235.0 && y + h > 640.0, "{x} {y} {w} {h}");
+        // La partie photographiée contient tout ce qui est lu ensuite, où que soit l'onglet dans la fenêtre.
+        for shift in [(0.0, 0.0), (300.0, 200.0)] {
+            let lines: Vec<Line> = lines.iter().map(|l| l.iter().map(|w| Word { x: w.x + shift.0, y: w.y + shift.1, ..w.clone() }).collect()).collect();
+            let area = sell::chosen_area(&lines).unwrap();
+            let (left, top, w, h) = sell::frame(area);
+            for (x, y, pw, ph) in [area, sell::shown_area(&lines).unwrap(), sell::price_field(&lines).unwrap()] {
+                assert!(x >= left && y >= top && x + pw <= left + w && y + ph <= top + h, "{name}");
+            }
+        }
         sell::shown(&lines).unwrap()
     });
     assert_eq!(reads[1].average, Some(927_534), "une lecture sur trois se trompe");

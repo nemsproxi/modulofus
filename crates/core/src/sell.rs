@@ -291,6 +291,19 @@ pub fn chosen_area(lines: &[Line]) -> Option<(f32, f32, f32, f32)> {
     Some(((title.x - 2.0 * h).max(0.0), (title.y - 14.0 * h).max(0.0), 32.0 * h, 27.0 * h))
 }
 
+/// Partie de la fenêtre à photographier pour suivre ce panneau : l'objet choisi et son tableau, sans la liste de droite. Une
+/// marge : rien ne doit toucher le bord. `area` : voir `chosen_area`.
+pub fn frame((x, y, w, h): Area) -> Area {
+    let edge = 0.05 * w;
+    let (left, top) = ((x - edge).max(0.0), (y - edge).max(0.0));
+    (left, top, x + w + edge - left, y + 3.0 * h - top)
+}
+
+/// Même endroit, compté depuis un autre coin.
+pub fn moved((x, y, w, h): Area, (dx, dy): (f32, f32)) -> Area {
+    (x + dx, y + dy, w, h)
+}
+
 /// Champ « Prix du lot » et son titre.
 pub fn price_field(lines: &[Line]) -> Option<Area> {
     let words: Vec<&Word> = lines.iter().flatten().collect();

@@ -45,6 +45,15 @@ impl Image {
         (self.w, self.h) == (other.w, other.h) && rows.into_iter().all(|y| self.pixels.get(row(y)) == other.pixels.get(row(y)))
     }
 
+    /// Même contenu, sauf peut-être dans `hole` : un curseur qui clignote n'est pas un changement.
+    pub fn same_around(&self, other: &Image, (x, y, w, h): (f32, f32, f32, f32), hole: (f32, f32, f32, f32)) -> bool {
+        // Bords du trou ramenés dans la partie : sans trou, il est vide.
+        let (left, right) = (hole.0.clamp(x, x + w), (hole.0 + hole.2).clamp(x, x + w));
+        let (top, bottom) = (hole.1.clamp(y, y + h), (hole.1 + hole.3).clamp(y, y + h));
+        let parts = [(x, y, w, top - y), (x, bottom, w, y + h - bottom), (x, top, left - x, bottom - top), (right, top, x + w - right, bottom - top)];
+        (self.w, self.h) == (other.w, other.h) && parts.into_iter().all(|part| self.same(other, part))
+    }
+
     /// Morceau agrandi : la lecture se trompe moins sur des chiffres plus gros. Le morceau est ramené dans l'image.
     pub fn enlarge(&self, x: f32, y: f32, w: f32, h: f32, scale: f32) -> (Image, f32, f32) {
         let (left, top) = (x.clamp(0.0, self.w as f32) as usize, y.clamp(0.0, self.h as f32) as usize);
@@ -716,6 +725,25 @@ mod tests {
         other.pixels[(9 * 10 + 9) * 4] = 6;
         assert!(image.same(&other, (2.0, 2.0, 7.0, 7.0)) && !image.same(&other, (2.0, 2.0, 90.0, 90.0)));
         assert!(!image.same(&Image { w: 5, h: 20, ..image.clone() }, (0.0, 0.0, 1.0, 1.0)), "fenêtre redimensionnée");
+    }
+    #[test]
+    fn un_curseur_qui_clignote_ne_change_pas_l_image() {
+        let image = Image { w: 40, h: 30, pixels: vec![5; 40 * 30 * 4] };
+        let (area, field) = ((5.0, 5.0, 30.0, 20.0), (8.0, 10.0, 12.0, 6.0));
+        let touched = |x: usize, y: usize| {
+            let mut other = image.clone();
+            other.pixels[(y * 40 + x) * 4] = 9;
+            !image.same_around(&other, area, field)
+        };
+        assert!(!touched(12, 13), "dans le champ");
+        assert!(!touched(2, 13) && !touched(12, 28), "hors de la partie");
+        for (x, y) in [(6, 13), (24, 13), (12, 7), (12, 20)] {
+            assert!(touched(x, y), "autour du champ : {x} {y}");
+        }
+        let none = (0.0, 0.0, 0.0, 0.0);
+        let mut other = image.clone();
+        other.pixels[(13 * 40 + 12) * 4] = 9;
+        assert!(!image.same_around(&other, area, none) && image.same_around(&image, area, none));
     }
     #[test]
     fn agrandir_un_morceau() {

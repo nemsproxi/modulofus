@@ -202,6 +202,13 @@ fn photographie_une_fenetre() {
     let part = reader::capture(w.0, Some((full.x + 5, full.y + 5, 40, 30))).unwrap();
     assert_eq!((part.x, part.y, part.image.w, part.image.h), (full.x, full.y, 45, 35), "coupé aux bords de la fenêtre");
     assert!(reader::capture(w.0, Some((-5000, -5000, 40, 30))).is_none());
+    // Une partie montre la même chose que l'image entière, à sa place dans la fenêtre.
+    let part = reader::part(w.0, (30.4, 20.9, 60.0, 500.0)).unwrap();
+    assert_eq!((part.at(), part.image.w, part.image.h, part.window), ((30.0, 20.0), 60, c.h as usize - 20, (full.x, full.y, c.w, c.h)));
+    let row = |shot: &reader::Shot, x: usize, y: usize| shot.image.pixels[(y * shot.image.w + x) * 4..][..60 * 4].to_vec();
+    assert!((0..part.image.h).all(|y| row(&part, 0, y) == row(&full, 30, y + 20)));
+    assert_eq!(reader::part(w.0, (-10.0, -10.0, 50.0, 40.0)).map(|p| (p.at(), p.image.w, p.image.h)), Some(((0.0, 0.0), 40, 30)));
+    assert!(reader::part(w.0, (500.0, 0.0, 60.0, 60.0)).is_none(), "hors de la fenêtre");
     let now = 1_798_200_000;
     let gap = reader::local_seconds(now) - now;
     assert!(gap.abs() <= 43_200 && gap % 900 == 0);

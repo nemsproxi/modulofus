@@ -148,19 +148,32 @@ pub fn watch(handle: AppHandle) {
         let now = Instant::now();
         let mut desk = Desk {
             handle, app, reader, catalog: Catalog::shared(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
-            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
+            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
         loop {
             let wait = desk.turn();
-            let shown = desk.view.as_ref().and_then(|v| v.3).map(|c| c.item);
+            let shown = desk.view.as_ref().and_then(|v| v.seen).map(|c| c.item);
             lock(&desk.handle.state::<Copying>().price).shown = shown;
             thread::sleep(wait);
         }
     });
 }
 
-/// Dernière lecture : la fenêtre, la partie lue, son image et ce qu'elle montrait.
-type View = (WindowId, Area, Image, Option<Chosen>);
+/// Dernière lecture. Toutes les places sont comptées depuis le coin de la fenêtre du jeu.
+struct View {
+    window: WindowId,
+    /// Partie lue.
+    area: Area,
+    /// Le panneau seul : photographier toute la fenêtre plusieurs fois par seconde coûterait quatre fois plus.
+    image: Image,
+    /// Place de l'image dans la fenêtre.
+    at: (f32, f32),
+    seen: Option<Chosen>,
+}
+
+fn back(at: (f32, f32)) -> (f32, f32) {
+    (-at.0, -at.1)
+}
 
 struct Desk {
     handle: AppHandle,
@@ -193,8 +206,12 @@ struct Desk {
     tables: Tables,
     /// Place du tableau « Actuellement en vente », et ce qu'il dit. Relu quand son image change.
     table: Option<(Area, Option<Shown>)>,
-    /// Son image n'a pas bougé depuis le regard précédent.
+    /// Son image n'a pas bougé depuis le regard précédent, sauf peut-être dans le champ du prix, où le curseur clignote.
     still: bool,
+    /// Le champ du prix n'a pas bougé non plus.
+    steady: bool,
+    /// Le champ a bougé depuis que le tableau a été lu : le prix de la vente choisie est à relire, pas les offres.
+    typed: bool,
     /// Tableau dont vient le prix donné.
     based: Option<Shown>,
     /// Dernier clic, ou dernières offres.
@@ -289,7 +306,7 @@ impl Desk {
                 return TICK;
             };
             (self.wanted, self.empty) = (None, 0);
-            self.view = Some((id, area, Image::default(), None));
+            self.view = Some(View { window: id, area, image: Image::default(), at: (0.0, 0.0), seen: None });
         }
         if now >= self.next {
             self.regard(id);
@@ -356,7 +373,7 @@ impl Desk {
         if !self.follow.done() || self.based.is_none() {
             return;
         }
-        let Some(shown) = self.table(id, false) else { return };
+        let Some(shown) = self.table(id, false, false) else { return };
         if self.based.as_ref().is_some_and(|based| based.prices() != shown.prices()) {
             self.clear();
             self.based = None;
@@ -379,7 +396,7 @@ impl Desk {
                 if net.hears() && age < LATE / 2 {
                     return;
                 }
-                let Some(shown) = self.table(id, age > MOVING) else { return };
+                let Some(shown) = self.table(id, true, age > MOVING) else { return };
                 self.tables.see(item, &shown);
                 let recent = usual.filter(|a| crate::workshop::now() - a.at < USUAL).map(|a| a.price);
                 let sure = self.tables.sure(age, recent);
@@ -419,18 +436,23 @@ impl Desk {
 
     /// Ce lot à ce prix est dans la liste de ses ventes, à droite de l'onglet.
     fn lists(&self, id: WindowId, item: ItemId, lot: u32, price: u64) -> bool {
-        let Some((_, (x, y, w, h), shot, _)) = self.view.as_ref().filter(|(window, ..)| *window == id) else { return false };
-        let lines = self.reader.read(shot, (*x, *y, 2.9 * w, 3.0 * h), 1.5);
+        let Some((x, y, w, h)) = self.view.as_ref().filter(|v| v.window == id).map(|v| v.area) else { return false };
+        let Some(shot) = reader::part(id, (x, y, 2.9 * w, 3.0 * h)).map(|s| s.image) else { return false };
+        let lines = self.reader.read(&shot, (0.0, 0.0, shot.w as f32, shot.h as f32), 1.5);
         let rows = sell::read(&lines, &self.catalog).map(|t| t.rows).unwrap_or_default();
         rows.iter().any(|r| (r.item, r.price) == (item, price) && r.lot.is_none_or(|l| l == lot))
     }
 
-    /// Le tableau affiché, sans les lignes dont un chiffre a pu échapper à la lecture. `None` tant que son image bouge, sauf si `force`.
-    fn table(&mut self, id: WindowId, force: bool) -> Option<Shown> {
-        let (_, _, shot, _) = self.view.as_ref().filter(|(window, ..)| *window == id)?;
-        let (area, known) = self.table.as_mut().filter(|_| self.still || force)?;
-        if known.is_none() {
-            *known = Some(sell::table(shot, |scale| self.reader.read(shot, *area, scale)));
+    /// Le tableau affiché, sans les lignes dont un chiffre a pu échapper à la lecture. `None` tant que son image bouge, sauf si
+    /// `force`. `field` : le champ du prix compte aussi.
+    fn table(&mut self, id: WindowId, field: bool, force: bool) -> Option<Shown> {
+        let view = self.view.as_ref().filter(|v| v.window == id)?;
+        let still = self.still && (self.steady || !field);
+        let (area, known) = self.table.as_mut().filter(|_| still || force)?;
+        if known.is_none() || field && self.typed {
+            let area = sell::moved(*area, back(view.at));
+            *known = Some(sell::table(&view.image, |scale| self.reader.read(&view.image, area, scale)));
+            self.typed = false;
         }
         known.clone()
     }
@@ -445,29 +467,40 @@ impl Desk {
 
     /// Objet et quantité affichés, lus pareil à deux échelles.
     fn read(&mut self, id: WindowId) -> Option<Chosen> {
-        let shot = reader::capture(id, None)?;
-        self.corner = (shot.x, shot.y);
+        let mut area = self.view.as_ref()?.area;
+        // Après deux échecs, l'HDV a pu bouger : il est cherché dans toute la fenêtre.
+        if self.blind >= 2 && self.searched.is_none_or(|at| at.elapsed() > SEARCH * 4) {
+            self.searched = Some(Instant::now());
+            area = self.search(id).unwrap_or(area);
+        }
+        let Some(shot) = reader::part(id, sell::frame(area)) else {
+            // Fenêtre réduite, ou devenue trop petite pour montrer cet endroit.
+            self.blind += 1;
+            return None;
+        };
+        let at = shot.at();
+        self.corner = (shot.window.0, shot.window.1);
+        let window = (shot.window.2 as usize, shot.window.3 as usize);
         let shot = shot.image;
-        let (_, mut area, before, seen) = self.view.take()?;
+        let View { image: before, at: was, seen, .. } = self.view.take()?;
+        let here = |area: Area| sell::moved(area, back(at));
         // Une image qui bouge encore n'est pas lue : un tableau à moitié rempli mélangerait deux objets.
-        self.still = self.table.as_ref().is_some_and(|(table, _)| shot.same(&before, *table));
+        let field = self.field.map_or((0.0, 0.0, 0.0, 0.0), here);
+        self.still = was == at && self.table.as_ref().is_some_and(|(table, _)| shot.same_around(&before, here(*table), field));
+        self.steady = self.still && shot.same(&before, field);
+        self.typed |= !self.steady;
         if !self.still {
             if let Some((_, known)) = &mut self.table {
                 *known = None;
             }
         }
         // Le curseur clignote dans le champ du prix : il ne compte pas.
-        let (x, y, w, h) = area;
-        let (top, bottom) = self.field.map_or((h, 0.0), |(_, fy, _, fh)| ((fy - y).clamp(0.0, h), (y + h - fy - fh).clamp(0.0, h)));
-        let same = shot.same(&before, (x, y, w, top)) && shot.same(&before, (x, y + h - bottom, w, bottom));
+        let (x, y, w, h) = here(area);
+        let (top, bottom) = self.field.map(here).map_or((h, 0.0), |(_, fy, _, fh)| ((fy - y).clamp(0.0, h), (y + h - fy - fh).clamp(0.0, h)));
+        let same = was == at && shot.same(&before, (x, y, w, top)) && shot.same(&before, (x, y + h - bottom, w, bottom));
         if seen.is_some() && same {
-            self.view = Some((id, area, shot, seen));
+            self.view = Some(View { window: id, area, image: shot, at, seen });
             return seen;
-        }
-        // Après deux échecs, l'HDV a pu bouger : il est cherché dans toute la fenêtre.
-        if self.blind >= 2 && self.searched.is_none_or(|at| at.elapsed() > SEARCH * 4) {
-            self.searched = Some(Instant::now());
-            area = self.search(id).unwrap_or(area);
         }
         // Un nombre dont la fin n'est pas lue laisse de l'encre à sa droite : la quantité n'est alors pas certaine.
         let (mut field, mut table, mut sure, mut drawn) = (None, None, false, None);
@@ -475,9 +508,9 @@ impl Desk {
         let mut reads: Vec<Chosen> = Vec::new();
         // Un nom très court échappe souvent à une lecture sur deux.
         let mut exact = None;
-        let mut glimpse = Glimpse { window: (shot.w, shot.h), ..Glimpse::default() };
+        let mut glimpse = Glimpse { window, ..Glimpse::default() };
         for scale in [2.0, 2.7, 3.4, 1.5] {
-            let lines = self.reader.read(&shot, area, scale);
+            let lines = self.reader.read(&shot, here(area), scale);
             field = field.or_else(|| sell::price_field(&lines));
             table = table.or_else(|| sell::shown_area(&lines));
             let cut = sell::after_quantity(&lines).is_none_or(|right| sell::ink(&shot, right) > sell::TRACE);
@@ -514,9 +547,9 @@ impl Desk {
             reads.push(read);
         }
         self.log(|a| a.look(glimpse));
-        self.field = field.or(self.field);
+        self.field = field.map(|f| sell::moved(f, at)).or(self.field);
         // La lecture le place à un point près : il ne bouge que si l'onglet a bougé.
-        if let Some(table) = table.filter(|t| self.table.as_ref().is_none_or(|(old, _)| (old.0 - t.0).abs() + (old.1 - t.1).abs() > 8.0)) {
+        if let Some(table) = table.map(|t| sell::moved(t, at)).filter(|t| self.table.as_ref().is_none_or(|(old, _)| (old.0 - t.0).abs() + (old.1 - t.1).abs() > 8.0)) {
             self.table = Some((table, None));
         }
         let gear = |item| self.catalog.item(item).is_some_and(|i| i.equipment);
@@ -526,7 +559,7 @@ impl Desk {
             ..r
         });
         self.blind = if seen.is_some() { 0 } else { self.blind + 1 };
-        self.view = Some((id, area, shot, seen));
+        self.view = Some(View { window: id, area, image: shot, at, seen });
         seen
     }
 

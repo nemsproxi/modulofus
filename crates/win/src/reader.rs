@@ -4,6 +4,7 @@
 use crate::game::hwnd;
 use modulofus_core::accounts::WindowId;
 use modulofus_core::screen::{replace, Image, Line, Word};
+use modulofus_core::sell::Area;
 use windows::core::{Result, HSTRING};
 use windows::Globalization::Language;
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
@@ -28,6 +29,15 @@ pub struct Shot {
     pub image: Image,
     pub x: i32,
     pub y: i32,
+    /// Coin de la fenêtre à l'écran, et sa taille.
+    pub window: (i32, i32, i32, i32),
+}
+
+impl Shot {
+    /// Place d'un point de l'image dans la fenêtre.
+    pub fn at(&self) -> (f32, f32) {
+        ((self.x - self.window.0) as f32, (self.y - self.window.1) as f32)
+    }
 }
 
 pub fn cursor() -> Option<(i32, i32)> {
@@ -44,18 +54,36 @@ pub fn local_seconds(now: i64) -> i64 {
     now + (gap as f64 / 900.0).round() as i64 * 900
 }
 
-/// Photographie la fenêtre telle qu'elle est affichée, en entier ou autour d'un point de l'écran.
-pub fn capture(id: WindowId, around: Option<(i32, i32, i32, i32)>) -> Option<Shot> {
+/// Zone de jeu à l'écran : gauche, haut, largeur, hauteur.
+fn inside(id: WindowId) -> Option<(i32, i32, i32, i32)> {
     let mut client = RECT::default();
     let mut origin = POINT::default();
     unsafe {
         GetClientRect(hwnd(id), &mut client).ok()?;
         ClientToScreen(hwnd(id), &mut origin).ok().ok()?;
     }
-    let (mut left, mut top, mut right, mut bottom) = (origin.x, origin.y, origin.x + client.right, origin.y + client.bottom);
-    if let Some((x, y, rx, ry)) = around {
-        (left, top, right, bottom) = (left.max(x - rx), top.max(y - ry), right.min(x + rx), bottom.min(y + ry));
-    }
+    Some((origin.x, origin.y, client.right, client.bottom))
+}
+
+/// Photographie la fenêtre telle qu'elle est affichée, en entier ou autour d'un point de l'écran.
+pub fn capture(id: WindowId, around: Option<(i32, i32, i32, i32)>) -> Option<Shot> {
+    let window = inside(id)?;
+    let (x, y, w, h) = window;
+    let all = (x, y, x + w, y + h);
+    photograph(window, around.map_or(all, |(x, y, rx, ry)| (x - rx, y - ry, x + rx, y + ry)))
+}
+
+/// Photographie une partie de la fenêtre, donnée depuis son coin : gauche, haut, largeur, hauteur.
+pub fn part(id: WindowId, (x, y, w, h): Area) -> Option<Shot> {
+    let window = inside(id)?;
+    let (left, top) = (window.0 + x.floor() as i32, window.1 + y.floor() as i32);
+    photograph(window, (left, top, left + w.ceil() as i32, top + h.ceil() as i32))
+}
+
+/// `edges` : gauche, haut, droite et bas à l'écran, ramenés dans la fenêtre.
+fn photograph(window: (i32, i32, i32, i32), edges: (i32, i32, i32, i32)) -> Option<Shot> {
+    let (left, top) = (window.0.max(edges.0), window.1.max(edges.1));
+    let (right, bottom) = ((window.0 + window.2).min(edges.2), (window.1 + window.3).min(edges.3));
     let (w, h) = (right - left, bottom - top);
     if w < 20 || h < 20 {
         return None;
@@ -88,7 +116,7 @@ pub fn capture(id: WindowId, around: Option<(i32, i32, i32, i32)>) -> Option<Sho
     };
     // Windows laisse souvent la transparence à zéro : l'image serait lue comme vide.
     pixels.iter_mut().skip(3).step_by(4).for_each(|alpha| *alpha = 255);
-    copied.then_some(Shot { image: Image { w: w as usize, h: h as usize, pixels }, x: left, y: top })
+    copied.then_some(Shot { image: Image { w: w as usize, h: h as usize, pixels }, x: left, y: top, window })
 }
 
 pub struct Reader {
@@ -130,7 +158,7 @@ impl Reader {
     }
 
     /// Lit un morceau de l'image, agrandi. Les places rendues sont celles de l'image d'origine.
-    pub fn read(&self, image: &Image, area: (f32, f32, f32, f32), scale: f32) -> Vec<Line> {
+    pub fn read(&self, image: &Image, area: Area, scale: f32) -> Vec<Line> {
         let (x, y, w, h) = area;
         let longest = w.min(image.w as f32).max(h.min(image.h as f32)).max(1.0);
         let scale = scale.min(self.limit as f32 / longest);
