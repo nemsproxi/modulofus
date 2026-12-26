@@ -2,32 +2,39 @@
 
 Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modules que tu as activés, chacun dans une fenêtre qui se replie, s'aimante aux autres et reste ou non par-dessus le jeu. **Écoute réseau**, **Lecture automatique** et **Prix partagés** travaillent en arrière-plan et s'activent dans les réglages.
 
-| Module | À quoi il sert |
+| Fenêtre | Onglet | À quoi ça sert |
+|---|---|---|
+| Prix & craft | | crafter ou acheter, revente ou brisage après taxe, historique, liste de courses et tournée d'achats objet par objet |
+| Bons plans | À crafter | les crafts les plus rentables d'après tes prix, ton stock et tes ventes, et la fournée du jour prête à mettre aux courses |
+| | À acheter | tes objets suivis à bon prix, les prix qui bougent, les équipements sous-cotés d'après leurs jets et les lots à redécouper |
+| | Mon stock | quoi vendre, briser ou fabriquer avec ce que tu possèdes, et une tournée de vente objet par objet |
+| | Métiers | les recettes les moins chères pour monter un métier, bonus de l'Almanax compris |
+| Ventes | Achats & ventes | journal de l'HDV rempli tout seul, bilan réel, et ce qui s'est vendu pendant ton absence |
+| | Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet, et liste les ventes à revoir. Plus sûr avec l'Écoute réseau |
+| | Session | kamas gagnés par heure, et ta fortune : kamas, stock et ventes en cours de tous tes personnages, jour par jour |
+| Brisage | | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
+| Recherche | Partout | Ctrl + Maj + F, à tout moment : objets avec image et prix, lieux, donjons, quêtes, réglages, et de quoi lancer une tournée ou un minuteur |
+| | Lieux | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
+| | Quêtes | étapes et positions de chaque quête, trajet en un clic, lien vers son guide |
+| Où trouver | Récolte | où pousse chaque ressource, zones les plus fournies, circuit à suivre carte par carte |
+| | Butin | quels monstres donnent une ressource, ou où la récolter |
+| Chasse au trésor | | l'outil de DofusDB dans une fenêtre devant le jeu |
+| Donjons | | boss, résistances, clé, butin, succès, rentabilité |
+| Almanax | | offrande du jour et des suivants pour toute l'équipe, moins ton stock, avec son coût |
+| Ganymède | | lancer l'appli officielle et placer sa fenêtre |
+| Fenêtres & souris | | passer d'un compte à l'autre, ranger les fenêtres à l'écran, aller à celle qui appelle, répéter un clic |
+| Pense-bête | Notes | notes et tâches quotidiennes ou hebdomadaires |
+| | Minuteurs | un son et un bandeau quand c'est fini |
+
+En haut de la barre, **Que faire maintenant** donne cinq choses au plus, la plus payante d'abord.
+
+Sans fenêtre, dans les **Réglages** :
+
+| En arrière-plan | À quoi ça sert |
 |---|---|
-| Fenêtres & souris | passer d'un compte à l'autre, ranger les fenêtres à l'écran, aller à celle qui appelle, répéter un clic |
-| Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ ; un bouton installe [Npcap](https://npcap.com), le pilote gratuit nécessaire) |
-| Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses et tournée d'achats objet par objet |
-| Idées de craft | les crafts les plus rentables d'après tes prix, ton stock et tes ventes, et la fournée du jour prête à mettre aux courses |
-| Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet, liste les ventes à revoir, et garde un journal à copier quand un prix rate. Demande l'Écoute réseau |
+| Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
-| Bonnes affaires | équipements sous-cotés d'après leurs jets, lots à redécouper, tes objets suivis à bon prix, et les prix qui bougent |
-| Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
-| Métiers | les recettes les moins chères pour monter un métier, bonus de l'Almanax compris |
-| Achats & ventes | journal de l'HDV rempli tout seul, bilan réel, et ce qui s'est vendu pendant ton absence |
-| Recherche | Ctrl + Maj + F, à tout moment : objets avec image et prix, lieux, donjons et quêtes, et tes favoris à portée de clic |
-| Ganymède | lancer l'appli officielle et placer sa fenêtre |
-| Déplacements | PNJ, zaaps, donjons, ateliers et tes propres lieux : un clic copie `/travel x,y` |
-| Chasse au trésor | l'outil de DofusDB dans une fenêtre devant le jeu |
-| Récolte | où pousse chaque ressource, zones les plus fournies, circuit à suivre carte par carte |
-| Quêtes | étapes et positions de chaque quête, trajet en un clic, lien vers son guide |
-| Donjons | boss, résistances, clé, butin, succès, rentabilité |
-| Butin | quels monstres donnent une ressource, ou où la récolter |
-| Almanax | offrande du jour et des suivants pour toute l'équipe, moins ton stock, avec son coût |
-| Pense-bête | notes et tâches quotidiennes ou hebdomadaires |
-| Minuteurs | un son et un bandeau quand c'est fini |
-| Session | kamas gagnés par heure, et ta fortune : kamas, stock et ventes en cours de tous tes personnages, jour par jour |
-| Mon stock | quoi vendre, briser ou fabriquer avec ce que tu possèdes, et une tournée de vente objet par objet |
 
 Les prix se relèvent tout seuls : ModuloFus lit l'image de tes fenêtres Dofus, avec la reconnaissance de texte de Windows. Rien n'est cliqué, rien n'est envoyé, aucune image n'est gardée. Ankama n'a pas validé ce type d'outil.
 
@@ -39,7 +46,7 @@ Les données viennent des fichiers du jeu (version 3.8.4.9), publiés par [dofus
 
 1. Lance `ModuloFus_…-setup.exe`.
 2. Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : **Informations complémentaires**, puis **Exécuter quand même**.
-3. À chaque lancement, coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Celles de la dernière fois sont cochées d'avance.
+3. Coche les fenêtres de tes personnages. ModuloFus propose celles dont le titre contient une version « 3.x ». Aux lancements suivants, il les reprend tout seul et ne demande que pour un personnage jamais vu. Pour changer : **Fenêtres & souris > Choisir mes fenêtres**.
 4. Mets Dofus en mode fenêtré. En plein écran exclusif, les fenêtres de ModuloFus peuvent rester cachées.
 
 ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu actives **Prix partagés**, il envoie les prix que tu vois en HDV (objet, lot, prix, heure, serveur de jeu) avec une empreinte anonyme qui change chaque jour : jamais ton pseudo, tes kamas, ton stock ni tes ventes. Il va sur Internet seulement pour ses mises à jour et les prix partagés (partage.modulofus.workers.dev), la chasse au trésor (dofusdb.fr, si tu l'ouvres), les images des objets (dofusdu.de, qui voit donc quelles images sont demandées, jamais tes quantités ni tes prix), Npcap (npcap.com, si tu l'installes) et, à l'installation, pour WebView2 (Microsoft) si ton PC ne l'a pas.
@@ -53,7 +60,7 @@ ModuloFus n'envoie aucune donnée sur toi, écoute réseau comprise. Si tu activ
 
 ## Mises à jour
 
-ModuloFus compare sa version à la dernière publiée sur son serveur. S'il y en a une plus récente, il la télécharge, vérifie son empreinte et l'installe au lancement ou à la fermeture, jamais pendant que tu joues. Tout se coupe dans **Réglages > Mises à jour**.
+ModuloFus compare sa version à la dernière publiée sur son serveur. S'il y en a une plus récente, il la télécharge, vérifie son empreinte et l'installe au lancement ou à la fermeture, jamais pendant que tu joues. Tout se coupe dans les **Réglages**, avec **Mises à jour automatiques**.
 
 ## Même clic partout
 
