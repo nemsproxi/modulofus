@@ -16,6 +16,9 @@ const KINDS: usize = 3;
 const PLAYED: u32 = 10;
 const PACKETS: u32 = 20;
 const OPAQUE: u32 = 3;
+/// Minutes sans un seul paquet : le jeu envoie un signal de présence, cette connexion est fermée. Son inventaire et ses offres
+/// ne servent plus à rien.
+const SILENT: u32 = 60;
 /// Fiches différentes vues à l'écran sans être reçues. Une seule pouvait être ouverte avant le début de l'écoute.
 pub const MISSED: usize = 3;
 
@@ -28,6 +31,8 @@ pub struct Pulse {
     /// Quelque chose a été reconnu depuis le dernier bilan.
     news: bool,
     minute: u64,
+    heard: bool,
+    silent: u32,
     sent: HashSet<String>,
     packets: u32,
     framed: bool,
@@ -48,6 +53,7 @@ impl Pulse {
     }
     /// Un paquet non vide, et les messages complets qu'il apporte.
     pub(crate) fn beat<'a>(&mut self, incoming: bool, names: impl Iterator<Item = &'a str>) {
+        self.heard = true;
         if self.understood {
             return;
         }
@@ -64,6 +70,7 @@ impl Pulse {
             return false;
         }
         self.minute = ms / MINUTE;
+        self.silent = if std::mem::take(&mut self.heard) { 0 } else { self.silent + 1 };
         self.played += u32::from(self.sent.len() >= KINDS);
         if self.framed {
             self.opaque = 0;
@@ -88,6 +95,7 @@ pub enum Review {
 /// Bilan de toutes les connexions. Une seule comprise suffit : tous les personnages jouent à la même version.
 pub fn review(talks: &mut HashMap<u16, Talk>, ms: u64) -> Review {
     let lost: Vec<u16> = talks.iter_mut().filter_map(|(port, t)| t.pulse.lost(ms).then_some(*port)).collect();
+    talks.retain(|_, t| t.pulse.silent < SILENT);
     if talks.values().any(|t| t.pulse.news) {
         for talk in talks.values_mut() {
             (talk.pulse.news, talk.pulse.understood) = (false, true);
@@ -179,6 +187,18 @@ mod tests {
         g.connect(2);
         g.talks.get_mut(&2).unwrap().pulse.torn();
         assert!(g.play(2, 60).iter().all(|r| *r == Review::Nothing));
+    }
+    #[test]
+    fn une_connexion_fermee_est_oubliee() {
+        let mut g = Game::new();
+        g.connect(1);
+        g.connect(2);
+        assert_eq!(g.minute(1, &[], &kamas(), 1), Review::Understood);
+        // Le premier personnage est parti, le second ne fait que rester là.
+        for _ in 0..SILENT {
+            g.minute(2, &[], &message("ping", &[8, 1]), 1);
+        }
+        assert_eq!(g.talks.keys().copied().collect::<Vec<_>>(), [2]);
     }
     #[test]
     fn plus_aucun_message_ne_se_decoupe() {

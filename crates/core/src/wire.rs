@@ -180,6 +180,10 @@ impl Flow {
             at += body + size;
         }
         self.buffer.drain(..at);
+        // Un inventaire a pu demander beaucoup de place, une fois.
+        if self.buffer.is_empty() {
+            self.buffer.shrink_to(4096);
+        }
         if !self.aligned {
             self.buffer.clear();
         }
