@@ -1,5 +1,23 @@
 # Versions de ModuloFus
 
+## 0.1.38
+- Équipements bien jetés : « Jets égaux : 45 000 » s'affiche près de la souris et dans Prix à mettre quand ton objet vaut nettement plus que le moins cher. Un clic dans Prix à mettre copie ce prix, celui copié tout seul ne change pas. Sans certitude : « Regarde ses jets »
+- Déjà en vente : « Attends » ou « Rien à changer » en bleu, pour ne pas payer la taxe pour rien
+- Lancement : tes personnages connus sont repris tout seuls. Seul un personnage jamais vu est demandé
+- Fournée du jour : jamais plus que ce que tu vends vraiment, courses déjà prévues et ressources communes comprises, et le métier qu'il faut est dit
+- Mon stock, Fortune et Que faire maintenant : un bel équipement n'est plus compté au prix du pire, dès que deux annonces confirment son prix
+- Vends ou brise : la fiche d'un objet montre les deux bénéfices, la recherche le meilleur
+- Fenêtre masquée : elle ne se dessine plus et laisse le processeur au jeu
+- Recherche : « réglages », « fournée », « que faire », « npcap », « mise à jour » ou « diagnostic » ouvrent le bon endroit
+- Un souci : le diagnostic se copie dans les réglages, sans tes personnages, et s'envoie à la personne qui t'a donné ModuloFus
+- Prix à revoir : la liste se vide vraiment, et un prix douteux est confirmé dès que tu le revois
+- Liste ou stuff collé : « 10k Fer », « 1 000 Fer » et « Gelano niveau 60 » sont compris. Une quantité douteuse n'est plus devinée
+- Métiers : si tu avais tapé un bonus d'XP à la main, il est remis à zéro une fois, l'Almanax est compté tout seul
+- Bonnes affaires : les malus, les PA, PM et portée exotiques et les effets légendaires comptent dans la comparaison des jets
+- Personnage absent depuis longtemps : ses kamas restent comptés, avec leur âge, et se retirent d'un clic
+- Vider la liste ou le stock : dix secondes pour annuler
+- Nouveautés : trois lignes courtes, et la suite si tu veux
+
 ## 0.1.37
 - Fournée du jour, en haut de Bons plans : jusqu'à cinq crafts à faire aujourd'hui et combien, d'après tes propres ventes, ton stock et tes prix du jour. Un clic les met aux courses
 - Revoir les prix : le nom à chercher est copié, tu ouvres l'objet dans l'HDV, et le suivant est copié dès que son prix est lu
