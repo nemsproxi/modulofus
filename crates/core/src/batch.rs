@@ -2,7 +2,7 @@
 //! récents que le joueur a vus lui-même : un prix moyen, ancien ou venu d'un autre joueur ne fait dépenser personne.
 
 use crate::catalog::{ItemId, JobId, Recipe};
-use crate::cost::{Calculator, Cost, Force, BASE_JOB};
+use crate::cost::{Calculator, Cost, Force, Line, BASE_JOB};
 use crate::demand::{Demand, Demands, Verdict};
 use crate::prices::Offer;
 use crate::todo::{given, Offering, LEAST};
@@ -24,7 +24,7 @@ const DEEP: u64 = 30;
 /// Un objet jamais vendu ne s'essaie pas par lots plus gros.
 const TRIAL: u64 = 100;
 
-/// Courses et fournée réunies, quand les kamas du joueur sont inconnus.
+/// Courses et fournée réunies, quand les kamas du joueur ou le prix de ses courses sont inconnus.
 const PRUDENT: u64 = 100_000;
 
 /// Objet à fabriquer pour le vendre par lots de `lot`.
@@ -105,6 +105,8 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         let goal = prefs.goals.get(&job).map(|g| g.0).into_iter().chain((prefs.job.job == job).then_some(prefs.job.from));
         prefs.job_levels.get(&job).copied().into_iter().chain(goal.filter(|level| *level > 1)).max()
     };
+    // Au-dessus d'un niveau donné dans Calcul, il ne pourrait pas le fabriquer.
+    let able = |r: &Recipe| calc.can_craft(r) && prefs.job_levels.get(&r.job).is_none_or(|level| *level >= r.level);
     let pick = |recipe: &Recipe, rules: Rules| {
         let (item, view) = (recipe.item, shop.view_id(recipe.item)?);
         let usual = shop.average(item);
@@ -133,17 +135,23 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         });
         // Jamais vendu : le plus petit lot, pour essayer.
         let (profit, lot, quantity, demand) = ways.max_by_key(|(profit, lot, ..)| (if sold > 0 { *profit } else { 0 }, Reverse(*lot)))?;
-        let known = known(recipe.job).is_some_and(|level| level >= recipe.level);
-        let job = shop.catalog.jobs.get(&recipe.job).filter(|_| recipe.job != BASE_JOB && !known);
-        Some(Pick { item: view, quantity, lot, profit, demand, job: job.map(|name| (name.clone(), recipe.level)) })
+        // Ce qu'il faut fabriquer avant compte aussi.
+        let steps = if rules.strict { own } else { calc }.plan(&[(item, quantity)], &stock).craft;
+        let steps: Vec<&Recipe> = steps.iter().filter_map(|(i, _)| shop.catalog.recipe(*i)).collect();
+        if !steps.iter().all(|r| able(r)) {
+            return None;
+        }
+        let unknown = |r: &&&Recipe| r.job != BASE_JOB && known(r.job).is_none_or(|level| level < r.level);
+        let job = steps.iter().rev().find(unknown).and_then(|r| Some((shop.catalog.jobs.get(&r.job)?.clone(), r.level)));
+        Some(Pick { item: view, quantity, lot, profit, demand, job })
     };
-    // Au-dessus d'un niveau donné dans Calcul, il ne pourrait pas le fabriquer.
-    let able = |r: &Recipe| calc.can_craft(r) && prefs.job_levels.get(&r.job).is_none_or(|level| *level >= r.level);
     let wanted = |r: &&Recipe| able(r) && !prefs.basket.contains_key(&r.item) && prefs.forced.get(&r.item) != Some(&Force::Buy);
     // Les courses déjà prévues prennent leur part du stock et des kamas.
     let mut targets: Vec<(ItemId, u64)> = prefs.basket.iter().map(|(i, n)| (*i, *n)).collect();
-    let limit = purse.unwrap_or(PRUDENT).saturating_sub(calc.plan(&targets, &stock).total);
-    let before = own.plan(&targets, &stock).total;
+    let planned = calc.plan(&targets, &stock);
+    let purse = purse.map_or(PRUDENT, |p| if planned.missing.is_empty() { p } else { p.min(PRUDENT) });
+    let limit = purse.saturating_sub(planned.total);
+    let before = own.plan(&targets, &stock);
     let rules = Rules { strict: true, waits: true, left: limit };
     let mut list: Vec<(&Recipe, Pick)> = shop.catalog.recipes().filter(wanted).filter_map(|r| Some((r, pick(r, rules)?))).collect();
     list.sort_by(|(_, a), (_, b)| (Demand::rank(a.demand.as_ref()), Reverse(a.profit), &a.item.name).cmp(&(Demand::rank(b.demand.as_ref()), Reverse(b.profit), &b.item.name)));
@@ -153,8 +161,12 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         // Trop cher pour ce qui reste : ça ne compte pas pour un essai, sinon les crafts chers cachent les autres.
         let Some(pick) = pick(recipe, Rules { left: limit - batch.outlay, ..rules }) else { continue };
         targets.push((pick.item.id, pick.quantity));
-        let outlay = own.plan(&targets, &stock).total.saturating_sub(before);
-        if outlay <= limit {
+        let plan = own.plan(&targets, &stock);
+        let outlay = plan.total.saturating_sub(before.total);
+        // Une ressource commune à plusieurs crafts se prend aussi au prix vu. Celles des seules courses du joueur le regardent.
+        let more = |line: &Line| before.buy.iter().find(|b| b.item == line.item).is_none_or(|b| b.quantity < line.quantity);
+        let deep = plan.buy.iter().any(|line| line.cost.deepest > DEEP && more(line));
+        if outlay <= limit && !deep {
             batch.outlay = outlay;
             batch.profit += pick.profit;
             batch.picks.push(pick);
@@ -351,6 +363,75 @@ mod tests {
         assert_eq!(job(&b), None, "trop bas d'après Calcul");
         b.shop.apply(Change::JobLevel { job: 16, level: 80 });
         assert_eq!(job(&b), Some(None));
+    }
+    #[test]
+    fn un_sous_craft_trop_haut_ecarte_l_objet_et_un_metier_inconnu_est_dit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut shop = Workshop::open(dir.path()).0;
+        let cat = shop.catalog.clone();
+        let recipe = |name: &str| cat.recipe(cat.named(name).unwrap().id).unwrap();
+        let (blade, metal) = (recipe("La Triste Lame"), recipe("Aluminite"));
+        for (i, n) in blade.ingredients.iter().chain(&metal.ingredients).filter(|(i, _)| *i != metal.item) {
+            shop.set_price(*i, 1, Some(1000_u64.div_ceil(*n)), NOW).unwrap();
+        }
+        shop.set_price(blade.item, 1, Some(100_000), NOW).unwrap();
+        shop.apply(Change::JobLevel { job: blade.job, level: 200 });
+        let get = |shop: &Workshop| batch(shop, &[], &Demands::default(), None, None, NOW);
+        assert_eq!(get(&shop).picks[0].job, Some((cat.jobs[&metal.job].clone(), metal.level)), "le métier du sous-craft n'est pas connu");
+        shop.apply(Change::JobLevel { job: metal.job, level: metal.level - 1 });
+        assert!(get(&shop).picks.is_empty(), "trop bas");
+        shop.set_stock(metal.item, 1000);
+        assert_eq!(get(&shop).picks.len(), 1, "déjà en stock : rien à fabriquer avant");
+        shop.set_stock(metal.item, 0);
+        shop.apply(Change::JobLevel { job: metal.job, level: metal.level });
+        assert_eq!(get(&shop).picks[0].job, None);
+    }
+    #[test]
+    fn plusieurs_crafts_ne_vident_pas_le_meme_prix() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut shop = Workshop::open(dir.path()).0;
+        let cat = shop.catalog.clone();
+        let mut by: BTreeMap<ItemId, Vec<&Recipe>> = BTreeMap::new();
+        for r in cat.recipes().filter(|r| shop.view_id(r.item).unwrap().equipment && r.ingredients.iter().all(|(i, _)| cat.recipe(*i).is_none())) {
+            for (i, _) in r.ingredients.iter().filter(|(_, n)| (20..=30).contains(n)) {
+                by.entry(*i).or_default().push(r);
+            }
+        }
+        let (part, list) = by.into_iter().max_by_key(|(_, l)| l.len()).unwrap();
+        for r in list.iter().take(MOST) {
+            for (i, _) in &r.ingredients {
+                shop.set_price(*i, 1, Some(50), NOW).unwrap();
+            }
+            shop.set_price(r.item, 1, Some(100_000), NOW).unwrap();
+        }
+        let get = |shop: &Workshop| batch(shop, &[], &Demands::default(), None, None, NOW);
+        let all = get(&shop);
+        let needs = |b: &Batch| b.picks.iter().flat_map(|p| &cat.recipe(p.item.id).unwrap().ingredients).filter(|(i, _)| *i == part).map(|(_, n)| n).sum::<u64>();
+        assert!((1..=DEEP).contains(&needs(&all)), "{} à prendre un par un", needs(&all));
+        // Les courses du joueur, elles, ne gênent pas le reste.
+        let first = all.picks[0].item.id;
+        shop.set_basket(part, 500);
+        assert!(!get(&shop).picks.iter().any(|p| p.item.id == first));
+        shop.set_basket(part, 0);
+        shop.set_basket(cat.named("Fer").unwrap().id, 500);
+        shop.set_price(cat.named("Fer").unwrap().id, 1, Some(1), NOW).unwrap();
+        assert_eq!(get(&shop).picks.len(), all.picks.len());
+    }
+    #[test]
+    fn des_courses_sans_prix_rendent_prudent() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut shop = Workshop::open(dir.path()).0;
+        let (ring, iron) = (shop.catalog.named("Anneau Ouroboulos").unwrap().id, shop.catalog.named("Fer").unwrap().id);
+        for (item, n) in shop.catalog.recipe(ring).unwrap().ingredients.clone() {
+            shop.set_price(item, 1, Some(60_000 / n), NOW).unwrap();
+        }
+        shop.set_price(ring, 1, Some(3_000_000), NOW).unwrap();
+        let get = |shop: &Workshop| batch(shop, &[], &Demands::default(), Some(10_000_000), None, NOW);
+        assert_eq!(get(&shop).picks.len(), 1);
+        shop.set_basket(iron, 5000);
+        assert_eq!(get(&shop).lack, Some(Lack::Kamas), "ce qu'elles coûteront n'est pas connu");
+        shop.set_price(iron, 1, Some(1), NOW).unwrap();
+        assert_eq!(get(&shop).picks.len(), 1);
     }
     #[test]
     fn la_bourse_et_les_courses_comptent() {

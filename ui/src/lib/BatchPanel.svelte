@@ -26,7 +26,13 @@
     return () => clearTimeout(wait)
   })
   const show = (tab: string) => backend.invoke('open_on', { id: 'craft', target: tab })
+  let busy = false
   async function shop() {
+    if (busy) return
+    busy = true
+    try { await order() } finally { busy = false }
+  }
+  async function order() {
     await backend.invoke('craft_add_basket', { items: batch!.picks.map((p) => [p.item.id, p.quantity]) })
     // La même fournée ne part pas deux fois.
     ;[open, batch] = [false, null]
@@ -35,7 +41,7 @@
   }
   async function check() {
     error = ''
-    try { await backend.invoke('round_check'); await show('review') } catch (e) { error = String(e) }
+    try { await backend.invoke('round_check'); await show('review') } catch (e) { error = String(e).includes('Aucun prix à revoir') ? "Tout est vu, mais personne n'en vend pour l'instant" : String(e) }
   }
 </script>
 

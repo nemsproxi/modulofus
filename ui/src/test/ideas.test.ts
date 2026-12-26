@@ -107,6 +107,22 @@ test('fournée sans prix sûrs : ils se revoient d’un clic', async () => {
   expect(invoke).toHaveBeenCalledWith('round_check')
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'review' }))
 })
+test('fournée : un double clic ne la met aux courses qu’une fois', async () => {
+  render(IdeasModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: /^Fournée du jour/ }))
+  invoke.mockImplementation((async (c: string) => { await new Promise((r) => setTimeout(r, 30)); return replies[c] }) as never)
+  await user.dblClick(screen.getByRole('button', { name: 'Mettre aux courses' }))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
+  expect(invoke.mock.calls.filter(([c]) => c === 'craft_add_basket')).toHaveLength(1)
+})
+test('prix à revoir, mais personne n’en vend : c’est dit', async () => {
+  replies.craft_batch = { picks: [], outlay: 0, profit: 0, lack: 'prices' }
+  render(IdeasModule, { state: sample() })
+  await screen.findByRole('button', { name: /^Fournée du jour/ })
+  invoke.mockImplementation((async (c: string) => { if (c === 'round_check') throw 'Aucun prix à revoir.'; return replies[c] }) as never)
+  await user.click(screen.getByRole('button', { name: /^Fournée du jour/ }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Tout est vu, mais personne n\'en vend pour l\'instant')
+})
 test('fournée vide pour une autre raison : elle est dite, sans prix à revoir', async () => {
   replies.craft_batch = { picks: [], outlay: 0, profit: 0, lack: 'kamas' }
   render(IdeasModule, { state: sample() })

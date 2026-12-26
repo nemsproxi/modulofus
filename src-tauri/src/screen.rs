@@ -247,6 +247,8 @@ impl Hover {
                 continue;
             }
             let (Some((id, name)), Some(at)) = (self.watcher.account(), reader::cursor()) else {
+                // Au retour du personnage, même le même, la petite fenêtre se prépare.
+                anchor.1 = 0;
                 self.hide();
                 continue;
             };

@@ -479,6 +479,8 @@ pub struct IdeaFilter {
 
 /// Un prix relu identique est réenregistré après ce délai, pour rester daté sans gonfler le journal.
 const REFRESH: i64 = 600;
+/// Un prix douteux se confirme bien avant, mais pas du même coup d'œil.
+const AGAIN: i64 = 5;
 
 const CRAFTS_SHOWN: usize = 100;
 const STOCK_SHOWN: usize = 15;
@@ -800,7 +802,8 @@ impl Workshop {
             let last = self.journal.history(item).iter().rev().find(|r| r.lot == lot);
             // Un équipement ne se vend qu'à l'unité : ses autres lots n'ont pas à être notés vides.
             let pointless = last.is_none() && price.is_none() || gear && lot > 1;
-            if pointless || last.is_some_and(|r| r.price == price && now - r.at < REFRESH) {
+            let wait = if self.journal.suspicious(item, lot) { AGAIN } else { REFRESH };
+            if pointless || last.is_some_and(|r| r.price == price && now - r.at < wait) {
                 continue;
             }
             self.journal.record(Reading { item, lot, price, at: now, source: Source::Network, world: self.seen_in })?;
@@ -2018,5 +2021,21 @@ mod tests {
         let (w, warning) = Workshop::open(b.dir.path());
         assert!(warning.is_some() && w.prefs().followed.is_empty());
         assert_eq!(std::fs::read_to_string(b.dir.path().join("atelier.abime.json")).unwrap(), "{oups");
+    }
+    #[test]
+    fn un_prix_douteux_relu_n_est_plus_douteux() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut shop = Workshop::open(dir.path()).0;
+        let ring = shop.catalog.named("Anneau Ouroboulos").unwrap().id;
+        let look = |shop: &mut Workshop, price, at| shop.exact(ring, &[(1, Some(price))].into(), None, at).unwrap();
+        for (price, at) in [(1000, 0), (1000, 1000), (9000, 2000)] {
+            look(&mut shop, price, at);
+        }
+        assert!(shop.suspicious(ring, 1));
+        look(&mut shop, 9000, 2001);
+        assert!(shop.suspicious(ring, 1), "le même coup d'œil");
+        look(&mut shop, 9000, 2100);
+        assert!(!shop.suspicious(ring, 1));
+        assert!(!look(&mut shop, 9000, 2200), "rien de neuf à noter");
     }
 }

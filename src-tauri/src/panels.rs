@@ -126,7 +126,9 @@ fn rest(window: &WebviewWindow, on: bool) {
 /// Ouvre la fenêtre, ou l'affiche si elle existe déjà.
 pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()> {
     if let Some(window) = handle.get_webview_window(label) {
-        wake(&window);
+        // Toujours redit : une fenêtre restée vide se répare en la rouvrant.
+        naps().wake(label);
+        rest(&window, false);
         return window.show();
     }
     naps().wake(label);

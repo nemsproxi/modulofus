@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
-  import type { Change, Item, Prefs, Review, Round, Sheet, Shopping } from '../workshop'
+  import { untrack } from 'svelte'
+  import type { Change, Draft, Item, Prefs, Review, Round, Sheet, Shopping } from '../workshop'
   import CopyName, { toast } from './CopyName.svelte'
   import CostHint from './CostHint.svelte'
   import Field from './Field.svelte'
@@ -40,6 +41,7 @@
   let prefs = $state.raw<Prefs | null>(null)
   let ranking = $state.raw<Sheet[]>([])
   let shopping = $state.raw<Shopping | null>(null)
+  const pasting = $state<Draft>({ open: false, text: '', gone: [] })
   let round = $state.raw<Round | null>(null)
   let review = $state.raw<Review[] | null>(null)
   let everything = $state(false)
@@ -164,14 +166,14 @@
       {#if shopping.buy.length}<button class="btn main" onclick={() => backend.invoke('round_buy').then(live.bump)}><Icon name="play" />Faire les courses</button>{/if}
       {#if shopping.missing}<p class="warn">Il manque {shopping.missing} prix</p>{/if}
       <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
-      <details name="courses"><summary>Objectif <span class="mut cut">{shopping.basket.map((b) => `${b.item.name} ×${kamas(b.quantity)}`).join(', ')}</span>{#if cheaper}<span class="tag soft" title="Au moins un objet coûte moins cher tout fait">moins cher en HDV</span>{/if}</summary>
+      <details name="courses" open={untrack(() => pasting.open)}><summary>Objectif <span class="mut cut">{shopping.basket.map((b) => `${b.item.name} ×${kamas(b.quantity)}`).join(', ')}</span>{#if cheaper}<span class="tag soft" title="Au moins un objet coûte moins cher tout fait">moins cher en HDV</span>{/if}</summary>
       {#each shopping.basket as { item, quantity: n, buying, buyPrice, saving } (item.id)}
         <div class="buy"><ItemPic icon={item.icon} size={22} /><button class="link" onclick={() => open(item.id)}>{item.name}</button><span></span><span class="own">{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</span>
         {#if buying}<p class="mut">Acheté <button class="small-link" onclick={() => clear({ force: { item: item.id, way: null } })}>Le fabriquer</button></p>
         {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>{saving ? `Acheter : ${kamas(saving)} de moins` : `HDV : ${kamas(buyPrice)}`} <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}</div>
       {/each}
-      <PasteList saved={live.bump} /></details>
-    {:else}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} />{/if}
+      <PasteList saved={live.bump} draft={pasting} /></details>
+    {:else}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} draft={pasting} />{/if}
     {#if shopping.basket.length}
       {#if shopping.buy.length}<details name="courses" open><summary>À acheter <span class="mut">{shopping.buy.length}</span><span class="mut own-title">Possédé</span></summary>
       <Few list={shopping.buy} by={(line) => line.item.id}>

@@ -52,6 +52,8 @@ export interface Review { item: Item; reason: 'missing' | 'suspicious' | 'averag
 export interface Batch { picks: { item: Item; quantity: number; lot: number; profit: number; demand: Demand | null; /** Métier et niveau qu'il faut, s'ils ne sont pas connus. */ job: [string, number] | null }[]; outlay: number; profit: number; /** Pourquoi elle est vide. */ lack: 'kamas' | 'prices' | 'room' | 'profit' | null }
 /** Où prendre des ingrédients déjà possédés. `bank` : banque ou havre-sac de ce personnage. */
 export interface Stop { name: string; bank: boolean; items: { item: Item; quantity: number }[] }
+/** Liste en train d'être collée. `gone` : objets retirés à la main. */
+export interface Draft { open: boolean; text: string; gone: number[] }
 export interface Pasted { found: Count[]; /** Combien le joueur en a déjà. */ owned: Record<string, number>; unknown: string[] }
 export interface Trade {
   id: number; item: number; state: 'bought' | 'listed' | 'sold' | 'withdrawn'; quantity: number; price: number; fees: number
