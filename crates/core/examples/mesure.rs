@@ -159,7 +159,7 @@ fn main() {
         let (a, b, c) = (Desk::open(dir), Trades::open(dir), Crusher::open(dir));
         let (d, e, f) = (Away::open(dir), Watch::open(dir), Moves::open(dir));
         let (g, h, i) = (Stocks::open(dir), Purse::open(dir, NOW, 0), Fortune::open(dir));
-        let j = (Vault::open(dir, NOW), Shared::open(dir));
+        let j = (Vault::open(dir, NOW, NOW), Shared::open(dir));
         std::mem::size_of_val(&(a, b, c, d, e, f, g, h, i, j)) > 0
     });
     let near = |_: &str| true;
@@ -218,7 +218,7 @@ fn main() {
     away.heard("Kiwi-Bleu", true, book.all(), NOW - 1);
     bench.run("pendant ton absence : bilan", || away.view(book.all()));
     bench.run("pendant ton absence : un message du jeu", || away.heard("Kiwi-Bleu", true, book.all(), NOW));
-    let mut vault = Vault::open(dir, NOW - 40 * DAY);
+    let mut vault = Vault::open(dir, NOW - 40 * DAY, NOW - 40 * DAY).0;
     let taken: Vec<vault::Move> = (0..400).map(|i| vault::Move { name: "Kiwi-Bleu".into(), at: NOW - 40 * DAY + i * 8000, n: NOW - 40 * DAY + i * 8000, change: 1000 - i * 3, ..vault::Move::default() }).collect();
     bench.run("ventes en banque", || vault.follow(vault::Heard { trades: book.all(), moves: &taken, homes: &BTreeMap::new() }, NOW).unwrap());
     let mut round = Round::Buy(Buying::start(&shop, NOW));

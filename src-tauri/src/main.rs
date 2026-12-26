@@ -160,6 +160,7 @@ fn main() {
             fortune::fortune_get,
             fortune::vault_empty,
             fortune::vault_settle,
+            fortune::vault_refill,
             net::net_status,
             net::net_install,
             screen::screen_status,
@@ -263,7 +264,8 @@ fn main() {
             tauri_app.manage(watch::Swings(std::sync::Mutex::new(modulofus_core::moves::Moves::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
             tauri_app.manage(purse::Purses::new(&folder));
-            let (wealth, fortune_warning) = fortune::Wealth::new(&folder);
+            let top = tauri_app.state::<purse::Purses>().lock().top();
+            let (wealth, fortune_warnings) = fortune::Wealth::new(&folder, top);
             tauri_app.manage(wealth);
             tauri_app.manage(screen::Watch::default());
             let (sharing, share_warning) = share::Sharing::new(&folder);
@@ -278,7 +280,7 @@ fn main() {
             if let Some(path) = exported {
                 app.warn(format!("Le module Archimonstres est retiré. Tes captures sont dans {}", path.display()));
             }
-            for text in warning.into_iter().chain(desk_warning).chain(trades_warning).chain(crush_warning).chain(share_warning).chain(fortune_warning) {
+            for text in warning.into_iter().chain(desk_warning).chain(trades_warning).chain(crush_warning).chain(share_warning).chain(fortune_warnings.into_iter().flatten()) {
                 app.warn(text);
             }
             start::mark("données");

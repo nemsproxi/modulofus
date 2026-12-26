@@ -34,9 +34,9 @@ pub struct Point {
     /// Kamas sortis du sac, déposés ou dépensés : pas dans le total, mais pas perdus non plus.
     #[serde(skip)]
     pub unsure: u64,
-    /// Heure de ce relevé. Zéro : pas notée, sans doute à la fin du jour.
+    /// Rang du dernier montant de kamas compté dans ce relevé. Zéro : noté par une ancienne version.
     #[serde(skip_serializing_if = "zero")]
-    pub at: i64,
+    pub n: i64,
     /// Kamas qu'il avait quand il a été vu pour la première fois. Seulement sur son premier jour.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first: Option<u64>,
@@ -66,7 +66,7 @@ impl Point {
 #[derive(Clone, Debug, Default)]
 pub struct Known {
     pub kamas: Option<u64>,
-    /// La première fois qu'il a été vu.
+    /// La première fois qu'il a été vu, si c'est aujourd'hui.
     pub first: Option<u64>,
     /// Sac, puis banque.
     pub stock: Option<[BTreeMap<ItemId, u64>; 2]>,
@@ -132,7 +132,7 @@ pub fn measure(shop: &Workshop, known: &Known, now: i64) -> Point {
     let stock = known.stock.as_ref().map(|[bag, bank]| (worth(bag), worth(bank)));
     let sale = stock.map(|_| known.sale).or((known.sale > 0).then_some(known.sale));
     let Bank { sales, kept, unsure } = known.vault;
-    let point = Point { kamas: known.kamas, bag: stock.map(|s| s.0), bank: stock.map(|s| s.1), sale, vault: sales, kept, unsure, first: known.first, at: now, rough: false };
+    let point = Point { kamas: known.kamas, bag: stock.map(|s| s.0), bank: stock.map(|s| s.1), sale, vault: sales, kept, unsure, first: known.first, n: 0, rough: false };
     // Un objet lié n'a jamais de prix : quelques-uns ne rendent pas le total douteux.
     let rough = doubt * 100 > point.total() * OLD || unpriced * 4 > kinds || stock.is_none() || known.kamas.is_none() || known.vault != Bank::default();
     Point { rough, ..point }
@@ -196,11 +196,8 @@ impl Fortune {
             let days = self.list.entry(name.clone()).or_default();
             let known = days.range(..day).any(|(_, p)| p.kamas.is_some());
             let point = Point { first: point.first.filter(|_| !known), kept: 0, unsure: 0, ..*point };
-            // L'heure seule ne vaut pas une écriture.
-            if days.get(&day).is_none_or(|p| Point { at: point.at, ..*p } != point) {
-                days.insert(day, point);
-                new = true;
-            }
+            // Le rang seul ne vaut pas une écriture : ce qu'il compte en plus ne concerne aucun de ces personnages.
+            new |= days.insert(day, point).is_none_or(|p| Point { n: point.n, ..p } != point);
             while days.len() > KEPT {
                 days.pop_first();
             }
@@ -212,10 +209,9 @@ impl Fortune {
     }
 
     /// Dernier point connu ce jour-là, avec ce qu'il avait alors hors de son sac.
-    fn at(&self, name: &str, day: i64, outs: &[Out], shift: i64) -> Option<Point> {
-        let (day, point) = self.list.get(name)?.range(..=day).next_back()?;
-        let at = if point.at > 0 { point.at } else { (day + 1) * DAY - shift - 1 };
-        let [kept, unsure] = lying(outs, name, at);
+    fn at(&self, name: &str, day: i64, outs: &[Out]) -> Option<Point> {
+        let (_, point) = self.list.get(name)?.range(..=day).next_back()?;
+        let [kept, unsure] = if point.n > 0 { lying(outs, name, point.n) } else { [0, 0] };
         Some(Point { kept, unsure, ..*point })
     }
 
@@ -231,14 +227,14 @@ impl Fortune {
         let sum = |of: fn(&Point) -> u64| all.iter().map(|p| of(p)).sum::<u64>();
         let (total, rough) = (sum(Point::total), all.iter().any(|p| p.rough));
         let past = |d: &i64| {
-            let known: Vec<Point> = names.iter().filter_map(|n| self.at(n, *d, outs, shift)).collect();
+            let known: Vec<Point> = names.iter().filter_map(|n| self.at(n, *d, outs)).collect();
             Day { at: d * DAY + DAY / 2 - shift, total: known.iter().map(Point::total).sum(), rough: known.iter().any(|p| p.rough) }
         };
         let mut curve: Vec<Day> = days.iter().map(past).collect();
         curve.push(Day { at: now, total, rough });
         let last = days.last().copied();
         let week = days.range(..=today - 7).next_back().copied();
-        let gains = last.into_iter().chain(week.filter(|w| Some(*w) != last)).map(|d| self.gain(points, outs, d, today, shift)).collect();
+        let gains = last.into_iter().chain(week.filter(|w| Some(*w) != last)).map(|d| self.gain(points, outs, d, today)).collect();
         Some(View { total, kamas: sum(|p| p.kamas.unwrap_or(0)), stock: sum(Point::stock), sale: sum(|p| p.sale.unwrap_or(0)), vault: sum(|p| p.vault + p.kept), unsure: sum(|p| p.unsure), rough, curve, gains })
     }
 
@@ -251,11 +247,11 @@ impl Fortune {
     }
 
     /// Un personnage, un sac ou une banque vus pour la première fois ne sont pas un gain.
-    fn gain(&self, points: &Points, outs: &[Out], day: i64, today: i64, shift: i64) -> Gain {
+    fn gain(&self, points: &Points, outs: &[Out], day: i64, today: i64) -> Gain {
         let diff = |now: Option<u64>, then: Option<u64>| now.zip(then).map_or(0, |(a, b)| a as i64 - b as i64);
         let (mut amount, mut bank, mut found, mut rough) = (0, 0, 0, false);
         for (name, now) in points {
-            let then = self.at(name, day, outs, shift).unwrap_or_default();
+            let then = self.at(name, day, outs).unwrap_or_default();
             // Sortis du sac, des kamas sont peut-être en banque : ce n'est une perte que si le joueur le dit.
             let out = |p: &Point| (p.kept + p.unsure) as i64;
             amount += self.start(name, now, &then).map_or(0, |start| diff(now.kamas, Some(start)) + out(now) - out(&then));
@@ -280,6 +276,8 @@ pub fn day(at: i64, shift: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::purse::Purse;
+    use crate::vault::{Banks, Heard, Vault};
     use crate::workshop::Change;
 
     /// Midi, un jour quelconque.
@@ -311,7 +309,7 @@ mod tests {
         shop.exact(ring, &BTreeMap::new(), Some(1000), NOON).unwrap();
         shop.exact(sand, &BTreeMap::from([(1, Some(60)), (10, Some(500))]), None, NOON).unwrap();
         let mut known = Known { kamas: Some(7), stock: Some([BTreeMap::from([(iron, 100), (ring, 3)]), BTreeMap::from([(sand, 20), (999_999_999, 5)])]), worn: vec![ring], jets: vec![], sale: 40, ..Known::default() };
-        let fresh = Point { kamas: Some(7), bag: Some(900 + 1800), bank: Some(900), sale: Some(40), at: NOON, ..Point::default() };
+        let fresh = Point { kamas: Some(7), bag: Some(900 + 1800), bank: Some(900), sale: Some(40), ..Point::default() };
         assert_eq!(measure(&shop, &known, NOON), fresh, "sans l'anneau porté, taxe déduite");
         assert!(measure(&shop, &known, NOON + 3 * DAY).rough, "prix anciens");
         known.stock.as_mut().unwrap()[1].insert(wheat, 8);
@@ -319,7 +317,7 @@ mod tests {
         let rich = measure(&shop, &Known { vault: Bank { sales: 300, kept: 200, unsure: 9 }, ..known.clone() }, NOON);
         assert_eq!((rich.total(), rich.rough), (measure(&shop, &known, NOON).total() + 500, true), "la banque n'est qu'estimée");
         known.stock = None;
-        assert_eq!(measure(&shop, &known, NOON), Point { kamas: Some(7), sale: Some(40), at: NOON, rough: true, ..Point::default() }, "stock pas encore vu");
+        assert_eq!(measure(&shop, &known, NOON), Point { kamas: Some(7), sale: Some(40), rough: true, ..Point::default() }, "stock pas encore vu");
     }
     #[test]
     fn un_equipement_vaut_ses_jets() {
@@ -400,58 +398,155 @@ mod tests {
             f.record(day, &points(&[("Kiwi-Bleu", *step)])).unwrap();
         }
         for (day, step) in (TODAY - 3..).zip(&steps[1..]) {
-            assert_eq!(f.gain(&points(&[("Kiwi-Bleu", *step)]), &[], day, TODAY, 0).amount, 0);
+            assert_eq!(f.gain(&points(&[("Kiwi-Bleu", *step)]), &[], day, TODAY).amount, 0);
         }
         let v = f.view(&points(&[("Kiwi-Bleu", steps[3])]), &[], |_| true, NOON, 0).unwrap();
         assert_eq!(v.curve.iter().map(|d| d.total).collect::<Vec<_>>(), [5150; 4]);
         // Son stock n'est plus connu, sa vente l'était.
         let sold = Point { kamas: Some(100), vault: 5000, ..Point::default() };
-        assert_eq!(f.gain(&points(&[("Kiwi-Bleu", sold)]), &[], TODAY - 3, TODAY, 0).amount, 0);
+        assert_eq!(f.gain(&points(&[("Kiwi-Bleu", sold)]), &[], TODAY - 3, TODAY).amount, 0);
         // Un personnage vu pour la première fois n'a rien gagné.
-        assert_eq!(f.gain(&points(&[("Prune", sold)]), &[], TODAY - 1, TODAY, 0).amount, 0);
+        assert_eq!(f.gain(&points(&[("Prune", sold)]), &[], TODAY - 1, TODAY).amount, 0);
     }
-    /// Kamas sortis à midi ce jour-là, et revenus à midi un autre jour.
-    fn out(day: i64, amount: u64, until: Option<i64>, banked: bool) -> Out {
-        let noon = |day| day * DAY + DAY / 2;
-        Out { name: "Kiwi-Bleu".into(), at: noon(day), n: noon(day), amount, until: until.map(noon), banked }
+    /// Kamas sortis ce jour-là, et revenus un autre jour. Dix rangs par jour, et le relevé au cinquième.
+    fn out(day: i64, amount: u64, until: Option<i64>, banked: Option<bool>) -> Out {
+        Out { name: "Kiwi-Bleu".into(), at: day * DAY, n: day * 10, amount, until: until.map(|day| day * 10), banked }
+    }
+    fn note(f: &mut Fortune, day: i64, kamas: u64) {
+        f.record(day, &points(&[("Kiwi-Bleu", Point { n: day * 10 + 5, ..point(kamas, 0, 0) })])).unwrap();
     }
     fn look(f: &Fortune, outs: &[Out], kamas: u64) -> (u64, u64, Vec<(i64, i64)>, Vec<u64>) {
-        let [kept, unsure] = lying(outs, "Kiwi-Bleu", NOON);
+        let [kept, unsure] = lying(outs, "Kiwi-Bleu", i64::MAX - 1);
         let v = f.view(&points(&[("Kiwi-Bleu", Point { kept, unsure, ..point(kamas, 0, 0) })]), outs, |_| true, NOON, 0).unwrap();
         (v.vault, v.unsure, amounts(&v), v.curve.iter().map(|d| d.total).collect())
     }
     #[test]
     fn un_depot_en_banque_n_est_ni_une_perte_ni_un_gain() {
         let (mut f, dir) = open();
-        f.record(TODAY - 8, &points(&[("Kiwi-Bleu", point(6000, 0, 0))])).unwrap();
-        f.record(TODAY - 1, &points(&[("Kiwi-Bleu", Point { unsure: 5000, ..point(1000, 0, 0) })])).unwrap();
+        note(&mut f, TODAY - 8, 6000);
+        note(&mut f, TODAY - 1, 1000);
         let f = Fortune::open(dir.path()).0;
         // Le joueur n'a encore rien dit : hors du total, mais ni gagné ni perdu.
-        assert_eq!(look(&f, &[out(TODAY - 1, 5000, None, false)], 1010), (0, 5000, vec![(1, 10), (8, 10)], vec![6000, 1000, 1010]));
-        assert_eq!(look(&f, &[out(TODAY - 1, 5000, None, true)], 1010), (5000, 0, vec![(1, 10), (8, 10)], vec![6000, 6000, 6010]), "en banque, hier aussi");
-        assert_eq!(look(&f, &[], 1010), (0, 0, vec![(1, 10), (8, -4990)], vec![6000, 1000, 1010]), "dépensés, le jour où ils sont partis");
-        assert_eq!(look(&f, &[out(TODAY - 1, 5000, Some(TODAY), true)], 6010), (0, 0, vec![(1, 10), (8, 10)], vec![6000, 6000, 6010]), "revenus tout seuls");
+        assert_eq!(look(&f, &[out(TODAY - 1, 5000, None, None)], 1010), (0, 5000, vec![(1, 10), (8, 10)], vec![6000, 1000, 1010]));
+        assert_eq!(look(&f, &[out(TODAY - 1, 5000, None, Some(true))], 1010), (5000, 0, vec![(1, 10), (8, 10)], vec![6000, 6000, 6010]), "en banque, hier aussi");
+        assert_eq!(look(&f, &[out(TODAY - 1, 5000, None, Some(false))], 1010), (0, 0, vec![(1, 10), (8, -4990)], vec![6000, 1000, 1010]), "dépensés, le jour où ils sont partis");
+        assert_eq!(look(&f, &[out(TODAY - 1, 5000, Some(TODAY), Some(true))], 6010), (0, 0, vec![(1, 10), (8, 10)], vec![6000, 6000, 6010]), "revenus tout seuls");
     }
     #[test]
     fn un_vieux_depot_revenu_ne_change_plus_avec_une_autre_reponse() {
         let (mut f, _d) = open();
-        for (day, kamas) in [(TODAY - 8, 1000), (TODAY - 1, 6000)] {
-            f.record(day, &points(&[("Kiwi-Bleu", point(kamas, 0, 0))])).unwrap();
-        }
-        let old = out(TODAY - 8, 5000, Some(TODAY - 2), true);
-        assert_eq!(look(&f, &[old.clone(), out(TODAY, 300, None, false)], 5700).2, [(1, 0), (8, 0)]);
-        assert_eq!(look(&f, &[old], 5700), (0, 0, vec![(1, -300), (8, -300)], vec![6000, 6000, 5700]), "« Non » pour les 300 du jour");
+        note(&mut f, TODAY - 8, 1000);
+        note(&mut f, TODAY - 1, 6000);
+        let old = out(TODAY - 8, 5000, Some(TODAY - 2), Some(true));
+        assert_eq!(look(&f, &[old.clone(), out(TODAY, 300, None, None)], 5700).2, [(1, 0), (8, 0)]);
+        assert_eq!(look(&f, &[old, out(TODAY, 300, None, Some(false))], 5700), (0, 0, vec![(1, -300), (8, -300)], vec![6000, 6000, 5700]), "« Non » pour les 300 du jour");
     }
     #[test]
-    fn le_releve_d_un_jour_ne_compte_que_ce_qui_etait_deja_sorti() {
+    fn un_releve_identique_garde_son_dernier_rang() {
         let (mut f, dir) = open();
-        let at = |at, kamas| points(&[("Kiwi-Bleu", Point { at, ..point(kamas, 0, 0) })]);
-        // Relevé le matin, puis dépôt à midi sans autre relevé.
-        f.record(TODAY - 1, &at(NOON - DAY - 3600, 6000)).unwrap();
-        f.record(TODAY - 1, &at(NOON - DAY - 60, 6000)).unwrap();
-        assert_eq!(f.list["Kiwi-Bleu"][&(TODAY - 1)].at, NOON - DAY - 3600, "rien de neuf, rien à réécrire");
-        let f = Fortune::open(dir.path()).0;
-        assert_eq!(look(&f, &[out(TODAY - 1, 5000, None, true)], 1000).3, [6000, 6000]);
+        note(&mut f, TODAY - 1, 1000);
+        let path = dir.path().join("fortune.json");
+        std::fs::remove_file(&path).unwrap();
+        // Un autre personnage, ailleurs, a bougé depuis.
+        f.record(TODAY - 1, &points(&[("Kiwi-Bleu", Point { n: TODAY * 10, ..point(1000, 0, 0) })])).unwrap();
+        assert_eq!(f.list["Kiwi-Bleu"][&(TODAY - 1)].n, TODAY * 10);
+        assert!(!path.exists(), "rien de neuf, rien à réécrire");
+    }
+
+    /// Les trois ensemble, comme dans l'appli.
+    struct Evening {
+        purse: Purse,
+        vault: Vault,
+        fortune: Fortune,
+        homes: BTreeMap<String, u16>,
+        dir: tempfile::TempDir,
+    }
+    impl Evening {
+        fn new(homes: &[(&str, u16)], now: i64) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let homes = homes.iter().map(|(name, world)| (name.to_string(), *world)).collect();
+            let vault = Vault::open(dir.path(), now, 0).0;
+            Self { purse: Purse::open(dir.path(), now, 0), vault, fortune: Fortune::open(dir.path()).0, homes, dir }
+        }
+        fn reopen(&mut self, now: i64) {
+            self.purse = Purse::open(self.dir.path(), now, 0);
+            self.vault = Vault::open(self.dir.path(), now, self.purse.top()).0;
+            self.fortune = Fortune::open(self.dir.path()).0;
+        }
+        fn points(&mut self, now: i64) -> (Points, Banks) {
+            self.purse.reach(self.vault.rank());
+            let moves = self.purse.moves(self.vault.since());
+            let banks = self.vault.follow(Heard { trades: &[], moves: &moves, homes: &self.homes }, now).unwrap();
+            let make = |(name, held): (String, crate::purse::Held)| {
+                let Bank { sales, kept, unsure } = banks.by.get(&name).copied().unwrap_or_default();
+                let first = held.new_on(day(now, 0), 0);
+                (name, Point { first, vault: sales, kept, unsure, n: self.purse.top(), ..point(held.last, 0, 0) })
+            };
+            (self.purse.amounts().into_iter().map(make).collect(), banks)
+        }
+        fn kamas(&mut self, name: &str, kamas: u64, at: i64) {
+            self.purse.record(name, kamas, at).unwrap();
+        }
+        /// Un relevé, comme chaque minute, et les réponses du joueur.
+        fn note(&mut self, now: i64) {
+            let (points, banks) = self.points(now);
+            self.fortune.record(day(now, 0), &points).unwrap();
+            for ask in banks.asks {
+                self.vault.settle(ask.n, Some(true)).unwrap();
+            }
+        }
+        fn view(&mut self, now: i64) -> (Vec<u64>, i64) {
+            let (points, banks) = self.points(now);
+            let v = self.fortune.view(&points, &banks.outs, |_| true, now, 0).unwrap();
+            (v.curve.iter().map(|d| d.total / 1000).collect(), v.gains[0].amount)
+        }
+    }
+    #[test]
+    fn un_depot_repris_par_un_autre_personnage_du_compte() {
+        for homes in [&[][..], &[("Kiwi-Bleu", 295), ("Prune", 295)], &[("Kiwi-Bleu", 295)]] {
+            let mut e = Evening::new(homes, NOON - DAY);
+            e.kamas("Kiwi-Bleu", 6_000_000, NOON - DAY);
+            e.kamas("Prune", 1_000_000, NOON - DAY);
+            e.note(NOON - DAY + 60);
+            e.kamas("Kiwi-Bleu", 1_000_000, NOON + 5);
+            e.note(NOON + 60);
+            e.note(NOON + 200);
+            e.kamas("Prune", 6_000_000, NOON + 1000);
+            e.note(NOON + 1020);
+            e.note(NOON + 1200);
+            assert_eq!(e.view(NOON + 1300), (vec![7000, 7000], 0), "le soir, {homes:?}");
+            for later in [NOON + DAY, NOON + DAY + 60] {
+                assert_eq!(e.view(later), (vec![7000, 7000, 7000], 0), "le lendemain, {homes:?}");
+                e.reopen(later);
+            }
+        }
+    }
+    #[test]
+    fn une_horloge_corrigee_ne_fausse_pas_le_lendemain() {
+        let mut e = Evening::new(&[], NOON - DAY);
+        e.kamas("Kiwi-Bleu", 6_000_000, NOON - DAY);
+        e.note(NOON - DAY + 60);
+        // En avance d'une heure, puis remise à l'heure.
+        e.kamas("Kiwi-Bleu", 6_000_001, NOON + 3600);
+        e.note(NOON + 3660);
+        e.kamas("Kiwi-Bleu", 1_000_001, NOON + 100);
+        for at in [160, 300, 440, 580] {
+            e.note(NOON + at);
+        }
+        assert_eq!(e.view(NOON + DAY), (vec![6000, 6000, 6000], 0));
+    }
+    #[test]
+    fn un_personnage_connu_qui_rejoint_le_marche_n_a_pas_tout_gagne_hier() {
+        let mut e = Evening::new(&[], NOON - 9 * DAY);
+        for d in (1..9).rev() {
+            e.kamas("Kiwi-Bleu", 5_000_000, NOON - d * DAY);
+            e.kamas("Mangue", 60_000_000 - d as u64 * 1_000_000, NOON - d * DAY + 5);
+            // Il jouait sur un autre serveur.
+            let mut points = e.points(NOON - d * DAY + 60).0;
+            points.remove("Mangue");
+            e.fortune.record(TODAY - d, &points).unwrap();
+        }
+        assert_eq!(e.view(NOON).1, 0);
     }
     #[test]
     fn des_kamas_donnes_a_un_nouveau_personnage_ne_sont_pas_perdus() {
@@ -459,14 +554,14 @@ mod tests {
         f.record(TODAY - 2, &points(&[("Kiwi-Bleu", point(9000, 0, 0))])).unwrap();
         let mule = |kamas| Point { first: Some(10), ..point(kamas, 0, 0) };
         let now = points(&[("Kiwi-Bleu", point(4000, 0, 0)), ("Mangue", mule(5010))]);
-        assert_eq!(f.gain(&now, &[], TODAY - 2, TODAY, 0).amount, 0, "le jour même");
+        assert_eq!(f.gain(&now, &[], TODAY - 2, TODAY).amount, 0, "le jour même");
         f.record(TODAY - 1, &now).unwrap();
         f.record(TODAY, &points(&[("Kiwi-Bleu", point(4000, 0, 0)), ("Mangue", mule(5030))])).unwrap();
         let f = Fortune::open(dir.path()).0;
         assert_eq!(f.list["Mangue"].values().map(|p| p.first).collect::<Vec<_>>(), [Some(10), None], "noté une fois");
         // Plus tard, son premier montant n'est plus connu que par la courbe.
         let now = points(&[("Kiwi-Bleu", point(4000, 0, 0)), ("Mangue", Point { first: Some(777), ..point(5030, 0, 0) })]);
-        assert_eq!([TODAY - 1, TODAY - 2].map(|day| f.gain(&now, &[], day, TODAY, 0).amount), [20, 20]);
+        assert_eq!([TODAY - 1, TODAY - 2].map(|day| f.gain(&now, &[], day, TODAY).amount), [20, 20]);
     }
     #[test]
     fn un_autre_serveur_a_sa_propre_courbe() {

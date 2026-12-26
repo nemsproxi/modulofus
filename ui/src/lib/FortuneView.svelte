@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { backend } from '../api'
-  import type { Fortune } from '../workshop'
+  import type { Ask, Fortune } from '../workshop'
   import { brief, kamas, signed } from './format'
   import { place, since } from './fortune'
   import Icon from './Icon.svelte'
@@ -15,7 +16,45 @@
   let at = $derived(Math.min(looked ?? last, last))
   const date = (s: number) => new Date(s * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
   let said = $derived(at === last ? "Aujourd'hui" : date(f.curve[at].at))
-  const settle = (banked: boolean) => void backend.invoke('vault_settle', { banked })
+  /** « 21 h 40 », et le jour si ce n'est pas aujourd'hui. */
+  function when(s: number) {
+    const d = new Date(s * 1000)
+    const hour = `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`
+    return d.toDateString() === new Date().toDateString() ? hour : `${date(s)}, ${hour}`
+  }
+  /** Déjà répondu : ces questions ne reviennent pas en attendant la mise à jour. */
+  let answered = $state.raw<number[]>([])
+  let ask = $derived(f.asks.find((a) => !answered.includes(a.n)))
+  /** Fait à l'instant : quelques secondes pour revenir en arrière. */
+  let done = $state.raw<{ said: string; back: () => void } | null>(null)
+  /** Le second clic d'un double clic ne touche à rien de ce qui vient d'apparaître. */
+  let still = $state(false)
+  let row = $state<HTMLElement>()
+  let tall = $state(0)
+  let soon: ReturnType<typeof setTimeout> | undefined
+  let calm: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => { clearTimeout(soon); clearTimeout(calm) })
+  function told(said: string, back: () => void) {
+    done = { said, back }
+    clearTimeout(soon)
+    soon = setTimeout(() => (done = null), 10_000)
+    still = true
+    clearTimeout(calm)
+    calm = setTimeout(() => (still = false), 700)
+  }
+  function settle({ n, amount }: Ask, banked: boolean) {
+    tall = row?.offsetHeight ?? 0
+    answered = [...answered, n]
+    void backend.invoke('vault_settle', { n, banked })
+    told(`${kamas(amount)} ${banked ? 'en banque' : 'dépensés'}`, () => {
+      void backend.invoke('vault_settle', { n, banked: null })
+      answered = answered.filter((a) => a !== n)
+    })
+  }
+  function empty() {
+    void backend.invoke('vault_empty')
+    told('Banque remise à zéro', () => void backend.invoke('vault_refill'))
+  }
   function follow(e: PointerEvent) {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const x = ((e.clientX - box.left) / box.width) * W
@@ -41,10 +80,11 @@
 <div class="tiles">
   {#each [['Kamas', f.kamas], ['Stock', f.stock], ['En vente', f.sale]] as const as [name, n] (name)}<div title={kamas(n)}><span>{name}</span><b>{brief(n)}</b></div>{/each}
 </div>
-{#if f.unsure}<p class="vault"><span class="grow" title="Sortis de ton sac. Le jeu ne dit pas où.">Mis en banque ? <b class="num">{kamas(f.unsure)}</b></span>
-  <button class="x" title="Oui, en banque" aria-label="Oui, en banque" onclick={() => settle(true)}><Icon name="check" /></button><button class="x" title="Non, dépensés" aria-label="Non, dépensés" onclick={() => settle(false)}><Icon name="close" /></button></p>{/if}
-{#if f.vault}<p class="vault mut"><span title={`≈ ${kamas(f.vault)}`}>Kamas en banque : <b class="num">≈ {brief(f.vault)}</b></span>
-  <button class="x" title="J'ai tout retiré" aria-label="J'ai tout retiré" onclick={() => backend.invoke('vault_empty')}><Icon name="check" /></button></p>{/if}
+{#if ask}<p class="vault" bind:this={row}><span class="grow" title="Sortis de son sac. Le jeu ne dit pas où.">{ask.name}, {when(ask.at)} : <b class="num">{kamas(ask.amount)}</b> en banque ?</span>
+  <button class="x" title="Oui, en banque" aria-label="Oui, en banque" disabled={still} onclick={() => settle(ask, true)}><Icon name="check" /></button><button class="x" title="Non, dépensés" aria-label="Non, dépensés" disabled={still} onclick={() => settle(ask, false)}><Icon name="close" /></button></p>{/if}
+<!-- À la même place et de la même hauteur que la question : rien ne vient sous la souris. -->
+{#if done}<p class="vault mut" style:min-height={`${tall}px`} role="status"><span>{done.said} <button class="small-link" disabled={still} onclick={() => { done!.back(); done = null }}>Annuler</button></span></p>{/if}
+{#if f.vault}<p class="vault mut"><span title={`≈ ${kamas(f.vault)}`}>Kamas en banque : <b class="num">≈ {brief(f.vault)}</b> <button class="small-link" disabled={still} onclick={empty}>J'ai tout retiré</button></span></p>{/if}
 
 <style>
   p { margin: 0; }

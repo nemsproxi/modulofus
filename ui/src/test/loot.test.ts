@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte'
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
@@ -111,7 +111,7 @@ test('fortune : total, gains, courbe et ce qui la compose', async () => {
   const day = 86_400
   const now = Math.floor(Date.now() / 1000)
   const state = listening()
-  fortune = { total: 13_100_000, kamas: 1_500_000, stock: 10_000_000, sale: 1_000_000, vault: 600_000, unsure: 250_000, rough: true,
+  fortune = { total: 13_100_000, kamas: 1_500_000, stock: 10_000_000, sale: 1_000_000, vault: 600_000, asks: [], rough: true,
     curve: [{ at: now - 8 * day, total: 9_000_000, rough: false }, { at: now - 3 * day, total: 12_800_000, rough: false }, { at: now, total: 13_100_000, rough: true }],
     gains: [{ days: 3, amount: -300_000, rough: true }, { days: 8, amount: 3_500_000, rough: false }] }
   render(SessionModule, { state })
@@ -120,19 +120,51 @@ test('fortune : total, gains, courbe et ce qui la compose', async () => {
   expect(screen.getByTestId('fortune').compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING, "la fortune d'abord").toBeTruthy()
   expect(plain(document.body)).toContain('≈ −300 000 en 3 jours')
   expect(plain(document.body)).toContain('+3 500 000 en 8 jours')
-  expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000 ?Mis en banque \? 250 000 ?Kamas en banque : ≈ 600 000/)
-  await user.click(screen.getByRole('button', { name: 'Oui, en banque' }))
-  expect(invoke).toHaveBeenLastCalledWith('vault_settle', { banked: true })
-  await user.click(screen.getByRole('button', { name: 'Non, dépensés' }))
-  expect(invoke).toHaveBeenLastCalledWith('vault_settle', { banked: false })
+  expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000 ?Kamas en banque : ≈ 600 000/)
   await user.click(screen.getByRole('button', { name: "J'ai tout retiré" }))
   expect(invoke).toHaveBeenLastCalledWith('vault_empty')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Annuler' })).toBeEnabled())
+  await user.click(screen.getByRole('button', { name: 'Annuler' }))
+  expect(invoke).toHaveBeenLastCalledWith('vault_refill')
+  expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull()
   expect(screen.queryByText('Total'), 'un seul total').toBeNull()
   // Au clavier, chaque jour se lit.
   const slider = screen.getByRole('slider', { name: 'Fortune jour par jour' })
   expect(slider).toHaveAttribute('aria-valuetext', expect.stringMatching(/^Aujourd'hui : ≈/))
   await fireEvent.input(slider, { target: { value: '1' } })
   expect(plain(document.body)).toMatch(/\d+ \S+ 12 800 000/)
+})
+test('kamas sortis d’un sac : une question à la fois, et une réponse se défait', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(2026, 11, 26, 23, 0) })
+  try {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const state = listening()
+    const at = (day: number, h: number) => new Date(2026, 11, day, h, 5).getTime() / 1000
+    fortune = { total: 5, kamas: 5, stock: 0, sale: 0, vault: 600_000, rough: true, curve: [{ at: at(26, 23), total: 5, rough: true }], gains: [],
+      asks: [{ n: 9, name: 'Prune', at: at(26, 21), amount: 5_000_000 }, { n: 4, name: 'Kiwi-Bleu', at: at(25, 8), amount: 300_000 }] }
+    render(SessionModule, { state })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(plain(document.body)).toContain('Prune, 21 h 05 : 5 000 000 en banque ?')
+    expect(plain(document.body), 'une seule').not.toContain('300 000 en banque ?')
+    await user.dblClick(screen.getByRole('button', { name: 'Non, dépensés' }))
+    const sent = () => invoke.mock.calls.filter(([c]) => c.startsWith('vault')).map(([c, a]) => [c, a])
+    expect(sent(), 'le second clic ne répond à rien').toEqual([['vault_settle', { n: 9, banked: false }]])
+    expect(plain(document.body)).toMatch(/Kiwi-Bleu, 25 déc\., 8 h 05 : 300 000 en banque \?.*5 000 000 dépensés Annuler/)
+    await user.click(screen.getByRole('button', { name: "J'ai tout retiré" }))
+    expect(sent(), 'ni ne vide la banque').toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(800)
+    await user.click(screen.getByRole('button', { name: 'Annuler' }))
+    expect(sent().at(-1)).toEqual(['vault_settle', { n: 9, banked: null }])
+    expect(plain(document.body)).toContain('Prune, 21 h 05 : 5 000 000 en banque ?')
+    await vi.advanceTimersByTimeAsync(800)
+    await user.click(screen.getByRole('button', { name: 'Oui, en banque' }))
+    await vi.advanceTimersByTimeAsync(800)
+    await user.click(screen.getByRole('button', { name: 'Oui, en banque' }))
+    expect(sent().slice(-2)).toEqual([['vault_settle', { n: 9, banked: true }], ['vault_settle', { n: 4, banked: true }]])
+    expect(screen.queryByRole('button', { name: 'Oui, en banque' })).toBeNull()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(screen.queryByRole('button', { name: 'Annuler' })).toBeNull()
+  } finally { vi.useRealTimers() }
 })
 test('courbe : à l’échelle du temps, les jours sans relevé se voient', () => {
   const day = 86_400

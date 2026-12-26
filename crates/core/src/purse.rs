@@ -15,6 +15,10 @@ const DAYS_SHOWN: i64 = 7;
 /// Plus ancien que cela avant le dernier montant d'un personnage, seul le dernier de chaque jour est gardé. Les jours montrés ont
 /// besoin du détail, et ce qui a été noté juste avant de fermer aussi, même relu bien plus tard.
 const DETAILED: i64 = (DAYS_SHOWN + 1) * DAY;
+/// Un personnage jamais vu qui reçoit des kamas les annonce aussitôt.
+const AT_ONCE: i64 = 5;
+/// Aucun montant ni aucune heure ne va au-delà : c'est un fichier abîmé.
+const MOST: u64 = 1_000_000_000_000_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Point {
@@ -24,7 +28,8 @@ struct Point {
     /// Rien n'était suivi juste avant : la différence avec le montant précédent n'est pas datée.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     cut: bool,
-    /// Rang parmi tous les montants, dans l'ordre où ils ont été notés : l'horloge du PC, elle, peut reculer.
+    /// Rang parmi tous les montants, dans l'ordre où ils ont été notés : l'horloge du PC, elle, peut reculer. Zéro : noté par une
+    /// ancienne version.
     #[serde(default)]
     n: i64,
     /// Heure du PC à ce moment-là, si elle avait reculé.
@@ -38,10 +43,25 @@ struct Point {
     gift: u64,
 }
 
+/// Explication trouvée après coup, pour un montant déjà écrit. Les anciennes versions ignorent cette ligne.
+#[derive(Serialize, Deserialize)]
+struct Fix {
+    name: String,
+    n: i64,
+    #[serde(default)]
+    why: Why,
+    #[serde(default)]
+    gift: u64,
+}
+
 impl Point {
-    /// Noté à peu près à cette heure du PC.
-    fn near(&self, clock: i64) -> bool {
-        (self.clock.unwrap_or(self.at) - clock).abs() <= LINK
+    /// Écart avec cette heure du PC.
+    fn off(&self, clock: i64) -> i64 {
+        (self.clock.unwrap_or(self.at) - clock).abs()
+    }
+    fn possible(&self) -> bool {
+        let time = |at: i64| at.unsigned_abs() < MOST;
+        self.kamas < MOST && self.gift <= self.kamas && time(self.at) && time(self.n) && self.clock.is_none_or(time)
     }
 }
 
@@ -66,6 +86,15 @@ pub struct Hand {
 pub struct Held {
     pub first: u64,
     pub last: u64,
+    /// Vu pour la première fois.
+    at: i64,
+}
+
+impl Held {
+    /// Le départ de ce jour, pour un personnage qui vient d'apparaître. Vu depuis plus longtemps, il n'a pas tout gagné aujourd'hui.
+    pub fn new_on(&self, today: i64, shift: i64) -> Option<u64> {
+        ((self.at + shift).div_euclid(DAY) == today).then_some(self.first)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -138,23 +167,28 @@ impl Purse {
         let text = crate::files::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         let mut hands: BTreeMap<String, Vec<Point>> = BTreeMap::new();
         let mut read = 0;
-        let mut places: HashMap<(String, i64, u64), usize> = HashMap::new();
-        for mut point in text.lines().filter_map(|l| serde_json::from_str::<Point>(l).ok()) {
-            read += 1;
-            let points = hands.entry(point.name.clone()).or_default();
-            if point.n == 0 {
-                point.n = point.at;
-            } else {
-                let key = (point.name.clone(), point.n, point.kamas);
-                if let Some(i) = places.get(&key) {
-                    // Le même, expliqué depuis.
-                    points[*i] = point;
+        let mut places: HashMap<(String, i64), usize> = HashMap::new();
+        for line in text.lines() {
+            if let Ok(mut point) = serde_json::from_str::<Point>(line) {
+                read += 1;
+                if !point.possible() {
                     continue;
                 }
-                places.insert(key, points.len());
+                if point.n == 0 {
+                    (point.n, point.why) = (point.at, Why::Old);
+                }
+                let points = hands.entry(point.name.clone()).or_default();
+                places.insert((point.name.clone(), point.n), points.len());
+                points.push(point);
+            } else if let Ok(fix) = serde_json::from_str::<Fix>(line) {
+                read += 1;
+                let points = hands.entry(fix.name.clone()).or_default();
+                if let Some(point) = places.get(&(fix.name, fix.n)).map(|i| &mut points[*i]).filter(|p| fix.gift <= p.kamas) {
+                    (point.why, point.gift) = (fix.why, fix.gift);
+                }
             }
-            points.push(point);
         }
+        hands.retain(|_, points| !points.is_empty());
         let day = |p: &Point| (p.at + shift).div_euclid(DAY);
         for points in hands.values_mut() {
             points.sort_by_key(|p| (p.at, p.n));
@@ -196,7 +230,7 @@ impl Purse {
 
     /// Montant vu en passant : il ne dit pas que les prochains changements seront suivis.
     pub fn held(&mut self, name: &str, kamas: u64, at: i64) -> Result<bool, String> {
-        if name.is_empty() {
+        if name.is_empty() || kamas >= MOST {
             return Ok(false);
         }
         let cut = self.seen.insert(name.to_string());
@@ -211,30 +245,48 @@ impl Purse {
         self.top = at.max(self.top + 1);
         points.push(Point { name: name.to_string(), at, kamas, cut, n: self.top, clock: (clock != at).then_some(clock), why: Why::Unknown, gift: 0 });
         let last = (name.to_string(), points.len() - 1);
-        let mut new = self.pay(name);
-        if new.is_empty() {
-            new = self.pair(&last);
+        let mut fixed = self.pay(name);
+        if fixed.is_empty() {
+            fixed = self.pair(&last);
         }
-        if !new.contains(&last) {
-            new.push(last);
-        }
-        self.write(&new).map(|()| true)
+        fixed.retain(|place| *place != last);
+        let point = serde_json::to_string(&self.hands[name][last.1]).map_err(|e| e.to_string())?;
+        self.write(format!("\n{point}") + &self.fixes(&fixed)).map(|()| true)
     }
 
-    /// Ajoute ces montants au fichier. Un montant déjà écrit est remplacé à la lecture.
-    fn write(&self, places: &[Place]) -> Result<(), String> {
-        // Le retour à la ligne vient d'abord : une écriture interrompue ne gâche pas la suivante.
-        let lines: String = places.iter().filter_map(|(name, i)| serde_json::to_string(&self.hands[name][*i]).ok()).map(|l| format!("\n{l}")).collect();
+    fn fixes(&self, places: &[Place]) -> String {
+        let fix = |(name, i): &Place| {
+            let Point { n, why, gift, .. } = self.hands[name][*i];
+            serde_json::to_string(&Fix { name: name.clone(), n, why, gift }).ok()
+        };
+        places.iter().filter_map(fix).map(|line| format!("\n{line}")).collect()
+    }
+
+    /// Le retour à la ligne vient d'abord : une écriture interrompue ne gâche pas la suivante.
+    fn write(&self, lines: String) -> Result<(), String> {
         let written = OpenOptions::new().create(true).append(true).open(&self.path).and_then(|mut f| f.write_all(lines.as_bytes()));
         written.map_err(|e| format!("Kamas non enregistrés : {e}"))
+    }
+
+    /// Rang du dernier montant noté.
+    pub fn top(&self) -> i64 {
+        self.top
+    }
+
+    /// Les prochains montants passent après ce rang, donné ailleurs.
+    pub fn reach(&mut self, rank: i64) {
+        self.top = self.top.max(rank);
     }
 
     /// Achat, ou taxe de mise en vente : ces kamas-là ne sont pas allés en banque.
     pub fn paid(&mut self, name: &str, price: u64, at: i64) -> Result<(), String> {
         self.paid.retain(|(.., then)| (at - then).abs() <= 2 * LINK);
+        if !(1..MOST).contains(&price) {
+            return Ok(());
+        }
         self.paid.push((name.to_string(), price, at));
-        let new = self.pay(name);
-        if new.is_empty() { Ok(()) } else { self.write(&new) }
+        let fixed = self.pay(name);
+        if fixed.is_empty() { Ok(()) } else { self.write(self.fixes(&fixed)) }
     }
 
     /// Retrouve les baisses qui sont des achats ou des taxes. Le jeu peut n'annoncer qu'un montant pour plusieurs.
@@ -260,16 +312,32 @@ impl Purse {
     fn bill(&self, name: &str) -> Option<(usize, Vec<usize>)> {
         let points = self.hands.get(name)?;
         let own: Vec<usize> = (0..self.paid.len()).filter(|i| self.paid[*i].0 == name).collect();
-        let sum = |bills: &[usize]| bills.iter().map(|i| self.paid[*i].1).sum::<u64>();
-        let same = |i: usize| {
+        // Le jeu arrondit chaque taxe à sa façon : à un kama près par achat, si rien d'autre n'explique la baisse.
+        let same = |i: usize, round: u64| {
             let amount = change(points, i).filter(|c| *c < 0)?.unsigned_abs();
-            let near = |bills: &&[usize]| bills.iter().all(|b| points[i].near(self.paid[*b].2));
-            // Le jeu arrondit chaque taxe à sa façon.
-            let runs = |off: bool| (1..=own.len()).flat_map(|n| own.windows(n)).filter(near).find(|b| sum(b).abs_diff(amount) <= if off { b.len() as u64 } else { 0 });
-            runs(false).or_else(|| runs(true)).map(|bills| (i, bills.to_vec()))
+            let (mut from, mut sum) = (0, 0);
+            let mut best: Option<(usize, usize)> = None;
+            for (to, bill) in own.iter().enumerate() {
+                let (_, price, at) = &self.paid[*bill];
+                if points[i].off(*at) > LINK {
+                    (from, sum) = (to + 1, 0);
+                    continue;
+                }
+                sum += price;
+                while sum > amount + round * (to + 1 - from) as u64 {
+                    sum -= self.paid[own[from]].1;
+                    from += 1;
+                }
+                let count = to + 1 - from;
+                if count > 0 && sum + round * count as u64 >= amount && best.is_none_or(|(a, b)| count < b - a) {
+                    best = Some((from, to + 1));
+                }
+            }
+            best.map(|(from, to)| (i, own[from..to].to_vec()))
         };
         let recent = |why: Why| (1..points.len()).rev().take_while(|i| points[*i].n >= self.top - 4 * LINK).filter(move |i| points[*i].why == why);
-        recent(Why::Unknown).chain(recent(Why::Given)).find_map(same)
+        let mut exact = recent(Why::Unknown).chain(recent(Why::Given)).filter_map(|i| same(i, 0));
+        exact.next().or_else(|| recent(Why::Unknown).find_map(|i| same(i, 1)))
     }
 
     /// Relie un montant à celui d'un autre personnage, qui a donné ou reçu autant au même moment.
@@ -297,19 +365,19 @@ impl Purse {
         let (points, own) = (&self.hands[name], &self.hands[name][*i]);
         let clock = own.clock.unwrap_or(own.at);
         let moved = change(points, *i);
-        let first = |p: &Point, drop: i64| {
+        let first = |p: &Point, drop: i64, off: i64| {
             let amount = drop.unsigned_abs();
             let free = if why == Why::Given { p.gift == amount } else { p.gift == 0 && p.kamas >= amount };
-            drop < 0 && amount >= BIG && p.cut && p.why == Why::Unknown && free
+            drop < 0 && amount >= BIG && off <= AT_ONCE && p.cut && p.why == Why::Unknown && free
         };
         let fits = |points: &[Point], j: usize| match (moved, change(points, j)) {
             (Some(a), Some(b)) => a != 0 && a == -b && points[j].why == why,
-            (Some(drop), None) => first(&points[j], drop),
-            (None, Some(drop)) => points[j].why == why && first(own, drop),
+            (Some(drop), None) => first(&points[j], drop, points[j].off(clock)),
+            (None, Some(drop)) => points[j].why == why && first(own, drop, points[j].off(clock)),
             (None, None) => false,
         };
         let others = self.hands.iter().filter(|(who, _)| *who != name);
-        let near = others.flat_map(|(who, points)| (0..points.len()).rev().take_while(|j| points[*j].n >= own.n - LINK).filter(|j| points[*j].near(clock) && fits(points, *j)).map(move |j| (who, j)));
+        let near = others.flat_map(|(who, points)| (0..points.len()).rev().take_while(|j| points[*j].n >= own.n - LINK).filter(|j| points[*j].off(clock) <= LINK && fits(points, *j)).map(move |j| (who, j)));
         near.min_by_key(|(who, j)| (self.hands[*who][*j].n - own.n).abs()).map(|(who, j)| (who.clone(), j))
     }
 
@@ -356,7 +424,7 @@ impl Purse {
 
     /// Dernier montant connu de chaque personnage, même ancien : le perdre ferait baisser la fortune sans raison.
     pub fn amounts(&self) -> BTreeMap<String, Held> {
-        let held = |points: &[Point]| Held { first: points[0].kamas - points[0].gift, last: points[points.len() - 1].kamas };
+        let held = |points: &[Point]| Held { first: points[0].kamas - points[0].gift, last: points[points.len() - 1].kamas, at: points[0].at };
         self.hands.iter().map(|(name, points)| (name.clone(), held(points))).collect()
     }
 
@@ -437,7 +505,7 @@ mod tests {
         let run = p.since(start);
         assert_eq!(run.gains, [("Kiwi-Bleu".to_string(), 0), ("Mangue".into(), 0), ("Prune".into(), 300)]);
         assert_eq!((run.after - run.before, run.after), (300, 550_000 + 205_300 + 150_010));
-        assert_eq!(p.amounts()["Mangue"], Held { first: 10, last: 150_010 });
+        assert_eq!((p.amounts()["Mangue"].first, p.amounts()["Mangue"].last), (10, 150_010));
         assert_eq!(p.moves(start).iter().filter(|m| m.why == Why::Unknown).map(|m| m.change).collect::<Vec<_>>(), [300], "rien n'est parti en banque");
     }
     fn whys(p: &Purse) -> Vec<Why> {
@@ -491,11 +559,16 @@ mod tests {
     fn un_achat_pendant_qu_un_personnage_apparait_n_est_pas_un_don() {
         let (mut p, _d) = purse();
         p.record("Kiwi-Bleu", 5_000_000, NOON).unwrap();
-        p.record("Mangue", 900_000, NOON + 20).unwrap();
+        p.record("Mangue", 900_000, NOON + 37).unwrap();
         p.record("Kiwi-Bleu", 4_800_000, NOON + 40).unwrap();
         assert_eq!(p.amounts()["Mangue"].first, 700_000);
         p.paid("Kiwi-Bleu", 200_000, NOON + 40).unwrap();
         assert_eq!((p.amounts()["Mangue"].first, whys(&p)), (900_000, vec![Why::Paid]));
+        // Plusieurs personnages lancés, puis un dépôt : personne n'a rien reçu.
+        p.record("Prune", 3_000_000, NOON + 100).unwrap();
+        p.record("Kiwi-Bleu", 2_800_000, NOON + 110).unwrap();
+        assert_eq!((p.amounts()["Prune"].first, whys(&p)), (3_000_000, vec![Why::Paid, Why::Unknown]));
+        assert_eq!([20_000, 20_001].map(|day| p.amounts()["Prune"].new_on(day, 0)), [Some(3_000_000), None], "le lendemain, son départ est dans la courbe");
     }
     #[test]
     fn un_don_a_un_nouveau_personnage_ne_devient_pas_une_perte_plus_tard() {
@@ -546,7 +619,58 @@ mod tests {
         // Deux changements dans la même seconde.
         let lines: String = [100, 50, 70].map(|kamas| format!("\n{{\"name\":\"Prune\",\"at\":{NOON},\"kamas\":{kamas}}}")).concat();
         std::fs::write(dir.path().join("kamas.jsonl"), lines).unwrap();
-        assert_eq!(Purse::open(dir.path(), NOON, 0).moves(NOON).iter().map(|m| m.change).collect::<Vec<_>>(), [-50, 20]);
+        assert_eq!(Purse::open(dir.path(), NOON, 0).moves(NOON).iter().map(|m| (m.change, m.why)).collect::<Vec<_>>(), [(-50, Why::Old), (20, Why::Old)]);
+    }
+    /// Ce qu'une version d'avant lit dans le même fichier.
+    #[test]
+    fn une_ancienne_version_relit_le_bon_montant() {
+        #[derive(Deserialize)]
+        struct Before {
+            kamas: u64,
+        }
+        let (mut p, dir) = purse();
+        for kamas in [900_000, 800_000, 700_000] {
+            p.record("Prune", kamas, NOON).unwrap();
+        }
+        p.paid("Prune", 100_000, NOON).unwrap();
+        p.paid("Prune", 100_000, NOON).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("kamas.jsonl")).unwrap();
+        let all: Vec<u64> = text.lines().filter_map(|l| serde_json::from_str::<Before>(l).ok()).map(|p| p.kamas).collect();
+        assert_eq!(all, [900_000, 800_000, 700_000]);
+        assert_eq!(whys(&Purse::open(dir.path(), NOON, 0)), [Why::Paid; 2]);
+    }
+    #[test]
+    fn deux_cents_taxes_d_un_coup() {
+        let (mut p, _d) = purse();
+        p.record("Kiwi-Bleu", 900_000_000, NOON).unwrap();
+        for i in 1..=5 {
+            p.record("Kiwi-Bleu", 800_000_000 - i * 7, NOON + 1).unwrap();
+        }
+        let clock = std::time::Instant::now();
+        for i in 0..200 {
+            p.paid("Kiwi-Bleu", 1000 + i * 13, NOON + 1).unwrap();
+        }
+        let total: u64 = (0..200).map(|i| 1000 + i * 13).sum();
+        p.record("Kiwi-Bleu", 799_999_965 - total, NOON + 2).unwrap();
+        assert_eq!(whys(&p).last(), Some(&Why::Paid));
+        assert!(clock.elapsed().as_millis() < 700, "l'écoute attend pendant ce temps : {:?}", clock.elapsed());
+    }
+    #[test]
+    fn des_nombres_impossibles_sont_laisses() {
+        let (mut p, dir) = purse();
+        p.record("Prune", 5, NOON).unwrap();
+        assert!(!p.record("Prune", u64::MAX, NOON + 1).unwrap());
+        p.paid("Prune", u64::MAX, NOON + 1).unwrap();
+        let path = dir.path().join("kamas.jsonl");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let bad = [("kamas", "18446744073709551615"), ("at", "-9223372036854775808"), ("n", "9223372036854775807")].map(|(key, value)| {
+            let fine = [("kamas", "7"), ("at", "1"), ("n", "1")].map(|(k, v)| format!("\"{k}\":{}", if k == key { value } else { v }));
+            format!("\n{{\"name\":\"Prune\",{}}}", fine.join(","))
+        });
+        std::fs::write(&path, text + &bad.concat()).unwrap();
+        let mut p = Purse::open(dir.path(), NOON + 5, 0);
+        p.record("Prune", 9, NOON + 5).unwrap();
+        assert_eq!((p.view(NOON + 5, 0).hands[0].today, p.moves(0).len()), (4, 1));
     }
     #[test]
     fn ce_qui_a_bouge_sans_etre_suivi_n_est_pas_gagne_pendant_la_session() {
