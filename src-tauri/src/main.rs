@@ -30,6 +30,8 @@ mod sell;
 #[cfg(windows)]
 mod share;
 #[cfg(windows)]
+mod todo;
+#[cfg(windows)]
 mod tray;
 #[cfg(windows)]
 mod update;
@@ -151,6 +153,7 @@ fn main() {
             watch::watch_list,
             watch::watch_count,
             watch::price_moves,
+            todo::todo_get,
             ganymede::ganymede_step,
             ganymede::copy_text,
             copy::copy_status,

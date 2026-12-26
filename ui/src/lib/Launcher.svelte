@@ -10,11 +10,12 @@
   import { groups, type Pane } from './modules'
   import Settings from './Settings.svelte'
   import { BAR, DRAWER, shell } from './shell.svelte'
+  import TodoList from './TodoList.svelte'
   import UpdateNotice from './UpdateNotice.svelte'
   import type { NetStatus } from '../workshop'
 
   let { state: app }: { state: AppState } = $props()
-  type Drawer = 'modules' | 'settings' | 'notice'
+  type Drawer = 'modules' | 'todo' | 'settings' | 'notice'
   let wanted = $state<Drawer | null>(null)
   let installing = $derived(app.update.status === 'installing')
   /** Le choix des fenêtres attend une réponse : le moteur ne suit aucun personnage avant. */
@@ -41,7 +42,7 @@
   let drawer = $derived<Drawer | null>(asking ? 'notice' : (wanted ?? (messages.some((m) => !closed.includes(m)) ? 'notice' : null)))
   let stop = $derived(app.settings.bindings.find(([, a]) => sameAction(a, 'stopRepeat'))?.[0])
   let update = $derived(app.update.status === 'ready' || app.update.status === 'available' ? app.update.version : null)
-  const titles = { modules: 'Mes modules', settings: 'Réglages', notice: 'ModuloFus' }
+  const titles = { modules: 'Mes modules', todo: 'Que faire maintenant', settings: 'Réglages', notice: 'ModuloFus' }
 
   $effect(() => { shell.width = drawer ? BAR + DRAWER : null })
   function go(to: Drawer | null) {
@@ -63,6 +64,7 @@
   <nav class="rail" aria-label="Modules">
     <div class="grip" data-tauri-drag-region title="Déplacer la barre"></div>
     <button class="r" aria-label="Mes modules" title="Mes modules" aria-expanded={drawer === 'modules'} onclick={() => toggle('modules')}><Icon name="grid" /></button>
+    <button class="r" aria-label="Que faire maintenant" title="Que faire maintenant" aria-expanded={drawer === 'todo'} onclick={() => toggle('todo')}><Icon name="todo" /></button>
     {#if app.repeat}
       <button class="r repeat" title="Couper le même clic" onclick={() => backend.invoke('set_repeat', { on: false })}><Icon name="mouse" />
         <span class="sr" role="status">Même clic partout actif{stop ? `, ${triggerName(stop)} pour couper` : ''}</span></button>
@@ -110,6 +112,7 @@
         {#if installing}<!-- Rien à choisir : l'appli redémarre. -->
         {:else if app.choosing && drawer === 'notice'}<ChooseWindows state={app} />
         {:else if drawer === 'settings'}<Settings state={app} />
+        {:else if drawer === 'todo'}<TodoList state={app} />
         {:else if drawer === 'modules'}
           {#each groups as g (g.id)}
             <div data-group={g.id}>

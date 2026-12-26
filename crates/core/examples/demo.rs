@@ -196,6 +196,29 @@ fn main() {
     }
     let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
     out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &|_| true, &demands, now));
+    // Une ligne par source : ventes à reprendre et dépassées, prix haut, craft tout prêt, offrande. Dans un atelier à part.
+    let mut other = Workshop::open(&dir.join("a-faire")).0;
+    let copper = id(&w, "Cuivre");
+    for d in (0..5).rev() {
+        other.set_price(copper, 100, Some(if d > 0 { 3000 } else { 4300 }), now - d * day).unwrap();
+    }
+    for (item, lot, price, average) in [(iron, 100, 3454, 36), (blade, 1, 2300, 2400), (ring, 1, 41_500, 42_000), (sand, 10, 500, 55)] {
+        other.exact(item, &[(lot, Some(price))].into(), Some(average), now - 60).unwrap();
+    }
+    for (item, count) in w.catalog.recipe(ring).unwrap().ingredients.clone() {
+        if item != blade {
+            other.exact(item, &[(1, Some(900))].into(), None, now - 60).unwrap();
+        }
+        other.set_stock(item, count * 2);
+    }
+    other.set_stock(copper, 600);
+    let waiting = [sale(7, blade, 1, 2600, 5 * hour), sale(8, iron, 100, 3900, 5 * hour), sale(9, iron, 100, 3900, 5 * hour), sale(10, scale, 100, 81_000, 27 * day)];
+    let spare = |item| if item == copper { 600 } else { 0 };
+    let moves = modulofus_core::moves::Moves::open(&dir.join("a-faire")).look(&other, &[], spare, false, now);
+    let ideas = other.ideas(&modulofus_core::workshop::IdeaFilter { ready: true, ..Default::default() }, |_| None, &demands, now);
+    let review = modulofus_core::relist::whole(&other, &waiting, 70, now).lines;
+    let offering = Some(modulofus_core::todo::Offering { item: sand, quantity: 40, reward: 9990, heads: 2 });
+    out["todo_get"] = json!(modulofus_core::todo::rank(&other, &modulofus_core::todo::Sources { review: &review, moves: &moves, ideas: &ideas, signals: &[], offering }, now));
     let mut fortune = modulofus_core::fortune::Fortune::open(&dir).0;
     let today = modulofus_core::fortune::day(now, 3600);
     let part = |kamas, bag, sale| modulofus_core::fortune::Point { kamas: Some(kamas), bag: Some(bag), bank: Some(4_200_000), sale: Some(sale), rough: false };

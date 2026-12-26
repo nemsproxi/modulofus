@@ -3330,6 +3330,88 @@
     "total": 90646,
     "unpriced": 0
   },
+  "todo_get": [
+    {
+      "count": 1,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 59653,
+        "id": 18368,
+        "kind": "Peau",
+        "level": 80,
+        "name": "Écailles d'Ouroboulos"
+      },
+      "kind": "back",
+      "others": 0,
+      "swing": null,
+      "value": 79380
+    },
+    {
+      "count": 2,
+      "item": {
+        "craftable": true,
+        "equipment": true,
+        "icon": 9321,
+        "id": 18424,
+        "kind": "Anneau",
+        "level": 80,
+        "name": "Anneau Ouroboulos"
+      },
+      "kind": "craft",
+      "others": 0,
+      "swing": null,
+      "value": 30340
+    },
+    {
+      "count": 600,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 39108,
+        "id": 441,
+        "kind": "Minerai",
+        "level": 20,
+        "name": "Cuivre"
+      },
+      "kind": "sell",
+      "others": 0,
+      "swing": 43,
+      "value": 25284
+    },
+    {
+      "count": 80,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 48691,
+        "id": 18366,
+        "kind": "Poudre",
+        "level": 80,
+        "name": "Sable Fin"
+      },
+      "kind": "almanax",
+      "others": 0,
+      "swing": null,
+      "value": 15980
+    },
+    {
+      "count": 3,
+      "item": {
+        "craftable": false,
+        "equipment": false,
+        "icon": 39024,
+        "id": 312,
+        "kind": "Minerai",
+        "level": 1,
+        "name": "Fer"
+      },
+      "kind": "behind",
+      "others": 1,
+      "swing": null,
+      "value": 9019
+    }
+  ],
   "trades_get": {
     "names": {
       "18368": "Écailles d'Ouroboulos",

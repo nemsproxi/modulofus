@@ -323,7 +323,7 @@ if (!only || only === 'launcher') {
       const where = `Fenêtre principale, ${name}, ${how}`
       const { page, errors, close } = await open('launcher', how, { state: everything(change), width: 48 + 344 })
       await page.waitForSelector('.rail')
-      for (const drawer of name === 'choix des fenêtres' ? [null] : ['Mes modules', 'Réglages']) {
+      for (const drawer of name === 'choix des fenêtres' ? [null] : ['Mes modules', 'Que faire maintenant', 'Réglages']) {
         if (drawer) await page.getByRole('button', { name: drawer, exact: true }).click()
         await settle(page)
         for (const b of drawer === 'Réglages' ? background : []) {

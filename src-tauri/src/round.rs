@@ -74,15 +74,16 @@ pub async fn round_buy(handle: AppHandle, shop: State<'_, Shop>) -> Reply {
     begin(&handle, Round::Buy(round), BTreeSet::new());
     Ok(())
 }
-/// Pour le personnage devant, ou le premier qui a quelque chose à vendre. `kept` : objets à laisser de côté.
+/// Pour le personnage devant, ou le premier qui a quelque chose à vendre. `kept` : objets à laisser de côté. `first` : objet
+/// par lequel commencer, avec le personnage qui l'a.
 #[tauri::command]
-pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<'_, Net>, kept: BTreeSet<ItemId>) -> Reply {
+pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<'_, Net>, kept: BTreeSet<ItemId>, first: Option<ItemId>) -> Reply {
     let front = app.view().accounts.into_iter().find(|a| a.active).and_then(|a| a.name);
     let others = net.stocks().names();
     for who in front.into_iter().chain(others) {
         let rows = sales(&handle, &who, &kept);
-        let tour = Selling::start(&who, rows, &handle.state::<Shop>().lock());
-        if tour.who() == who && !who.is_empty() {
+        let mut tour = Selling::start(&who, rows, &handle.state::<Shop>().lock());
+        if tour.who() == who && !who.is_empty() && first.is_none_or(|item| tour.take(item)) {
             begin(&handle, Round::Sell(tour), kept);
             return Ok(());
         }

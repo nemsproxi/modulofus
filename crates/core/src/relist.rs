@@ -54,6 +54,14 @@ pub fn mine(trades: &[Trade], item: ItemId, o: &Offer) -> bool {
 
 /// `trades` : journal du marché suivi. `floor` : jamais sous cette part du prix moyen, en pour cent.
 pub fn review(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review {
+    let mut all = whole(shop, trades, floor, now);
+    all.more = all.lines.len().saturating_sub(SHOWN);
+    all.lines.truncate(SHOWN);
+    all
+}
+
+/// Toutes les lignes.
+pub fn whole(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review {
     let old = shop.prefs().old_after * 3600;
     let mut groups: BTreeMap<(ItemId, u64, u64), Vec<&Trade>> = BTreeMap::new();
     for t in trades.iter().filter(|t| t.state == State::Listed) {
@@ -96,9 +104,7 @@ pub fn review(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review
     }
     let worth = |l: &Line| l.price * l.count as u64;
     lines.sort_by(|a, b| worth(b).cmp(&worth(a)).then_with(|| a.item.name.cmp(&b.item.name)));
-    let more = lines.len().saturating_sub(SHOWN);
-    lines.truncate(SHOWN);
-    Review { lines, more, unseen: unseen.len() }
+    Review { lines, more: 0, unseen: unseen.len() }
 }
 
 #[cfg(test)]
@@ -157,6 +163,14 @@ mod tests {
         b.see(iron, 100, 2000, Some(50), 30);
         let r = b.review();
         assert_eq!((r.lines[0].put, r.lines[0].too_low), (None, true), "sous 70 % du prix moyen");
+    }
+    #[test]
+    fn des_centaines_de_lots_ne_noient_pas_la_fenetre() {
+        let mut b = Bench::new();
+        let iron = b.iron;
+        (0..40).for_each(|i| b.sell(i, iron, 1, 1000 + i, 9 * DAY));
+        assert_eq!((b.review().lines.len(), b.review().more), (SHOWN, 40 - SHOWN));
+        assert_eq!(whole(&b.shop, b.book.all(), 70, NOW).lines.len(), 40);
     }
     #[test]
     fn un_ecart_plus_petit_que_la_taxe_attend() {

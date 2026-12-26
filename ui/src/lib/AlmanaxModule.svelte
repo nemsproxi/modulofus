@@ -2,7 +2,7 @@
   import { backend, type AppState } from '../api'
   import data from '../data/almanax.json'
   import type { Cost, Prefs, Purse } from '../workshop'
-  import { almanaxDay, type Need, needs } from './almanax'
+  import { almanaxDay, crew, type Need, needs } from './almanax'
   import CopyName, { toast } from './CopyName.svelte'
   import CostHint from './CostHint.svelte'
   import type { Desk } from './desk'
@@ -17,8 +17,8 @@
   const DAYS = 7
   const all = data.days as [string, number, string, number, string, string, number][]
   let costs = $state.raw<Record<string, Cost | null>>({})
-  let seen = $state.raw<string[]>([])
-  let offered = $state.raw<Desk['almanax']>({ day: '', done: [], away: [] })
+  let desk = $state.raw<Desk | null>(null)
+  let purse = $state.raw<Purse | null>(null)
   let stock = $state.raw<Record<string, number>>({})
   let loaded = $state(false)
   let choosing = $state(false)
@@ -35,10 +35,7 @@
   const short = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })
   const end = new Date(`${all.at(-1)![0]}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 
-  /** Personnages connectés, puis ceux déjà rencontrés. */
-  let names = $derived([...new Set([...app.accounts.flatMap((a) => a.name ?? []), ...app.settings.order, ...seen])].filter(Boolean))
-  let team = $derived(names.filter((n) => !offered.away.includes(n)))
-  let done = $derived(new Set(offered.day === today ? team.filter((n) => offered.done.includes(n)) : []))
+  let { names, team, done } = $derived(crew(app, desk, purse, today))
   // Sans personnage connu, les quantités sont celles d'un seul.
   let heads = $derived(team.length || 1)
   let wanted = $derived(needs(shown.map((d, i) => ({ item: d[1], quantity: d[3], heads: i ? heads : heads - done.size })), stock))
@@ -46,8 +43,8 @@
   $effect(() => {
     void live.count
     void Promise.all([backend.invoke<Desk>('desk_get'), backend.invoke<Purse>('purse_get'), backend.invoke<Prefs>('craft_prefs')]).then(([d, o, p]) => {
-      if (d?.almanax) offered = d.almanax
-      seen = [...Object.keys(d?.captures ?? {}), ...(o?.hands ?? []).map((h) => h.name)]
+      desk = d
+      purse = o
       stock = p?.stock ?? {}
       loaded = true
     })
@@ -101,7 +98,7 @@
           <button class="small-link" title="Choisir les personnages" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>{choosing ? 'Terminé' : 'Équipe'}</button></div>
         <div class="team" role="group" aria-label={choosing ? "Qui fait l'Almanax" : 'Offrande faite'}>
           {#if choosing}
-            {#each names as n (n)}<label><input type="checkbox" aria-label={`Compter ${n}`} checked={!offered.away.includes(n)}
+            {#each names as n (n)}<label><input type="checkbox" aria-label={`Compter ${n}`} checked={team.includes(n)}
                 onchange={(e) => change({ almanaxFor: { character: n, on: e.currentTarget.checked } })} /><span>{n}</span></label>{/each}
           {:else}
             {#each team as n (n)}<label><input type="checkbox" aria-label={`Offrande faite : ${n}`} checked={done.has(n)}

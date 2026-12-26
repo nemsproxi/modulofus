@@ -293,10 +293,13 @@ impl Selling {
         }
     }
 
-    fn take(&mut self, item: ItemId) {
-        if let Some(at) = self.list.iter().position(|s| s.item.id == item) {
+    /// Commence par cet objet. Faux si ce personnage n'a pas de quoi le vendre.
+    pub fn take(&mut self, item: ItemId) -> bool {
+        let at = self.list.iter().position(|s| s.item.id == item);
+        if let Some(at) = at {
             self.list[..=at].rotate_right(1);
         }
+        at.is_some()
     }
 
     /// `held` : ce que ce personnage a encore.
@@ -344,7 +347,9 @@ impl Round {
     pub fn take(&mut self, item: ItemId) {
         match self {
             Self::Buy(tour) => tour.take(item),
-            Self::Sell(tour) => tour.take(item),
+            Self::Sell(tour) => {
+                tour.take(item);
+            }
         }
     }
     /// Retire ce qui est fait. `held` : ce qu'un personnage a d'un objet.
@@ -633,6 +638,9 @@ mod tests {
         assert_eq!((sell.who(), sell.list.len()), ("Kiwi-Bleu", 1), "Mangue n'a rien à vendre");
         assert!(sell.follow("Prune", rows(), &b.shop));
         assert_eq!((sell.who(), sell.list.len()), ("Prune", 2));
+        assert!(sell.take(b.shop.catalog.named("Sable Fin").unwrap().id));
+        assert_eq!(tour(&sell)[0].0, "Sable Fin", "demandé d'abord");
+        assert!(!sell.take(b.shop.catalog.named("Cuivre").unwrap().id), "elle n'en a pas");
         assert!(sell.follow("Kiwi-Bleu", rows(), &b.shop));
         assert_eq!(tour(&sell)[0].0, "Sable Fin", "ce qui a été passé ne revient pas");
     }

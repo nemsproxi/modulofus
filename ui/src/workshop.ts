@@ -129,6 +129,9 @@ export interface Deal { item: Item; price: number; worth: number; gain: number; 
 /** Objet suivi vu à bon prix. `usual`, `goal` : prix habituel de ce lot, et prix choisi par le joueur. */
 export interface Signal { item: Item; lot: number; price: number; at: number; shared: boolean; usual: number | null; goal: number | null; new: boolean }
 export interface Watched { signals: Signal[]; followed: number }
+/** Une chose à faire maintenant. `others` : autres objets sur la même ligne. `value` : kamas à encaisser, ou gagnés. `swing` : écart avec
+ * le prix habituel, en pour cent. */
+export interface Step { kind: 'back' | 'behind' | 'sell' | 'craft' | 'crush' | 'almanax' | 'buy'; item: Item; count: number; others: number; value: number | null; swing: number | null }
 /** Prix qui a bougé. `up` : monté, à vendre ; sinon baissé, à stocker. `lot` : zéro pour un prix moyen à l'unité. `count` : possédés, ou
  * utilisés en un mois. */
 export interface Move { item: Item; up: boolean; lot: number; price: number; usual: number; at: number; count: number; stake: number }
