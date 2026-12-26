@@ -287,7 +287,8 @@ pub fn letter(lines: &[Line]) -> Option<f32> {
 pub fn chosen_area(lines: &[Line]) -> Option<(f32, f32, f32, f32)> {
     let words: Vec<&Word> = lines.iter().flatten().collect();
     let (title, h) = price_title(&words)?;
-    Some(((title.x - 2.0 * h).max(0.0), (title.y - 14.0 * h).max(0.0), 26.0 * h, 27.0 * h))
+    // Large : à un demi-point près sur la taille du titre, la fin d'un nom long serait coupée. La liste de droite est ignorée ensuite.
+    Some(((title.x - 2.0 * h).max(0.0), (title.y - 14.0 * h).max(0.0), 32.0 * h, 27.0 * h))
 }
 
 /// Champ « Prix du lot » et son titre.
@@ -372,7 +373,7 @@ pub type Area = (f32, f32, f32, f32);
 pub fn shown_area(lines: &[Line]) -> Option<Area> {
     let words: Vec<&Word> = lines.iter().flatten().collect();
     let (title, h) = price_title(&words)?;
-    Some(((title.x - 2.0 * h).max(0.0), (title.y - 1.5 * h).max(0.0), 26.0 * h, 62.0 * h))
+    Some(((title.x - 2.0 * h).max(0.0), (title.y - 1.5 * h).max(0.0), 30.0 * h, 62.0 * h))
 }
 
 pub fn shown(lines: &[Line]) -> Option<Shown> {
@@ -551,8 +552,8 @@ fn drawn(image: &Image, (left, right): (usize, usize), (top, bottom): (usize, us
     }
     let (first, last) = (*parts.first()?, *parts.last()?);
     let size = |a: usize, b: usize| (b - a + 1) as f32 / h;
-    // Le premier chiffre est un 1, étroit, au bord du champ.
-    if size(first.0, first.1) > 0.9 || size(left, first.0) > 2.0 {
+    // Le nombre commence au bord du champ. Le pied du 1 peut toucher le zéro qui suit.
+    if size(left, first.0) > 2.0 {
         return None;
     }
     let space = parts.get(1).map_or(0.0, |next| size(first.1, next.0) - 2.0 / h);

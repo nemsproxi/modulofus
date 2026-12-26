@@ -413,7 +413,7 @@ impl Desk {
     /// Ce lot à ce prix est dans la liste de ses ventes, à droite de l'onglet.
     fn lists(&self, id: WindowId, item: ItemId, lot: u32, price: u64) -> bool {
         let Some((_, (x, y, w, h), shot, _)) = self.view.as_ref().filter(|(window, ..)| *window == id) else { return false };
-        let lines = self.reader.read(shot, (*x, *y, 3.6 * w, 3.0 * h), 1.5);
+        let lines = self.reader.read(shot, (*x, *y, 2.9 * w, 3.0 * h), 1.5);
         let rows = sell::read(&lines, &self.catalog).map(|t| t.rows).unwrap_or_default();
         rows.iter().any(|r| (r.item, r.price) == (item, price) && r.lot.is_none_or(|l| l == lot))
     }

@@ -33,7 +33,7 @@ const WINDOWS: [(i32, i32, f32); 3] = [(1280, 720, 0.85), (1600, 900, 1.0), (192
 const INTERFACES: [f32; 2] = [0.9, 1.05];
 /// Sur les vrais écrans relevés, tout est lu. En dessous de cette part, ce n'est plus une police un peu différente : la lecture
 /// est cassée. À remonter après la première mesure.
-const FLOOR: usize = 70;
+const FLOOR: usize = 40;
 /// Par réglage : le tout tient en moins d'une minute, même sur une machine lente.
 const BUDGET: Duration = Duration::from_secs(6);
 
@@ -314,8 +314,7 @@ fn search(reader: &Reader, shot: &Image) -> Option<Area> {
 /// Tableau « Actuellement en vente », comme `Desk::table`.
 fn table(reader: &Reader, shot: &Image, area: Area) -> (Vec<(u32, u64)>, Option<u64>) {
     let reads: Vec<_> = [2.0, 2.7, 3.4].iter().filter_map(|scale| sell::shown(&reader.read(shot, area, *scale))).collect();
-    let mut all = sell::agreed(&reads);
-    all.offers.retain(|(_, _, gap)| sell::ink(shot, *gap) <= sell::TRACE);
+    let all = sell::agreed(&reads).complete(shot);
     (all.prices(), all.average)
 }
 

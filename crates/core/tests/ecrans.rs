@@ -193,6 +193,7 @@ fn quantite_dessinee() {
     assert_eq!(draw(&[(41, 5), (47, 8)], 165), Some(10));
     assert_eq!(draw(&[(41, 5), (47, 8), (56, 8)], 165), Some(100));
     assert_eq!(draw(&[(41, 5), (47, 17)], 165), Some(100), "deux zéros qui se touchent");
+    assert_eq!((draw(&[(41, 14)], 165), draw(&[(41, 23)], 165)), (Some(10), Some(100)), "le pied du 1 touche le zéro");
     assert_eq!(draw(&[(41, 5), (51, 8), (60, 8), (69, 8)], 165), Some(1000));
     assert_eq!((draw(&[], 165), draw(&[(41, 5)], 90), draw(&[(41, 60)], 165), draw(&[(70, 5)], 165)), (None, None, None, None));
     assert_eq!([(None, Some(1)), (Some(10), None), (Some(10), Some(10)), (Some(1), Some(1000))].map(|(a, b)| sell::sure_lot(a, b)), [Some(1), Some(10), Some(10), None]);

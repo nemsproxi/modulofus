@@ -1,5 +1,9 @@
 # Versions de ModuloFus
 
+## 0.1.33
+- Prix copié dans l'HDV : la fin des noms larges n'est plus coupée, et les lots de 10 et de 100 sont reconnus à leur dessin
+- Prix à mettre : derrière le « ? », « Copier le journal » donne ce qui s'est passé à chaque clic dans l'onglet Vente. Rien n'est envoyé, et il ne contient ni personnage ni kamas
+
 ## 0.1.32
 - Recherche flottante : plus de message d'erreur à l'ouverture, et Échap rend la main à Dofus
 - Un défaut interne n'affiche plus de message technique

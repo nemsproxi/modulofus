@@ -43,6 +43,7 @@ pub enum Stop {
     Table,
     TooLow,
     TooHigh,
+    Unchecked,
     NoSeller,
     Clipboard,
     Window,
@@ -58,7 +59,8 @@ impl Stop {
             Some(Advice::NoOffer) => Self::NoSeller,
             Some(Advice::TooLow(_)) => Self::TooLow,
             Some(Advice::TooHigh(_)) => Self::TooHigh,
-            Some(Advice::Put(_) | Advice::Low(_) | Advice::Blind(_) | Advice::Alone(_)) => Self::Copied,
+            Some(Advice::Unchecked(_)) => Self::Unchecked,
+            Some(Advice::Put(_) | Advice::Low(_) | Advice::High(_) | Advice::Blind(_) | Advice::Alone(_)) => Self::Copied,
         }
     }
     /// L'onglet n'était pas là, ou le joueur est passé à autre chose : la lecture n'y est pour rien.
@@ -75,6 +77,7 @@ impl Stop {
             Self::Table => "tableau pas lu",
             Self::TooLow => "refusé, prix trop bas",
             Self::TooHigh => "refusé, prix trop haut",
+            Self::Unchecked => "montré sans copier, prix moyen inconnu",
             Self::NoSeller => "refusé, personne n'en vend",
             Self::Clipboard => "presse-papiers occupé",
             Self::Window => "fenêtre changée",
