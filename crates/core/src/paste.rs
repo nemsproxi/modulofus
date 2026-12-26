@@ -166,6 +166,11 @@ impl Tables {
         self.now = Some(shown.clone());
     }
 
+    /// Ce tableau répond pour ce lot : son prix y est, ou personne n'en vend. Une ligne de moins peut encore s'ajouter : pas tout de suite.
+    pub fn answers(shown: &Shown, lot: u32, age: Duration) -> bool {
+        shown.empty || shown.offers.iter().any(|o| o.0 == lot) || shown.lacks(lot) && age >= FILLED
+    }
+
     /// Le dernier tableau lu est-il celui de l'objet affiché ? `age` : depuis quand il l'est. `usual` : son prix moyen, d'après le jeu.
     pub fn sure(&mut self, age: Duration, usual: Option<u64>) -> bool {
         let Some(now) = &self.now else { return false };

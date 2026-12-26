@@ -2,8 +2,10 @@
 //! Les dessins viennent d'une police libre, aux mêmes places que sur l'écran relevé.
 
 use modulofus_core::figures::Figures;
+use modulofus_core::paste::Tables;
 use modulofus_core::screen::{Image, Line, Word};
 use modulofus_core::sell::{self, Shown};
+use std::time::Duration;
 
 const LOTS: [u32; 4] = [1, 10, 100, 1000];
 /// Hauteur d'un chiffre dans le dessin d'origine, largeur qu'il occupe, et largeur d'une espace.
@@ -225,9 +227,9 @@ fn un_tableau_dont_rien_n_est_lu_n_est_pas_vide() {
     let none = without(&words, &["1", "82", "10", "806"]);
     assert!(sell::shown(&none).unwrap().empty);
     let all = read(&image, &mut Figures::default(), &none);
-    assert_eq!((all.empty, all.rows), (false, Some(2)));
+    assert_eq!((all.empty, all.rows, all.lacks(1)), (false, Some(2), false));
     let (image, words) = draw(&font, &Table { offers: vec![], ..table });
-    assert!(read(&image, &mut Figures::default(), &words).empty, "celui-ci l'est vraiment");
+    assert!(read(&image, &mut Figures::default(), &words).lacks(1), "celui-ci l'est vraiment");
 }
 
 #[test]
@@ -257,6 +259,33 @@ fn le_dessin_ne_remplace_jamais_une_lecture_claire() {
         if turn == 1 { words.clone() } else { without(&words, &["509", "998"]) }
     });
     assert_eq!(once.prices(), table.offers);
+}
+
+#[test]
+fn personne_ne_vend_cette_taille_de_lot() {
+    let font = Font::new();
+    let ms = Duration::from_millis;
+    let table = Table { average: 80, offers: vec![(1, 82), (10, 806), (1000, 79_001)], scale: 0.9, at: (0.0, 0.0), listed: false };
+    let (image, words) = draw(&font, &table);
+    let all = read(&image, &mut Figures::default(), &words);
+    assert!(all.whole && all.lacks(100) && !all.lacks(10));
+    assert!(!Tables::answers(&all, 100, ms(600)) && Tables::answers(&all, 100, ms(1500)) && Tables::answers(&all, 10, ms(0)), "le tableau se remplit peut-être encore");
+    // Une ligne dessinée n'est pas lue : ce peut être celle-là.
+    let part = read(&image, &mut Figures::default(), &without(&words, &["806"]));
+    assert!(!part.whole && !part.lacks(100) && !part.lacks(10));
+    // L'objet choisi est déjà en vente : son lot devrait y être.
+    let (image, words) = draw(&font, &Table { listed: true, ..table.clone() });
+    let mine = read(&image, &mut Figures::default(), &words);
+    assert!(mine.whole && !mine.lacks(100));
+    // Le bas du tableau n'est pas dans l'image : la suite ne se voit pas.
+    let (mut image, words) = draw(&font, &table);
+    image.h = 560;
+    image.pixels.truncate(image.w * image.h * 4);
+    let low = read(&image, &mut Figures::default(), &words);
+    assert_eq!((low.prices().len(), low.whole, low.lacks(100)), (3, false, false));
+    // Une ligne mieux lue n'est pas un changement ; un prix différent, ou le lot attendu qui apparaît, si.
+    assert!(part.holds(&all, 1) && !part.holds(&all, 10) && !all.holds(&part, 1));
+    assert!(!part.holds(&all, 100), "on sait maintenant que personne n'en vend");
 }
 
 #[test]

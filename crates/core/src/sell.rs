@@ -614,6 +614,16 @@ impl Shown {
     pub fn prices(&self) -> Vec<(u32, u64)> {
         self.offers.iter().map(|o| (o.0, o.1)).collect()
     }
+    /// Personne ne vend cette taille de lot : c'est certain. La sienne y serait si l'objet choisi est déjà en vente.
+    pub fn lacks(&self, lot: u32) -> bool {
+        self.empty || self.whole && !self.listed && self.offers.iter().all(|o| o.0 != lot)
+    }
+    /// `later` ne change rien pour ce lot : une ligne de plus, mieux lue, n'est pas un changement.
+    pub fn holds(&self, later: &Self, lot: u32) -> bool {
+        let (before, now) = (self.prices(), later.prices());
+        let has = |rows: &[(u32, u64)]| rows.iter().any(|o| o.0 == lot);
+        before.iter().all(|row| now.contains(row)) && has(&before) == has(&now) && self.lacks(lot) == later.lacks(lot)
+    }
     /// Les mêmes nombres, où qu'ils soient à l'écran.
     pub fn same(&self, other: &Self) -> bool {
         (self.prices(), self.average, self.price) == (other.prices(), other.average, other.price)

@@ -228,8 +228,8 @@ struct Desk {
     steady: bool,
     /// Le champ a bougé depuis que le tableau a été lu : le prix de la vente choisie est à relire, pas les offres.
     typed: bool,
-    /// Tableau dont vient le prix donné.
-    based: Option<Shown>,
+    /// Tableau dont vient le prix donné, et pour quel lot.
+    based: Option<(Shown, u32)>,
     /// Dessins des chiffres du jeu, appris des nombres bien lus. Gardés d'un personnage à l'autre.
     figures: Figures,
     /// Dernier clic, ou dernières offres.
@@ -395,7 +395,7 @@ impl Desk {
             return;
         }
         let Some(shown) = self.table(id, false, false) else { return };
-        if self.based.as_ref().is_some_and(|based| based.prices() != shown.prices()) {
+        if self.based.as_ref().is_some_and(|(based, lot)| !based.holds(&shown, *lot)) {
             self.clear();
             self.based = None;
             self.log(|a| a.begin(Cause::Screen, now));
@@ -424,7 +424,7 @@ impl Desk {
                 self.log(|a| a.table((shown.offers.len(), shown.rows, self.figures.ready())));
                 let sure = self.tables.sure(age, usual(USUAL));
                 // Le temps de se remplir ou d'être mieux lu, puis on fait avec.
-                let ready = shown.empty || shown.offers.iter().any(|o| o.0 == lot);
+                let ready = Tables::answers(&shown, lot, age);
                 if net.hears() && age < LATE || (!sure || !ready) && age < GIVE_UP {
                     return;
                 }
@@ -451,7 +451,7 @@ impl Desk {
             own.push(Mine { uid: 0, key: Key { item, lot, price }, since: crate::workshop::now() });
         }
         if self.give(item, Some(lot), &sheet, shown.as_ref(), &own) {
-            self.based = seen;
+            self.based = seen.map(|s| (s, lot));
             self.follow.given(Instant::now());
         }
     }
@@ -685,7 +685,7 @@ impl Desk {
         let keys: Vec<Key> = mine.iter().chain(&family).copied().chain(guesses.map(|(_, key, _)| *key)).collect();
         let advice = lot.map(|lot| match shown {
             // Absente du tableau lu : pas en vente, ou pas lue. Rien ne permet de trancher.
-            Some(s) if lowest.is_none() && !s.empty => Advice::Unread,
+            Some(s) if lowest.is_none() && !s.lacks(lot) => Advice::Unread,
             _ => sell::advise(item, lot, sheet, &keys, floor),
         });
         let advice = if fair::COPIED { advice.map(|a| fair::chosen(a, self.fair(item, lot, lowest, own).as_ref())) } else { advice };
