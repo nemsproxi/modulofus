@@ -288,6 +288,58 @@ fn personne_ne_vend_cette_taille_de_lot() {
     assert!(!part.holds(&all, 100), "on sait maintenant que personne n'en vend");
 }
 
+/// Une fenêtre unie posée sur ces lignes, comptées depuis l'en-tête.
+fn cover(image: &mut Image, table: &Table, rows: std::ops::Range<usize>, gray: u8) {
+    let y = |row: usize| ((490.5 + 39.2 * row as f32 - 15.0) * table.scale + table.at.1) as usize;
+    for at in y(rows.start) * image.w..y(rows.end) * image.w {
+        image.pixels[at * 4..][..3].fill(gray);
+    }
+}
+
+#[test]
+fn une_ligne_cachee_ne_veut_pas_dire_que_personne_ne_vend() {
+    let font = Font::new();
+    let table = Table { average: 12_345, offers: vec![(1, 12_990), (10, 118_275), (100, 990_075), (1000, 7_905_120)], scale: 0.9, at: (0.0, 0.0), listed: false };
+    for gray in [0x05, 0x1A, 0x2C, 0x40, 0x80, 0xE0] {
+        for rows in [0..1, 1..2, 2..3, 0..4, 2..4, 3..4] {
+            let (mut image, words) = draw(&font, &table);
+            cover(&mut image, &table, rows.clone(), gray);
+            let top = |row: usize| (490.5 + 39.2 * row as f32 - 15.0) * table.scale;
+            let hidden = |l: &Line| l.iter().any(|w| (top(rows.start)..top(rows.end)).contains(&w.y));
+            let seen: Vec<Line> = words.iter().filter(|l| !hidden(l)).cloned().collect();
+            let all = read(&image, &mut learnt(&font, table.scale), &seen);
+            // De la couleur exacte du panneau, et jusqu'en bas, rien ne distingue une fenêtre d'un tableau plus court.
+            let same = gray == 0x2C && rows.end == 4;
+            for i in rows.clone().filter(|_| !same) {
+                assert!(!all.lacks(table.offers[i].0), "{gray:x} sur {rows:?} : {:?}", all.prices());
+            }
+        }
+    }
+}
+
+#[test]
+fn un_premier_chiffre_sans_rapport_avec_les_autres_prix_n_est_pas_complete() {
+    let font = Font::new();
+    let table = Table { average: 1_234, offers: vec![(1, 7_146), (10, 12_005)], scale: 0.9, at: (0.0, 0.0), listed: false };
+    let (image, words) = draw(&font, &table);
+    let all = read(&image, &mut learnt(&font, table.scale), &without(&words, &["7"]));
+    assert_eq!((all.prices(), all.whole), (vec![(10, 12_005)], false), "un 1 appris comme un 7 donnerait ce prix-là");
+}
+
+#[test]
+fn un_prix_trop_large_ne_prive_pas_les_autres_du_dessin() {
+    let font = Font::new();
+    let table = Table { average: 1_234_567, offers: vec![(1, 1_290_905), (10, 12_005_674), (100, 1_234_567_890)], scale: 0.9, at: (0.0, 0.0), listed: false };
+    let (image, words) = draw(&font, &table);
+    let wrong: Vec<Line> = words.iter().cloned().map(|mut l| {
+        l.iter_mut().filter(|w| w.text == "674").for_each(|w| w.text = "874".into());
+        l
+    }).collect();
+    let all = read(&image, &mut learnt(&font, table.scale), &wrong);
+    assert_eq!(all.prices().iter().find(|o| o.0 == 10), None, "le dessin dément toujours les autres lignes");
+    assert!(!all.whole && all.prices().contains(&(1, 1_290_905)));
+}
+
 #[test]
 fn des_centaines_de_tableaux_mal_lus_sans_un_seul_prix_faux() {
     // Pour chercher plus longtemps, comme dans `hasard` : HASARD=20.

@@ -556,7 +556,7 @@ impl Shown {
         let average = drawn_average(image, &marks);
         let rows = drawn_rows(image, &marks);
         let beside = |row: &Drawn, y: f32| (row.y - y).abs() < 8.0 * marks.unit;
-        let line = |o: &(u32, u64, Area)| rows.iter().flatten().find(|r| beside(r, o.2 .1 + o.2 .3 / 2.0));
+        let line = |o: &(u32, u64, Area)| rows.iter().flat_map(|r| &r.0).find(|r| beside(r, o.2 .1 + o.2 .3 / 2.0));
         self.offers.retain(|o| line(o).and_then(|r| r.lot).is_none_or(|lot| lot == o.0));
         let numbers: Vec<(&Number, u64)> = average.iter().zip(self.average).chain(self.offers.iter().filter_map(|o| Some((&line(o)?.number, o.1)))).collect();
         for (i, (number, read)) in numbers.iter().enumerate() {
@@ -580,8 +580,8 @@ impl Shown {
         }
         self.average = self.average.filter(|a| !refused.contains(a)).or_else(|| figures.read(average.as_ref().filter(|_| self.average.is_none())?));
         self.offers.retain(|o| !refused.contains(&o.1));
-        let Some(rows) = rows else { return self };
-        self.empty &= rows.is_empty();
+        let Some((rows, full)) = rows else { return self };
+        self.empty &= full && rows.is_empty() && clear(image, &marks, 0);
         let known: Vec<bool> = rows.iter().map(|r| self.offers.iter().any(|o| beside(r, o.2 .1 + o.2 .3 / 2.0))).collect();
         for row in rows.iter().zip(known).filter(|(_, known)| !known).map(|(r, _)| r) {
             let hints: Vec<_> = self.hints.iter().filter(|h| beside(row, h.0)).collect();
@@ -595,10 +595,10 @@ impl Shown {
                 price == read || read.len() % 3 == 0 && price.ends_with(&read)
             };
             let Some(price) = price.filter(|p| costs.iter().all(|c| agrees(*p, *c))) else { continue };
-            // Rien de lu sur cette ligne : le reste du tableau doit au moins donner le même ordre de prix.
+            // Un chiffre mal appris ne se voit pas dans son dessin : le reste du tableau doit au moins donner le même ordre de prix.
             let mut others = self.offers.iter().map(|o| o.1 / u64::from(o.0)).chain(self.average).filter(|unit| *unit > 0);
             let unit = price / u64::from(*lot);
-            if costs.is_empty() && !others.any(|o| unit <= o.saturating_mul(3) && o <= unit.saturating_mul(3).max(3)) {
+            if !others.any(|o| unit <= o.saturating_mul(3) && o <= unit.saturating_mul(3).max(3)) {
                 continue;
             }
             if self.offers.iter().all(|o| o.0 != *lot) {
@@ -608,7 +608,8 @@ impl Shown {
         self.offers.sort_by_key(|o| o.0);
         // Le jeu range les lots du plus petit au plus grand.
         let sorted = self.offers.windows(2).all(|two| two[0].2 .1 < two[1].2 .1);
-        (self.rows, self.whole) = (Some(rows.len()), sorted && !rows.is_empty() && self.offers.len() == rows.len());
+        let seen = full && spaced(&rows, &marks) && clear(image, &marks, rows.len());
+        (self.rows, self.whole) = (full.then_some(rows.len()), seen && sorted && !rows.is_empty() && self.offers.len() == rows.len());
         self
     }
     pub fn prices(&self) -> Vec<(u32, u64)> {
@@ -650,14 +651,15 @@ pub struct Drawn {
     pub number: Number,
 }
 
-/// Lignes dessinées sous l'en-tête, de haut en bas. `None` si le dessin n'est pas celui attendu, ou si le bas du tableau ne se voit pas.
-pub fn drawn_rows(image: &Image, m: &Marks) -> Option<Vec<Drawn>> {
+/// Lignes dessinées sous l'en-tête, de haut en bas, et si elles y sont toutes : l'une d'elles peut ne pas avoir le dessin attendu.
+/// `None` si le bas du tableau ne se voit pas.
+pub fn drawn_rows(image: &Image, m: &Marks) -> Option<(Vec<Drawn>, bool)> {
     let u = m.unit;
     let x = |x: f32| (m.price + x * u).round().max(0.0) as usize;
     let y = |y: f32| (m.lot.1 + y * u).round().max(0.0) as usize;
     // Quatre lignes au plus, une par taille de lot.
     let (top, bottom, left, right) = (y(24.0), y(186.0), x(-150.0), x(46.5));
-    if right >= image.w || bottom >= image.h || left >= right || top >= bottom || !(0.4..6.0).contains(&u) {
+    if right >= image.w || bottom >= image.h || left >= x(-129.0) || top >= bottom || !(0.4..6.0).contains(&u) {
         return None;
     }
     // Rien n'est jamais écrit entre l'image de l'objet et la taille de lot.
@@ -687,7 +689,24 @@ pub fn drawn_rows(image: &Image, m: &Marks) -> Option<Vec<Drawn>> {
         // `drawn` compte en hauteurs du titre, un peu plus petites que celle d'un chiffre.
         Some(Drawn { y: middle, lot: drawn(image, cell, (above, below), 9.12 * u), number: Number { strip, runs } })
     };
-    bands.iter().map(row).collect()
+    let rows: Vec<Drawn> = bands.iter().filter_map(row).collect();
+    let full = rows.len() == bands.len();
+    Some((rows, full))
+}
+
+/// Les lignes se suivent sans trou depuis l'en-tête.
+fn spaced(rows: &[Drawn], m: &Marks) -> bool {
+    rows.iter().enumerate().all(|(i, r)| (r.y - m.lot.1 - (47.3 + 39.2 * i as f32) * m.unit).abs() < 6.0 * m.unit)
+}
+
+/// Sous la dernière ligne, le fond est celui du panneau, vu juste sous l'en-tête : rien ne cache la suite.
+fn clear(image: &Image, m: &Marks, rows: usize) -> bool {
+    let at = |v: f32| (m.lot.1 + v * m.unit).round().max(0.0) as usize;
+    let (left, right) = ((m.price - 150.0 * m.unit).max(0.0) as usize, (m.price + 46.5 * m.unit) as usize);
+    let panel = grounds(image, (left, at(18.0), right, at(26.0)));
+    let below = grounds(image, (left, at(31.0 + 39.2 * rows as f32), right, at(186.0)));
+    let Some(ground) = panel.get(panel.len() / 2) else { return false };
+    below.iter().all(|b| (b - ground).abs() < 12)
 }
 
 /// Prix moyen tel qu'il est dessiné : aligné à gauche, suivi du symbole du kama.

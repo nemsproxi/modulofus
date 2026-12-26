@@ -152,6 +152,11 @@ fn common(a: &Shown, b: &Shown) -> bool {
     a.average.is_some() && a.average == b.average || a.prices().iter().any(|row| b.prices().contains(row))
 }
 
+/// Une même taille de lot à deux prix, ou deux prix moyens : c'est un autre tableau, pas le même mieux ou moins bien lu.
+fn contradicts(a: &Shown, b: &Shown) -> bool {
+    a.average.zip(b.average).is_some_and(|(a, b)| a != b) || a.prices().iter().any(|x| b.prices().iter().any(|y| x.0 == y.0 && x.1 != y.1))
+}
+
 impl Tables {
     /// Un objet s'affiche. Le tableau du précédent n'a peut-être pas été lu : il n'y a alors rien à quoi comparer.
     pub fn enter(&mut self, item: ItemId) {
@@ -184,7 +189,7 @@ impl Tables {
         }
         self.trusted |= (!self.pending || age >= FILLED) && match self.other.as_ref().filter(|o| !o.offers.is_empty() || o.average.is_some()) {
             // Deux objets bon marché peuvent avoir une ligne en commun, jamais tout le tableau.
-            Some(other) => !common(other, now) || age >= GIVE_UP && (other.prices(), other.average) != (now.prices(), now.average),
+            Some(other) => !common(other, now) || age >= GIVE_UP && contradicts(other, now),
             None => self.moved || age >= FILLED,
         };
         self.trusted
@@ -349,7 +354,7 @@ mod tests {
         assert!(!t.sure(ms(300), None) && !t.sure(FAR, None), "nom changé, tableau pas encore");
         // Une ligne sur deux échappe à la lecture : c'est toujours l'ancien.
         t.see(8, &table(None, &[(10, 950)]));
-        assert!(!t.sure(FILLED, None));
+        assert!(!t.sure(FILLED, None) && !t.sure(GIVE_UP, None), "moins bien lu n'est pas un autre tableau");
         t.see(8, &wood);
         assert!(t.sure(ms(300), None));
         assert!(!t.sure(FAR, Some(100)) && t.sure(ms(300), Some(4000)), "prix moyen connu par le jeu");
