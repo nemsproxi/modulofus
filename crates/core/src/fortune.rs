@@ -8,7 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub const DAY: i64 = 86_400;
-const KEPT: i64 = 400;
+/// Jours relevés gardés, pas jours écoulés : une horloge en avance n'efface rien.
+const KEPT: usize = 400;
 const SHOWN: i64 = 90;
 /// Au-delà de cette part de prix anciens, en pour cent, le total est annoncé « ≈ ».
 const OLD: u64 = 5;
@@ -152,7 +153,9 @@ impl Fortune {
         for (name, point) in points {
             let days = self.list.entry(name.clone()).or_default();
             new |= days.insert(day, *point) != Some(*point);
-            days.retain(|d, _| day - d < KEPT);
+            while days.len() > KEPT {
+                days.pop_first();
+            }
         }
         if !new || !self.writable {
             return Ok(());
@@ -271,6 +274,21 @@ mod tests {
         // Premier jour : rien à comparer.
         let v = open().0.view(&points(&[("Prune", point(5, 0, 0))]), |_| true, NOON, 0).unwrap();
         assert_eq!((v.curve.len(), v.gains.len()), (1, 0));
+    }
+    #[test]
+    fn une_horloge_en_avance_n_efface_pas_la_courbe() {
+        let (mut f, dir) = open();
+        let now = |kamas| points(&[("Kiwi-Bleu", point(kamas, 0, 0))]);
+        for day in TODAY - 420..TODAY {
+            f.record(day, &now(100)).unwrap();
+        }
+        assert_eq!(f.list["Kiwi-Bleu"].len(), 400, "les plus vieux partent");
+        // Pile vide : deux jours de suite, quinze ans plus tard.
+        f.record(TODAY + 5500, &now(100)).unwrap();
+        f.record(TODAY + 5501, &now(100)).unwrap();
+        f.record(TODAY, &now(130)).unwrap();
+        let v = Fortune::open(dir.path()).0.view(&now(130), |_| true, NOON, 0).unwrap();
+        assert_eq!((v.curve.len(), amounts(&v)), (91, vec![(1, 30), (7, 30)]));
     }
     #[test]
     fn le_jour_change_a_minuit_pour_le_joueur() {
