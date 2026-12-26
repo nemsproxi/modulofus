@@ -7,14 +7,14 @@
 </script>
 
 {#if u.status === 'installing'}
-  <p class="box">Installation de la version {u.version}. ModuloFus va redémarrer.</p>
+  <p class="box">Installation de la version {u.version}, puis redémarrage</p>
 {:else if u.status === 'downloading'}
   <p class="mut">Téléchargement de la version {u.version}…</p>
 {:else if u.status === 'ready' || u.status === 'available'}
   <div class="box">
     <b>Version {u.version} {u.status === 'ready' ? 'prête' : 'disponible'}</b>
-    {#if u.status === 'ready' && u.failedBefore}<p class="warn">La dernière installation n'a pas abouti.</p>
-    {:else if u.status === 'ready' && app.settings.auto_update}<p class="mut">Elle s'installera quand tu quitteras ModuloFus.</p>{/if}
+    {#if u.status === 'ready' && u.failedBefore}<p class="warn">La dernière installation a échoué</p>
+    {:else if u.status === 'ready' && app.settings.auto_update}<p class="mut">S'installe en quittant ModuloFus</p>{/if}
     <button class="btn" onclick={() => backend.invoke('update_install')}>Installer et redémarrer</button>
   </div>
 {:else if u.status === 'failed'}

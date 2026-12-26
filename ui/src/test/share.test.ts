@@ -30,13 +30,13 @@ test('un personnage enregistré reste listé quand il ne joue pas', async () => 
   render(ShareModule, { state: { ...sample(), accounts: [] } })
   expect(await screen.findByRole('combobox', { name: 'Serveur de Machinchouette' })).toHaveDisplayValue('Draconiros')
   expect(plain()).toContain('1 204 prix de 3 joueurs')
-  expect(plain()).toContain('les prix de Draconiros')
+  expect(plain()).toContain('Prix utilisésDraconiros')
   expect(screen.getByRole('alert')).toHaveTextContent('injoignable')
 })
 test('partage actif sans aucun serveur choisi : il le dit', async () => {
   status = { ...status, on: true }
   render(ShareModule, { state: sample() })
-  expect(await screen.findByText(/Choisis le serveur d'au moins un personnage/)).toBeInTheDocument()
+  expect(await screen.findByText('Choisis au moins un serveur')).toBeInTheDocument()
 })
 test('les mêmes serveurs de jeu que le serveur de partage', async () => {
   render(ShareModule, { state: sample() })

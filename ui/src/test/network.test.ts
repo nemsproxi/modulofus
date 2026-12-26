@@ -41,9 +41,9 @@ test('écoute sans Dofus, puis avec', async () => {
     recent: [{ at: now - 60, what: 'bought', name: 'Sable Fin', quantity: 10, price: 490 }, { at: now - 90, what: 'offers', name: 'Fer', quantity: 1, price: 68 }],
   })
   expect(await screen.findByText('Dofus est écouté')).toBeInTheDocument()
-  expect(plain()).toContain('Kiwi-Bleu1 234 567 kamas')
-  expect(plain()).toContain('Ton stock1 207 objets')
-  expect(screen.getByText('Reçu dernièrement').closest('details')!.open, 'le détail reste replié').toBe(false)
+  expect(plain()).toContain('Kiwi-Bleu1 234 567')
+  expect(plain()).toContain('Stock1 207 objets')
+  expect(screen.getByText('Dernières infos').closest('details')!.open, 'le détail reste replié').toBe(false)
   expect(plain()).toContain('Acheté : 10 × Sable Fin')
   expect(plain()).toContain('Prix de l’HDV : Fer')
 })
@@ -53,8 +53,8 @@ test('échec : la raison est donnée', async () => {
 })
 test('l’écoute ne comprend plus le jeu : plus rien ne laisse croire que ses prix sont à jour', async () => {
   const { unmount } = show({ phase: 'listening', traffic: true, lost: true, stock: 1207, kamas: { 'Kiwi-Bleu': 5 } })
-  expect(await screen.findByRole('alert')).toHaveTextContent(/ne comprend plus Dofus, sans doute depuis sa dernière mise à jour. Une nouvelle version de ModuloFus est nécessaire/)
-  expect(plain()).toContain('la lecture automatique prend le relais')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/ne comprend plus Dofus. Il faut une nouvelle version de ModuloFus/)
+  expect(plain()).toContain('La lecture automatique prend le relais')
   expect(plain()).not.toMatch(/Dofus est écouté|1 207/)
   unmount()
   const state = sample()
@@ -80,7 +80,7 @@ test('réglages : la ligne de l’écoute dit ce qui ne va pas', async () => {
   const state = sample()
   state.settings.panels.network.enabled = true
   render(BackgroundSettings, { state })
-  expect(await screen.findByText('Ne comprend plus Dofus depuis sa mise à jour')).toBeInTheDocument()
+  expect(await screen.findByText('Ne comprend plus Dofus')).toBeInTheDocument()
 })
 test('fenêtre principale : dit une fois, et retiré dès que l’écoute comprend de nouveau', async () => {
   const lost = { phase: 'listening', traffic: true, lost: true } as const

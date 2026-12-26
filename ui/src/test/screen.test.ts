@@ -44,7 +44,7 @@ test('le module montre ce qu’il a relevé', async () => {
   render(ScreenModule, { state: sample() })
   expect(await screen.findByText('Anneau Ouroboulos')).toBeInTheDocument()
   expect(plain()).toContain('1 : 41 500, 10 : aucune offre')
-  expect(plain()).toContain('Achats et ventes notés depuis le chat : 3')
+  expect(plain()).toContain('3 achats et ventes dans le chat')
   await user.click(screen.getByRole('switch', { name: 'Petite fenêtre au survol' }))
   expect(invoke).toHaveBeenCalledWith('set_glance', { on: false })
 })

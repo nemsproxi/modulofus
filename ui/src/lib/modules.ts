@@ -28,10 +28,10 @@ export const groups: Group[] = [
 ]
 
 /** Ce qui travaille seul, sans fenêtre : réglé dans la fenêtre principale. */
-export const background: { id: 'network' | 'screen' | 'share'; name: string; help: string }[] = [
-  { id: 'network', name: 'Écoute réseau', help: 'Prix, stock, kamas et ventes exacts' },
+export const background: { id: 'network' | 'screen' | 'share'; name: string; help: string; /** À savoir avant d'activer. */ risk?: string }[] = [
+  { id: 'network', name: 'Écoute réseau', help: 'Prix, stock, kamas et ventes exacts', risk: 'Ankama peut y voir une infraction' },
   { id: 'screen', name: 'Lecture automatique', help: "Lit les prix sur l'image du jeu" },
-  { id: 'share', name: 'Prix partagés', help: 'Avec les joueurs de ton serveur' },
+  { id: 'share', name: 'Prix partagés', help: 'Avec les joueurs de ton serveur', risk: 'Envoie objet, lot, prix, heure, serveur' },
 ]
 
 /** Groupe et fenêtre où s'affiche un module. */

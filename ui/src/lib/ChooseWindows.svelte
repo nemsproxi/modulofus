@@ -18,7 +18,7 @@
   {/each}
 {:else}
   <p class="ask">Quelles fenêtres sont tes personnages ?</p>
-  <p class="mut">Aucune fenêtre avec une version « 3. » dans son titre. Ouvre Dofus : elle s'affichera ici toute seule.</p>
+  <p class="empty" title="Une fenêtre est reconnue à la version « 3. » de son titre"><b>Ouvre Dofus : il s'affichera ici</b></p>
 {/if}
 <div class="actions">
   {#if app.candidates.length}

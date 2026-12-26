@@ -97,9 +97,9 @@
             <button class="btn" onclick={() => backend.invoke('dismiss_warning')}>Fermer</button></div>
         {/if}
         {#if app.needsAdmin}
-          <p class="warn">Dofus est lancé en administrateur. Quitte ModuloFus (icône près de l'horloge), puis relance-le en administrateur.</p>
+          <p class="warn">Dofus est en administrateur : relance ModuloFus en administrateur aussi.</p>
         {/if}
-        {#if app.newerGame}<p class="warn">Dofus est passé en {app.newerGame}. Des objets, recettes ou lieux récents peuvent manquer ici jusqu'à la prochaine version de ModuloFus.</p>{/if}
+        {#if app.newerGame}<p class="warn">Dofus est passé en {app.newerGame} : des nouveautés peuvent manquer ici.</p>{/if}
         {#if lost && drawer !== 'settings'}<p class="warn">{LOST} {relay(app)}</p>{/if}
         {#if drawer !== 'settings'}<UpdateNotice state={app} />{/if}
         {#if app.whatsNew}
@@ -111,14 +111,13 @@
         {:else if app.choosing && drawer === 'notice'}<ChooseWindows state={app} />
         {:else if drawer === 'settings'}<Settings state={app} />
         {:else if drawer === 'modules'}
-          <p class="mut">Ceux que tu actives s'ajoutent à la barre.</p>
           {#each groups as g (g.id)}
             <div data-group={g.id}>
               <h3>{g.title}</h3>
               <div class="cells">
                 {#each g.panes as p (p.id)}
-                  <button class="cell" role="switch" aria-checked={on(p)} aria-label={p.name} onclick={() => backend.invoke('set_enabled', { id: p.id, on: !on(p) })}>
-                    <Icon name={p.id as IconName} /><span>{p.name}{#if p.tabs}<small>{p.tabs.map((t) => t.name).filter((n) => n !== p.name).join(', ')}</small>{/if}</span></button>
+                  <button class="cell" role="switch" aria-checked={on(p)} aria-label={p.name} title={p.tabs?.map((t) => t.name).join(', ')} onclick={() => backend.invoke('set_enabled', { id: p.id, on: !on(p) })}>
+                    <Icon name={p.id as IconName} /><span>{p.name}</span></button>
                 {/each}
               </div>
             </div>
@@ -167,7 +166,6 @@
   .cells .cell:hover { background: var(--lift); }
   .cell[aria-checked='true'] :global(.ic) { color: var(--h); }
   .cell span { line-height: 1.2; }
-  .cell small { display: block; font-size: 12px; color: var(--mut); }
   .version { margin: 12px 0 0; }
   .news { margin: 6px 0; padding: 8px 10px; background: var(--field); }
   .news ul { margin: 4px 0 8px; padding-left: 18px; }

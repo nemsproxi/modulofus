@@ -28,9 +28,9 @@
     { name: 'Couper le même clic', action: 'stopRepeat' },
     ...names.map((account) => ({ name: account, action: { account } as Action })),
   ])
-  const methods: { id: ClickMethod; name: string; help: string }[] = [
-    { id: 'foreground', name: 'Fenêtre par fenêtre', help: 'Conseillé : chaque fenêtre passe devant un court instant' },
-    { id: 'background', name: 'En arrière-plan', help: "Rapide, mais Dofus 3 l'ignore souvent" },
+  const methods: { id: ClickMethod; name: string; tag: string; help: string }[] = [
+    { id: 'foreground', name: 'Fenêtre par fenêtre', tag: 'conseillé', help: 'Chaque fenêtre passe devant un court instant' },
+    { id: 'background', name: 'En arrière-plan', tag: 'souvent ignoré', help: "Rapide, mais Dofus 3 l'ignore souvent" },
   ]
   const current = (action: Action) => app.settings.bindings.find(([, a]) => sameAction(a, action))?.[0]
 
@@ -84,7 +84,7 @@
   <div class="row">
     <span class="grow">{name}</span>
     {#if waiting === name}
-      <span class="mut">Appuie sur un bouton ou une touche</span>
+      <span class="mut">Appuie sur une touche</span>
     {:else}
       <button class={['key', { none: !trigger }]} disabled={!active && action !== 'search'} aria-label={`${name} : ${trigger ? triggerName(trigger) : 'aucun'}`} onclick={() => change(name, action)}>
         {trigger ? triggerName(trigger) : 'Choisir'}
@@ -100,14 +100,14 @@
     {#each folded as r (r.name)}{@render shortcut(r.name, r.action)}{/each}
   </details>
 {/if}
-{#if !active}<p class="mut">Active « Fenêtres & souris » pour changer les autres raccourcis que la recherche.</p>{/if}
+{#if !active}<p class="mut">Active « Fenêtres & souris » pour les changer</p>{/if}
 
 <h2>Même clic partout</h2>
 {#each methods as m (m.id)}
-  <label class="row">
+  <label class="row" title={m.help}>
     <input type="radio" name="method" checked={app.settings.click_method === m.id}
       onchange={() => backend.invoke('set_click_method', { method: m.id })} />
-    <span class="grow">{m.name}<br /><span class="mut">{m.help}</span></span>
+    <span class="grow">{m.name}</span><span class="mut">{m.tag}</span>
   </label>
 {/each}
 
@@ -118,17 +118,17 @@
   </select></label>
 
 <h2>Mises à jour</h2>
-<div class="row"><span class="grow">Automatiques<br /><span class="mut">Au lancement ou à la fermeture, jamais pendant que tu joues</span></span>
+<div class="row" title="Au lancement ou à la fermeture, jamais pendant que tu joues"><span class="grow">Automatiques</span>
   <Switch label="Mises à jour automatiques" on={app.settings.auto_update} change={(on) => backend.invoke('set_auto_update', { on })} /></div>
 <div class="row"><span class="grow">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</span>
-  <button class="btn" disabled={app.update.status === 'checking'} onclick={() => backend.invoke('update_check')}>Vérifier maintenant</button></div>
+  <button class="btn" disabled={app.update.status === 'checking'} onclick={() => backend.invoke('update_check')}>Vérifier</button></div>
 <UpdateNotice state={app} full />
 
 <h2>Fichiers</h2>
 <div class="even">
   <button class="btn" onclick={exporter}>Exporter</button>
   <button class="btn" onclick={importer}>Importer</button>
-  <button class="btn" onclick={diagnostic}>Copier le diagnostic</button>
+  <button class="btn" onclick={diagnostic}>Diagnostic</button>
 </div>
 {#if note}<p class="mut" role="status">{note}</p>{/if}
 
