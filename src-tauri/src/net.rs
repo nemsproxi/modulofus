@@ -17,6 +17,7 @@ use modulofus_core::paste::Sheets;
 use modulofus_core::sell::{Key, Mine, Sheet};
 use modulofus_core::settings::ModuleId;
 use modulofus_core::stock::{OnSale, Place, Stocks};
+use modulofus_core::trades::fee;
 use modulofus_core::wire::{Event, Names, Segment, Talk, SALE_LASTS};
 use modulofus_win::{engine::App, net};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -545,7 +546,7 @@ impl Desk {
                     heard.buyers.insert(account.to_string());
                     heard.bags.joined(account, Some(item));
                 }
-                self.handle.state::<Purses>().lock().paid(account, price, now);
+                self.handle.state::<Purses>().lock().paid(account, price, now)?;
                 if !known(item) {
                     return Ok(false);
                 }
@@ -585,6 +586,7 @@ impl Desk {
                 lock(&net.stocks).add(account, new.item, -(new.quantity as i64))?;
                 self.restock()?;
                 let tax = tax();
+                self.handle.state::<Purses>().lock().paid(account, fee(new.price, tax), now)?;
                 book.lock().listed(&new, &named_place(account, place), tax, now)?;
                 self.note("listed", new.item, new.quantity, new.price);
                 Ok(true)
@@ -592,6 +594,7 @@ impl Desk {
             Event::Repriced(list) => {
                 let tax = tax();
                 for (uid, price) in list {
+                    self.handle.state::<Purses>().lock().paid(account, fee(price, tax), now)?;
                     lock(&net.heard).sales.reprice(account, uid, price, now);
                     book.lock().repriced(uid, price, tax, now)?;
                 }

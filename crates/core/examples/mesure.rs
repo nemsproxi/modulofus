@@ -219,8 +219,8 @@ fn main() {
     bench.run("pendant ton absence : bilan", || away.view(book.all()));
     bench.run("pendant ton absence : un message du jeu", || away.heard("Kiwi-Bleu", true, book.all(), NOW));
     let mut vault = Vault::open(dir, NOW - 40 * DAY);
-    let taken: Vec<vault::Move> = (0..400).map(|i| vault::Move { name: "Kiwi-Bleu".into(), at: NOW - 40 * DAY + i * 8000, change: 1000 - i * 3, ..vault::Move::default() }).collect();
-    bench.run("ventes en banque", || vault.follow(book.all(), &taken, NOW).unwrap());
+    let taken: Vec<vault::Move> = (0..400).map(|i| vault::Move { name: "Kiwi-Bleu".into(), at: NOW - 40 * DAY + i * 8000, n: NOW - 40 * DAY + i * 8000, change: 1000 - i * 3, ..vault::Move::default() }).collect();
+    bench.run("ventes en banque", || vault.follow(vault::Heard { trades: book.all(), moves: &taken, homes: &BTreeMap::new() }, NOW).unwrap());
     let mut round = Round::Buy(Buying::start(&shop, NOW));
     bench.run("tournée : un pas", || { round.settle(&shop, |_, _| 1); round.first(&shop, NOW) });
     bench.run("tournée : la liste", || round.legs(&shop, NOW));

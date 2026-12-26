@@ -63,6 +63,11 @@ pub struct Trade {
     pub heard: bool,
 }
 
+/// Taxe prise à la mise en vente, et à chaque changement de prix. `tax` en centièmes de pour cent.
+pub fn fee(price: u64, tax: u64) -> u64 {
+    (price * tax.min(10_000)).div_ceil(10_000)
+}
+
 impl Trade {
     /// Un fichier abîmé peut contenir n'importe quel nombre : un tel lot n'existe pas, et fausserait tous les bilans.
     fn possible(&self) -> bool {
@@ -317,7 +322,7 @@ impl Trades {
     }
 
     fn note(&mut self, new: &Listing, place: &str, tax: u64, now: i64) {
-        let fee = |price: u64| (price * tax.min(10_000)).div_ceil(10_000);
+        let fee = |price: u64| fee(price, tax);
         let ends = Some(now + new.left);
         if let Some(t) = self.list.iter_mut().find(|t| t.uid == Some(new.uid) && t.item == new.item) {
             // Prix changé pendant que ModuloFus n'écoutait pas : le jeu a repris la taxe.
@@ -402,7 +407,7 @@ impl Trades {
 
     pub fn repriced(&mut self, uid: u64, price: u64, tax: u64, now: i64) -> Result<(), String> {
         let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
-        let fee = (price * tax.min(10_000)).div_ceil(10_000);
+        let fee = fee(price, tax);
         if let Some(t) = self.list.iter_mut().find(|t| t.id == id) {
             t.ends = Some(now + SALE_LASTS);
         }
@@ -527,7 +532,7 @@ impl Trades {
             let ok = (1..=MOST).contains(&quantity) && (1..=MAX).contains(&price);
             ok.then_some(()).ok_or_else(|| "Quantité ou prix impossible.".to_string())
         };
-        let fee = |price: u64| (price * tax.min(10_000)).div_ceil(10_000);
+        let fee = |price: u64| fee(price, tax);
         let id = self.list.iter().map(|t| t.id).max().unwrap_or(0) + 1;
         let new = |item, state, quantity, price, fees| Trade {
             id,
