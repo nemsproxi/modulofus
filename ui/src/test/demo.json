@@ -1027,8 +1027,27 @@
         },
         "quantity": 2,
         "saving": null
+      },
+      {
+        "buyPrice": null,
+        "buying": false,
+        "feasible": true,
+        "item": {
+          "craftable": false,
+          "equipment": false,
+          "icon": 59653,
+          "id": 18368,
+          "kind": "Peau",
+          "level": 80,
+          "name": "Écailles d'Ouroboulos"
+        },
+        "quantity": 1,
+        "saving": null
       }
     ],
+    "owned": {
+      "18368": 5
+    },
     "unknown": [
       "Potion inconnue"
     ]

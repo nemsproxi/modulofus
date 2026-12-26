@@ -122,7 +122,7 @@ fn main() {
         "craft_demand": demands.item(iron),
         "craft_all": w.all_crafts(&Filter::default(), now),
         "craft_review": w.review(&[], now),
-        "craft_read_list": w.read_list("2x Gelano\nPotion inconnue"),
+        "craft_read_list": w.read_list("2x Gelano\nÉcailles d'Ouroboulos\nPotion inconnue"),
         "trades_get": { "trades": book.all(), "summary": book.summary(None), "names": names },
         "trades_read": { "sales": read_sales("Banque : + 900 000 Kamas (vente : 1 Gelano).", &w.catalog, book.all()), "names": names },
         "now": now,

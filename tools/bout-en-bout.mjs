@@ -47,7 +47,7 @@ const replies = { ...demo, ...more }
 
 const LONG = 'Très-Long-Nom-De-Personnage-Ou-D-Objet Interminable du Bout du Monde'
 /** Champs qui sont des dictionnaires : vides, ils restent des dictionnaires. */
-const MAPS = ['names', 'basket', 'stock', 'yields', 'forced', 'jobLevels', 'kamas', 'captures', 'homes', 'effects']
+const MAPS = ['owned', 'names', 'basket', 'stock', 'yields', 'forced', 'jobLevels', 'kamas', 'captures', 'homes', 'effects']
 function change(value, how, key = '') {
   if (Array.isArray(value)) return how === 'vide' ? [] : value.map((v) => change(v, how))
   if (value && typeof value === 'object') {

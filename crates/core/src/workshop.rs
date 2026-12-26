@@ -366,6 +366,8 @@ pub struct Review {
 #[serde(rename_all = "camelCase")]
 pub struct Pasted {
     pub found: Vec<BasketLine>,
+    /// Combien le joueur en a déjà, pour ceux qu'il a.
+    pub owned: BTreeMap<ItemId, u64>,
     /// Lignes sans objet correspondant.
     pub unknown: Vec<String>,
 }
@@ -1129,7 +1131,8 @@ impl Workshop {
             let feasible = self.catalog.recipe(id).is_none_or(|r| calc.can_craft(r));
             Some(BasketLine { item: self.view_id(id)?, quantity, feasible, buying: false, buy_price: None, saving: None })
         };
-        Pasted { found: found.into_values().filter_map(view).collect(), unknown }
+        let owned = found.values().filter_map(|(id, _)| Some((*id, *self.prefs.stock.get(id)?))).collect();
+        Pasted { found: found.into_values().filter_map(view).collect(), owned, unknown }
     }
 
     pub fn add_basket(&mut self, items: &[(ItemId, u64)]) {
@@ -1587,13 +1590,17 @@ mod tests {
     }
     #[test]
     fn liste_collee() {
-        let b = bench();
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        b.w.set_stock(ring, 1);
+        b.w.set_stock(b.id("Fer"), 40);
         let text = "3x Gelano\n Anneau Ouroboulos x2\nPotion inconnue\n\n10 Sable Fin\n- gelee bleuet (4)\nPanoplie du Bouftou";
         let p = b.w.read_list(text);
         let named: Vec<(&str, u64)> = p.found.iter().take(4).map(|l| (l.item.name.as_str(), l.quantity)).collect();
         assert_eq!(named, [("Gelano", 3), ("Anneau Ouroboulos", 2), ("Sable Fin", 10), ("Gelée Bleuet", 4)]);
         assert!(p.found.len() > 6, "une panoplie donne toutes ses pièces");
         assert_eq!(p.unknown, ["Potion inconnue"]);
+        assert_eq!(p.owned, BTreeMap::from([(ring, 1)]), "seulement ce qui est dans la liste");
     }
     #[test]
     fn ajouter_une_liste_aux_courses() {
