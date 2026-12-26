@@ -174,7 +174,7 @@ fn tour(p: &Path, d: &mut Dice) {
     let mut rounds = [
         Round::Buy(Buying::start(&shop, NOW)),
         Round::Check(Checking::start(&shop, &[IRON, HAT, 0], NOW)),
-        Round::Sell(Selling::start(ME, stash::sales(&shop, &mill, &stash::Keep::default(), ME, &stocks.total(here), &here, &demands, NOW), &shop)),
+        Round::Sell(Selling::start(ME, stash::sales(&shop, &mill, &stash::Keep::default(), ME, &stocks.total(here), &here, &demands, NOW), None, &shop)),
     ];
     for round in &mut rounds {
         for _ in 0..6 {

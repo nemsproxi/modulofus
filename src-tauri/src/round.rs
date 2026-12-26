@@ -116,7 +116,7 @@ pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<
     let others = net.stocks().names();
     for who in last.into_iter().chain(others) {
         let rows = sales(&handle, &who, &kept);
-        let mut tour = Selling::start(&who, rows, &handle.state::<Shop>().lock());
+        let mut tour = Selling::start(&who, rows, first, &handle.state::<Shop>().lock());
         if tour.who() == who && !who.is_empty() && first.is_none_or(|item| tour.ask(item)) {
             begin(&handle, Round::Sell(tour), kept);
             return Ok(());

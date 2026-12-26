@@ -255,7 +255,7 @@ fn main() {
     let ask = |n: i64, name: &str, at, amount| modulofus_core::vault::Ask { n, name: name.into(), at, amount };
     out["fortune_get"]["asks"] = json!([ask(2, "Prune", now - 2 * hour, 400_000), ask(1, "Kiwi-Bleu", now - day, 100_000)]);
     let rows = modulofus_core::stash::sales(&w, &mill, &Default::default(), "Prune", &w.prefs().stock.iter().map(|(i, n)| (*i, *n)).collect(), &|_| true, &demands, now);
-    out["round_sale"] = json!({ "kind": "sell", "who": "Prune", "legs": Round::Sell(Selling::start("Prune", rows, &w)).legs(&w, now) });
+    out["round_sale"] = json!({ "kind": "sell", "who": "Prune", "legs": Round::Sell(Selling::start("Prune", rows, None, &w)).legs(&w, now) });
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
 }

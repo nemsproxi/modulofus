@@ -270,9 +270,9 @@ pub struct Selling {
 }
 
 impl Selling {
-    /// `rows` : voir `stash::sales`. Vide : rien à vendre.
-    pub fn start(who: &str, rows: Vec<Row>, shop: &Workshop) -> Self {
-        let mut tour = Self { who: String::new(), list: Vec::new(), done: BTreeSet::new(), tab: None, asked: None };
+    /// `rows` : voir `stash::sales`. Vide : rien à vendre. `first` : objet que le joueur demande à vendre, à passer ensuite à `ask`.
+    pub fn start(who: &str, rows: Vec<Row>, first: Option<ItemId>, shop: &Workshop) -> Self {
+        let mut tour = Self { who: String::new(), list: Vec::new(), done: BTreeSet::new(), tab: None, asked: first };
         tour.follow(who, rows, shop);
         tour
     }
@@ -283,7 +283,11 @@ impl Selling {
         if self.waits() && self.who != who {
             return false;
         }
-        let new = rows.into_iter().filter(|r| !self.done.contains(&(who.into(), r.item.id))).filter_map(|r| Sale::new(r, shop));
+        let new = rows.into_iter().filter(|r| !self.done.contains(&(who.into(), r.item.id))).filter_map(|r| {
+            // Demandé, il se vend, même si un craft en tirerait plus.
+            let craft = r.craft.clone().filter(|_| self.asked != Some(r.item.id));
+            Sale::new(Row { craft, ..r }, shop)
+        });
         let mut list: Vec<Sale> = new.collect();
         list.sort_by_key(|s| std::cmp::Reverse(s.value));
         // L'objet en cours reste devant, déjà en vente ou non.
@@ -799,7 +803,7 @@ mod tests {
         let b = bench();
         let rows = vec![row(&b, "Sable Fin", 30, &[], 900), row(&b, "Fer", 124, &[(100, 1), (10, 2), (1, 4)], 12_400)];
         let (iron, sand) = (rows[1].item.id, rows[0].item.id);
-        let mut sell = Selling::start("Kiwi-Bleu", rows, &b.shop);
+        let mut sell = Selling::start("Kiwi-Bleu", rows, None, &b.shop);
         assert_eq!(tour(&sell)[0], ("Fer".into(), 124, vec![(100, 1), (10, 2), (1, 4)], 12_400), "le plus de valeur d'abord");
         assert_eq!(tour(&sell)[1].2, [(10, 3)]);
         assert!(!sell.listed("Prune", iron, 100), "le prix de Prune sert encore");
@@ -824,7 +828,7 @@ mod tests {
         let start = Instant::now();
         // Une image par quart de seconde.
         let look = |sell: &mut Selling, from: u64, to: u64, shown: Option<ItemId>| (from * 4..to * 4).for_each(|k| sell.tab(shown, start + Duration::from_millis(250 * k)));
-        let new = || Selling::start("Kiwi-Bleu", vec![row(&b, "Fer", 124, &[(100, 1), (10, 2), (1, 4)], 12_400), row(&b, "Sable Fin", 30, &[], 900)], &b.shop);
+        let new = || Selling::start("Kiwi-Bleu", vec![row(&b, "Fer", 124, &[(100, 1), (10, 2), (1, 4)], 12_400), row(&b, "Sable Fin", 30, &[], 900)], None, &b.shop);
         let left = |sell: &Selling| (tour(sell)[0].0.clone(), tour(sell)[0].1);
         // Objet jamais reconnu, ou prix copié coupé.
         let mut sell = new();
@@ -859,7 +863,7 @@ mod tests {
     fn la_vente_suit_le_personnage_devant() {
         let b = bench();
         let rows = || vec![row(&b, "Fer", 100, &[(100, 1)], 500), row(&b, "Sable Fin", 10, &[(10, 1)], 90)];
-        let mut sell = Selling::start("Kiwi-Bleu", rows(), &b.shop);
+        let mut sell = Selling::start("Kiwi-Bleu", rows(), None, &b.shop);
         sell.skip();
         assert!(!sell.follow("Mangue", Vec::new(), &b.shop));
         assert_eq!((sell.who(), sell.list.len()), ("Kiwi-Bleu", 1), "Mangue n'a rien à vendre");
@@ -877,7 +881,7 @@ mod tests {
         let rows = || vec![row(&b, "Fer", 100, &[(100, 1)], 500), row(&b, "Sable Fin", 10, &[(10, 1)], 90)];
         let sand = b.shop.catalog.named("Sable Fin").unwrap().id;
         let ask = || {
-            let mut sell = Selling::start("Prune", rows(), &b.shop);
+            let mut sell = Selling::start("Prune", rows(), None, &b.shop);
             assert!(!sell.ask(b.shop.catalog.named("Cuivre").unwrap().id) && !sell.waits());
             assert!(sell.ask(sand) && sell.waits());
             assert!(!sell.follow("Kiwi-Bleu", rows(), &b.shop), "Prune a l'objet demandé");
@@ -896,7 +900,7 @@ mod tests {
     fn un_stock_plus_recent_refait_la_liste_sans_perdre_l_objet_en_cours() {
         let b = bench();
         let iron = b.shop.catalog.named("Fer").unwrap().id;
-        let mut sell = Selling::start("Kiwi-Bleu", vec![row(&b, "Orge", 10, &[], 999), row(&b, "Fer", 110, &[(100, 1), (10, 1)], 500)], &b.shop);
+        let mut sell = Selling::start("Kiwi-Bleu", vec![row(&b, "Orge", 10, &[], 999), row(&b, "Fer", 110, &[(100, 1), (10, 1)], 500)], None, &b.shop);
         sell.skip();
         sell.listed("Kiwi-Bleu", iron, 100);
         // Il en a gagné depuis, et du blé.
@@ -914,10 +918,15 @@ mod tests {
         let name = &b.shop.catalog.item(scale).unwrap().name;
         let better = |ready| Some(crate::stash::Better { id: recipe.item, name: String::new(), profit: 9, ready, demand: None });
         let whole = count * 2 + 10;
-        let sell = Selling::start("Kiwi-Bleu", vec![Row { craft: better(2), ..row(&b, name, whole, &[(1, whole)], whole * 10) }], &b.shop);
+        let sell = Selling::start("Kiwi-Bleu", vec![Row { craft: better(2), ..row(&b, name, whole, &[(1, whole)], whole * 10) }], None, &b.shop);
         assert_eq!(tour(&sell), [(name.clone(), 10, vec![(10, 1)], 100)]);
-        let none = Selling::start("Kiwi-Bleu", vec![Row { craft: better(9), ..row(&b, name, count * 9, &[], 100) }], &b.shop);
+        let none = Selling::start("Kiwi-Bleu", vec![Row { craft: better(9), ..row(&b, name, count * 9, &[], 100) }], None, &b.shop);
         assert!(none.list.is_empty());
+        // Demandé par le joueur, il se vend, même quand le stock arrive ensuite.
+        let rows = || vec![Row { craft: better(9), ..row(&b, name, count * 9, &[], 100) }];
+        let mut asked = Selling::start("Kiwi-Bleu", rows(), Some(scale), &b.shop);
+        assert!(asked.ask(scale) && asked.follow("Kiwi-Bleu", rows(), &b.shop));
+        assert_eq!(tour(&asked)[0].1, count * 9);
     }
 
     /// Presse-papiers et prix copié, comme en jeu.
