@@ -16,6 +16,10 @@ const GONE: usize = 8;
 
 /// Après un clic, le jeu montre encore un instant l'objet et la quantité d'avant.
 const REDRAW: Duration = Duration::from_millis(400);
+/// Ses propres offres sont arrivées : la quantité peut encore changer, après une vente.
+const SETTLED: Duration = Duration::from_millis(200);
+/// Juste après avoir donné un prix, l'écran est encore surveillé de près.
+const WATCHED: Duration = Duration::from_secs(1);
 /// Les offres d'un autre objet sont arrivées : l'écran va changer.
 const COMING: Duration = Duration::from_millis(1500);
 
@@ -41,6 +45,7 @@ pub struct Follow {
     shown: Option<Chosen>,
     since: Option<Instant>,
     given: bool,
+    given_at: Option<Instant>,
     /// Jusque-là, ce qui est encore affiché peut être l'objet ou la quantité d'avant.
     hold: Option<Instant>,
     missed: usize,
@@ -56,7 +61,7 @@ impl Follow {
     /// Le jeu annonce les offres de cet objet. Vrai s'il n'est pas encore affiché : ce qui est copié ne vaut plus.
     pub fn offers(&mut self, item: ItemId, now: Instant) -> bool {
         let here = self.shown.is_some_and(|s| s.item == item);
-        (self.since, self.given, self.vague, self.hold) = (Some(now), false, 0, (!here).then_some(now + COMING));
+        (self.since, self.given, self.vague, self.hold) = (Some(now), false, 0, if here { self.hold.map(|until| until.min(now + SETTLED)) } else { Some(now + COMING) });
         !here
     }
 
@@ -106,15 +111,18 @@ impl Follow {
     }
 
     /// Le prix demandé a été donné, ou la raison dite.
-    pub fn given(&mut self) {
-        self.given = true;
+    pub fn given(&mut self, now: Instant) {
+        (self.given, self.given_at) = (true, Some(now));
     }
     pub fn done(&self) -> bool {
         self.given
     }
-    /// Un prix est attendu d'un instant à l'autre.
+    /// Un prix est attendu d'un instant à l'autre, ou vient d'être donné.
     pub fn busy(&self, now: Instant) -> bool {
-        !self.given && self.since.is_some_and(|at| now.saturating_duration_since(at) < GIVE_UP + REDRAW)
+        if self.given {
+            return self.given_at.is_some_and(|at| now.saturating_duration_since(at) < WATCHED);
+        }
+         self.since.is_some_and(|at| now.saturating_duration_since(at) < GIVE_UP + REDRAW)
     }
 }
 
@@ -133,6 +141,8 @@ pub struct Tables {
     other: Option<Shown>,
     /// Le tableau a changé depuis que l'objet est affiché.
     moved: bool,
+    /// Il a déjà été reconnu comme celui de cet objet.
+    trusted: bool,
 }
 
 /// Même ligne, ou même prix moyen.
@@ -141,27 +151,32 @@ fn common(a: &Shown, b: &Shown) -> bool {
 }
 
 impl Tables {
-    pub fn see(&mut self, item: ItemId, shown: &Shown) {
-        if self.item == Some(item) {
-            self.moved |= self.now.as_ref().is_some_and(|before| !before.offers.is_empty() && !shown.offers.is_empty() && !common(before, shown));
-        } else {
-            (self.item, self.other, self.moved) = (Some(item), self.now.take(), false);
+    /// Un objet s'affiche. Le tableau du précédent n'a peut-être pas été lu : il n'y a alors rien à quoi comparer.
+    pub fn enter(&mut self, item: ItemId) {
+        if self.item != Some(item) {
+            *self = Self { item: Some(item), other: self.now.take(), ..Self::default() };
         }
+    }
+
+    pub fn see(&mut self, item: ItemId, shown: &Shown) {
+        self.enter(item);
+        self.moved |= self.now.as_ref().is_some_and(|before| !before.offers.is_empty() && !shown.offers.is_empty() && !common(before, shown));
         self.now = Some(shown.clone());
     }
 
     /// Le dernier tableau lu est-il celui de l'objet affiché ? `age` : depuis quand il l'est. `usual` : son prix moyen, d'après le jeu.
-    pub fn sure(&self, age: Duration, usual: Option<u64>) -> bool {
+    pub fn sure(&mut self, age: Duration, usual: Option<u64>) -> bool {
         let Some(now) = &self.now else { return false };
         // Un prix moyen bouge peu d'un jour à l'autre : du simple au double, c'est celui d'un autre objet.
         if now.average.zip(usual).is_some_and(|(a, b)| a > b.saturating_mul(2) || b > a.saturating_mul(2)) {
             return false;
         }
-        match self.other.as_ref().filter(|o| !o.offers.is_empty() || o.average.is_some()) {
+        self.trusted |= match self.other.as_ref().filter(|o| !o.offers.is_empty() || o.average.is_some()) {
             // Deux objets bon marché peuvent avoir une ligne en commun, jamais tout le tableau.
             Some(other) => !common(other, now) || age >= GIVE_UP && (other.prices(), other.average) != (now.prices(), now.average),
             None => self.moved || age >= FILLED,
-        }
+        };
+        self.trusted
     }
 }
 
@@ -172,6 +187,8 @@ const ALONE: Duration = Duration::from_millis(1500);
 
 /// Un premier affichage peut suivre de peu l'arrivée des offres.
 const EARLY: Duration = Duration::from_millis(1500);
+/// Le prix moyen d'un objet ne change pas d'un lot à l'autre : le jeu ne le redonne pas toujours.
+const LASTING: Duration = Duration::from_secs(30);
 /// La dernière fiche demandée par un personnage reste celle de l'objet affiché, un moment.
 const KEPT: Duration = Duration::from_secs(60);
 
@@ -206,7 +223,7 @@ impl Sheets {
     pub fn since(&self, account: &str, item: ItemId, since: Instant, now: Instant) -> Option<Sheet> {
         let key = (account.to_string(), item);
         let (at, offers) = self.offers.get(&key).filter(|(at, _)| *at >= since)?;
-        let average = self.averages.get(&key).filter(|(seen, _)| *seen + TOGETHER > *at).map(|(_, price)| *price);
+        let average = self.averages.get(&key).filter(|(seen, _)| *seen + LASTING > *at).map(|(_, price)| *price);
         (average.is_some() || now.saturating_duration_since(*at) > ALONE).then(|| Sheet { offers: offers.clone(), average })
     }
 }
@@ -236,7 +253,7 @@ mod tests {
                 Step::Unsure(_) => "pas sûr",
                 Step::Give { lot, since, .. } => {
                     assert!(self.now - since < TOGETHER, "les offres du clic comptent, pas celles d'avant");
-                    self.follow.given();
+                    self.follow.given(self.now);
                     match lot { 1 => "x1", 10 => "x10", 100 => "x100", _ => "x1000" }
                 }
             }
@@ -259,10 +276,16 @@ mod tests {
         // Deuxième lot de 10 : rien ne change à l'écran, mais le clic suffit.
         h.follow.click(h.now);
         assert_eq!(h.looks(&[lot(7, 10), lot(7, 10), lot(7, 10), lot(7, 10), lot(7, 10)]), ["rien", "rien", "rien", "x10", "rien"]);
-        // De nouvelles offres du même objet : inutile d'attendre.
+        // De nouvelles offres du même objet : l'attente est plus courte, mais la quantité peut encore changer.
         h.follow.click(h.now);
         assert!(!h.follow.offers(7, h.now));
-        assert_eq!(h.looks(&[lot(7, 10), lot(7, 1), lot(7, 1)]), ["x10", "change", "x1"]);
+        assert_eq!(h.looks(&[lot(7, 10), lot(7, 1), lot(7, 1)]), ["rien", "change", "x1"]);
+        h.follow.click(h.now);
+        assert!(!h.follow.offers(7, h.now) && h.follow.busy(h.now));
+        assert_eq!(h.looks(&[lot(7, 1), lot(7, 1)]), ["rien", "x1"]);
+        // Sans clic, rien ne va changer.
+        assert!(!h.follow.offers(7, h.now));
+        assert_eq!(h.looks(&[lot(7, 1)]), ["x1"]);
     }
     #[test]
     fn d_un_objet_a_l_autre() {
@@ -318,7 +341,20 @@ mod tests {
         t.see(8, &iron);
         t.see(8, &wood);
         assert!(t.sure(ms(300), None));
+        // Un objet affiché trop peu pour être lu, entre les deux : le tableau peut être le sien.
+        let mut t = Tables::default();
+        t.see(9, &wood);
+        t.enter(7);
+        t.enter(8);
+        t.see(8, &iron);
+        assert!(!t.sure(ms(300), None));
+        t.see(8, &table(Some(300), &[(1, 300)]));
+        assert!(t.sure(ms(300), None));
+        t.enter(8);
+        assert!(t.sure(ms(0), None), "un autre lot du même objet : déjà reconnu");
         // Deux objets bon marché au même prix à l'unité.
+        let mut t = Tables::default();
+        t.see(8, &wood);
         t.see(9, &table(Some(5100), &[(1, 5000)]));
         assert!(!t.sure(FILLED, None) && t.sure(GIVE_UP, None));
     }

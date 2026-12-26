@@ -37,12 +37,14 @@ const MOVING: Duration = Duration::from_millis(1200);
 const SEARCH: Duration = Duration::from_millis(500);
 /// Temps pendant lequel l'onglet est cherché après des offres, ou après un clic quand le jeu n'est pas écouté.
 const WANTED: Duration = Duration::from_secs(5);
-const WANTED_CLICK: Duration = Duration::from_secs(2);
+const WANTED_CLICK: Duration = Duration::from_secs(3);
 /// Le prix moyen donné par le jeu ne sert plus à vérifier l'écran.
 const USUAL: i64 = 2 * 24 * 3600;
 const HINT: Duration = Duration::from_secs(4);
 /// Au-delà, le marché a pu changer.
 const LONGEST: Duration = Duration::from_secs(180);
+/// La liste du jeu dit tout de ses ventes, mais peut annoncer la dernière après les offres.
+const JUST: Duration = Duration::from_secs(15);
 /// Un prix donné il y a moins longtemps est sans doute celui d'un lot du joueur.
 const OWN: Duration = Duration::from_secs(10 * 60);
 const SHOWN: Duration = Duration::from_millis(1800);
@@ -221,7 +223,7 @@ impl Desk {
         if self.view.is_none() {
             let hint = lock(&copying.hint).filter(|(window, _, at)| *window == id && at.elapsed() < HINT).map(|(_, area, _)| area);
             self.wanted = self.wanted.filter(|until| *until > now);
-            let due = now >= self.next && self.searched.is_none_or(|at| at.elapsed() > SEARCH * (1 + self.empty.min(7)));
+            let due = now >= self.next && self.searched.is_none_or(|at| at.elapsed() > SEARCH * (1 + self.empty.min(3)));
             let area = match hint {
                 Some(area) => Some(area),
                 None if self.wanted.is_some() && due => {
@@ -239,7 +241,7 @@ impl Desk {
         if now >= self.next {
             self.regard(id);
             // Un onglet illisible est regardé de moins en moins souvent.
-            let wait = if self.blind > 0 { LOOK * (1 + self.blind.min(3) as u32) } else if self.follow.busy(now) { SOON } else { LOOK };
+            let wait = if self.follow.busy(now) { SOON } else { LOOK * (1 + self.blind.min(3) as u32) };
             self.next = Instant::now() + wait;
         }
         TICK
@@ -266,10 +268,15 @@ impl Desk {
         let now = Instant::now();
         match self.follow.see(sight, now) {
             Step::Wait => self.check(id, now),
-            Step::Look | Step::Drop => self.clear(),
+            Step::Look | Step::Drop => {
+                self.clear();
+                if let Some(seen) = sight {
+                    self.tables.enter(seen.item);
+                }
+            }
             Step::End => {
                 self.clear();
-                self.view = None;
+                (self.view, self.blind) = (None, 0);
             }
             Step::Unsure(item) => {
                 self.clear();
@@ -337,7 +344,7 @@ impl Desk {
         }
         if self.give(item, Some(lot), &sheet, shown.as_ref(), &own) {
             self.based = seen;
-            self.follow.given();
+            self.follow.given(Instant::now());
         }
     }
 
@@ -461,9 +468,9 @@ impl Desk {
         let mine: Vec<Key> = own.iter().map(|m| m.key).collect();
         let family = self.family();
         self.given.retain(|(.., at)| at.elapsed() < OWN);
-        // La liste du jeu dit tout de ses ventes : inutile de deviner.
-        let guesses = if self.handle.state::<Net>().known_sales(&self.account).is_some() { &[][..] } else { &self.given[..] };
-        let keys: Vec<Key> = mine.iter().chain(&family).copied().chain(guesses.iter().filter(|(name, ..)| *name == self.account).map(|(_, key, _)| *key)).collect();
+        let last = if self.handle.state::<Net>().known_sales(&self.account).is_some() { JUST } else { OWN };
+        let guesses = self.given.iter().filter(|(name, _, at)| *name == self.account && at.elapsed() < last);
+        let keys: Vec<Key> = mine.iter().chain(&family).copied().chain(guesses.map(|(_, key, _)| *key)).collect();
         let advice = lot.map(|lot| match shown {
             // Absente du tableau lu : pas en vente, ou pas lue. Rien ne permet de trancher.
             Some(_) if lowest.is_none() => Advice::Unread,
