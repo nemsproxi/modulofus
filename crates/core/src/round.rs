@@ -3,7 +3,7 @@
 
 use crate::catalog::ItemId;
 use crate::cost;
-use crate::prices::{Offer, LOTS};
+use crate::prices::{Offer, World, LOTS};
 use crate::screen::ChatTrade;
 use crate::stash::Row;
 use crate::trades::{State, Trade};
@@ -100,7 +100,11 @@ fn held(shop: &Workshop, item: ItemId) -> u64 {
 
 /// Tournée de courses. La liste est celle du départ : un prix qui change en route ne fait pas abandonner l'objet affiché.
 #[derive(Clone, Debug)]
-pub struct Buying(Vec<Want>);
+pub struct Buying {
+    list: Vec<Want>,
+    /// Marché du départ. Zéro : pas encore connu.
+    market: World,
+}
 
 impl Buying {
     /// D'un HDV à l'autre, et dans chacun ce qui demande le moins d'achats d'abord.
@@ -116,33 +120,45 @@ impl Buying {
             *efforts.entry(*house).or_default() += effort;
         }
         list.sort_by(|(ha, a, wa), (hb, b, wb)| (efforts[ha], ha, a, &wa.item.name).cmp(&(efforts[hb], hb, b, &wb.item.name)));
-        Self(list.into_iter().map(|(.., want)| want).collect())
+        Self { list: list.into_iter().map(|(.., want)| want).collect(), market: shop.market() }
+    }
+
+    /// Le joueur regarde l'HDV d'un autre serveur : son stock là-bas ne dit rien de ces courses.
+    fn away(&self, shop: &Workshop) -> bool {
+        self.market != 0 && self.market != shop.market()
     }
 
     /// Un achat vu dans le jeu. Rend la quantité possédée ensuite, si l'objet est dans la tournée.
     pub fn bought(&mut self, shop: &Workshop, item: ItemId, quantity: u64) -> Option<u64> {
-        let want = self.0.iter_mut().find(|w| w.item.id == item)?;
+        if self.away(shop) {
+            return None;
+        }
+        let want = self.list.iter_mut().find(|w| w.item.id == item)?;
         want.seen += quantity;
         Some(want.owned(held(shop, item)))
     }
 
     /// Passe l'objet en cours.
     pub fn skip(&mut self) {
-        if !self.0.is_empty() {
-            self.0.remove(0);
+        if !self.list.is_empty() {
+            self.list.remove(0);
         }
     }
 
     /// Le joueur préfère commencer par celui-ci.
     pub fn take(&mut self, item: ItemId) {
-        if let Some(at) = self.0.iter().position(|w| w.item.id == item) {
-            self.0[..=at].rotate_right(1);
+        if let Some(at) = self.list.iter().position(|w| w.item.id == item) {
+            self.list[..=at].rotate_right(1);
         }
     }
 
     /// Retire ce qui est acheté.
     pub fn settle(&mut self, shop: &Workshop) {
-        self.0.retain_mut(|w| {
+        if self.away(shop) {
+            return;
+        }
+        self.market = shop.market();
+        self.list.retain_mut(|w| {
             let stock = held(shop, w.item.id);
             w.base = w.base.min(stock);
             w.owned(stock) < w.total
@@ -150,16 +166,19 @@ impl Buying {
     }
 
     pub fn legs(&self, shop: &Workshop, now: i64) -> Vec<Leg> {
-        self.0.iter().map(|w| leg(shop, w, now)).collect()
+        self.list.iter().map(|w| self.leg(shop, w, now)).collect()
     }
     pub fn first(&self, shop: &Workshop, now: i64) -> Option<Leg> {
-        self.0.first().map(|w| leg(shop, w, now))
+        self.list.first().map(|w| self.leg(shop, w, now))
+    }
+    fn leg(&self, shop: &Workshop, want: &Want, now: i64) -> Leg {
+        let stock = if self.away(shop) { want.base } else { held(shop, want.item.id) };
+        leg(shop, want, want.total.saturating_sub(want.owned(stock)), now)
     }
 }
 
-fn leg(shop: &Workshop, want: &Want, now: i64) -> Leg {
+fn leg(shop: &Workshop, want: &Want, quantity: u64, now: i64) -> Leg {
     let (id, gear) = (want.item.id, want.item.equipment);
-    let quantity = want.total.saturating_sub(want.owned(held(shop, id)));
     let offers: Vec<Offer> = shop.offers(id).into_iter().filter(|o| !gear || o.lot == 1).collect();
     let average = shop.average(id);
     let bought = cost::buy(&offers, quantity);
@@ -591,6 +610,28 @@ mod tests {
         b.shop.set_stock(sand, 500);
         tour.settle(&b.shop);
         assert!(tour.first(&b.shop, NOW).is_none(), "finie toute seule");
+    }
+    #[test]
+    fn l_hdv_d_un_autre_serveur_met_les_courses_en_pause() {
+        let mut b = bench();
+        // Serveur pas encore connu au départ : le premier vu est le bon.
+        let iron = b.want("Fer", 100, &[(100, 4000)]);
+        b.want("Sable Fin", 100, &[(100, 500)]);
+        let mut tour = Buying::start(&b.shop, NOW);
+        b.shop.from(295, true);
+        tour.settle(&b.shop);
+        b.shop.from(352, true);
+        b.shop.replace_stock(&[(iron, 500)].into());
+        tour.settle(&b.shop);
+        assert_eq!(tour.bought(&b.shop, iron, 100), None, "acheté là-bas");
+        assert_eq!(tour.legs(&b.shop, NOW).iter().map(|l| l.quantity).collect::<Vec<_>>(), [100, 100]);
+        b.shop.from(295, true);
+        b.shop.replace_stock(&Default::default());
+        tour.settle(&b.shop);
+        assert_eq!(names(&tour, &b.shop), ["Fer", "Sable Fin"]);
+        assert_eq!(tour.bought(&b.shop, iron, 100), Some(100));
+        tour.settle(&b.shop);
+        assert_eq!(names(&tour, &b.shop), ["Sable Fin"]);
     }
     #[test]
     fn passer_et_garder_la_liste_du_depart() {
