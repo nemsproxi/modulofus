@@ -76,12 +76,20 @@ fn best_sale(quantity: u64, price: impl Fn(u32) -> Option<u64>) -> (u64, Vec<(u3
     (total, lots.into_iter().rev().filter(|(_, n)| *n > 0).collect())
 }
 
-/// `kept` : objets que le joueur ne veut pas voir ici. `places` : où se trouve chaque objet.
-pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places: impl Fn(ItemId) -> Vec<Place>, demands: &Demands, now: i64) -> Stash {
+/// `kept` : objets que le joueur ne veut pas voir ici. `places` : où se trouve chaque objet. `here` : personnages comptés.
+pub fn stash(
+    shop: &Workshop,
+    crusher: &Crusher,
+    kept: &BTreeSet<ItemId>,
+    places: impl Fn(ItemId) -> Vec<Place>,
+    here: &dyn Fn(&str) -> bool,
+    demands: &Demands,
+    now: i64,
+) -> Stash {
     let old = |at: i64| now - at > shop.prefs().old_after * 3600;
     // Pas à vendre : ce qui est porté, et ce que la liste de courses va utiliser.
     let mut busy: HashMap<ItemId, u64> = HashMap::new();
-    for item in crusher.worn() {
+    for item in crusher.worn(here) {
         *busy.entry(item).or_default() += 1;
     }
     for craft in shop.shopping(now).craft {
@@ -106,7 +114,7 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
     // coefficient récent.
     let mut crushed: HashMap<ItemId, Vec<u64>> = HashMap::new();
     let mut coefs: HashMap<ItemId, (Coef, Trust)> = HashMap::new();
-    for c in crusher.owned(shop, now) {
+    for c in crusher.owned(shop, here, now) {
         let Some(coef) = c.coef.filter(|_| c.trust != Trust::Unknown && c.cost.is_some_and(|sale| c.best > sale)) else { continue };
         coefs.insert(c.item.id, (coef, c.trust));
         if c.trust == Trust::Fresh {
@@ -120,7 +128,7 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
         if quantity == 0 {
             continue;
         }
-        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, coef: None, demand: None, places: places(*item) };
+        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, coef: None, demand: None, places: places(*item).into_iter().filter(|p| here(&p.name)).collect() };
         let mut runes = crushed.remove(item).unwrap_or_default();
         runes.truncate(quantity as usize);
         if !runes.is_empty() {
@@ -187,7 +195,7 @@ mod tests {
             id
         }
         fn stash(&self, kept: &[ItemId]) -> Stash {
-            stash(&self.shop, &self.mill, &kept.iter().copied().collect(), |_| Vec::new(), &Demands::default(), NOW)
+            stash(&self.shop, &self.mill, &kept.iter().copied().collect(), |_| Vec::new(), &|_| true, &Demands::default(), NOW)
         }
     }
 
@@ -265,7 +273,7 @@ mod tests {
             book.sold("Kiwi-Bleu", iron, 10, 9, NOW - 80_000).unwrap();
         }
         let demands = Demands::read(book.all(), NOW);
-        let s = stash(&b.shop, &b.mill, &BTreeSet::new(), |_| Vec::new(), &demands, NOW);
+        let s = stash(&b.shop, &b.mill, &BTreeSet::new(), |_| Vec::new(), &|_| true, &demands, NOW);
         let d = s.rows[0].demand.unwrap();
         assert_eq!((s.rows[0].lots[0].0, d.lot, d.verdict), (100, 100, Verdict::Slow), "les lots de 100 restent en vente, ceux de 10 partent");
         assert!(b.stash(&[]).rows[0].demand.is_none());

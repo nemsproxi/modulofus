@@ -1514,92 +1514,95 @@
     "suspicious": false,
     "total": 43820
   },
-  "crush_owned": [
-    {
-      "best": 0,
-      "breakEven": null,
-      "coef": null,
-      "cost": null,
-      "focus": null,
-      "item": {
-        "craftable": true,
-        "equipment": true,
-        "icon": 9047,
-        "id": 2469,
-        "kind": "Anneau",
-        "level": 60,
-        "name": "Gelano"
-      },
-      "lines": [
-        {
-          "focused": 1.32,
-          "name": "PA",
-          "quantity": 0.91,
-          "rune": "Rune Ga Pa",
-          "value": null
+  "crush_owned": {
+    "elsewhere": false,
+    "list": [
+      {
+        "best": 0,
+        "breakEven": null,
+        "coef": null,
+        "cost": null,
+        "focus": null,
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9047,
+          "id": 2469,
+          "kind": "Anneau",
+          "level": 60,
+          "name": "Gelano"
         },
-        {
-          "focused": 1.416666666666667,
-          "name": "PM",
-          "quantity": 0.9111111111111111,
-          "rune": "Rune Ga Pme",
-          "value": null
-        }
-      ],
-      "missing": 2,
-      "plain": 0,
-      "profit": null,
-      "trust": "unknown",
-      "used": 100.0
-    },
-    {
-      "best": 30684,
-      "breakEven": 281.6532172209683,
-      "coef": {
-        "at": 1798192800,
-        "value": 212.5
+        "lines": [
+          {
+            "focused": 1.32,
+            "name": "PA",
+            "quantity": 0.91,
+            "rune": "Rune Ga Pa",
+            "value": null
+          },
+          {
+            "focused": 1.416666666666667,
+            "name": "PM",
+            "quantity": 0.9111111111111111,
+            "rune": "Rune Ga Pme",
+            "value": null
+          }
+        ],
+        "missing": 2,
+        "plain": 0,
+        "profit": null,
+        "trust": "unknown",
+        "used": 100.0
       },
-      "cost": 40670,
-      "focus": "Portée",
-      "item": {
-        "craftable": true,
-        "equipment": true,
-        "icon": 9321,
-        "id": 18424,
-        "kind": "Anneau",
-        "level": 80,
-        "name": "Anneau Ouroboulos"
-      },
-      "lines": [
-        {
-          "focused": 115.94,
-          "name": "Vitalité",
-          "quantity": 16.915,
-          "rune": "Rune Vi",
-          "value": 1590
+      {
+        "best": 30684,
+        "breakEven": 281.6532172209683,
+        "coef": {
+          "at": 1798192800,
+          "value": 212.5
         },
-        {
-          "focused": 140.42,
-          "name": "Force",
-          "quantity": 65.875,
-          "rune": "Rune Fo",
-          "value": 13073
+        "cost": 40670,
+        "focus": "Portée",
+        "item": {
+          "craftable": true,
+          "equipment": true,
+          "icon": 9321,
+          "id": 18424,
+          "kind": "Anneau",
+          "level": 80,
+          "name": "Anneau Ouroboulos"
         },
-        {
-          "focused": 3.4033333333333338,
-          "name": "Portée",
-          "quantity": 2.591666666666667,
-          "rune": "Rune Po",
-          "value": 30684
-        }
-      ],
-      "missing": 0,
-      "plain": 29731,
-      "profit": -9986,
-      "trust": "fresh",
-      "used": 212.5
-    }
-  ],
+        "lines": [
+          {
+            "focused": 115.94,
+            "name": "Vitalité",
+            "quantity": 16.915,
+            "rune": "Rune Vi",
+            "value": 1590
+          },
+          {
+            "focused": 140.42,
+            "name": "Force",
+            "quantity": 65.875,
+            "rune": "Rune Fo",
+            "value": 13073
+          },
+          {
+            "focused": 3.4033333333333338,
+            "name": "Portée",
+            "quantity": 2.591666666666667,
+            "rune": "Rune Po",
+            "value": 30684
+          }
+        ],
+        "missing": 0,
+        "plain": 29731,
+        "profit": -9986,
+        "trust": "fresh",
+        "used": 212.5
+      }
+    ]
+  },
   "crush_ranking": [
     {
       "best": 52240,

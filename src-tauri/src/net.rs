@@ -346,10 +346,9 @@ impl Desk {
     /// Reporte dans l'atelier le stock des comptes du marché suivi : d'un serveur de jeu à l'autre, rien ne se transporte.
     fn restock(&self) -> Result<bool, String> {
         let net = self.handle.state::<Net>();
-        let (market, homes) = self.market();
-        let world = |name: &str| homes.get(name).copied().unwrap_or(0);
-        let all = lock(&net.stocks).total(|name| market == 0 || world(name) == 0 || world(name) == market);
         let shop = self.handle.state::<Shop>();
+        let near = self.handle.state::<Sharing>().near(shop.lock().market());
+        let all = lock(&net.stocks).total(near);
         let mut shop = shop.lock();
         let new = shop.replace_stock(&all);
         lock(&net.status).stock = shop.prefs().stock.len();

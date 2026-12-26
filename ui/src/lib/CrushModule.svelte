@@ -1,6 +1,6 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
-  import type { Crushed, CrushRunes, Item } from '../workshop'
+  import type { Crushed, CrushRunes, Item, Owned } from '../workshop'
   import { doubt } from './coef'
   import CopyName, { toast } from './CopyName.svelte'
   import CrushRow from './CrushRow.svelte'
@@ -16,6 +16,7 @@
   const tabs = { owned: 'Mes objets', ranking: 'À briser', sheet: 'Un objet', runes: 'Runes' }
   let tab = $state<keyof typeof tabs>('owned')
   let list = $state.raw<Crushed[] | null>(null)
+  let elsewhere = $state(false)
   let info = $state.raw<CrushRunes | null>(null)
   let query = $state('')
   let found = $state.raw<Item[]>([])
@@ -26,7 +27,8 @@
   $effect(() => {
     void live.count
     const wanted = tab
-    if (wanted === 'owned' || wanted === 'ranking') void backend.invoke<Crushed[]>(`crush_${wanted}`).then((l) => { if (wanted === tab) list = l ?? [] })
+    if (wanted === 'owned') void backend.invoke<Owned>('crush_owned').then((o) => { if (wanted === tab) { list = o?.list ?? []; elsewhere = !!o?.elsewhere } })
+    if (wanted === 'ranking') void backend.invoke<Crushed[]>('crush_ranking').then((l) => { if (wanted === tab) list = l ?? [] })
     if (wanted === 'runes') void backend.invoke<CrushRunes>('crush_runes').then((r) => (info = r))
   })
   $effect(() => {
@@ -63,9 +65,9 @@
   {#if tab === 'owned' && list}
     <div class="list">
       {#each list as c, i (i)}<CrushRow {c} sale {open} />
-      {:else}<p class="empty"><b>Aucun équipement vu</b>Avec l'écoute réseau, ouvre l'HDV : tes équipements arrivent ici avec leurs vrais jets.</p>{/each}
+      {:else}{#if !elsewhere}<p class="empty"><b>Aucun équipement vu</b>Avec l'écoute réseau, ouvre l'HDV : tes équipements arrivent ici avec leurs vrais jets.</p>{/if}{/each}
     </div>
-    {#if !list.length}<ListenHelp state={app} />{/if}
+    {#if elsewhere}<p class="mut">Sans tes personnages d'un autre serveur</p>{:else if !list.length}<ListenHelp state={app} />{/if}
     {#if list.length}<p class="mut">Ce que rapportent les runes, après taxe, de plus que la vente de l'objet.{list.some((c) => c.trust === 'old') ? " ≈ : coefficient de plus d'un jour, brise un seul objet pour vérifier." : ''}</p>{/if}
   {:else if tab === 'ranking' && list}
     <div class="list">

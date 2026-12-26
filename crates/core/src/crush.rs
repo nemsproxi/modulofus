@@ -206,9 +206,16 @@ impl Crusher {
         self.save()
     }
 
-    /// Ce que portent tous les personnages.
-    pub fn worn(&self) -> impl Iterator<Item = ItemId> + '_ {
-        self.saved.worn.values().flat_map(|(_, gear)| gear.iter().map(|o| o.item))
+    /// Exemplaires portés par les personnages retenus par `here`.
+    fn worn_by<'a>(&'a self, here: &'a dyn Fn(&str) -> bool) -> impl Iterator<Item = &'a Own> {
+        self.saved.worn.iter().filter(|(name, _)| here(name)).flat_map(|(_, (_, gear))| gear)
+    }
+    pub fn worn<'a>(&'a self, here: &'a dyn Fn(&str) -> bool) -> impl Iterator<Item = ItemId> + 'a {
+        self.worn_by(here).map(|o| o.item)
+    }
+    /// D'autres personnages que ceux-là ont aussi des équipements à briser.
+    pub fn elsewhere(&self, here: &dyn Fn(&str) -> bool) -> bool {
+        self.saved.gear.iter().any(|(name, gear)| !here(name) && gear.iter().any(|o| !o.worn))
     }
 
     /// Qualité d'un jet, d'après le poids de ses lignes : 1 pour un jet parfait, plus avec un exotique ou un over.
@@ -347,16 +354,16 @@ impl Crusher {
         list
     }
 
-    /// Équipements possédés, avec leurs vrais jets, comparés à leur vente en HDV.
-    pub fn owned(&self, shop: &Workshop, now: i64) -> Vec<Crushed> {
+    /// Équipements des personnages retenus par `here`, avec leurs vrais jets, comparés à leur vente en HDV.
+    pub fn owned(&self, shop: &Workshop, here: &dyn Fn(&str) -> bool, now: i64) -> Vec<Crushed> {
         let judge = |o: &Own| {
             let effects: Vec<(u32, f64)> = o.effects.iter().map(|(e, v)| (*e, f64::from(*v))).collect();
             self.judge(shop, o.item, &effects, shop.resale(o.item), now)
         };
         // Les personnages d'un même compte partagent leur banque : un exemplaire ne compte qu'une fois, et pas du tout si l'un
         // d'eux le porte.
-        let mut seen: HashSet<u64> = self.saved.worn.values().flat_map(|(_, worn)| worn.iter().map(|o| o.uid)).collect();
-        let free = self.saved.gear.values().flatten().filter(|o| !o.worn);
+        let mut seen: HashSet<u64> = self.worn_by(here).map(|o| o.uid).collect();
+        let free = self.saved.gear.iter().filter(|(name, _)| here(name)).flat_map(|(_, gear)| gear).filter(|o| !o.worn);
         let mut list: Vec<Crushed> = free.filter(|o| seen.insert(o.uid)).filter_map(judge).collect();
         let gain = |c: &Crushed| c.best as i64 - c.cost.unwrap_or(0) as i64;
         let known = |c: &Crushed| order(c.trust, Some(gain(c)));
@@ -460,7 +467,7 @@ mod tests {
         b.crusher.saved.coefs.insert(ring, Coef { value: 100.0, at: 0 });
         let gear = ids[200..400].iter().chain([&ring]).enumerate().map(|(i, id)| Own { uid: i as u64, item: *id, effects: vec![(FORCE, 90)], worn: false });
         b.crusher.set_gear("Kiwi", gear.collect()).unwrap();
-        assert_eq!(b.crusher.owned(&b.shop, 1000)[0].item.id, ring);
+        assert_eq!(b.crusher.owned(&b.shop, &|_| true, 1000)[0].item.id, ring);
     }
     #[test]
     fn banque_partagee_et_objets_portes() {
@@ -469,7 +476,19 @@ mod tests {
         let own = |uid, worn| Own { uid, item: ring, effects: vec![(FORCE, 20)], worn };
         b.crusher.set_gear("Kiwi", vec![own(1, false), own(2, true)]).unwrap();
         b.crusher.set_gear("Prune", vec![own(1, false), own(3, false)]).unwrap();
-        assert_eq!(b.crusher.owned(&b.shop, 1000).len(), 2, "le même exemplaire compte une fois, l'objet porté jamais");
+        assert_eq!(b.crusher.owned(&b.shop, &|_| true, 1000).len(), 2, "le même exemplaire compte une fois, l'objet porté jamais");
+    }
+    #[test]
+    fn les_objets_d_un_autre_serveur_ne_comptent_pas() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        let own = |uid, worn| Own { uid, item: ring, effects: vec![(FORCE, 20)], worn };
+        b.crusher.set_gear("Kiwi", vec![own(1, false), own(2, false)]).unwrap();
+        b.crusher.set_gear("Mangue", vec![own(3, false)]).unwrap();
+        b.crusher.set_worn("Mangue", &[own(2, true)], 5).unwrap();
+        let count = |here: &dyn Fn(&str) -> bool| (b.crusher.owned(&b.shop, here, 1000).len(), b.crusher.worn(here).count(), b.crusher.elsewhere(here));
+        assert_eq!(count(&|name| name == "Kiwi"), (2, 0, true), "les numéros d'un autre serveur ne disent rien des siens");
+        assert_eq!(count(&|_| true), (2, 1, false));
     }
     #[test]
     fn un_objet_equipe_ensuite_n_est_plus_propose() {
@@ -479,7 +498,7 @@ mod tests {
         // Kiwi l'a vu en banque, puis Prune le porte.
         b.crusher.set_gear("Kiwi", vec![own(1, false), own(2, false)]).unwrap();
         b.crusher.set_worn("Prune", &[own(1, true)], 5).unwrap();
-        assert_eq!(b.crusher.owned(&b.shop, 1000).len(), 1);
+        assert_eq!(b.crusher.owned(&b.shop, &|_| true, 1000).len(), 1);
     }
     #[test]
     fn tenue_portee() {
@@ -528,12 +547,12 @@ mod tests {
         let own = |uid, item, force| Own { uid, item, effects: vec![(FORCE, force), (99_999, 5)], worn: false };
         b.crusher.set_gear("", vec![own(9, ring, 1)]).unwrap();
         b.crusher.set_gear("Kiwi", vec![own(1, ring, 21), own(2, ring, 25), own(3, sand, 9)]).unwrap();
-        let list = b.crusher.owned(&b.shop, 1000);
+        let list = b.crusher.owned(&b.shop, &|_| true, 1000);
         assert_eq!(list.len(), 2, "la ressource ne se brise pas, le compte inconnu est remplacé");
         assert_eq!((list[0].best, list[1].best), ((31.0 * 98.0) as u64, (26.2 * 98.0) as u64), "le meilleur jet d'abord");
         assert_eq!(list[0].cost, Some(980), "ce que donnerait sa vente");
         b.crusher.forget(2).unwrap();
-        assert_eq!(b.crusher.owned(&b.shop, 1000).len(), 1);
+        assert_eq!(b.crusher.owned(&b.shop, &|_| true, 1000).len(), 1);
     }
     #[test]
     fn un_vieux_coefficient_ne_passe_pas_pour_un_frais() {
@@ -567,7 +586,7 @@ mod tests {
         b.crusher.set_gear("Kiwi", vec![own(1, ring, 90), own(2, gelano, 1), own(3, hat, 90)]).unwrap();
         b.crusher.set_coef(ring, Some(400.0), 1000).unwrap();
         b.crusher.set_coef(gelano, Some(100.0), now).unwrap();
-        assert_eq!(b.crusher.owned(&b.shop, now).iter().map(|c| c.item.id).collect::<Vec<_>>(), [gelano, ring, hat]);
+        assert_eq!(b.crusher.owned(&b.shop, &|_| true, now).iter().map(|c| c.item.id).collect::<Vec<_>>(), [gelano, ring, hat]);
     }
     #[test]
     fn fusion_et_prix_manquants() {

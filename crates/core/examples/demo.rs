@@ -104,7 +104,7 @@ fn main() {
     let mut out = json!({
         "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },
         "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i, now), &demands, now),
-        "crush_owned": mill.owned(&w, now),
+        "crush_owned": { "list": mill.owned(&w, &|_| true, now), "elsewhere": false },
         "crush_ranking": mill.ranking(&w, now),
         "crush_sheet": mill.sheet(&w, ring, now),
         "crush_runes": { "fusions": mill.fusions(&w), "unpriced": mill.unpriced(&w) },
@@ -163,7 +163,7 @@ fn main() {
         w.set_stock(item, count);
     }
     let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
-    out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &demands, now));
+    out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &|_| true, &demands, now));
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/test/demo.json");
     std::fs::write(target, serde_json::to_string_pretty(&out).unwrap()).unwrap();
 }

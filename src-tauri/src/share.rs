@@ -34,6 +34,10 @@ impl Sharing {
     pub fn homes(&self) -> std::collections::BTreeMap<String, u16> {
         lock(&self.shared).homes().clone()
     }
+    /// Personnages dont les objets et les ventes comptent avec les prix de ce marché.
+    pub fn near(&self, market: u16) -> impl Fn(&str) -> bool {
+        lock(&self.shared).near(market)
+    }
     /// Le second résultat est un avertissement à afficher.
     pub fn new(folder: &std::path::Path) -> (Self, Option<String>) {
         let mut shared = Shared::open(folder);

@@ -123,6 +123,13 @@ impl Shared {
         &self.saved.homes
     }
 
+    /// Personnages dont les objets et les ventes comptent avec les prix de ce marché. Serveur inconnu d'un côté ou de l'autre :
+    /// rien ne dit qu'ils sont ailleurs.
+    pub fn near(&self, market: World) -> impl Fn(&str) -> bool {
+        let homes = self.saved.homes.clone();
+        move |name| market == 0 || homes.get(name).is_none_or(|w| *w == 0 || *w == market)
+    }
+
     /// Chaque serveur de jeu avec sa reprise de lecture. Vide si le partage est coupé.
     pub fn active(&self) -> Vec<(World, i64)> {
         self.saved.rooms.iter().filter(|_| self.saved.on).map(|(world, r)| (*world, r.since)).collect()
@@ -233,6 +240,7 @@ mod tests {
     fn chaque_personnage_envoie_a_son_serveur() {
         let (_dir, mut s) = bench();
         assert_eq!((s.home("Mangue"), s.home("Inconnu")), (DRACO, 0));
+        assert!(!s.near(SALAR)("Mangue") && s.near(DRACO)("Mangue") && s.near(SALAR)("Inconnu") && s.near(0)("Mangue"));
         let all = [
             reading(1, 1, Some(5), NOW - 2000, Source::Network, SALAR), // avant le partage
             reading(1, 10, Some(48), NOW - 500, Source::Network, SALAR),

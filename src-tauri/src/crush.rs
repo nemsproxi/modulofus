@@ -48,11 +48,20 @@ pub struct Runes {
     unpriced: Vec<String>,
 }
 
+#[derive(serde::Serialize)]
+pub struct Owned {
+    list: Vec<Crushed>,
+    /// D'autres équipements sont sur un autre serveur de jeu : ces prix et ces coefficients ne sont pas les leurs.
+    elsewhere: bool,
+}
+
 // Partout, l'atelier est pris avant le brisage.
 #[tauri::command]
-pub async fn crush_owned(shop: State<'_, Shop>, mill: State<'_, Mill>) -> Reply<Vec<Crushed>> {
+pub async fn crush_owned(shop: State<'_, Shop>, mill: State<'_, Mill>, sharing: State<'_, Sharing>) -> Reply<Owned> {
     let shop = shop.lock();
-    Ok(mill.lock().owned(&shop, now()))
+    let near = sharing.near(shop.market());
+    let mill = mill.lock();
+    Ok(Owned { list: mill.owned(&shop, &near, now()), elsewhere: mill.elsewhere(&near) })
 }
 #[tauri::command]
 pub async fn crush_ranking(shop: State<'_, Shop>, mill: State<'_, Mill>) -> Reply<Vec<Crushed>> {
@@ -111,6 +120,7 @@ pub async fn stock_advice(
 ) -> Reply<Stash> {
     let demands = demands(&shop, &book, &sharing);
     let shop = shop.lock();
+    let near = sharing.near(shop.market());
     let mill = mill.lock();
-    Ok(stash::stash(&shop, &mill, &kept, |item| net.places(item), &demands, now()))
+    Ok(stash::stash(&shop, &mill, &kept, |item| net.places(item), &near, &demands, now()))
 }

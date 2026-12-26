@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte'
+import { cleanup, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
@@ -24,6 +24,16 @@ test('mes objets : briser ou vendre', async () => {
   // Les runes valent moins que l'objet : la ligne le dit au lieu de laisser lire un signe moins.
   expect(plain()).toMatch(/−9 986 ?à vendre/)
 })
+test('mes objets : ceux d’un autre serveur ne comptent pas, et ça se dit', async () => {
+  replies.crush_owned = { ...demo.crush_owned, elsewhere: true }
+  render(CrushModule, { state: sample() })
+  expect(await screen.findByText(/Sans les équipements de tes personnages d'un autre serveur/)).toBeInTheDocument()
+  cleanup()
+  replies.crush_owned = { list: [], elsewhere: true }
+  render(CrushModule, { state: sample() })
+  expect(await screen.findByText(/d'un autre serveur/)).toBeInTheDocument()
+  expect(screen.queryByText(/Active Écoute réseau/)).toBeNull()
+})
 test('la fiche : focus conseillé, seuil et coefficient', async () => {
   render(CrushModule, { state: sample() })
   await user.click(await screen.findByRole('button', { name: ring.name }))
@@ -42,7 +52,7 @@ test('la fiche : focus conseillé, seuil et coefficient', async () => {
 test('un coefficient de plus d’un jour est compté avec prudence, puis oublié', async () => {
   const day = 86_400
   const old = { ...demo.crush_sheet!, coef: { value: 212.5, at: demo.now - 3 * day }, trust: 'old', used: 100, best: 24_580, profit: 620 }
-  replies.crush_owned = replies.crush_ranking = [old, { ...old, item: { ...ring, id: 2, name: 'Gelano' }, coef: { value: 212.5, at: demo.now - 9 * day }, trust: 'unknown', profit: null }]
+  replies.crush_ranking = [old, { ...old, item: { ...ring, id: 2, name: 'Gelano' }, coef: { value: 212.5, at: demo.now - 9 * day }, trust: 'unknown', profit: null }]
   replies.crush_sheet = old
   render(CrushModule, { state: sample() })
   await user.click(await screen.findByRole('tab', { name: 'À briser' }))
@@ -61,7 +71,7 @@ test('runes : fusion et prix à voir', async () => {
   expect(screen.getByRole('button', { name: 'Copier Rune Sa' })).toBeInTheDocument()
 })
 test('rien encore : on explique comment ça se remplit', async () => {
-  replies.crush_owned = []
+  replies.crush_owned = { list: [], elsewhere: false }
   render(CrushModule, { state: sample() })
   expect(await screen.findByText(/tes équipements arrivent ici/)).toBeInTheDocument()
 })

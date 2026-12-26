@@ -112,6 +112,8 @@ export interface Crushed {
   lines: { name: string; rune: string; quantity: number; focused: number; value: number | null }[]
   plain: number; focus: string | null; best: number; cost: number | null; profit: number | null; breakEven: number | null; missing: number
 }
+/** `elsewhere` : d'autres équipements, sur un autre serveur, ne sont pas comptés. */
+export interface Owned { list: Crushed[]; elsewhere: boolean }
 export interface Deal { item: Item; price: number; worth: number; gain: number; reason: 'jets' | 'runes'; coef: Coef | null; quality: number; jets: string[]; at: number }
 /** Objet suivi vu à bon prix. `usual`, `goal` : prix habituel de ce lot, et prix choisi par le joueur. */
 export interface Signal { item: Item; lot: number; price: number; at: number; shared: boolean; usual: number | null; goal: number | null; new: boolean }

@@ -22,11 +22,8 @@ impl Book {
 
     /// Journal du marché suivi : une vente faite sur un autre serveur de jeu ne se compare pas à ces prix.
     pub fn here(&self, market: World, sharing: &Sharing) -> Vec<Trade> {
-        let here = |t: &&Trade| {
-            let world = sharing.home(t.seller());
-            world == 0 || market == 0 || world == market
-        };
-        self.lock().all().iter().filter(here).cloned().collect()
+        let near = sharing.near(market);
+        self.lock().all().iter().filter(|t| near(t.seller())).cloned().collect()
     }
 }
 
