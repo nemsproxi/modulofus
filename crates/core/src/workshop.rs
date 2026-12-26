@@ -1331,12 +1331,26 @@ impl Workshop {
     }
 }
 
-/// « 1000 », « 1 000 » ou « 1.000 ».
+/// « 1000 », « 1 000 », « 1.000 », « 10k » ou « 1,5k ». Trop grand pour être gardé tel quel : ce n'est sans doute pas une quantité.
 fn count(text: &str) -> Option<u64> {
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let found = match text.strip_suffix(['k', 'K']).map(str::trim_end) {
+        Some(short) => {
+            // « 1.500k » : mille cinq cents, ou un million et demi ?
+            let (whole, part) = short.split_once([',', '.']).unwrap_or((short, "0"));
+            let known = digits(whole) && digits(part) && whole.len() <= 3 && part.len() <= 2;
+            known.then(|| format!("{whole}{part:0<3}").parse().ok())?
+        }
+        None => units(text),
+    };
+    found.filter(|n| (1..=MAX_QUANTITY).contains(n))
+}
+
+fn units(text: &str) -> Option<u64> {
     let groups: Vec<&str> = text.split([' ', '.', '\u{a0}', '\u{202f}']).collect();
     let digits = groups.iter().all(|g| !g.is_empty() && g.bytes().all(|b| b.is_ascii_digit()));
     let grouped = groups.len() == 1 || groups[0].len() <= 3 && groups[1..].iter().all(|g| g.len() == 3);
-    groups.concat().parse().ok().filter(|n| digits && grouped && *n > 0)
+    groups.concat().parse().ok().filter(|_| digits && grouped)
 }
 
 const TIMES: [char; 3] = ['x', 'X', '×'];
@@ -1350,7 +1364,12 @@ fn readings(line: &str) -> Vec<(&str, u64, bool)> {
     let cuts = |text: &str| text.char_indices().map(|(at, _)| at).chain([text.len()]).filter(|at| digit(text[..*at].chars().next_back()) != digit(text[*at..].chars().next())).collect::<Vec<_>>();
     // Le nombre le plus long d'abord : « 1 000 » n'est pas un, puis « 000 ».
     let head = line.trim_start_matches(TIMES).trim_start();
-    for at in cuts(head).into_iter().rev() {
+    // « 10k Fer » : le k fait partie du nombre.
+    let thousands = |at: usize| {
+        let rest = head[at..].trim_start().strip_prefix(['k', 'K'])?;
+        rest.starts_with(|c: char| c.is_whitespace() || TIMES.contains(&c)).then(|| head.len() - rest.len())
+    };
+    for at in cuts(head).into_iter().rev().flat_map(|at| [thousands(at), Some(at)]).flatten() {
         let Some(n) = count(&head[..at]) else { continue };
         let rest = head[at..].trim_start();
         out.push((rest.strip_prefix(TIMES).unwrap_or(rest).trim_start(), n, false));
@@ -1774,6 +1793,28 @@ mod tests {
             assert_eq!(p.found.iter().map(|l| (l.item.name.as_str(), l.quantity)).collect::<Vec<_>>(), [(name, n)], "{text}");
         }
         assert_eq!(b.w.read_list("Fer 10 50\nxyz").unknown.len(), 2);
+    }
+    #[test]
+    fn milliers_abreges_dans_une_liste() {
+        let b = bench();
+        for (text, name, n) in [
+            ("Fer 10k", "Fer", 10_000), ("Fer 1,5k", "Fer", 1500), ("Fer 1.5K", "Fer", 1500), ("Fer x10k", "Fer", 10_000), ("Fer (10 k)", "Fer", 10_000), ("Fer : 0,25k", "Fer", 250),
+            ("10k Fer", "Fer", 10_000), ("1,5k x Fer", "Fer", 1500), ("x 2k Silex", "Silex", 2000),
+        ] {
+            let p = b.w.read_list(text);
+            assert_eq!(p.found.iter().map(|l| (l.item.name.as_str(), l.quantity)).collect::<Vec<_>>(), [(name, n)], "{text}");
+        }
+    }
+    #[test]
+    fn une_quantite_douteuse_n_est_pas_lue() {
+        let b = bench();
+        for text in [
+            "Panoplie (3/8)", "Panoplie du Bouftou (3/8)", "Panoplie du Bouftou 3 / 8", "3/8 Panoplie du Bouftou", "Gelano 2/2", "Gelano (1 / 1)", "Fer 3 sur 8",
+            "Fer 1,5", "Fer 1,500", "Fer 1,255k", "Fer 1.500k", "Fer 1 000k", "Fer 0k", "Fer k", "Fer 10kk", "Fer 10-20", "Fer 0,0001k", "1,5 Fer", "Fer 999999", "Fer 200k",
+        ] {
+            let p = b.w.read_list(text);
+            assert_eq!((p.found.len(), p.unknown), (0, vec![text.to_string()]), "{text}");
+        }
     }
     #[test]
     fn ajouter_une_liste_aux_courses() {
