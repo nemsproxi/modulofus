@@ -1,5 +1,12 @@
 # Versions de ModuloFus
 
+## 0.1.26
+- Prix à mettre : si ton lot est déjà en vente, ModuloFus dit si tu es déjà le moins cher, ou ce que coûte le changement de prix. Il conseille d'attendre quand l'écart est plus petit que la taxe
+- Almanax pour toute l'équipe : les quantités de tous tes personnages, moins ton stock, avec le coût de ce qui manque. Une case « offrande faite » par personnage, remise à zéro à minuit
+- Écoute réseau : après une mise à jour du jeu, ModuloFus te prévient s'il ne le comprend plus, et la lecture automatique prend le relais
+- Certaines lettres étrangères dans le chat ne peuvent plus fermer l'appli
+- Un prix impossible n'est plus jamais cru, et un fichier abîmé ou bloqué n'efface plus tes serveurs de personnages ni tes coefficients de brisage
+
 ## 0.1.25
 - Recherche flottante : Ctrl + Maj + F l'ouvre au milieu de l'écran, à tout moment, même hors du jeu. Échap ou un clic ailleurs la referme. Le raccourci se change dans les réglages
 - Recherche : l'image de chaque objet, son prix en HDV et son coût de craft. Ctrl + Entrée montre où le trouver

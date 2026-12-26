@@ -23,7 +23,7 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Quêtes | étapes et positions de chaque quête, trajet en un clic, lien vers son guide |
 | Donjons | boss, résistances, clé, butin, succès, rentabilité |
 | Butin | quels monstres donnent une ressource, ou où la récolter |
-| Almanax | offrande du jour et des six suivants, avec son coût |
+| Almanax | offrande du jour et des suivants pour toute l'équipe, moins ton stock, avec son coût |
 | Pense-bête | notes et tâches quotidiennes ou hebdomadaires |
 | Minuteurs | un son et un bandeau quand c'est fini |
 | Session | kamas gagnés par heure, par personnage et par jour, sans rien taper avec l'Écoute réseau |

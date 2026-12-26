@@ -53,7 +53,7 @@ function change(value, how, key = '') {
     if (how === 'vide' && MAPS.includes(key)) return {}
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, change(v, how, k)]))
   }
-  if (how === 'long' && ['name', 'account', 'guide', 'text', 'job', 'rune'].includes(key) && typeof value === 'string') return LONG
+  if (how === 'long' && ['name', 'account', 'guide', 'text', 'job', 'rune'].includes(key) && typeof value === 'string') return `${LONG} ${value}` // deux personnages n'ont jamais le même nom
   if (how === 'long' && ['price', 'total', 'cost', 'profit', 'gain', 'worth', 'income', 'balance'].includes(key) && typeof value === 'number') return 98_765_432_109
   return value
 }
@@ -195,6 +195,8 @@ for (const pane of panes) {
       if (!(await shown(page))) { check(false, where, 'rien ne s\'affiche'); break }
       if (pane.tabs) await tabOf(page, tab).click()
       await settle(page)
+      // Le premier affichage d'un onglet attend le chargement de son module.
+      for (let n = 0; pane.tabs && n < 30 && (await tabOf(page, tab).getAttribute('aria-selected')) !== 'true'; n++) await page.waitForTimeout(100)
       if (pane.tabs) check((await tabOf(page, tab).getAttribute('aria-selected')) === 'true', where, 'onglet pas choisi')
       // Sans réponse du moteur, il suffit que la fenêtre tienne et se laisse fermer.
       const answered = how !== 'muet' && how !== 'refus'
