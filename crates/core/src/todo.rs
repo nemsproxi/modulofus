@@ -8,6 +8,7 @@ use crate::catalog::ItemId;
 use crate::demand::Verdict;
 use crate::moves::Move;
 use crate::relist;
+use crate::round::greedy;
 use crate::watch::Signal;
 use crate::workshop::{Idea, ItemView, Outlet, Workshop};
 use serde::{Deserialize, Serialize};
@@ -113,7 +114,9 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
     steps.extend(high.iter().filter(sold).map(|m| {
         let size = u64::from(m.lot.max(1));
         let value = tax(m.price.saturating_mul(m.count) / size);
-        Step { kind: Kind::Sell, item: m.item.clone(), count: m.count, others: 0, value: Some(value), swing: swing(m.price, m.usual), score: score(value, 70, 2 + m.count.div_ceil(size)) }
+        // Un prix moyen ne dit pas la taille des lots.
+        let lots = if m.lot == 0 { greedy(m.count, m.item.equipment).iter().map(|(_, n)| n).sum() } else { m.count.div_ceil(size) };
+        Step { kind: Kind::Sell, item: m.item.clone(), count: m.count, others: 0, value: Some(value), swing: swing(m.price, m.usual), score: score(value, 70, 2 + lots) }
     }).max_by_key(|s| s.score));
 
     let falls = |id: ItemId| from.moves.iter().any(|m| !m.up && m.item.id == id);
@@ -345,6 +348,17 @@ mod tests {
         assert_eq!(b.rank().iter().map(|s| s.value).collect::<Vec<_>>(), []);
         b.moved(b.iron, false);
         assert_eq!(b.rank()[0].value, Some(10_000), "un ingrédient n'est pas revendu");
+    }
+    #[test]
+    fn un_prix_moyen_monte_se_vend_en_gros_lots() {
+        let mut b = Bench::new();
+        let coal = b.shop.catalog.named("Bois de Frêne").unwrap().id;
+        b.moves.push(Move { item: b.item(b.iron), up: true, lot: 0, price: 60, usual: 40, at: NOW, count: 10_000, stake: 200_000 });
+        // Dix mises en vente à 58 800, contre une petite vente dépassée.
+        b.sale(coal, 30_000, 1, Some(29_000), None);
+        assert_eq!(b.kinds(), [Kind::Sell, Kind::Behind]);
+        b.moves[0].item = b.item(b.ring);
+        assert_eq!(b.kinds(), [Kind::Behind, Kind::Sell], "un équipement se vend un par un");
     }
     #[test]
     fn l_offrande_du_jour_compte_ce_qui_manque() {

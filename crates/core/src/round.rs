@@ -38,7 +38,7 @@ pub struct Leg {
 }
 
 /// Découpe en gros lots d'abord, comme le jeu la propose.
-fn greedy(mut quantity: u64, gear: bool) -> Vec<(u32, u64)> {
+pub(crate) fn greedy(mut quantity: u64, gear: bool) -> Vec<(u32, u64)> {
     let mut lots = Vec::new();
     for size in LOTS.into_iter().rev().filter(|size| !gear || *size == 1) {
         let count = quantity / u64::from(size);
