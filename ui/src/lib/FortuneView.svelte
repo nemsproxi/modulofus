@@ -38,6 +38,7 @@
 <div class="tiles">
   {#each [['Kamas', f.kamas], ['Stock', f.stock], ['En vente', f.sale]] as const as [name, n] (name)}<div title={kamas(n)}><span>{name}</span><b>{brief(n)}</b></div>{/each}
 </div>
+{#if f.vault}<p class="mut" title={`≈ ${kamas(f.vault)}`}>Ventes en banque : <b class="num">≈ {brief(f.vault)}</b></p>{/if}
 
 <style>
   p { margin: 0; }

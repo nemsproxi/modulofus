@@ -11,6 +11,7 @@ pub mod cost;
 pub mod jobs;
 pub mod stock;
 pub mod trades;
+pub mod vault;
 pub mod wire;
 pub mod grasp;
 pub mod workshop;

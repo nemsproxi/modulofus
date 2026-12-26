@@ -21,9 +21,16 @@ pub struct Point {
     pub bag: Option<u64>,
     pub bank: Option<u64>,
     pub sale: Option<u64>,
+    /// Kamas des ventes restés en banque, d'après `vault`.
+    #[serde(skip_serializing_if = "none")]
+    pub vault: u64,
     /// Une partie des prix est ancienne ou inconnue.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub rough: bool,
+}
+
+fn none(n: &u64) -> bool {
+    *n == 0
 }
 
 impl Point {
@@ -31,7 +38,7 @@ impl Point {
         self.bag.unwrap_or(0) + self.bank.unwrap_or(0)
     }
     fn total(&self) -> u64 {
-        self.kamas.unwrap_or(0) + self.stock() + self.sale.unwrap_or(0)
+        self.kamas.unwrap_or(0) + self.stock() + self.sale.unwrap_or(0) + self.vault
     }
 }
 
@@ -44,6 +51,8 @@ pub struct Known {
     pub worn: Vec<ItemId>,
     /// Kamas demandés pour ses ventes en cours.
     pub sale: u64,
+    /// Kamas des ventes restés en banque.
+    pub vault: u64,
 }
 
 /// Prix moyen d'abord : il bouge moins qu'une offre, et la courbe avec. Faux s'il est ancien ou vient d'un autre joueur.
@@ -82,9 +91,9 @@ pub fn measure(shop: &Workshop, known: &Known, now: i64) -> Point {
     };
     let stock = known.stock.as_ref().map(|[bag, bank]| (worth(bag), worth(bank)));
     let sale = stock.map(|_| known.sale).or((known.sale > 0).then_some(known.sale));
-    let point = Point { kamas: known.kamas, bag: stock.map(|s| s.0), bank: stock.map(|s| s.1), sale, rough: false };
+    let point = Point { kamas: known.kamas, bag: stock.map(|s| s.0), bank: stock.map(|s| s.1), sale, vault: known.vault, rough: false };
     // Un objet lié n'a jamais de prix : quelques-uns ne rendent pas le total douteux.
-    let rough = doubt * 100 > point.total() * OLD || unpriced * 4 > kinds || stock.is_none() || known.kamas.is_none();
+    let rough = doubt * 100 > point.total() * OLD || unpriced * 4 > kinds || stock.is_none() || known.kamas.is_none() || known.vault > 0;
     Point { rough, ..point }
 }
 
@@ -110,6 +119,8 @@ pub struct View {
     pub kamas: u64,
     pub stock: u64,
     pub sale: u64,
+    /// Kamas des ventes sans doute restés en banque.
+    pub vault: u64,
     pub rough: bool,
     /// Du plus ancien au plus récent. Un jour sans relevé n'y est pas.
     pub curve: Vec<Day>,
@@ -174,7 +185,7 @@ impl Fortune {
         let last = days.last().copied();
         let week = days.range(..=today - 7).next_back().copied();
         let gains = last.into_iter().chain(week.filter(|w| Some(*w) != last)).map(|d| self.gain(points, d, today)).collect();
-        Some(View { total, kamas: sum(|p| p.kamas.unwrap_or(0)), stock: sum(Point::stock), sale: sum(|p| p.sale.unwrap_or(0)), rough, curve, gains })
+        Some(View { total, kamas: sum(|p| p.kamas.unwrap_or(0)), stock: sum(Point::stock), sale: sum(|p| p.sale.unwrap_or(0)), vault: sum(|p| p.vault), rough, curve, gains })
     }
 
     /// Un personnage, un sac ou une banque vus pour la première fois ne sont pas un gain.
@@ -183,7 +194,10 @@ impl Fortune {
         let (mut amount, mut bank, mut found, mut rough) = (0, 0, 0, false);
         for (name, now) in points {
             let then = self.at(name, day).copied().unwrap_or_default();
-            amount += diff(now.kamas, then.kamas) + diff(now.bag, then.bag) + diff(now.sale, then.sale);
+            amount += diff(now.kamas, then.kamas) + diff(now.bag, then.bag);
+            // Une vente passe de l'HDV à la banque. Ses lots n'étaient pas connus : son argent n'est pas un gain non plus.
+            let vault = now.vault as i64 - then.vault as i64;
+            amount += then.sale.map_or(vault.min(0), |sale| now.sale.unwrap_or(0) as i64 - sale as i64 + vault);
             bank += diff(now.bank, then.bank);
             found += if then.bank.is_none() { now.bank.unwrap_or(0) as i64 } else { 0 };
             rough |= now.rough || then.rough;
@@ -208,7 +222,7 @@ mod tests {
     const TODAY: i64 = 20_000;
 
     fn point(kamas: u64, bag: u64, bank: u64) -> Point {
-        Point { kamas: Some(kamas), bag: Some(bag), bank: Some(bank), sale: Some(0), rough: false }
+        Point { kamas: Some(kamas), bag: Some(bag), bank: Some(bank), sale: Some(0), vault: 0, rough: false }
     }
     fn points(list: &[(&str, Point)]) -> Points {
         list.iter().map(|(n, p)| (n.to_string(), *p)).collect()
@@ -231,12 +245,14 @@ mod tests {
         shop.exact(iron, &BTreeMap::from([(1, Some(9999))]), Some(10), NOON).unwrap();
         shop.exact(ring, &BTreeMap::new(), Some(1000), NOON).unwrap();
         shop.exact(sand, &BTreeMap::from([(1, Some(60)), (10, Some(500))]), None, NOON).unwrap();
-        let mut known = Known { kamas: Some(7), stock: Some([BTreeMap::from([(iron, 100), (ring, 3)]), BTreeMap::from([(sand, 20), (999_999_999, 5)])]), worn: vec![ring], sale: 40 };
-        let fresh = Point { kamas: Some(7), bag: Some(900 + 1800), bank: Some(900), sale: Some(40), rough: false };
+        let mut known = Known { kamas: Some(7), stock: Some([BTreeMap::from([(iron, 100), (ring, 3)]), BTreeMap::from([(sand, 20), (999_999_999, 5)])]), worn: vec![ring], sale: 40, vault: 0 };
+        let fresh = Point { kamas: Some(7), bag: Some(900 + 1800), bank: Some(900), sale: Some(40), vault: 0, rough: false };
         assert_eq!(measure(&shop, &known, NOON), fresh, "sans l'anneau porté, taxe déduite");
         assert!(measure(&shop, &known, NOON + 3 * DAY).rough, "prix anciens");
         known.stock.as_mut().unwrap()[1].insert(wheat, 8);
         assert!(!measure(&shop, &known, NOON).rough, "un seul objet sans prix sur quatre");
+        let rich = measure(&shop, &Known { vault: 500, ..known.clone() }, NOON);
+        assert_eq!((rich.total(), rich.rough), (measure(&shop, &known, NOON).total() + 500, true), "la banque n'est qu'estimée");
         known.stock = None;
         assert_eq!(measure(&shop, &known, NOON), Point { kamas: Some(7), sale: Some(40), rough: true, ..Point::default() }, "stock pas encore vu");
     }
@@ -277,6 +293,25 @@ mod tests {
         // Une mise en vente déplace de la valeur, elle n'en perd pas.
         let sold = Point { sale: Some(500), ..point(90, 0, 8500) };
         assert_eq!(amounts(&f.view(&points(&[("Kiwi-Bleu", sold)]), |_| true, NOON, 0).unwrap()), [(1, -10)]);
+    }
+    #[test]
+    fn l_argent_qui_change_seulement_de_place_n_est_ni_gagne_ni_perdu() {
+        let (mut f, _d) = open();
+        // En vente, vendu, retiré en partie, puis en entier.
+        let steps = [(5000, 0, 100), (0, 5000, 100), (0, 2000, 3100), (0, 0, 5100)].map(|(sale, vault, kamas)| Point { sale: Some(sale), vault, ..point(kamas, 50, 0) });
+        for (day, step) in (TODAY - 3..).zip(&steps[..3]) {
+            f.record(day, &points(&[("Kiwi-Bleu", *step)])).unwrap();
+        }
+        for (day, step) in (TODAY - 3..).zip(&steps[1..]) {
+            assert_eq!(f.gain(&points(&[("Kiwi-Bleu", *step)]), day, TODAY).amount, 0);
+        }
+        let v = f.view(&points(&[("Kiwi-Bleu", steps[3])]), |_| true, NOON, 0).unwrap();
+        assert_eq!(v.curve.iter().map(|d| d.total).collect::<Vec<_>>(), [5150; 4]);
+        // Son stock n'est plus connu, sa vente l'était.
+        let sold = Point { kamas: Some(100), vault: 5000, ..Point::default() };
+        assert_eq!(f.gain(&points(&[("Kiwi-Bleu", sold)]), TODAY - 3, TODAY).amount, 0);
+        // Un personnage vu pour la première fois n'a rien gagné.
+        assert_eq!(f.gain(&points(&[("Prune", sold)]), TODAY - 1, TODAY).amount, 0);
     }
     #[test]
     fn un_autre_serveur_a_sa_propre_courbe() {

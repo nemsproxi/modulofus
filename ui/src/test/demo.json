@@ -2032,7 +2032,8 @@
     "rough": false,
     "sale": 1900000,
     "stock": 8300000,
-    "total": 12246567
+    "total": 12246567,
+    "vault": 0
   },
   "incomplete": {
     "alert": null,

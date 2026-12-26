@@ -7,6 +7,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::fortune::{day, measure, Fortune, Known, Point, View};
+use modulofus_core::vault::Vault;
 use modulofus_win::engine::App;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -19,6 +20,7 @@ const EVERY: Duration = Duration::from_secs(60);
 
 pub struct Wealth {
     fortune: Mutex<Fortune>,
+    vault: Mutex<Vault>,
     /// Dernière fois que le jeu a parlé d'un personnage. Zéro : déjà noté.
     heard: AtomicI64,
 }
@@ -27,7 +29,7 @@ impl Wealth {
     /// Le second résultat est un avertissement à afficher.
     pub fn new(folder: &Path) -> (Self, Option<String>) {
         let (fortune, warning) = Fortune::open(folder);
-        (Self { fortune: Mutex::new(fortune), heard: AtomicI64::new(0) }, warning)
+        (Self { fortune: Mutex::new(fortune), vault: Mutex::new(Vault::open(folder, now())), heard: AtomicI64::new(0) }, warning)
     }
     fn lock(&self) -> MutexGuard<'_, Fortune> {
         self.fortune.lock().unwrap_or_else(|e| e.into_inner())
@@ -56,6 +58,20 @@ fn points(handle: &AppHandle) -> BTreeMap<String, Point> {
         if let Some(known) = all.get_mut(&name) {
             known.sale += own.key.price;
         }
+    }
+    let banked = {
+        let wealth = handle.state::<Wealth>();
+        let mut vault = wealth.vault.lock().unwrap_or_else(|e| e.into_inner());
+        let moves = handle.state::<Purses>().lock().moves(vault.since());
+        vault.follow(handle.state::<Book>().lock().all(), &moves, now)
+    };
+    match banked {
+        Ok(banked) => banked.into_iter().for_each(|(name, kamas)| {
+            if let Some(known) = all.get_mut(&name) {
+                known.vault = kamas;
+            }
+        }),
+        Err(e) => handle.state::<Arc<App>>().warn(e),
     }
     let shop = handle.state::<Shop>();
     let shop = shop.lock();

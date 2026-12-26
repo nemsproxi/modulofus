@@ -221,7 +221,7 @@ fn main() {
     out["todo_get"] = json!(modulofus_core::todo::rank(&other, &modulofus_core::todo::Sources { review: &review, moves: &moves, ideas: &ideas, signals: &[], offering }, now));
     let mut fortune = modulofus_core::fortune::Fortune::open(&dir).0;
     let today = modulofus_core::fortune::day(now, 3600);
-    let part = |kamas, bag, sale| modulofus_core::fortune::Point { kamas: Some(kamas), bag: Some(bag), bank: Some(4_200_000), sale: Some(sale), rough: false };
+    let part = |kamas, bag, sale| modulofus_core::fortune::Point { kamas: Some(kamas), bag: Some(bag), bank: Some(4_200_000), sale: Some(sale), vault: 0, rough: false };
     for (back, bag, sale) in [(16, 1_400_000, 300_000), (15, 1_650_000, 250_000), (14, 1_500_000, 700_000), (13, 2_100_000, 500_000), (9, 2_400_000, 900_000), (8, 2_200_000, 1_400_000), (7, 2_900_000, 1_100_000), (6, 2_700_000, 1_300_000), (4, 3_300_000, 1_000_000), (3, 3_100_000, 1_600_000), (2, 3_600_000, 1_500_000), (1, 3_900_000, 1_800_000)] {
         fortune.record(today - back, &[("Kiwi-Bleu".to_string(), part(1_900_000, bag, sale))].into()).unwrap();
     }

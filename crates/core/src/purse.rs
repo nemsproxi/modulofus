@@ -1,6 +1,7 @@
 //! Kamas de chaque personnage au fil du temps, d'après le jeu.
 
 use crate::trades::{State, Trade};
+use crate::vault::Move;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::OpenOptions;
@@ -165,6 +166,12 @@ impl Purse {
         run
     }
 
+    /// Chaque changement depuis un instant.
+    pub fn moves(&self, since: i64) -> Vec<Move> {
+        let pairs = self.hands.values().flat_map(|points| points.windows(2));
+        pairs.filter(|p| p[1].at >= since).map(|p| Move { name: p[1].name.clone(), at: p[1].at, change: gap(p[1].kamas, p[0].kamas) }).collect()
+    }
+
     pub fn view(&self, now: i64, shift: i64) -> View {
         let midnight = now - (now + shift).rem_euclid(DAY);
         let hand = |(name, points): (&String, &Vec<Point>)| Hand { name: name.clone(), kamas: points[points.len() - 1].kamas, today: gain(points, midnight - 1, now) };
@@ -209,6 +216,7 @@ mod tests {
         p.record("Kiwi-Bleu", 1250, NOON + 21).unwrap();
         let run = Run { before: 1500, after: 1550, gains: vec![("Kiwi-Bleu".into(), 250), ("Prune".into(), -200)] };
         assert_eq!(p.since(start), run);
+        assert_eq!(p.moves(start), [("Kiwi-Bleu", 21, 250), ("Prune", 20, -200)].map(|(name, at, change)| Move { name: name.into(), at: NOON + at, change }));
         assert_eq!(Purse::open(dir.path(), NOON + 30, 0).since(start), run, "retrouvée au redémarrage");
         assert!(!p.record("", 9, NOON + 30).unwrap(), "personnage non suivi");
         assert_eq!(p.since(start), run);

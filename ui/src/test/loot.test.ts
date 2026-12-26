@@ -102,14 +102,14 @@ test('fortune : total, gains, courbe et ce qui la compose', async () => {
   const day = 86_400
   const now = Math.floor(Date.now() / 1000)
   const state = listening()
-  fortune = { total: 12_500_000, kamas: 1_500_000, stock: 10_000_000, sale: 1_000_000, rough: true,
-    curve: [{ at: now - 8 * day, total: 9_000_000, rough: false }, { at: now - 3 * day, total: 12_800_000, rough: false }, { at: now, total: 12_500_000, rough: true }],
+  fortune = { total: 13_100_000, kamas: 1_500_000, stock: 10_000_000, sale: 1_000_000, vault: 600_000, rough: true,
+    curve: [{ at: now - 8 * day, total: 9_000_000, rough: false }, { at: now - 3 * day, total: 12_800_000, rough: false }, { at: now, total: 13_100_000, rough: true }],
     gains: [{ days: 3, amount: -300_000, rough: true }, { days: 8, amount: 3_500_000, rough: false }] }
   render(SessionModule, { state })
-  expect(plain(await screen.findByTestId('fortune'))).toBe('≈ 12 500 000')
+  expect(plain(await screen.findByTestId('fortune'))).toBe('≈ 13 100 000')
   expect(plain(document.body)).toContain('≈ −300 000 en 3 jours')
   expect(plain(document.body)).toContain('+3 500 000 en 8 jours')
-  expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000/)
+  expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000 ?Ventes en banque : ≈ 600 000/)
   expect(screen.queryByText('Total'), 'un seul total').toBeNull()
   // Au clavier, chaque jour se lit.
   const slider = screen.getByRole('slider', { name: 'Fortune jour par jour' })
