@@ -73,10 +73,12 @@ test("la fenêtre garde sa hauteur d'avant jusqu'aux premières réponses, puis 
   await screen.findByRole('button', { name: 'Masquer' })
   const page = container.querySelector<HTMLElement>('.root')!
   expect(page.style.minHeight).toBe('431px')
+  page.getBoundingClientRect = () => ({ height: 520 }) as DOMRect
   await new Promise((r) => setTimeout(r, 60))
   expect(page.style.minHeight, 'encore une réponse à venir').toBe('431px')
   pending.count = 0
   await vi.waitFor(() => expect(page.style.minHeight).toBe(''))
+  expect(localStorage.getItem('haut-notes'), 'retenue pour la prochaine fois').toBe('520')
 })
 test('un moteur lent se voit, pareil partout, sans clignoter pour une réponse rapide', async () => {
   invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)

@@ -37,12 +37,17 @@
     try { last = Number(localStorage.getItem(`haut-${id}`)) } catch { /* hauteur d'avant inconnue */ }
     held = true
     page.style.minHeight = `${last || page.getBoundingClientRect().height}px`
+    // Le module se charge, s'affiche, puis demande ce qu'il montre.
+    await load(id)
+    await tick()
     const end = performance.now() + 400
     do await new Promise((r) => setTimeout(r, 16)); while (pending.count && performance.now() < end)
     // Un autre onglet a pris la suite, ou la fenêtre est partie.
     if (tab !== id || !page) return
     held = false
     page.style.minHeight = ''
+    // Retient la hauteur trouvée, même si elle n'a pas bougé.
+    fit()
   }
   /** Le moteur se fait attendre : dit pareil dans toutes les fenêtres. */
   let slow = $state(false)
