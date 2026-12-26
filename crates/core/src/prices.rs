@@ -18,6 +18,8 @@ pub const AVERAGE: u32 = 0;
 pub const MAX_PRICE: u64 = 100_000_000_000;
 /// En dessous de cet écart, son propre relevé vaut mieux que celui d'un autre.
 const NEWER: i64 = 1800;
+/// Au-delà, une date à venir vient d'une horloge qui avançait.
+const AHEAD: i64 = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -77,6 +79,8 @@ pub struct Journal {
     /// Marché montré, et relevés des autres marchés.
     world: World,
     hidden: Vec<Reading>,
+    /// Date la plus tardive de tout ce qui est gardé.
+    newest: i64,
 }
 
 /// Prix moyens de tous les objets, par serveur de jeu.
@@ -89,7 +93,35 @@ struct Averages {
     worlds: HashMap<World, (i64, HashMap<ItemId, u64>)>,
 }
 
+/// Redate les relevés notés pendant que l'horloge du PC avançait : ils passeraient pour les derniers jusqu'à cette date.
+/// `list` est dans l'ordre d'écriture, donc chacun reçoit la date sûre qui le précède. Rend la première date donnée.
+/// Le fichier n'est pas touché : c'est peut-être l'heure d'aujourd'hui qui est fausse.
+fn redate(list: &mut [Reading], now: i64) -> Option<i64> {
+    let sure = |at: i64| at <= now.saturating_add(AHEAD);
+    let mut last = list.iter().map(|r| r.at).find(|at| sure(*at)).unwrap_or(now);
+    let mut first = None;
+    for r in list {
+        if sure(r.at) {
+            last = last.max(r.at);
+        } else {
+            r.at = last;
+            first = first.or(Some(last));
+        }
+    }
+    first
+}
+
 impl Averages {
+    fn newest(&self) -> i64 {
+        self.worlds.values().map(|(at, _)| *at).fold(self.at, i64::max)
+    }
+    fn redate(&mut self, now: i64, to: i64) {
+        for at in self.worlds.values_mut().map(|(at, _)| at).chain([&mut self.at]) {
+            if *at > now.saturating_add(AHEAD) {
+                *at = to;
+            }
+        }
+    }
     fn get(&self, world: World, item: ItemId) -> Option<Offer> {
         let own = self.worlds.iter().filter(|(w, _)| **w == world || **w == 0 || world == 0).map(|(_, (at, prices))| (*at, prices));
         let offer = |(at, prices): (i64, &HashMap<ItemId, u64>)| Some(Offer { lot: AVERAGE, price: *prices.get(&item)?, at, shared: false });
@@ -99,22 +131,28 @@ impl Averages {
 
 impl Journal {
     pub fn open(path: &Path) -> io::Result<Self> {
+        Self::open_at(path, i64::MAX)
+    }
+
+    /// Sans se fier aux dates encore à venir.
+    pub fn open_at(path: &Path, now: i64) -> io::Result<Self> {
         let text = match crate::files::read(path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e),
         };
         // Abîmé ou absent : le jeu renverra cette liste.
-        let averages = fs::read(path.with_file_name("moyens.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let mut journal = Self { needs_newline: !text.is_empty() && !text.ends_with('\n'), averages, ..Self::empty(path) };
-        for reading in text.lines().filter_map(|line| serde_json::from_str(line).ok()).filter(|r| possible(r).is_ok()) {
-            journal.keep(reading);
-        }
+        let mut averages: Averages = fs::read(path.with_file_name("moyens.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut list: Vec<Reading> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).filter(|r| possible(r).is_ok()).collect();
+        let first = redate(&mut list, now);
+        averages.redate(now, first.unwrap_or(0));
+        let mut journal = Self { needs_newline: !text.is_empty() && !text.ends_with('\n'), newest: averages.newest(), averages, ..Self::empty(path) };
+        list.into_iter().for_each(|r| journal.keep(r));
         Ok(journal)
     }
 
     pub fn empty(path: &Path) -> Self {
-        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default(), shared: HashMap::new(), world: 0, hidden: Vec::new() }
+        Self { path: path.to_path_buf(), needs_newline: false, history: HashMap::new(), latest: HashMap::new(), averages: Averages::default(), shared: HashMap::new(), world: 0, hidden: Vec::new(), newest: 0 }
     }
 
     /// Montre un marché : ses relevés, et ceux dont le serveur est inconnu. Zéro montre tout.
@@ -124,10 +162,26 @@ impl Journal {
         }
         let all = self.all();
         self.world = world;
+        self.sort(all);
+    }
+
+    fn sort(&mut self, all: Vec<Reading>) {
         self.history.clear();
         self.latest.clear();
         self.hidden.clear();
         all.into_iter().for_each(|r| self.keep(r));
+    }
+
+    /// L'horloge du PC a pu être remise à l'heure depuis les derniers relevés.
+    pub fn clock(&mut self, now: i64) {
+        if self.newest <= now.saturating_add(AHEAD) {
+            return;
+        }
+        let mut all = self.all();
+        let first = redate(&mut all, now);
+        self.averages.redate(now, first.unwrap_or(0));
+        self.newest = self.averages.newest();
+        self.sort(all);
     }
 
     fn shows(&self, world: World) -> bool {
@@ -135,6 +189,7 @@ impl Journal {
     }
 
     fn keep(&mut self, r: Reading) {
+        self.newest = self.newest.max(r.at);
         if !self.shows(r.world) {
             return self.hidden.push(r);
         }
@@ -217,6 +272,7 @@ impl Journal {
 
     pub fn set_averages(&mut self, prices: HashMap<ItemId, u64>, at: i64, world: World) -> Result<(), String> {
         self.averages.worlds.insert(world, (at, prices));
+        self.newest = self.newest.max(at);
         crate::files::save(&self.path.with_file_name("moyens.json"), &self.averages).map_err(|e| format!("Prix moyens non enregistrés : {e}"))
     }
 
@@ -354,6 +410,30 @@ mod tests {
             assert_eq!(j.offers(7)[0].price, 500);
             assert_eq!(j.history(7).iter().map(|r| r.at).collect::<Vec<_>>(), [1000, 9000]);
         }
+    }
+    #[test]
+    fn un_prix_note_quand_l_horloge_avancait_ne_reste_pas_le_dernier() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("p");
+        let (day, ahead) = (86_400, 40 * 86_400);
+        let mut j = Journal::open(&path).unwrap();
+        j.record(read(7, 1, Some(100), day)).unwrap();
+        j.record(read(7, 1, Some(200), ahead)).unwrap();
+        j.set_averages([(7, 9)].into(), ahead, 0).unwrap();
+        // L'horloge est remise à l'heure pendant que ModuloFus tourne.
+        j.clock(2 * day);
+        assert_eq!(j.offers(7)[0].price, 200, "le dernier noté, tant qu'il n'y en a pas d'autre");
+        j.record(read(7, 1, Some(300), 2 * day)).unwrap();
+        j.record(read(7, AVERAGE, Some(8), 2 * day)).unwrap();
+        j.record(read(8, 1, Some(5), 3 * day)).unwrap();
+        for j in [&j, &Journal::open_at(&path, 3 * day).unwrap()] {
+            assert_eq!((j.offers(7)[0].price, j.offers(7)[0].at), (300, 2 * day));
+            assert_eq!(j.average(7).unwrap().price, 8);
+            assert_eq!(j.history(7).iter().filter_map(|r| r.price).collect::<Vec<_>>(), [100, 200, 300, 8]);
+        }
+        // Une heure en retard aujourd'hui ne perd rien : le fichier garde ses dates.
+        assert_eq!(Journal::open_at(&path, 10).unwrap().offers(7)[0].price, 300);
+        assert_eq!(Journal::open(&path).unwrap().history(7).last().unwrap().at, ahead);
     }
     #[test]
     fn refuse_un_prix_ou_un_lot_impossible() {

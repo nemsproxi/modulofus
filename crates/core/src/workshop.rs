@@ -454,15 +454,19 @@ pub struct Workshop {
 }
 
 impl Workshop {
-    /// Ouvre l'atelier. Le second résultat est un avertissement à afficher.
     pub fn open(dir: &Path) -> (Self, Option<String>) {
+        Self::open_at(dir, i64::MAX)
+    }
+
+    /// Ouvre l'atelier. Le second résultat est un avertissement à afficher.
+    pub fn open_at(dir: &Path, now: i64) -> (Self, Option<String>) {
         let path = dir.join("atelier.json");
         let loaded = files::load(&path, |text| {
             serde_json::from_str::<Prefs>(text).map_err(|_| "Le fichier de l'atelier est abîmé.".to_string())
         });
         let mut warning = loaded.warning;
         let prices = dir.join("prix.jsonl");
-        let journal = Journal::open(&prices).unwrap_or_else(|e| {
+        let journal = Journal::open_at(&prices, now).unwrap_or_else(|e| {
             let text = format!("Historique des prix inaccessible : {e}");
             warning = Some(warning.take().map_or(text.clone(), |w| format!("{w} {text}")));
             Journal::empty(&prices)
@@ -471,6 +475,11 @@ impl Workshop {
         let mut journal = journal;
         journal.set_world(prefs.world);
         (Self { catalog: Catalog::embedded(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
+    }
+
+    /// Heure du PC, qui a pu être corrigée depuis les derniers relevés.
+    pub fn clock(&mut self, now: i64) {
+        self.journal.clock(now);
     }
 
     pub fn prefs(&self) -> &Prefs {

@@ -14,7 +14,9 @@ type Reply<T = ()> = Result<T, String>;
 
 impl Shop {
     pub fn lock(&self) -> MutexGuard<'_, Workshop> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        let mut shop = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        shop.clock(now());
+        shop
     }
 
     /// Applique un changement, l'enregistre, puis demande aux fenêtres de se remettre à jour.

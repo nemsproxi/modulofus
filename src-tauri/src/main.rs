@@ -184,7 +184,7 @@ fn main() {
             let handle = tauri_app.handle().clone();
             let folder = handle.path().app_config_dir()?;
             let app = App::start(Windows(handle.clone()), folder.join("settings.json"), &handle.package_info().version.to_string());
-            let (shop, warning) = modulofus_core::workshop::Workshop::open(&folder);
+            let (shop, warning) = modulofus_core::workshop::Workshop::open_at(&folder, workshop::now());
             tauri_app.manage(workshop::Shop(std::sync::Mutex::new(shop)));
             let (mut notes, desk_warning) = modulofus_core::desk::Desk::open(&folder);
             // Le module Archimonstres a été retiré : ce que le joueur a coché reste lisible.
