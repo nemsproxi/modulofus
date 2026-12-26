@@ -116,7 +116,7 @@ fn fill(dir: &Path, catalog: &Catalog) {
         Trade {
             id: i as u32 + 1, item, state, quantity: [1, 10, 100][i as usize % 3], price: base(item) + i as u64, fees: 20, changes: 0, at,
             closed_at: matches!(state, State::Sold | State::Withdrawn).then_some(at + (i % 9) * 20_000), line: String::new(), uid: Some(i as u64),
-            place: "Kiwi-Bleu|1f".into(), ends: Some(at + 28 * DAY), guessed: false,
+            place: "Kiwi-Bleu|1f".into(), ends: Some(at + 28 * DAY), guessed: false, heard: false,
         }
     }).collect();
     std::fs::write(dir.join("ventes.json"), serde_json::to_string(&trades).unwrap()).unwrap();
@@ -160,7 +160,7 @@ fn main() {
     bench.run("lots à redécouper", || shop.splits(NOW - DAY));
     bench.run("brisage : classement", || mill.ranking(&shop, NOW));
     bench.run("brisage : ses objets", || mill.owned(&shop, &near, NOW));
-    let known = Known { kamas: Some(1), stock: Some([shop.prefs().stock.clone(), BTreeMap::new()]), worn: Vec::new(), sale: 5 };
+    let known = Known { kamas: Some(1), stock: Some([shop.prefs().stock.clone(), BTreeMap::new()]), worn: Vec::new(), sale: 5, vault: 0 };
     bench.run("fortune", || measure(&shop, &known, NOW));
     let mut watch = Watch::open(dir);
     bench.run("objets suivis : signaux", || watch.look(&shop, book.all(), false, NOW));
