@@ -95,6 +95,8 @@ pub struct Cost {
     pub surplus: u64,
     /// Un prix utilisé est très différent des précédents.
     pub suspicious: bool,
+    /// Un prix utilisé vient d'un autre joueur.
+    pub shared: bool,
     /// Un sous-craft n'a pas pu être comparé : il manque des prix d'ingrédients.
     pub uncompared: bool,
     /// Un sous-craft serait moins cher, mais les métiers du joueur ne le permettent pas.
@@ -116,6 +118,7 @@ impl Cost {
             lots: Vec::new(),
             surplus: 0,
             suspicious: false,
+            shared: false,
             uncompared: false,
             blocked: false,
         }
@@ -125,6 +128,7 @@ impl Cost {
         self.total = self.total.saturating_add(other.total);
         self.estimated |= other.estimated;
         self.suspicious |= other.suspicious;
+        self.shared |= other.shared;
         self.uncompared |= other.uncompared;
         self.blocked |= other.blocked;
         self.oldest = self.oldest.into_iter().chain(other.oldest).min();
@@ -186,6 +190,7 @@ impl Calculator<'_> {
         if let Some(p) = buy(&offers, quantity) {
             let used = |o: &&Offer| p.lots.iter().any(|(lot, _)| *lot == o.lot);
             cost.oldest = offers.iter().filter(used).map(|o| o.at).min();
+            cost.shared = offers.iter().filter(used).any(|o| o.shared);
             cost.suspicious = p.lots.iter().any(|(lot, _)| self.journal.suspicious(item, *lot));
             cost.total = p.total;
             cost.surplus = p.quantity.saturating_sub(quantity);

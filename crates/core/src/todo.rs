@@ -123,7 +123,7 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
         // Un ingrédient au plus haut se vend tel quel.
         let better = shop.catalog.recipe(i.item.id).is_some_and(|r| r.ingredients.iter().any(|(id, _)| high.iter().any(|m| m.item.id == *id)));
         // Le relevé d'un autre joueur ne décide de rien.
-        let lent = shop.offers(i.item.id).iter().any(|o| o.shared);
+        let lent = i.shared || shop.offers(i.item.id).iter().any(|o| o.shared);
         if !sure || better || lent || stuck.contains(&i.item.id) || falls(i.item.id) {
             return None;
         }
@@ -157,7 +157,7 @@ fn gift(shop: &Workshop, o: Offering, now: i64) -> Option<Step> {
     let item = shop.view_id(o.item).filter(|_| o.heads > 0)?;
     let count = o.quantity.saturating_mul(o.heads);
     let missing = count.saturating_sub(shop.prefs().stock.get(&o.item).copied().unwrap_or(0));
-    let cost = if missing == 0 { Some(0) } else { shop.costs(&[(o.item, missing)], now).pop().flatten().filter(|c| c.missing == 0).map(|c| c.total) };
+    let cost = if missing == 0 { Some(0) } else { shop.costs(&[(o.item, missing)], now).pop().flatten().filter(|c| c.missing == 0 && !c.shared).map(|c| c.total) };
     let value = cost.and_then(|c| o.reward.saturating_mul(o.heads).checked_sub(c)).filter(|v| *v > 0);
     Some(Step { kind: Kind::Almanax, item, count, others: 0, value, swing: None, score: score(value.unwrap_or(0), 100, 2 + 3 * o.heads) })
 }
@@ -309,6 +309,30 @@ mod tests {
         let theirs = Offer { lot: 1, price: 60_000, at: NOW + 3000, shared: true };
         b.shop.set_shared(HashMap::from([(0, HashMap::from([((b.ring, 1), theirs)]))]));
         assert!(b.rank().is_empty());
+    }
+    #[test]
+    fn un_ingredient_au_prix_d_un_autre_ne_lance_pas_de_craft() {
+        // Un ingrédient, puis un ingrédient d'ingrédient.
+        for deep in [false, true] {
+            let mut b = Bench::new();
+            b.craftable(1);
+            let part = b.shop.catalog.recipe(b.ring).unwrap().ingredients.iter().map(|(i, _)| *i).find(|i| !deep || b.shop.catalog.recipe(*i).is_some()).unwrap();
+            let mut item = part;
+            if deep {
+                b.shop.exact(part, &BTreeMap::from([(1, Some(5000))]), None, NOW).unwrap();
+                let below = b.shop.catalog.recipe(part).unwrap().ingredients.clone();
+                below.iter().for_each(|(i, _)| { b.shop.exact(*i, &BTreeMap::from([(1, Some(10))]), None, NOW - DAY / 2).unwrap(); });
+                item = below[0].0;
+            }
+            assert_eq!(b.kinds(), [Kind::Craft]);
+            let theirs = Offer { lot: 1, price: 9, at: NOW + 3000, shared: true };
+            b.shop.set_shared(HashMap::from([(0, HashMap::from([((item, 1), theirs)]))]));
+            assert!(b.kinds().is_empty(), "{deep}");
+            // Une offrande à acheter au prix d'un autre : aucun gain annoncé.
+            b.offering = Some(Offering { item, quantity: 1, reward: 9000, heads: 1 });
+            b.shop.set_stock(item, 0);
+            assert_eq!(b.rank()[0].value, None);
+        }
     }
     #[test]
     fn l_offrande_du_jour_compte_ce_qui_manque() {

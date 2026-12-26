@@ -181,6 +181,9 @@ pub struct CostView {
     pub suspicious: bool,
     pub uncompared: bool,
     pub blocked: bool,
+    /// Repose sur le prix d'un autre joueur.
+    #[serde(skip)]
+    pub shared: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -418,6 +421,9 @@ pub struct Idea {
     /// Repose au moins en partie sur des prix moyens.
     pub estimated: bool,
     pub old: bool,
+    /// Le prix de l'objet ou d'un ingrédient vient d'un autre joueur.
+    #[serde(skip)]
+    pub shared: bool,
     /// Vendu bien au-dessus du prix moyen : le calcul prend un prix plus prudent.
     pub careful: bool,
     /// Coefficient compté, si l'objet est à briser.
@@ -851,6 +857,7 @@ impl Workshop {
             suspicious: c.suspicious,
             uncompared: c.uncompared,
             blocked: c.blocked,
+            shared: c.shared,
         }
     }
 
@@ -977,6 +984,7 @@ impl Workshop {
                 ready,
                 estimated: average || cost.estimated,
                 old: self.is_old(Some(offer.at), now) || self.is_old(cost.oldest, now),
+                shared: offer.shared || cost.shared,
                 careful: careful && runes.is_none(),
                 coef: runes.map(|(_, coef)| coef),
                 demand: demands.item(recipe.item).filter(|_| runes.is_none()),

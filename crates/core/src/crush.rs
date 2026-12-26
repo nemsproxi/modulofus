@@ -342,6 +342,13 @@ impl Crusher {
         self.sheet(shop, item, now).map(|c| (c.best, coef))
     }
 
+    /// Comme `worth`, sauf si le prix d'une de ses runes vient d'un autre joueur.
+    pub fn sure(&self, shop: &Workshop, item: ItemId, now: i64) -> Option<(u64, Coef)> {
+        let lent = |rune: ItemId| shop.offers(rune).iter().min_by_key(|o| o.price.saturating_mul(1000) / u64::from(o.lot.max(1))).is_some_and(|o| o.shared);
+        let mut runes = self.items.get(&item)?.iter().filter_map(|(e, ..)| self.kinds.get(e)).map(|k| k.sizes[0].1);
+        self.worth(shop, item, now).filter(|_| !runes.any(lent))
+    }
+
     /// Objets à fabriquer ou acheter pour les briser. D'abord ceux dont le coefficient est connu, puis ceux qui
     /// demandent le plus petit coefficient.
     pub fn ranking(&self, shop: &Workshop, now: i64) -> Vec<Crushed> {
@@ -587,6 +594,20 @@ mod tests {
         b.crusher.set_coef(ring, Some(400.0), 1000).unwrap();
         b.crusher.set_coef(gelano, Some(100.0), now).unwrap();
         assert_eq!(b.crusher.owned(&b.shop, &|_| true, now).iter().map(|c| c.item.id).collect::<Vec<_>>(), [gelano, ring, hat]);
+    }
+    #[test]
+    fn une_rune_au_prix_d_un_autre_ne_decide_pas() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        b.price("Rune Fo", 1, 100);
+        b.crusher.set_coef(ring, Some(400.0), 1000).unwrap();
+        assert!(b.crusher.sure(&b.shop, ring, 1000).is_some_and(|s| Some(s.0) == b.crusher.worth(&b.shop, ring, 1000).map(|w| w.0)));
+        let theirs = |lot, price| crate::prices::Offer { lot, price, at: 90_000, shared: true };
+        // Un lot plus cher que le sien ne sert pas au calcul.
+        b.shop.set_shared([(0, [((b.id("Rune Fo"), 10), theirs(10, 1500))].into())].into());
+        assert!(b.crusher.sure(&b.shop, ring, 1000).is_some());
+        b.shop.set_shared([(0, [((b.id("Rune Vi"), 1), theirs(1, 900))].into())].into());
+        assert!(b.crusher.worth(&b.shop, ring, 1000).is_some() && b.crusher.sure(&b.shop, ring, 1000).is_none());
     }
     #[test]
     fn fusion_et_prix_manquants() {

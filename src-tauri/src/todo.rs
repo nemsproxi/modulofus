@@ -28,7 +28,7 @@ pub async fn todo_get(handle: AppHandle, app: State<'_, Arc<App>>, shop: State<'
     let ideas = {
         let mill = handle.state::<Mill>();
         let mill = mill.lock();
-        shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |item| mill.worth(&shop, item, now), &demands, now)
+        shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |item| mill.sure(&shop, item, now), &demands, now)
     };
     let signals = handle.state::<Guard>().0.lock().unwrap_or_else(|e| e.into_inner()).look(&shop, &trades, false, now);
     Ok(rank(&shop, &Sources { review: &review, moves: &moves, ideas: &ideas, signals: &signals, offering }, now))
