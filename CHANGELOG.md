@@ -1,5 +1,17 @@
 # Versions de ModuloFus
 
+## 0.1.37
+- Fournée du jour, en haut de Bons plans : jusqu'à cinq crafts à faire aujourd'hui et combien, d'après tes propres ventes, ton stock et tes prix du jour. Un clic les met aux courses
+- Revoir les prix : le nom à chercher est copié, tu ouvres l'objet dans l'HDV, et le suivant est copié dès que son prix est lu
+- Courses, à rassembler : chez quel personnage, ou dans quelle banque, prendre les ingrédients que tu as déjà
+- Métiers : le bonus de l'Almanax du jour est compté tout seul, et chaque métier garde ses niveaux. Si tu avais tapé ce bonus à la main, remets-le à zéro
+- Liste ou stuff collé : lu tout de suite, avec ce que tu as déjà
+- Plus besoin de faire défiler les fenêtres. À acheter montre une liste à la fois, Courses et Achats & ventes montrent l'essentiel et le reste s'ouvre d'un clic
+- Recherche flottante : rien de tapé, elle montre aussi trois choses à faire maintenant
+- Une fenêtre masquée rend une partie de sa mémoire, et la reprend juste avant de se rouvrir
+- Pendant ton absence : les ventes d'un personnage resté connecté sont toutes comptées, avec le total de tous tes personnages
+- Ventes en banque : le montant se remet à zéro d'un clic
+
 ## 0.1.36
 - Recherche flottante : lance tes courses, tes ventes ou un minuteur (« minuteur 10 »), ouvre un module ou affiche un personnage par son nom. Chaque objet montre son prix, ton stock et le bénéfice du craft
 - Près de la souris : une coche quand c'est copié, un triangle quand il faut vérifier, une croix quand rien n'est copié

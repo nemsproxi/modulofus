@@ -96,7 +96,7 @@ test('fournée du jour : le gain d’abord, le détail d’un clic, aux courses 
 test('la fournée est demandée en même temps que les idées : elle ne les pousse pas ensuite', async () => {
   replies.craft_ideas = []
   render(IdeasModule, { state: sample() })
-  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('craft_batch'))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('craft_batch', expect.anything()))
   expect(await screen.findByText(/Pas encore assez de prix/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Fournée/ }), 'rien à préparer sans idée').toBeNull()
 })

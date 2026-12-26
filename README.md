@@ -8,12 +8,12 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Lecture automatique | prix au survol, offres de l'HDV, achats et ventes du chat, petite fenêtre de prix par-dessus l'objet |
 | Écoute réseau | prix, stock, kamas, achats et ventes exacts, en écoutant Dofus (coupé au départ ; un bouton installe [Npcap](https://npcap.com), le pilote gratuit nécessaire) |
 | Prix & craft | crafter ou acheter, revente après taxe, historique, liste de courses et tournée d'achats objet par objet |
-| Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
+| Idées de craft | les crafts les plus rentables d'après tes prix, ton stock et tes ventes, et la fournée du jour prête à mettre aux courses |
 | Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet, liste les ventes à revoir, et garde un journal à copier quand un prix rate. Demande l'Écoute réseau |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
 | Bonnes affaires | équipements sous-cotés d'après leurs jets, lots à redécouper, tes objets suivis à bon prix, et les prix qui bougent |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
-| Métiers | les recettes les moins chères pour monter un métier |
+| Métiers | les recettes les moins chères pour monter un métier, bonus de l'Almanax compris |
 | Achats & ventes | journal de l'HDV rempli tout seul, bilan réel, et ce qui s'est vendu pendant ton absence |
 | Recherche | Ctrl + Maj + F, à tout moment : objets avec image et prix, lieux, donjons et quêtes, et tes favoris à portée de clic |
 | Ganymède | lancer l'appli officielle et placer sa fenêtre |
