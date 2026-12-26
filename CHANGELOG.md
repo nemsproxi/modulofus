@@ -1,5 +1,12 @@
 # Versions de ModuloFus
 
+## 0.1.41
+- Banque : des kamas déposés, ou donnés à un autre de tes personnages, ne passent plus pour une perte dans ta fortune
+- Une question à la fois : quand 100 000 kamas ou plus sortent d'un sac sans raison connue, ModuloFus demande s'ils sont en banque. Dix secondes pour changer d'avis
+- Sans réponse pendant un mois, la somme compte comme dépensée
+- « J'ai tout retiré » peut s'annuler pendant dix secondes
+- À savoir : une grosse somme gagnée en jouant peut passer pour un retrait. Le total est alors trop bas
+
 ## 0.1.40
 - Plus solide : une erreur interne n'arrête que ce qu'elle touche, ModuloFus reste ouvert
 - Messages du jeu et fichiers abîmés : un nombre impossible n'arrête plus l'appli et ne fausse plus les calculs
