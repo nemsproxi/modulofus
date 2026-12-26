@@ -376,21 +376,7 @@ impl Trades {
             if self.list[i].state != State::Sold || !shown(&self.list[i]) {
                 continue;
             }
-            let like = (self.list[i].item, self.list[i].quantity, self.list[i].price);
-            match self.list.iter().position(|t| gone(t) && (t.item, t.quantity, t.price) == like) {
-                Some(j) => {
-                    let (a, b) = (self.list[i].clone(), self.list[j].clone());
-                    for (k, other) in [(i, b), (j, a)] {
-                        let t = &mut self.list[k];
-                        (t.uid, t.at, t.fees, t.changes, t.ends) = (other.uid, other.at, other.fees, other.changes, other.ends);
-                    }
-                }
-                None => {
-                    let t = &mut self.list[i];
-                    (t.state, t.closed_at, t.guessed) = (State::Listed, None, false);
-                    t.line.clear();
-                }
-            }
+            self.unsold(i, gone);
         }
         for i in 0..self.list.len() {
             if gone(&self.list[i]) {
@@ -405,8 +391,36 @@ impl Trades {
         self.save_or(before)
     }
 
+    /// Le lot de cette ligne notée vendue est encore là : un autre, identique, est parti à sa place. `gone` : ceux qui ont pu partir.
+    fn unsold(&mut self, i: usize, gone: impl Fn(&Trade) -> bool) {
+        let like = |t: &Trade| (t.item, t.quantity, t.price);
+        match self.list.iter().position(|t| gone(t) && like(t) == like(&self.list[i])) {
+            Some(j) => {
+                let (a, b) = (self.list[i].clone(), self.list[j].clone());
+                for (k, other) in [(i, b), (j, a)] {
+                    let t = &mut self.list[k];
+                    (t.uid, t.at, t.fees, t.changes, t.ends) = (other.uid, other.at, other.fees, other.changes, other.ends);
+                }
+            }
+            None => {
+                let t = &mut self.list[i];
+                (t.state, t.closed_at, t.guessed) = (State::Listed, None, false);
+                t.line.clear();
+            }
+        }
+    }
+
+    /// Lot que le joueur vient de reprendre ou de changer : il était donc encore en vente.
+    fn touched(&mut self, uid: u64) -> Option<u32> {
+        if let Some(i) = self.list.iter().position(|t| t.uid == Some(uid) && t.state == State::Sold) {
+            let place = self.list[i].place.clone();
+            self.unsold(i, |t| t.state == State::Listed && t.uid.is_some() && t.place == place);
+        }
+        self.find_open(|t| t.uid == Some(uid))
+    }
+
     pub fn repriced(&mut self, uid: u64, price: u64, tax: u64, now: i64) -> Result<(), String> {
-        let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
+        let Some(id) = self.touched(uid) else { return Ok(()) };
         let fee = fee(price, tax);
         if let Some(t) = self.list.iter_mut().find(|t| t.id == id) {
             t.ends = Some(now + SALE_LASTS);
@@ -437,7 +451,7 @@ impl Trades {
     }
 
     pub fn removed(&mut self, uid: u64, now: i64) -> Result<(), String> {
-        let Some(id) = self.find_open(|t| t.uid == Some(uid)) else { return Ok(()) };
+        let Some(id) = self.touched(uid) else { return Ok(()) };
         self.apply(TradeChange::Withdraw(id), 0, now)
     }
 
@@ -762,6 +776,23 @@ mod tests {
         // Noté vendu, mais toujours là : il rouvre.
         t.listings(&[l(2)], place, 200, now + 40, true).unwrap();
         assert_eq!(count(&t, State::Listed), 1);
+    }
+    #[test]
+    fn un_lot_note_vendu_a_la_place_d_un_autre_se_reprend_et_change_de_prix() {
+        let (mut t, _d) = book();
+        let l = |uid| Listing { uid, item: RING, quantity: 1, price: 500, left: SALE_LASTS };
+        let now = 90_000_000;
+        t.listings(&[l(1), l(2), l(3), l(4)], "Kiwi|1", 200, now, true).unwrap();
+        // Le jeu a vendu le 3 et le 4, sans dire lesquels : les deux premiers sont notés vendus. Le joueur a encore les siens à l'écran.
+        for _ in 0..2 {
+            assert!(t.sold("Kiwi", RING, 1, 500, now + 5).unwrap());
+        }
+        t.repriced(1, 450, 200, now + 6).unwrap();
+        t.removed(2, now + 7).unwrap();
+        t.listings(&[Listing { price: 450, ..l(1) }], "Kiwi|1", 200, now + 8, true).unwrap();
+        let count = |s: State, price| t.all().iter().filter(|t| (t.state, t.price) == (s, price)).count();
+        assert_eq!((count(State::Sold, 500), count(State::Listed, 450), count(State::Withdrawn, 500), t.all().len()), (2, 1, 1, 4));
+        assert_eq!(t.summary(None).fees, 49);
     }
     #[test]
     fn disparu_sans_ecoute_continue() {
