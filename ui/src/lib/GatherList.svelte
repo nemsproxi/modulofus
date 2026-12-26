@@ -11,6 +11,7 @@
   /** Ingrédients déjà possédés par d'autres personnages, ou en banque : un passage par ligne. */
   const live = changes()
   let stops = $state.raw<Stop[]>([])
+  let who = $derived([...new Set(stops.map((s) => s.name || '?'))].join(', '))
   let opened = $state<string | number | null>(null)
   $effect(() => {
     void live.count
@@ -20,7 +21,7 @@
 </script>
 
 {#if stops.length}
-  <h3>À rassembler</h3>
+  <details name="courses"><summary>À rassembler <span class="mut cut">{who}</span></summary>
   <Few list={stops} by={key}>
     {#snippet children(s)}
       <Line key={key(s)} bind:opened icon={s.items[0].item.icon} name={s.name || '?'} line={s.bank ? 'En banque' : 'Dans son sac'} value={plural(s.items.length, 'objet')}>
@@ -28,4 +29,5 @@
       </Line>
     {/snippet}
   </Few>
+  </details>
 {/if}

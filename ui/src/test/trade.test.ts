@@ -86,6 +86,7 @@ test('prix à revoir', async () => {
 test('coller une liste dans les courses', async () => {
   show(CraftModule)
   await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await user.click(await screen.findByText('Objectif'))
   await user.click(await screen.findByRole('button', { name: 'Coller une liste' }))
   expect(screen.getByRole('textbox', { name: 'Liste à ajouter' }), 'prêt à coller').toHaveFocus()
   await user.type(screen.getByRole('textbox', { name: 'Liste à ajouter' }), '2x Gelano')
@@ -124,9 +125,10 @@ test('métiers : bonus et pack', async () => {
 test('achats et ventes : bilan, vendu, nouveau prix', async () => {
   show(TradesModule)
   expect(plain(await screen.findByTestId('balance'))).toMatch(/Bilan ?\+14 470 kamas/)
-  expect(plain(document.body)).toContain('En attente900 000')
+  expect(plain(document.body)).toContain('Encore en vente900 000')
   await user.click(screen.getByRole('button', { name: 'Vendu : Gelano' }))
   expect(invoke).toHaveBeenCalledWith('trades_change', { change: { sold: 3 } })
+  await user.click(screen.getByRole('button', { name: /^Gelano.*900/ }))
   await user.click(screen.getByRole('button', { name: 'Changer le prix : Gelano' }))
   await user.type(screen.getByLabelText('Nouveau prix'), '850k')
   await user.type(screen.getByLabelText('Frais payés'), '8500')
@@ -139,8 +141,8 @@ test('beaucoup d’objets en vente : les derniers d’abord, le bilan reste à p
   book.trades = Array.from({ length: 8 }, (_, i) => ({ ...one, id: 100 + i, quantity: 1 + i, at: demo.now - 1000 + i }))
   show(TradesModule)
   expect(await screen.findAllByRole('button', { name: /^Vendu :/ })).toHaveLength(5)
-  expect(plain(document.body)).toMatch(/En vente.*8 × Gelano.*7 × Gelano/)
-  await user.click(screen.getByRole('button', { name: 'Voir les 8' }))
+  expect(plain(document.body)).toMatch(/En vente 8.*Gelano ?×8.*Gelano ?×7/)
+  await user.click(screen.getByRole('button', { name: 'Voir plus' }))
   expect(screen.getAllByRole('button', { name: /^Vendu :/ })).toHaveLength(8)
 })
 test('une vente déduite peut être corrigée', async () => {

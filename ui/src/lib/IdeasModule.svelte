@@ -20,6 +20,7 @@
   let filter = $state.raw<IdeaFilter>({ ...start, ...read() })
   let list = $state.raw<Idea[] | null>(null)
   let added = $state.raw<number[]>([])
+  let batch = $state(false)
 
   function read(): Partial<IdeaFilter> { try { return JSON.parse(localStorage.getItem('ideas') ?? '{}') } catch { return {} } }
   function change(more: Partial<IdeaFilter>) {
@@ -51,44 +52,46 @@
 
 <Frame title="Idées de craft" state={app} pinned={app.settings.panels.ideas.pinned}
   help="Fournée du jour : ce que tes ventes peuvent absorber, moins ce que tu as déjà, d'après tes prix du jour et avec la moitié de tes kamas au plus. Bénéfice par fabrication, après taxe, ton stock compté à sa valeur. ≈ : prix moyen, à vérifier en HDV. « Ce qui part » suit tes propres ventes.">
-  {#if list?.length}<BatchPanel />{/if}
-  <div class="pick" role="radiogroup" aria-label="Classer par">
-    <label><input type="radio" name="sort" checked={filter.sort === 'profit'} onchange={() => change({ sort: 'profit' })} />Bénéfice</label>
-    <label><input type="radio" name="sort" checked={filter.sort === 'margin'} onchange={() => change({ sort: 'margin' })} />Rentabilité</label>
-    <label title="D'après tes propres ventes"><input type="radio" name="sort" checked={filter.sort === 'selling'} onchange={() => change({ sort: 'selling' })} />Ce qui part</label>
-  </div>
-  <details bind:open={filtering}><summary>Filtres{filtered ? ' actifs' : ''}</summary>
-    <label class="row"><span class="grow">Avec mon stock</span><input type="checkbox" aria-label="Faisable avec mon stock" checked={filter.ready} onchange={(e) => change({ ready: e.currentTarget.checked })} /></label>
-    <label class="row"><span class="grow" title="Sans les prix moyens">Prix HDV seulement</span><input type="checkbox" aria-label="Prix HDV vus seulement" checked={filter.real} onchange={(e) => change({ real: e.currentTarget.checked })} /></label>
-    <div class="row"><span class="grow">Dépense maximale</span>
-      <span class="wide"><Field label="Dépense maximale par objet" small={false} mode="decimal" placeholder="aucune" value={filter.budget === null ? '' : kamas(filter.budget)} commit={budget} /></span></div>
-  </details>
+  {#if list?.length}<BatchPanel bind:open={batch} />{/if}
+  {#if !batch || !list?.length}
+    <div class="pick" role="radiogroup" aria-label="Classer par">
+      <label><input type="radio" name="sort" checked={filter.sort === 'profit'} onchange={() => change({ sort: 'profit' })} />Bénéfice</label>
+      <label><input type="radio" name="sort" checked={filter.sort === 'margin'} onchange={() => change({ sort: 'margin' })} />Rentabilité</label>
+      <label title="D'après tes propres ventes"><input type="radio" name="sort" checked={filter.sort === 'selling'} onchange={() => change({ sort: 'selling' })} />Ce qui part</label>
+    </div>
+    <details bind:open={filtering}><summary>Filtres{filtered ? ' actifs' : ''}</summary>
+      <label class="row"><span class="grow">Avec mon stock</span><input type="checkbox" aria-label="Faisable avec mon stock" checked={filter.ready} onchange={(e) => change({ ready: e.currentTarget.checked })} /></label>
+      <label class="row"><span class="grow" title="Sans les prix moyens">Prix HDV seulement</span><input type="checkbox" aria-label="Prix HDV vus seulement" checked={filter.real} onchange={(e) => change({ real: e.currentTarget.checked })} /></label>
+      <div class="row"><span class="grow">Dépense maximale</span>
+        <span class="wide"><Field label="Dépense maximale par objet" small={false} mode="decimal" placeholder="aucune" value={filter.budget === null ? '' : kamas(filter.budget)} commit={budget} /></span></div>
+    </details>
 
-  {#if list}
-    {#if filter.sort === 'selling' && list.length && !list.some((i) => sells(i.demand))}<p class="mut">Pas assez de ventes : trié par bénéfice</p>{/if}
-    <Few {list} by={(i) => i.item.id}>
-      {#snippet children(i)}
-        <Line key={i.item.id} bind:opened icon={i.item.icon} name={i.item.name} value={`${i.estimated ? '≈ ' : ''}${signed(i.profit)}`} good
-          tag={stale(i.coef) ? 'à vérifier' : slow(i.demand)} marks={[old(i.old)]}
-          line={`${i.outlay ? `Achète ${kamas(i.outlay)}` : 'Rien à acheter'}, ${i.outlet === 'crush' ? 'brise' : 'vends'} ${kamas(i.income)}`}>
-          <Facts list={[
-            ['Rentabilité', `${signed(Math.round(i.margin / 100))} %`],
-            ['Métier', `${i.job} niv. ${i.item.level}`],
-            ['Faisable', i.ready > 0 && `${kamas(i.ready)} avec ton stock`],
-            ['Ventes', sells(i.demand), i.demand?.verdict === 'slow'],
-            ['Coefficient', i.coef && `${percent(i.coef.value)} ${ago(i.coef.at)}`, stale(i.coef)],
-            ['Prudence', i.careful && 'Vendu plus cher en HDV'],
-          ]} />
-          <div class="do">
-            <button class="btn" onclick={() => open(i)}>Voir la fiche</button>
-            <button class="btn" disabled={added.includes(i.item.id)} aria-label={`Ajouter aux courses : ${i.item.name}`} onclick={() => shop(i)}>{added.includes(i.item.id) ? 'Ajouté' : 'Aux courses'}</button>
-          </div>
-        </Line>
-      {/snippet}
-    </Few>
-    {#if !list.length}
-      {#if filtered}<p class="empty"><b>Rien avec ces filtres</b></p><button class="btn wide" onclick={() => { change({ ready: false, real: false, budget: null }); filtering = false }}>Retirer les filtres</button>
-      {:else}<p class="empty"><b>Pas encore assez de prix</b></p><ListenHelp state={app} />{/if}
+    {#if list}
+      {#if filter.sort === 'selling' && list.length && !list.some((i) => sells(i.demand))}<p class="mut">Pas assez de ventes : trié par bénéfice</p>{/if}
+      <Few {list} by={(i) => i.item.id}>
+        {#snippet children(i)}
+          <Line key={i.item.id} bind:opened icon={i.item.icon} name={i.item.name} value={`${i.estimated ? '≈ ' : ''}${signed(i.profit)}`} good
+            tag={stale(i.coef) ? 'à vérifier' : slow(i.demand)} marks={[old(i.old)]}
+            line={`${i.outlay ? `Achète ${kamas(i.outlay)}` : 'Rien à acheter'}, ${i.outlet === 'crush' ? 'brise' : 'vends'} ${kamas(i.income)}`}>
+            <Facts list={[
+              ['Rentabilité', `${signed(Math.round(i.margin / 100))} %`],
+              ['Métier', `${i.job} niv. ${i.item.level}`],
+              ['Faisable', i.ready > 0 && `${kamas(i.ready)} avec ton stock`],
+              ['Ventes', sells(i.demand), i.demand?.verdict === 'slow'],
+              ['Coefficient', i.coef && `${percent(i.coef.value)} ${ago(i.coef.at)}`, stale(i.coef)],
+              ['Prudence', i.careful && 'Vendu plus cher en HDV'],
+            ]} />
+            <div class="do">
+              <button class="btn" onclick={() => open(i)}>Voir la fiche</button>
+              <button class="btn" disabled={added.includes(i.item.id)} aria-label={`Ajouter aux courses : ${i.item.name}`} onclick={() => shop(i)}>{added.includes(i.item.id) ? 'Ajouté' : 'Aux courses'}</button>
+            </div>
+          </Line>
+        {/snippet}
+      </Few>
+      {#if !list.length}
+        {#if filtered}<p class="empty"><b>Rien avec ces filtres</b></p><button class="btn wide" onclick={() => { change({ ready: false, real: false, budget: null }); filtering = false }}>Retirer les filtres</button>
+        {:else}<p class="empty"><b>Pas encore assez de prix</b></p><ListenHelp state={app} />{/if}
+      {/if}
     {/if}
   {/if}
 </Frame>

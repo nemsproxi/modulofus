@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample, type AppState } from '../api'
 import Launcher from '../lib/Launcher.svelte'
-import { show, todo } from '../lib/todo'
+import { run, show, todo } from '../lib/todo'
 import type { Step } from '../workshop'
 import demo from './demo.json'
 
@@ -66,6 +66,8 @@ test('sans bénéfice connu, pas de chiffre ; rien à faire, c’est dit', async
   const gift = demo.todo_get.find((s) => s.kind === 'almanax') as Step
   expect(show({ ...gift, value: null }).value).toBe('')
   expect(show({ ...gift, kind: 'buy', swing: -38 }).line).toBe('Achète, −38 %')
+  await run({ ...gift, kind: 'buy' })
+  expect(invoke, 'la liste où il est').toHaveBeenLastCalledWith('open_on', { id: 'deals', target: String(gift.item.id) })
   replies.todo_get = []
   await open()
   expect(await screen.findByText("Rien d'urgent")).toBeInTheDocument()

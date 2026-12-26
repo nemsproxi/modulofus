@@ -86,6 +86,7 @@ test('fournée du jour : le gain d’abord, le détail d’un clic, aux courses 
   const open = await screen.findByRole('button', { name: /^Fournée du jour ?\+43\s318$/ })
   expect(screen.queryByText('À acheter')).toBeNull()
   await user.click(open)
+  expect(screen.queryByRole('radio', { name: 'Rentabilité' }), 'elle prend la place des idées').toBeNull()
   const panel = screen.getByRole('region', { name: 'Fournée du jour' }).textContent!.replace(/\s+/g, ' ')
   expect(panel).toMatch(/Anneau Ouroboulos ?×1 ?Pour essayer ?\+31 059.*Substrat de Fascine ?×10.*À acheter ?33 610/)
   await user.click(screen.getByRole('button', { name: 'Mettre aux courses' }))

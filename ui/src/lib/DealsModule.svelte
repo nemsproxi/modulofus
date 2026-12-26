@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
-  import type { Deals } from '../workshop'
+  import type { Deals, Move, Watched } from '../workshop'
   import { stale } from './coef'
   import { copy, toast } from './CopyName.svelte'
   import Facts from './Facts.svelte'
@@ -10,19 +10,38 @@
   import Icon from './Icon.svelte'
   import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
-  import { changes } from './live.svelte'
+  import { changes, onTarget } from './live.svelte'
   import { other } from './marks'
   import MovesList from './MovesList.svelte'
   import WatchList from './WatchList.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
-  let tab = $state<'deals' | 'splits'>('deals')
+  type Tab = 'watch' | 'moves' | 'deals' | 'splits'
+  /** Une liste à la fois. Au départ, la première qui a quelque chose à montrer ; ensuite, elle ne change plus sous les yeux du joueur. */
+  let tab = $state<Tab | null>(null)
+  let watched = $state.raw<Watched | null>(null)
+  let moves = $state.raw<Move[] | null>(null)
   let opened = $state<string | number | null>(null)
   let found = $state.raw<Deals | null>(null)
+  let counts = $derived<Record<Tab, number>>({ watch: watched?.signals.length ?? 0, moves: moves?.length ?? 0, deals: found?.deals.length ?? 0, splits: found?.splits.length ?? 0 })
+  const tabs: [id: Tab, name: string, about: string][] = [
+    ['watch', 'Suivis', 'Objets suivis à bon prix'], ['moves', 'Ça bouge', 'Prix qui bougent : quoi vendre, quoi stocker'],
+    ['deals', 'Équipements', 'Vendus moins que ce que valent leurs jets'], ['splits', 'Lots', 'Acheter un gros lot, revendre des petits'],
+  ]
+  /** Demandé par une autre fenêtre : une liste, ou l'objet à y trouver. */
+  let wanted = $state('')
+  onTarget((target) => (wanted = target))
+  $effect(() => {
+    if (tab === null && watched && moves && found) tab = tabs.find(([id]) => counts[id])?.[0] ?? 'deals'
+    const place = tabs.find(([id]) => id === wanted)?.[0]
+      ?? (watched?.signals.some((s) => String(s.item.id) === wanted) ? 'watch' : moves?.some((m) => String(m.item.id) === wanted) ? 'moves' : null)
+    if (place) [tab, wanted] = [place, '']
+  })
+  function choose(id: Tab) { [tab, wanted] = [id, ''] }
   $effect(() => {
     void live.count
-    void backend.invoke<Deals>('market_deals').then((d) => (found = d))
+    void backend.invoke<Deals>('market_deals').then((d) => (found = d ?? { deals: [], splits: [], watched: 0 }))
   })
 </script>
 
@@ -30,12 +49,12 @@
 
 <Frame title="Bonnes affaires" state={app} pinned={app.settings.panels.deals.pinned}
   help="Gain après taxe, face aux annonces de jets au moins équivalents. Les malus ne comptent pas. L'étoile d'une fiche fait suivre l'objet ici. Prix qui bougent : ce que tu as et ce que tu utilises, face au prix d'habitude du mois.">
-  <WatchList visible={app.settings.panels.deals.visible} />
-  <MovesList visible={app.settings.panels.deals.visible} />
   <div role="tablist" class="tabs">
-    <button role="tab" aria-selected={tab === 'deals'} onclick={() => (tab = 'deals')}>Équipements</button>
-    <button role="tab" aria-label="Lots à redécouper" title="Acheter un gros lot, revendre des petits" aria-selected={tab === 'splits'} onclick={() => (tab = 'splits')}>Lots</button>
+    {#each tabs as [id, name, about] (id)}<button role="tab" title={about} aria-selected={tab === id} onclick={() => choose(id)}>{name}{#if counts[id]}&nbsp;<span class="mut">{counts[id]}</span>{/if}</button>{/each}
   </div>
+  <!-- Toujours là : c'est leur nombre qui dit s'il y a quelque chose à voir. -->
+  <div hidden={tab !== 'watch'}><WatchList visible={app.settings.panels.deals.visible && tab === 'watch'} bind:watched /></div>
+  <div hidden={tab !== 'moves'}><MovesList visible={app.settings.panels.deals.visible && tab === 'moves'} bind:list={moves} /></div>
   {#if tab === 'deals'}
     <Few list={found?.deals ?? []} by={(_, i) => i}>
       {#snippet children(d, i)}
@@ -56,7 +75,7 @@
     {#if found?.deals.length}<p class="mut">Regarde les malus avant d'acheter</p>
     {:else if found?.watched}<p class="empty"><b>Rien à saisir sur {kamas(found.watched)} vus</b></p>
     {:else if found}<p class="empty"><b>Ouvre des équipements en HDV</b></p>{/if}
-  {:else}
+  {:else if tab === 'splits'}
     <Few list={found?.splits ?? []} by={(s) => s.item.id}>
       {#snippet children(s)}
         <Line key={`s${s.item.id}`} bind:opened icon={s.item.icon} name={s.item.name} value={`+${kamas(s.gain)}`} good
@@ -72,9 +91,6 @@
     </Few>
     {#if found && !found.splits.length}<p class="empty"><b>Aucun lot à redécouper</b></p>{/if}
   {/if}
-  {#if found && !found.watched && !(tab === 'deals' ? found.deals : found.splits).length}<ListenHelp state={app} />{/if}
+  {#if found && !found.watched && (tab === 'deals' || tab === 'splits') && !counts[tab]}<ListenHelp state={app} />{/if}
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
-
-<style>
-</style>

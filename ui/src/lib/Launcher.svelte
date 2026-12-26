@@ -63,7 +63,7 @@
   const live = (p: Pane) => app.settings.panels[p.id].visible
   const news = (p: Pane) => (p.id === 'ideas' ? spotted : 0)
   const nameOf = (p: Pane) => (news(p) ? `${p.name}, ${plural(spotted, 'objet suivi', 'objets suivis')} à bon prix` : p.name)
-  const show = (p: Pane) => news(p) ? backend.invoke('open_on', { id: 'deals', target: '' }) : backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
+  const show = (p: Pane) => news(p) ? backend.invoke('open_on', { id: 'deals', target: 'watch' }) : backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && drawer) close() }} />

@@ -10,16 +10,15 @@
   import { changes } from './live.svelte'
 
   /** `visible` : la fenêtre est affichée. Une offre montrée ne compte plus sur la barre. */
-  let { visible }: { visible: boolean } = $props()
+  let { visible, watched = $bindable(null) }: { visible: boolean; watched?: Watched | null } = $props()
   const live = changes()
   let place = $state<HTMLElement>()
-  let watched = $state.raw<Watched | null>(null)
   $effect(() => {
     void live.count
     if (!place) return
     // Une fenêtre repliée garde sa page : rien n'y est sous les yeux du joueur.
     const shown = visible && (place.checkVisibility?.() ?? true)
-    void backend.invoke<Watched>('watch_list', { shown }).then((w) => (watched = w ?? null))
+    void backend.invoke<Watched>('watch_list', { shown }).then((w) => (watched = w ?? { signals: [], followed: 0 }))
   })
   let opened = $state<string | number | null>(null)
   /** Une offre d'un autre joueur est peut-être partie, et un équipement pas cher a souvent de mauvais jets. */
@@ -28,8 +27,7 @@
 
 <section bind:this={place}>
   {#if watched?.signals.length}
-    <h3>Objets suivis</h3>
-    <Few list={watched.signals} most={4} by={(s) => s.item.id}>
+    <Few list={watched.signals} by={(s) => s.item.id}>
       {#snippet children(s)}
         <Line key={s.item.id} bind:opened icon={s.item.icon} name={s.item.name} value={s.usual && s.usual > s.price ? `−${Math.round(100 - (s.price * 100) / s.usual)} %` : ''} good
           count={s.lot > 1 ? `×${kamas(s.lot)}` : ''} line={`${kamas(s.price)}${doubt(s)}`}>
@@ -43,11 +41,5 @@
         </Line>
       {/snippet}
     </Few>
-  {:else if watched?.followed}<p class="mut">{plural(watched.followed, 'suivi')}, rien à saisir</p>{/if}
+  {:else if watched}<p class="empty">{#if watched.followed}<b>{plural(watched.followed, 'suivi')}, rien à saisir</b>{:else}<b>Aucun objet suivi</b>Clique sur l'étoile d'une fiche{/if}</p>{/if}
 </section>
-
-<style>
-  section:has(*) { margin-bottom: 10px; }
-  h3 { margin-top: 0; }
-  p { margin: 0; }
-</style>

@@ -8,10 +8,11 @@
   import Line from './Line.svelte'
   import { changes } from './live.svelte'
 
+  /** `open` : ouverte, elle prend la place des idées. */
+  let { open = $bindable(false) }: { open?: boolean } = $props()
   /** Fournée du jour : prête d'un clic, mise aux courses d'un autre. Sans prix sûrs, elle propose de les revoir. */
   const live = changes()
   let batch = $state.raw<Batch | null>(null)
-  let open = $state(false)
   let error = $state('')
   /** Le jeu prévient sans arrêt, et ce calcul lit toutes les recettes. */
   const EVERY = 5000
@@ -37,7 +38,7 @@
 </script>
 
 {#if batch?.picks.length}
-  <button class={['btn toggle', open ? 'wide' : 'main']} aria-expanded={open} onclick={() => (open = !open)}><Icon name="craft" />Fournée du jour<b>{signed(batch.profit)}</b></button>
+  <button class={['btn toggle', open ? 'wide' : 'main']} aria-expanded={open} onclick={() => (open = !open)}><Icon name="craft" />Fournée du jour<b>{signed(batch.profit)}</b>{#if open}<Icon name="close" />{/if}</button>
   {#if open}
     <section aria-label="Fournée du jour">
       <Few list={batch.picks} by={(p) => p.item.id}>

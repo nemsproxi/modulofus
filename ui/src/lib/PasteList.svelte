@@ -33,6 +33,13 @@
     {#each read.found as { item, quantity } (item.id)}<div class="row"><ItemPic icon={item.icon} /><span class="grow">{kamas(quantity)} × {item.name}</span>{#if read.owned[item.id]}<span class="mut">tu en as {kamas(read.owned[item.id])}</span>{/if}<button class="x" aria-label={`Retirer : ${item.name}`} title="Retirer" onclick={() => drop(item.id)}><Icon name="close" /></button></div>{/each}
     {#each read.unknown as line, i (i)}<p class="warn">Pas reconnu : {line}</p>{/each}
   {/if}
-  {#if read?.found.length}<button class="btn main" onclick={add}>Ajouter {plural(read.found.length, 'objet')}</button>{/if}
-  <div class="buttons"><button class="btn" onclick={close}>Annuler</button></div>
+  <div class="ends">
+    {#if read?.found.length}<button class="btn main" onclick={add}>Ajouter {plural(read.found.length, 'objet')}</button>{/if}
+    <button class="btn" onclick={close}>Annuler</button>
+  </div>
 {:else}<div class="buttons"><button class="btn" onclick={() => (open = true)}>Coller une liste</button></div>{/if}
+
+<style>
+  .ends { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+  .ends .main { flex: 1; margin: 0; }
+</style>

@@ -213,6 +213,9 @@ test('courses : achats, lots, stock et sous-crafts', async () => {
   render(CraftModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Courses' }))
   expect(plain(await screen.findByTestId('shopping-total'))).toMatch(/\d kamas/)
+  // Ce qui s'achète est sous les yeux, le reste se résume sur sa ligne.
+  const parts = [...document.querySelectorAll('details')].map((d) => [plain(d.querySelector('summary')!).trim(), d.open])
+  expect(parts).toEqual([['Objectif Anneau Ouroboulos ×2', false], ['À acheter 6Possédé', true], ['À rassembler Kiwi-Bleu, Prune', false], ['À fabriquer 2', false]])
   const text = plain(document.body)
   expect(text).toContain("17 × Écailles d'Ouroboulos")
   expect(text).toMatch(/À fabriquer.*4 × Substrat de Fascine.*2 × Anneau Ouroboulos/)
@@ -238,6 +241,7 @@ test('« J’ai tout acheté » remplit ce que tu possèdes, et se défait', asy
   // 5 déjà là, 17 à acheter.
   expect(invoke).toHaveBeenCalledWith('craft_set_stock', { id: scales, quantity: 22 })
   expect(await screen.findByText('Tu as tout')).toBeInTheDocument()
+  expect(screen.getByText('À fabriquer').closest('details'), 'la suite').toHaveAttribute('open')
   expect(invoke.mock.calls.filter(([c]) => c === 'craft_set_stock')).toHaveLength(lines.length)
   await user.click(screen.getByRole('button', { name: 'Annuler' }))
   expect(await screen.findByRole('button', { name: "J'ai tout acheté" })).toBeInTheDocument()

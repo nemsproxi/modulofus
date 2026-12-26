@@ -54,7 +54,7 @@ test('objets suivis à bon prix : un nombre sur Bons plans, qui ouvre À acheter
   const on = (s: AppState) => { s.settings.panels.ideas.enabled = true }
   const { unmount } = show(Launcher, on)
   await user.click(await screen.findByRole('button', { name: 'Bons plans, 2 objets suivis à bon prix' }))
-  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'deals', target: '' })
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'deals', target: 'watch' })
   unmount()
   count = 0
   show(Launcher, on)

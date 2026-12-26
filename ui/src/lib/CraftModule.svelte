@@ -29,7 +29,7 @@
   const help = {
     sheet: "Clique sur un prix pour le corriger ou voir son détail, sur un nom pour le copier. ≈ : prix moyen, faute d'offre vue. L'étoile suit l'objet.",
     ranking: "Bénéfice après taxe. « Suivis » : les objets marqués d'une étoile. ≈ : d'après un prix moyen.",
-    shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste. Les prix tiennent compte des lots. À rassembler : ce que tes personnages ont déjà, et chez qui. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant.",
+    shopping: "Ajoute des objets depuis leur fiche, avec « À crafter », ou colle une liste dans Objectif. Les prix tiennent compte des lots. À rassembler : ce que tes personnages ont déjà, et chez qui. Faire les courses : le nom à chercher est copié, et ton achat fait passer au suivant.",
     review: "Les prix dont dépendent tes objets suivis, tes courses, les meilleurs crafts du moment et ton stock. Revoir les prix : le nom est copié, colle-le dans l'HDV et ouvre l'objet. Son prix se lit tout seul et le nom suivant est copié. ≈ : seul le prix moyen est connu.",
     prefs: "« Mes métiers » n'utilise que les sous-crafts que tu peux faire.",
   }
@@ -88,6 +88,7 @@
     void setStock(bought.map((b) => ({ id: b.id, quantity: b.before })))
     bought = []
   }
+  let cheaper = $derived(shopping?.basket.some((b) => b.saving && !b.buying))
   let percent = $state(false)
   let sorted = $derived(percent ? [...ranking].sort((a, b) => (b.margin ?? -Infinity) - (a.margin ?? -Infinity)) : ranking)
   let editing = $state<number | null>(null)
@@ -163,18 +164,17 @@
       {#if shopping.buy.length}<button class="btn main" onclick={() => backend.invoke('round_buy').then(live.bump)}><Icon name="play" />Faire les courses</button>{/if}
       {#if shopping.missing}<p class="warn">Il manque {shopping.missing} prix</p>{/if}
       <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
-      <h3>Objectif</h3>
+      <details name="courses"><summary>Objectif <span class="mut cut">{shopping.basket.map((b) => `${b.item.name} ×${kamas(b.quantity)}`).join(', ')}</span>{#if cheaper}<span class="tag soft" title="Au moins un objet coûte moins cher tout fait">moins cher en HDV</span>{/if}</summary>
       {#each shopping.basket as { item, quantity: n, buying, buyPrice, saving } (item.id)}
         <div class="buy"><ItemPic icon={item.icon} size={22} /><button class="link" onclick={() => open(item.id)}>{item.name}</button><span></span><span class="own">{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</span>
         {#if buying}<p class="mut">Acheté <button class="small-link" onclick={() => clear({ force: { item: item.id, way: null } })}>Le fabriquer</button></p>
         {:else if buyPrice !== null}<p class={saving ? 'warn' : 'mut'}>{saving ? `Acheter : ${kamas(saving)} de moins` : `HDV : ${kamas(buyPrice)}`} <button class="small-link" onclick={() => clear({ force: { item: item.id, way: 'buy' } })}>L'acheter</button></p>{/if}</div>
       {/each}
-    {:else}<p class="empty"><b>Liste de courses vide</b></p>{/if}
-    <PasteList saved={live.bump} />
+      <PasteList saved={live.bump} /></details>
+    {:else}<p class="empty"><b>Liste de courses vide</b></p><PasteList saved={live.bump} />{/if}
     {#if shopping.basket.length}
-      {#if shopping.buy.length}<h3 class="split"><span>À acheter</span><span>Possédé</span></h3>
-      {:else}<p class="empty"><b>Tu as tout</b></p>{/if}
-      <Few list={shopping.buy} most={8} by={(line) => line.item.id}>
+      {#if shopping.buy.length}<details name="courses" open><summary>À acheter <span class="mut">{shopping.buy.length}</span><span class="mut own-title">Possédé</span></summary>
+      <Few list={shopping.buy} by={(line) => line.item.id}>
         {#snippet children({ item, quantity: n, cost })}
           <div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} /></span>
             <button class={['price', { none: cost.missing > 0, old: cost.old || cost.suspicious }]} aria-label={`Prix de ${item.name}`} aria-expanded={editing === item.id}
@@ -183,16 +183,20 @@
             {#if editing === item.id}<div class="editor"><CostHint {cost} /><PriceEditor id={item.id} saved={live.bump} /></div>{/if}</div>
         {/snippet}
       </Few>
-      {#if undoable}<p class="mut" role="status">Ajouté à ton stock <button class="small-link" onclick={undo}>Annuler</button></p>
-      {:else if shopping.buy.length}<button class="btn wide" title="Ajoute ces quantités à ce que tu possèdes" onclick={haveAll}><Icon name="check" />J'ai tout acheté</button>{/if}
+      {#if !undoable}<button class="btn wide" title="Ajoute ces quantités à ce que tu possèdes" onclick={haveAll}><Icon name="check" />J'ai tout acheté</button>{/if}
+      </details>
+      {:else}<p class="empty"><b>Tu as tout</b></p>{/if}
+      {#if undoable}<p class="mut" role="status">Ajouté à ton stock <button class="small-link" onclick={undo}>Annuler</button></p>{/if}
       <GatherList />
-      <h3>À fabriquer</h3>
+      <!-- Plus rien à acheter : c'est la suite. -->
+      {#if shopping.craft.length}<details name="courses" open={!shopping.buy.length}><summary>À fabriquer <span class="mut">{shopping.craft.length}</span></summary>
       {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} />
         {#if !feasible}<br /><span class="warn">métier trop bas</span>{/if}</span><span></span>
         {#if !shopping.basket.some((l) => l.item.id === item.id)}<span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}</span>{/if}</div>{/each}
+      </details>{/if}
     {/if}
     {#if shopping.inStock.length}
-      <details><summary>Aussi en stock <span class="mut">{shopping.inStock.length + shopping.moreStock}</span></summary>
+      <details name="courses"><summary>Aussi en stock <span class="mut">{shopping.inStock.length + shopping.moreStock}</span></summary>
       {#each shopping.inStock as { item, quantity: n } (item.id)}
         <div class="buy"><ItemPic icon={item.icon} size={22} /><span><CopyName name={item.name} /></span><span></span><span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, n)}</span></div>
       {/each}
@@ -210,7 +214,9 @@
 
 <style>
   .unit { width: 116px; margin: 4px 0; }
-  .split { display: flex; justify-content: space-between; }
+  summary .tag { margin-left: auto; }
+  .own-title { margin-left: auto; }
+  details:not([open]) .own-title { display: none; }
   .buy { display: grid; grid-template-columns: 22px 1fr auto 46px; align-items: center; gap: 0 7px; min-height: var(--one); padding: 2px 0; border-bottom: 1px solid var(--line); line-height: 1.3; }
   .buy > :nth-child(2) { overflow-wrap: anywhere; }
   .buy > p { grid-column: 2 / -1; margin: 0; }

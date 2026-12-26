@@ -44,9 +44,9 @@ export const show = (s: Step) => ({
 
 /** Module où ça se fait : son dessin dit le geste, sa couleur est celle de la barre. */
 export const places: Record<Step['kind'], ModuleId> = { back: 'sell', behind: 'sell', sell: 'stock', craft: 'craft', crush: 'crush', almanax: 'almanax', buy: 'deals' }
-/** Ouvre le bon endroit. Pour une vente, la tournée commence par cet objet. */
+/** Ouvre le bon endroit, sur le bon objet. Pour une vente, la tournée commence par cet objet. */
 export async function run(s: Step) {
   // En banque, il n'est dans aucun sac : Mon stock dit où le prendre.
   if (s.kind === 'sell') await backend.invoke('round_sell', { kept: readKept(), first: s.item.id }).catch(() => {})
-  await backend.invoke('open_on', { id: places[s.kind], target: s.kind === 'craft' || s.kind === 'crush' ? String(s.item.id) : '' })
+  await backend.invoke('open_on', { id: places[s.kind], target: s.kind === 'craft' || s.kind === 'crush' || s.kind === 'buy' ? String(s.item.id) : '' })
 }
