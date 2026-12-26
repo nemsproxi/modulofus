@@ -1,6 +1,7 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
   import type { Deals } from '../workshop'
+  import { coefOf } from './coef'
   import CopyName, { toast } from './CopyName.svelte'
   import { ago, kamas, plural } from './format'
   import Frame from './Frame.svelte'
@@ -27,7 +28,7 @@
         <div class="deal">
           <span class="grow"><CopyName name={d.item.name} /> <span class="mut">jet à {d.quality} %</span></span><b class="num gain">+{kamas(d.gain)}</b>
           <span class="how">Achète à <b class="num">{kamas(d.price)}</b>, {d.reason === 'jets' ? 'revends' : 'brise pour'} <b class="num">{kamas(d.worth)}</b></span>
-          <span class="mut how">{d.jets.slice(0, 4).join(', ')}. Vu {ago(d.at)}</span>
+          <span class="mut how">{d.jets.slice(0, 4).join(', ')}{d.coef ? `, ${coefOf(d.coef)}` : ''}. Vu {ago(d.at)}</span>
         </div>
       {:else}
         <p class="empty">{#if found?.watched}{`Rien à saisir dans ${plural(found.watched, 'équipement')} vu${found.watched > 1 ? 's' : ''} depuis 30 minutes.`}{:else}<b>Ouvre des équipements en HDV</b>Avec l'écoute réseau active, leurs annonces sont comparées toutes seules.{/if}</p>

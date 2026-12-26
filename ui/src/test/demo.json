@@ -237,6 +237,10 @@
   "craft_ideas": [
     {
       "careful": false,
+      "coef": {
+        "at": 1798192800,
+        "value": 212.5
+      },
       "cost": 23960,
       "demand": null,
       "estimated": false,
@@ -260,6 +264,7 @@
     },
     {
       "careful": false,
+      "coef": null,
       "cost": 180,
       "demand": null,
       "estimated": false,
@@ -283,6 +288,7 @@
     },
     {
       "careful": false,
+      "coef": null,
       "cost": 285,
       "demand": null,
       "estimated": false,
@@ -1536,6 +1542,7 @@
       "missing": 2,
       "plain": 0,
       "profit": null,
+      "trust": "unknown",
       "used": 100.0
     },
     {
@@ -1582,6 +1589,7 @@
       "missing": 0,
       "plain": 29731,
       "profit": -9986,
+      "trust": "fresh",
       "used": 212.5
     }
   ],
@@ -1658,6 +1666,7 @@
       "missing": 3,
       "plain": 34473,
       "profit": 28280,
+      "trust": "fresh",
       "used": 212.5
     }
   ],
@@ -1793,6 +1802,7 @@
     "missing": 3,
     "plain": 34473,
     "profit": 28280,
+    "trust": "fresh",
     "used": 212.5
   },
   "desk_get": {
@@ -2290,6 +2300,7 @@
     "deals": [
       {
         "at": 1798199940,
+        "coef": null,
         "gain": 11169,
         "item": {
           "craftable": true,
@@ -2614,6 +2625,7 @@
     "rows": [
       {
         "careful": false,
+        "coef": null,
         "craft": null,
         "demand": null,
         "estimated": false,
@@ -2646,6 +2658,7 @@
       },
       {
         "careful": false,
+        "coef": null,
         "craft": null,
         "demand": {
           "half": null,
@@ -2685,6 +2698,7 @@
       },
       {
         "careful": false,
+        "coef": null,
         "craft": null,
         "demand": null,
         "estimated": false,
@@ -2717,6 +2731,7 @@
       },
       {
         "careful": false,
+        "coef": null,
         "craft": null,
         "demand": {
           "half": 25200,
@@ -2761,6 +2776,7 @@
       },
       {
         "careful": false,
+        "coef": null,
         "craft": null,
         "demand": null,
         "estimated": false,
@@ -2793,6 +2809,7 @@
       },
       {
         "careful": false,
+        "coef": null,
         "craft": null,
         "demand": null,
         "estimated": false,

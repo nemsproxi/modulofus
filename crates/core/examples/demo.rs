@@ -91,10 +91,10 @@ fn main() {
     purse_get["sold"] = json!({});
     let mut out = json!({
         "market_deals": { "deals": market.deals(&w, &mill, &[], now), "splits": w.splits(now - 3600), "watched": market.len(now) },
-        "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i), &demands, now),
-        "crush_owned": mill.owned(&w),
-        "crush_ranking": mill.ranking(&w),
-        "crush_sheet": mill.sheet(&w, ring),
+        "craft_ideas": w.ideas(&Default::default(), |i| mill.worth(&w, i, now), &demands, now),
+        "crush_owned": mill.owned(&w, now),
+        "crush_ranking": mill.ranking(&w, now),
+        "crush_sheet": mill.sheet(&w, ring, now),
         "crush_runes": { "fusions": mill.fusions(&w), "unpriced": mill.unpriced(&w) },
         "screen_status": { "error": null, "trades": 3, "recent": [
             { "id": ring, "name": "Anneau Ouroboulos", "average": 42_000, "offers": [[1, 41_500]], "market": true, "at": now - 40 },

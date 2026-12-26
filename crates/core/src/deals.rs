@@ -1,7 +1,7 @@
 //! Bonnes affaires parmi les annonces vues à l'HDV.
 
 use crate::catalog::ItemId;
-use crate::crush::Crusher;
+use crate::crush::{Coef, Crusher};
 use crate::prices::World;
 use crate::wire::Stall;
 use crate::workshop::{ItemView, Workshop};
@@ -36,6 +36,8 @@ pub struct Deal {
     pub worth: u64,
     pub gain: u64,
     pub reason: Reason,
+    /// Pour des runes : le coefficient compté, récent.
+    pub coef: Option<Coef>,
     /// En pour cent d'un jet parfait.
     pub quality: u32,
     pub jets: Vec<String>,
@@ -64,8 +66,8 @@ impl Market {
                 // Ce qu'un acheteur devrait payer ailleurs pour un jet au moins équivalent.
                 let rivals = || rated.iter().enumerate().filter(|(j, (_, q))| *j != i && *q >= quality - CLOSE).map(|(_, (s, _))| s.price);
                 let resale = rivals().min().filter(|_| rivals().count() >= RIVALS).map(|p| shop.prefs().after_tax(p.saturating_sub(1)));
-                let runes = crusher.runes(shop, *item, &stall.effects);
-                let best = [(resale, Reason::Jets), (runes, Reason::Runes)].into_iter().filter_map(|(v, r)| Some((v?, r))).max_by_key(|(v, _)| *v);
+                let runes = crusher.runes(shop, *item, &stall.effects, now);
+                let best = [(resale, Reason::Jets), (runes.map(|r| r.0), Reason::Runes)].into_iter().filter_map(|(v, r)| Some((v?, r))).max_by_key(|(v, _)| *v);
                 let Some((worth, reason)) = best else { continue };
                 if worth as f64 <= stall.price as f64 * (1.0 + MARGIN) {
                     continue;
@@ -76,6 +78,7 @@ impl Market {
                     worth,
                     gain: worth - stall.price,
                     reason,
+                    coef: runes.map(|r| r.1).filter(|_| reason == Reason::Runes),
                     quality: (quality * 100.0).round() as u32,
                     jets: crusher.describe(&stall.effects),
                     at: *at,
@@ -161,7 +164,10 @@ mod tests {
         assert!(market.deals(&shop, &crusher, &[], 200).is_empty(), "coefficient inconnu");
         crusher.set_coef(ring, Some(100.0), 100).unwrap();
         let deals = market.deals(&shop, &crusher, &[], 200);
-        assert_eq!((deals.len(), deals[0].reason), (1, Reason::Runes));
+        assert_eq!((deals.len(), deals[0].reason, deals[0].coef.map(|c| c.at)), (1, Reason::Runes, Some(100)));
+        // Relevé hier : pas de quoi dépenser des kamas.
+        crusher.set_coef(ring, Some(100.0), 200 - 86_400).unwrap();
+        assert!(market.deals(&shop, &crusher, &[], 200).is_empty());
         assert_eq!((market.len(200), market.len(100 + FRESH)), (1, 0));
         assert!(market.deals(&shop, &crusher, &[], 100 + FRESH).is_empty());
     }

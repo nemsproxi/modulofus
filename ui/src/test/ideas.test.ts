@@ -22,6 +22,7 @@ test('une idée : gain, dépense, fiche et courses', async () => {
   await user.click(await screen.findByRole('button', { name: 'Anneau Ouroboulos' }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: idea.outlet === 'crush' ? 'crush' : 'craft', target: String(idea.item.id) })
   expect(plain()).toMatch(/Achète pour [\d ]+/)
+  expect(plain(), 'l’âge du coefficient').toMatch(/Bijoutier niv. 80, coefficient 213 % il y a /)
   await user.click(screen.getByRole('button', { name: 'Ajouter aux courses : Anneau Ouroboulos' }))
   expect(invoke).toHaveBeenCalledWith('craft_add_basket', { items: [[idea.item.id, 1]] })
 })

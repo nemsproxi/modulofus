@@ -1,7 +1,7 @@
 //! Quoi faire de ce qu'on possède : vendre, briser ou fabriquer avec, du plus rentable au moins rentable.
 
 use crate::catalog::ItemId;
-use crate::crush::Crusher;
+use crate::crush::{Coef, Crusher, Trust};
 use crate::demand::{Demand, Demands};
 use crate::prices::Offer;
 use crate::stock::Place;
@@ -39,6 +39,8 @@ pub struct Row {
     /// En vente bien au-dessus du prix moyen : le calcul prend un prix plus prudent.
     pub careful: bool,
     pub craft: Option<Better>,
+    /// À briser : le coefficient compté. À vendre : un coefficient trop vieux, qui rendait peut-être le brisage meilleur.
+    pub coef: Option<Coef>,
     /// Comment partent ceux que le joueur a déjà mis en vente.
     pub demand: Option<Demand>,
     pub places: Vec<Place>,
@@ -89,7 +91,7 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
     }
     let spare = |item: &ItemId| shop.prefs().stock.get(item).copied().unwrap_or(0).saturating_sub(busy.get(item).copied().unwrap_or(0));
     let mut better: HashMap<ItemId, Better> = HashMap::new();
-    for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i), demands, now) {
+    for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i, now), demands, now) {
         let Some(recipe) = shop.catalog.recipe(idea.item.id) else { continue };
         let ready = recipe.ingredients.iter().map(|(i, n)| spare(i) / (*n).max(1)).min().unwrap_or(0);
         for (ingredient, _) in recipe.ingredients.iter().filter(|_| ready > 0) {
@@ -100,10 +102,14 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
             }
         }
     }
-    // Exemplaires dont les runes valent plus que la vente, avec leurs vrais jets.
+    // Exemplaires dont les runes valent plus que la vente, avec leurs vrais jets. Briser ne se défait pas : il faut un
+    // coefficient récent.
     let mut crushed: HashMap<ItemId, Vec<u64>> = HashMap::new();
-    for c in crusher.owned(shop) {
-        if c.coef.is_some() && c.cost.is_some_and(|sale| c.best > sale) {
+    let mut coefs: HashMap<ItemId, (Coef, Trust)> = HashMap::new();
+    for c in crusher.owned(shop, now) {
+        let Some(coef) = c.coef.filter(|_| c.trust != Trust::Unknown && c.cost.is_some_and(|sale| c.best > sale)) else { continue };
+        coefs.insert(c.item.id, (coef, c.trust));
+        if c.trust == Trust::Fresh {
             crushed.entry(c.item.id).or_default().push(c.best);
         }
     }
@@ -114,11 +120,11 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
         if quantity == 0 {
             continue;
         }
-        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, demand: None, places: places(*item) };
+        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, coef: None, demand: None, places: places(*item) };
         let mut runes = crushed.remove(item).unwrap_or_default();
         runes.truncate(quantity as usize);
         if !runes.is_empty() {
-            all.rows.push(row(Outlet::Crush, runes.len() as u64, runes.iter().sum()));
+            all.rows.push(Row { coef: coefs.get(item).map(|c| c.0), ..row(Outlet::Crush, runes.len() as u64, runes.iter().sum()) });
         }
         let quantity = quantity - runes.len() as u64;
         if quantity == 0 {
@@ -141,7 +147,8 @@ pub fn stash(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, places
         };
         let main = sale.lots.iter().max_by_key(|(lot, n)| u64::from(*lot) * n).map(|(lot, _)| u64::from(*lot));
         let demand = main.map_or_else(|| demands.item(*item), |lot| demands.near(*item, lot));
-        all.rows.push(Row { craft: better.remove(item), demand, ..sale });
+        let coef = coefs.get(item).filter(|c| c.1 == Trust::Old).map(|c| c.0);
+        all.rows.push(Row { craft: better.remove(item), coef, demand, ..sale });
     }
     all.rows.sort_by(|a, b| b.value.cmp(&a.value).then_with(|| a.item.name.cmp(&b.item.name)));
     all.total = all.rows.iter().map(|r| r.value).sum();
@@ -237,6 +244,13 @@ mod tests {
         let s = b.stash(&[]);
         assert_eq!((s.rows.len(), s.rows[0].outlet, s.rows[0].quantity), (1, Outlet::Crush, 2), "jamais plus que le stock");
         assert!(s.rows[0].value > 200);
+        assert_eq!(s.rows[0].coef.map(|c| c.at), Some(NOW));
+        // Relevé avant-hier : l'objet se vend, et la ligne dit que le brisage est à vérifier.
+        b.mill.set_coef(ring, Some(100.0), NOW - 2 * 86_400).unwrap();
+        let s = b.stash(&[]);
+        assert_eq!((s.rows.len(), s.rows[0].outlet, s.rows[0].coef.map(|c| c.at)), (1, Outlet::Sell, Some(NOW - 2 * 86_400)));
+        b.mill.set_coef(ring, Some(100.0), NOW - 8 * 86_400).unwrap();
+        assert!(b.stash(&[]).rows[0].coef.is_none());
     }
     #[test]
     fn comment_part_le_lot_conseille() {

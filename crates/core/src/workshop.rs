@@ -1,6 +1,7 @@
 //! Atelier : réunit catalogue, prix et préférences, et prépare ce que l'interface affiche.
 
 use crate::catalog::{Catalog, Item, ItemId, JobId, Recipe};
+use crate::crush::Coef;
 use crate::demand::{Demand, Demands};
 use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
@@ -397,6 +398,8 @@ pub struct Idea {
     pub old: bool,
     /// Vendu bien au-dessus du prix moyen : le calcul prend un prix plus prudent.
     pub careful: bool,
+    /// Coefficient compté, si l'objet est à briser.
+    pub coef: Option<Coef>,
     /// Comment se vendent ceux du joueur. `None` : jamais vendu, ou à briser.
     pub demand: Option<Demand>,
 }
@@ -879,8 +882,8 @@ impl Workshop {
         sheets
     }
 
-    /// Crafts qui rapportent. `crush` : valeur des runes d'un objet, taxe déduite, si son coefficient est connu.
-    pub fn ideas(&self, filter: &IdeaFilter, crush: impl Fn(ItemId) -> Option<u64>, demands: &Demands, now: i64) -> Vec<Idea> {
+    /// Crafts qui rapportent. `crush` : valeur des runes d'un objet, taxe déduite, si son coefficient est récent.
+    pub fn ideas(&self, filter: &IdeaFilter, crush: impl Fn(ItemId) -> Option<(u64, Coef)>, demands: &Demands, now: i64) -> Vec<Idea> {
         let calc = self.calc();
         let idea = |recipe: &Recipe| {
             let makes = self.makes(recipe.item);
@@ -892,8 +895,8 @@ impl Workshop {
             let limit = self.journal.average(recipe.item).map(|a| a.price.saturating_mul(3) / 2);
             let careful = !average && limit.is_some_and(|l| offer.price > l);
             let sale = self.prefs.after_tax(if careful { limit? } else { offer.price });
-            let runes = crush(recipe.item).filter(|v| *v > sale);
-            let income = runes.unwrap_or(sale).saturating_mul(makes);
+            let runes = crush(recipe.item).filter(|(v, _)| *v > sale);
+            let income = runes.map_or(sale, |(v, _)| v).saturating_mul(makes);
             let cost = calc.craft(recipe.item, makes).filter(Cost::complete)?;
             let profit = income as i64 - cost.total as i64;
             let outlay = calc.craft_from(recipe.item, makes, &self.prefs.stock)?;
@@ -918,6 +921,7 @@ impl Workshop {
                 estimated: average || cost.estimated,
                 old: self.is_old(Some(offer.at), now) || self.is_old(cost.oldest, now),
                 careful: careful && runes.is_none(),
+                coef: runes.map(|(_, coef)| coef),
                 demand: demands.item(recipe.item).filter(|_| runes.is_none()),
             })
         };
@@ -1367,7 +1371,7 @@ mod tests {
     #[test]
     fn idees_de_craft() {
         let (mut b, ring) = bench().ring();
-        let get = |b: &Bench, f: IdeaFilter, runes: Option<u64>| b.w.ideas(&f, |i| runes.filter(|_| i == ring), &Demands::default(), 1000);
+        let get = |b: &Bench, f: IdeaFilter, runes: Option<u64>| b.w.ideas(&f, |i| runes.filter(|_| i == ring).map(|v| (v, Coef { value: 90.0, at: 1000 })), &Demands::default(), 1000);
         assert!(get(&b, IdeaFilter::default(), None).iter().all(|i| i.item.id != ring), "sans prix de vente");
         b.set("Anneau Ouroboulos", 41_500);
         let first = |b: &Bench, f, runes| get(b, f, runes).into_iter().find(|i| i.item.id == ring);
@@ -1421,7 +1425,7 @@ mod tests {
         };
         assert_eq!(order(IdeaSort::Profit), [ring, substrate]);
         assert_eq!(order(IdeaSort::Selling), [substrate, ring], "l'anneau attend depuis 9 jours, mais reste dans la liste");
-        let crushed = b.w.ideas(&IdeaFilter::default(), |i| (i == ring).then_some(90_000), &demands, now);
+        let crushed = b.w.ideas(&IdeaFilter::default(), |i| (i == ring).then_some((90_000, Coef { value: 90.0, at: now })), &demands, now);
         assert!(crushed.iter().find(|i| i.item.id == ring).unwrap().demand.is_none(), "brisé, il ne se vend pas");
     }
     #[test]

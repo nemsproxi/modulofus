@@ -75,12 +75,16 @@ export interface NetStatus {
   kamas: Record<string, number>; stock: number; averages: number
   recent: { at: number; what: 'offers' | 'bought' | 'listed' | 'sold' | 'crushed'; name: string; quantity: number; price: number }[]
 }
+/** Coefficient de brisage, en pour cent, et quand il a été relevé. */
+export interface Coef { value: number; at: number }
 /** Comment partent les ventes du joueur, par lot de cette taille. `half` : secondes en moins desquelles la moitié est partie. */
 export interface Demand { lot: number; sold: number; unsold: number; waiting: number; half: number | null; verdict: 'quick' | 'steady' | 'slow' | 'unsure' }
 /** Que faire d'un objet possédé. `craft` : fabrication qui rapporte plus que le vendre. `places` : qui l'a. */
 export interface StockRow {
   item: Item; quantity: number; outlet: 'sell' | 'crush'; value: number; lots: [number, number][]; estimated: boolean; old: boolean; careful: boolean
   craft: { id: number; name: string; profit: number; ready: number; demand: Demand | null } | null
+  /** À briser : le coefficient compté. À vendre : un coefficient trop vieux pour conseiller de briser. */
+  coef: Coef | null
   demand: Demand | null
   places: { name: string; bank: boolean; count: number }[]
 }
@@ -98,19 +102,21 @@ export interface Purse {
   run: { before: number; after: number; gains: [string, number][] } | null; sold: Record<string, number>
 }
 export interface Crushed {
-  item: Item; coef: { value: number; at: number } | null
-  /** Coefficient utilisé : le dernier connu, ou 100 %. */
+  item: Item; coef: Coef | null
+  /** `fresh` : moins d'un jour. `old` : moins d'une semaine, compté à 100 % au plus. `unknown` : jamais relevé, ou oublié. */
+  trust: 'fresh' | 'old' | 'unknown'
+  /** Coefficient utilisé : le dernier relevé s'il compte encore, ou 100 %. */
   used: number
   lines: { name: string; rune: string; quantity: number; focused: number; value: number | null }[]
   plain: number; focus: string | null; best: number; cost: number | null; profit: number | null; breakEven: number | null; missing: number
 }
-export interface Deal { item: Item; price: number; worth: number; gain: number; reason: 'jets' | 'runes'; quality: number; jets: string[]; at: number }
+export interface Deal { item: Item; price: number; worth: number; gain: number; reason: 'jets' | 'runes'; coef: Coef | null; quality: number; jets: string[]; at: number }
 export interface Split { item: Item; buy: Offer; sell: Offer; gain: number }
 export interface Deals { deals: Deal[]; splits: Split[]; watched: number }
 export interface CrushRunes { fusions: { from: string; to: string; cost: number; value: number; gain: number }[]; unpriced: string[] }
 export interface Idea {
   item: Item; job: string; outlet: 'sell' | 'crush'; cost: number; outlay: number; income: number; profit: number; margin: number
-  ready: number; estimated: boolean; old: boolean; careful: boolean; demand: Demand | null
+  ready: number; estimated: boolean; old: boolean; careful: boolean; coef: Coef | null; demand: Demand | null
 }
 export interface IdeaFilter { sort: 'profit' | 'margin' | 'selling'; ready: boolean; budget: number | null; real: boolean }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
   import type { Stash, StockRow } from '../workshop'
+  import { coefOf } from './coef'
   import CopyName, { toast } from './CopyName.svelte'
   import { sells } from './demand'
   import { kamas, lots, plural, signed } from './format'
@@ -24,7 +25,7 @@
     void backend.invoke<Stash>('stock_advice', { kept: wanted }).then((s) => { if (wanted === kept) stash = s ?? null })
   })
   function what(r: StockRow): string {
-    if (r.outlet === 'crush') return 'À briser'
+    if (r.outlet === 'crush') return r.coef ? `À briser, ${coefOf(r.coef)}` : 'À briser'
     if (r.item.equipment || !r.lots.length) return 'À vendre'
     const sold = r.lots.reduce((sum, [size, n]) => sum + size * n, 0)
     const how = r.lots[0][0] === 1 ? "à l'unité" : `en ${lots(r.lots)}`
@@ -42,7 +43,7 @@
         <span><CopyName name={r.item.name} /> <span class="mut">× {kamas(r.quantity)}</span></span>
         <b class="num gain">{r.estimated ? '≈ ' : ''}{kamas(r.value)}</b>
         <span class="mut">{what(r)}{#if r.places.length}<br />{where(r)}{/if}
-          {#if r.careful}<br />Vendu plus cher en HDV, calcul prudent{/if}{#if r.old}<br />Prix anciens{/if}{#if sells(r.demand)}<br /><span class={{ slow: r.demand!.verdict === 'slow' }}>{sells(r.demand)}</span>{/if}</span>
+          {#if r.careful}<br />Vendu plus cher en HDV, calcul prudent{/if}{#if r.old}<br />Prix anciens{/if}{#if r.outlet === 'sell' && r.coef}<br />Peut-être mieux à briser : {coefOf(r.coef)}, à vérifier{/if}{#if sells(r.demand)}<br /><span class={{ slow: r.demand!.verdict === 'slow' }}>{sells(r.demand)}</span>{/if}</span>
         <button class="small-link" aria-label={`Je garde : ${r.item.name}`} onclick={() => keep([...kept, r.item.id])}>Je garde</button>
         {#if r.craft}<span class="wide">Mieux : fabrique <button class="small-link" onclick={() => backend.invoke('open_on', { id: 'craft', target: String(r.craft!.id) })}>{r.craft.name}</button>,
             {signed(r.craft.profit)} chacun, {plural(r.craft.ready, 'faisable')}{r.craft.demand?.verdict === 'slow' ? ', mais les tiens se vendent mal' : ''}</span>{/if}

@@ -33,6 +33,20 @@ test('la fiche : focus conseillé, seuil et coefficient', async () => {
   await user.type(field, '87,5{Enter}')
   expect(invoke).toHaveBeenCalledWith('crush_coef', { id: ring.id, value: 87.5 })
 })
+test('un coefficient de plus d’un jour est compté avec prudence, puis oublié', async () => {
+  const day = 86_400
+  const old = { ...demo.crush_sheet!, coef: { value: 212.5, at: demo.now - 3 * day }, trust: 'old', used: 100, best: 24_580, profit: 620 }
+  replies.crush_owned = replies.crush_ranking = [old, { ...old, item: { ...ring, id: 2, name: 'Gelano' }, coef: { value: 212.5, at: demo.now - 9 * day }, trust: 'unknown', profit: null }]
+  replies.crush_sheet = old
+  render(CrushModule, { state: sample() })
+  await user.click(await screen.findByRole('tab', { name: 'À briser' }))
+  await screen.findByRole('button', { name: 'Gelano' })
+  expect(plain()).toMatch(/213 % il y a 3 j, à vérifier, compté à 100 %, focus Portée ≈ \+620/)
+  expect(plain()).toMatch(/213 % il y a 9 j, trop vieux pour compter, focus Portée dès 97,5 %/)
+  await user.click(screen.getByRole('button', { name: ring.name }))
+  expect(await screen.findByText('relevé il y a 3 j, à vérifier, compté à 100 %')).toBeInTheDocument()
+  expect(plain()).toContain('Gain par brisage≈ +620 kamas')
+})
 test('runes : fusion et prix à voir', async () => {
   render(CrushModule, { state: sample() })
   await user.click(screen.getByRole('tab', { name: 'Runes' }))

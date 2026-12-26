@@ -52,17 +52,17 @@ pub struct Runes {
 #[tauri::command]
 pub async fn crush_owned(shop: State<'_, Shop>, mill: State<'_, Mill>) -> Reply<Vec<Crushed>> {
     let shop = shop.lock();
-    Ok(mill.lock().owned(&shop))
+    Ok(mill.lock().owned(&shop, now()))
 }
 #[tauri::command]
 pub async fn crush_ranking(shop: State<'_, Shop>, mill: State<'_, Mill>) -> Reply<Vec<Crushed>> {
     let shop = shop.lock();
-    Ok(mill.lock().ranking(&shop))
+    Ok(mill.lock().ranking(&shop, now()))
 }
 #[tauri::command]
 pub async fn crush_sheet(shop: State<'_, Shop>, mill: State<'_, Mill>, id: ItemId) -> Reply<Option<Crushed>> {
     let shop = shop.lock();
-    Ok(mill.lock().sheet(&shop, id))
+    Ok(mill.lock().sheet(&shop, id, now()))
 }
 #[tauri::command]
 pub async fn crush_runes(shop: State<'_, Shop>, mill: State<'_, Mill>) -> Reply<Runes> {
@@ -86,7 +86,8 @@ pub async fn craft_ideas(shop: State<'_, Shop>, mill: State<'_, Mill>, book: Sta
     let demands = demands(&shop, &book, &sharing);
     let shop = shop.lock();
     let mill = mill.lock();
-    Ok(shop.ideas(&filter, |item| mill.worth(&shop, item), &demands, now()))
+    let now = now();
+    Ok(shop.ideas(&filter, |item| mill.worth(&shop, item, now), &demands, now))
 }
 /// Annonces à saisir et lots à redécouper, d'après les prix des dernières 24 heures.
 #[tauri::command]

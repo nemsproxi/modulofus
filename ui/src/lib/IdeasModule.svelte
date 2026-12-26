@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
   import type { Idea, IdeaFilter } from '../workshop'
+  import { coefOf } from './coef'
   import { sells } from './demand'
   import Field from './Field.svelte'
   import { kamas, parsePrice, signed } from './format'
@@ -62,7 +63,7 @@
           <b class="num gain">{i.estimated ? '≈ ' : ''}{signed(i.profit)}</b>
           <span class="all">{i.outlay === 0 ? 'Rien à acheter' : `Achète pour ${kamas(i.outlay)}`}, {i.outlet === 'crush' ? 'brise pour' : 'vends'} {kamas(i.income)}</span>
           {#if sells(i.demand)}<span class={['all', i.demand!.verdict === 'slow' ? 'slow' : 'mut']}>{sells(i.demand)}</span>{/if}
-          <span class="mut">{signed(Math.round(i.margin / 100))} %, {i.job} niv. {i.item.level}{i.ready ? `, ${kamas(i.ready)} faisable${i.ready > 1 ? 's' : ''} avec ton stock` : ''}{i.careful ? ', vendu plus cher en HDV, calcul prudent' : ''}{i.old ? ', prix anciens' : ''}</span>
+          <span class="mut">{signed(Math.round(i.margin / 100))} %, {i.job} niv. {i.item.level}{i.coef ? `, ${coefOf(i.coef)}` : ''}{i.ready ? `, ${kamas(i.ready)} faisable${i.ready > 1 ? 's' : ''} avec ton stock` : ''}{i.careful ? ', vendu plus cher en HDV, calcul prudent' : ''}{i.old ? ', prix anciens' : ''}</span>
           <button class="small-link right" disabled={added.includes(i.item.id)} aria-label={`Ajouter aux courses : ${i.item.name}`} onclick={() => shop(i)}>{added.includes(i.item.id) ? 'ajouté' : '+ courses'}</button>
         </div>
       {:else}

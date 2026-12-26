@@ -1,6 +1,7 @@
 <script lang="ts">
   import { backend, type AppState } from '../api'
   import type { Crushed, CrushRunes, Item } from '../workshop'
+  import { doubt } from './coef'
   import CopyName, { toast } from './CopyName.svelte'
   import CrushRow from './CrushRow.svelte'
   import Field from './Field.svelte'
@@ -57,7 +58,7 @@
   {#if tab === 'owned' && list}
     {#each list as c, i (i)}<CrushRow {c} sale {open} />
     {:else}<p class="mut">Active Écoute réseau, puis ouvre l'HDV : tes équipements arrivent ici avec leurs vrais jets.</p>{/each}
-    {#if list.length}<p class="mut">Runes après taxe, comparées à la vente de l'objet.</p>{/if}
+    {#if list.length}<p class="mut">Runes après taxe, comparées à la vente de l'objet.{list.some((c) => c.trust === 'old') ? " ≈ : coefficient de plus d'un jour, brise un seul objet pour vérifier." : ''}</p>{/if}
   {:else if tab === 'ranking' && list}
     {#each list as c (c.item.id)}<CrushRow {c} {open} />
     {:else}<p class="mut">Il faut le prix de quelques runes et de quelques objets : ils se relèvent quand tu ouvres l'HDV.</p>{/each}
@@ -70,7 +71,7 @@
       {:else}<p class="mut">Aucun équipement trouvé</p>{/each}
     {:else if sheet}
       <h2><CopyName name={sheet.item.name} /></h2>
-      <div class="row"><span class="grow">Coefficient (%)<br /><span class="mut">{sheet.coef ? `relevé ${ago(sheet.coef.at)}` : 'inconnu, calcul à 100 %'}</span></span>
+      <div class="row"><span class="grow">Coefficient (%)<br /><span class="mut">{sheet.coef ? `relevé ${ago(sheet.coef.at)}${doubt(sheet) ? `, ${doubt(sheet)}` : ''}` : 'inconnu, calcul à 100 %'}</span></span>
         <Field label="Coefficient (%)" mode="decimal" placeholder="?" value={sheet.coef ? String(sheet.coef.value).replace('.', ',') : ''} commit={coef} /></div>
       {#each sheet.lines as l (l.name)}
         <div class="row"><span class="grow text">{l.name}{#if l.name === sheet.focus}<span class="tag best">à choisir</span>{/if}<br />
@@ -79,10 +80,10 @@
       {/each}
       <div class="row"><span class="grow">Sans focus</span><span class="num">{kamas(sheet.plain)}</span></div>
       <div class="row"><span class="grow">Coût de l'objet</span><span class="num">{sheet.cost === null ? 'inconnu' : kamas(sheet.cost)}</span></div>
-      {#if sheet.profit !== null}<p class="sum"><b>Gain par brisage</b><b class="num">{signed(sheet.profit)} kamas</b></p>{/if}
+      {#if sheet.profit !== null}<p class="sum"><b>Gain par brisage</b><b class="num">{sheet.trust === 'old' ? '≈ ' : ''}{signed(sheet.profit)} kamas</b></p>{/if}
       {#if sheet.breakEven !== null}<p>Rentable à partir de <b>{percent(sheet.breakEven)}</b></p>{/if}
       {#if sheet.missing}<p class="warn">{plural(sheet.missing, 'rune')} sans prix : le vrai résultat est plus haut</p>{/if}
-      <p class="mut">Estimation avec des jets moyens. Le coefficient baisse à chaque brisage.</p>
+      <p class="mut">Estimation avec des jets moyens. Le coefficient baisse à chaque brisage, et bouge en quelques heures : après un jour il est compté à 100 % au plus, après une semaine il est oublié.</p>
     {:else if selected !== null}<p class="mut">Cet objet ne se brise pas.</p>
     {:else}<p class="mut">Le coefficient d'un objet se retient tout seul quand tu le brises, si l'écoute réseau est active.</p>{/if}
     {#if error}<p class="warn" role="alert">{error}</p>{/if}
