@@ -104,6 +104,21 @@ test('fournée : tout est déjà là, il ne reste qu’à fabriquer', async () =
   await user.click(await screen.findByRole('button', { name: /^Fournée du jour/ }))
   await user.click(screen.getByRole('button', { name: 'Fabriquer' }))
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
+  expect(invoke, 'aucune tournée vide').not.toHaveBeenCalledWith('round_buy')
+})
+test('fournée : une vente en cours n’est pas remplacée, une tournée de courses reprend avec tout', async () => {
+  replies.round_get = demo.round_sale
+  const { unmount } = render(IdeasModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: /^Fournée du jour/ }))
+  await user.click(await screen.findByRole('button', { name: 'Mettre aux courses' }))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
+  expect(invoke).not.toHaveBeenCalledWith('round_buy')
+  unmount()
+  replies.round_get = demo.round
+  render(IdeasModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: /^Fournée du jour/ }))
+  await user.click(await screen.findByRole('button', { name: 'Faire les courses' }))
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('round_buy'))
 })
 test('la fournée est demandée en même temps que les idées : elle ne les pousse pas ensuite', async () => {
   replies.craft_ideas = []

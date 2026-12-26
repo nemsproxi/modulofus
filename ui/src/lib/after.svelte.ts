@@ -19,29 +19,26 @@ async function after(kind: 'sell' | 'check', app: AppState): Promise<After | nul
   return batch?.picks.length ? { done, name: 'Fournée du jour', icon: 'craft', run: () => open('ideas', 'batch') } : null
 }
 
-/** La tournée en cours, et `next`, la suite une fois celles de cette sorte finies d'elles-mêmes. Fenêtre masquée, la suite est oubliée.
+/** La tournée en cours, et `next`, la suite une fois celles de cette sorte finies d'elles-mêmes, pas arrêtées ni remplacées. Fenêtre masquée, la suite est oubliée.
  * Après des courses, la liste la montre déjà. */
 export function rounds(kind: 'sell' | 'check', app: () => AppState) {
   let round = $state.raw<Round | null>(null)
   let next = $state.raw<After | null>(null)
-  let stopped = false
   $effect(() => { if (asleep()) next = null })
   return {
     get round() { return round },
     get next() { return next },
-    /** Le joueur l'arrête : rien ne s'enchaîne. */
-    stop: () => { stopped = true },
     async follow(r: Round | null) {
       const before = round
       if (r) next = null
-      else if (before?.kind === kind && !stopped) {
+      else if (before?.kind === kind && (await backend.invoke<Round['kind'] | null>('round_done')) === kind) {
         // Demandée avant de changer d'écran : rien ne s'ajoute ensuite.
         const then = await after(kind, app()).catch(() => null)
         // Une autre est partie entre-temps.
         if (round !== before) return
         next = then
       }
-      ;[round, stopped] = [r, false]
+      round = r
     },
   }
 }

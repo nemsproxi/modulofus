@@ -60,7 +60,7 @@
 
 <Frame title="Mon stock" state={app} pinned={app.settings.panels.stock.pinned}
   help="Après taxe, sans ce que tu portes ni ce qu'il faut pour tes courses. ≈ : prix moyen. Un objet lié ne se vend pas. Faire les ventes : le nom à chercher dans ton sac est copié, puis le suivant dès que l'objet est en vente. Ça suit le personnage devant.">
-  {#if round?.who}<RoundPanel {round} state={app} bump={live.bump} stopped={tour.stop} />
+  {#if round?.who}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if stash}
     {#if tour.next}<NextStep next={tour.next} />{/if}
     {#if stash.rows.length}<p class="sum"><b>Valeur</b><b class="num">{kamas(stash.total)}</b></p>{/if}

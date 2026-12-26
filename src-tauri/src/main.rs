@@ -197,6 +197,7 @@ fn main() {
             copy::set_copy_price,
             copy::set_price_floor,
             round::round_get,
+            round::round_done,
             round::round_buy,
             round::round_sell,
             round::round_check,

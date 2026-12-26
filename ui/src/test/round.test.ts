@@ -30,6 +30,7 @@ beforeEach(() => {
       round = { kind: 'sell', who: 'Prune', legs: [leg(1, 'Fer', { quantity: 104, lots: [{ size: 100, count: 1, price: null }, { size: 1, count: 4, price: null }] }), leg(2, 'Orge')] }
     }
     if (c === 'round_check') round = { kind: 'check', who: null, legs: [leg(1, 'Fer', { quantity: 0, lots: [], total: 505, old: true }), leg(2, 'Orge', { quantity: 0, lots: [], total: null })] }
+    if (c === 'round_done') return replies.round_done ?? null
     if (c === 'round_skip') round!.legs = round!.legs.slice(1)
     if (c === 'round_stop') round = null
     return c === 'round_get' ? structuredClone(round) : replies[c]
@@ -136,7 +137,7 @@ test('près de la souris : le suivant, puis la fin', async () => {
 })
 
 /** Le moteur vient de finir la tournée, et l'atelier le dit : hors de l'appli, un onglet rouvert le relit. */
-const finish = async () => { round = null; await vi.advanceTimersByTimeAsync(60_000) }
+const finish = async () => { round = null; replies.round_done = 'sell'; await vi.advanceTimersByTimeAsync(60_000) }
 test('ventes finies : les courses s’il en reste, sinon la fournée, sinon rien', async () => {
   const state = sample()
   state.settings.panels.ideas.enabled = true
@@ -163,12 +164,23 @@ test('ventes finies : les courses s’il en reste, sinon la fournée, sinon rien
     expect(screen.queryByRole('button', { name: /^Ventes finies/ }), 'aucune suite').toBeNull()
   } finally { vi.useRealTimers() }
 })
-test('une tournée arrêtée n’enchaîne sur rien', async () => {
+test('une tournée arrêtée, ici ou d’ailleurs, n’enchaîne sur rien', async () => {
   const state = sample()
   state.settings.panels.ideas.enabled = true
-  render(StockModule, { state })
-  await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
-  await user.click(await screen.findByRole('button', { name: 'Arrêter' }))
-  await screen.findByText('Valeur')
-  expect(screen.queryByRole('button', { name: /^Ventes finies/ })).toBeNull()
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const quick = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(StockModule, { state })
+    for (const stop of [
+      async () => { await quick.click(screen.getByRole('button', { name: 'Arrêter' })) },
+      // Depuis la recherche, ou près de l'horloge.
+      async () => { round = null; await vi.advanceTimersByTimeAsync(60_000) },
+    ]) {
+      await quick.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
+      await screen.findByTestId('round')
+      await stop()
+      await screen.findByText('Valeur')
+      expect(screen.queryByRole('button', { name: /^Ventes finies/ })).toBeNull()
+    }
+  } finally { vi.useRealTimers() }
 })

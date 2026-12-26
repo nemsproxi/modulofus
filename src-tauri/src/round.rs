@@ -30,6 +30,8 @@ const ECHO: Duration = Duration::from_secs(5);
 #[derive(Default)]
 struct Turn {
     round: Option<Round>,
+    /// La dernière, si elle est allée au bout. Arrêtée ou remplacée, elle n'y est pas.
+    done: Option<Purpose>,
     clip: Clip,
     /// Dernière étape connue : objet et quantité.
     told: Option<(ItemId, u64)>,
@@ -74,6 +76,15 @@ pub async fn round_get(shop: State<'_, Shop>, net: State<'_, Net>, rounds: State
     round.settle(&shop, |who, item| net.stocks().count(who, item));
     let legs = round.legs(&shop, now());
     Ok((!legs.is_empty()).then(|| View { kind: round.purpose(), who: round.who().map(String::from), legs }))
+}
+/// Tournée finie d'elle-même, s'il n'y en a pas eu d'autre depuis.
+#[tauri::command]
+pub async fn round_done(shop: State<'_, Shop>, rounds: State<'_, Rounds>) -> Reply<Option<Purpose>> {
+    let shop = shop.lock();
+    let turn = lock(&rounds.0);
+    // Vide, mais pas encore refermée par le prochain pas.
+    let empty = turn.round.as_ref().filter(|round| round.first(&shop, now()).is_none()).map(Round::purpose);
+    Ok(turn.done.or(empty))
 }
 #[tauri::command]
 pub async fn round_buy(handle: AppHandle, shop: State<'_, Shop>) -> Reply {
@@ -124,7 +135,7 @@ pub async fn round_take(handle: AppHandle, id: ItemId) -> Reply {
 #[tauri::command]
 pub async fn round_stop(handle: AppHandle, rounds: State<'_, Rounds>) -> Reply {
     let mut turn = lock(&rounds.0);
-    turn.round = None;
+    (turn.round, turn.done) = (None, None);
     release(&handle, &mut turn);
     drop(turn);
     let _ = handle.emit("workshop", ());
@@ -149,6 +160,7 @@ fn begin(handle: &AppHandle, round: Round, kept: BTreeSet<ItemId>) {
     {
         let rounds = handle.state::<Rounds>();
         let mut turn = lock(&rounds.0);
+        turn.done = None;
         (turn.round, turn.kept, turn.told, turn.other, turn.listed) = (Some(round), kept, None, None, None);
         turn.clip.ask();
     }
@@ -340,7 +352,7 @@ fn step(handle: &AppHandle) -> bool {
             }
         }
         None => {
-            turn.round = None;
+            (turn.round, turn.done) = (None, Some(kind));
             release(handle, &mut turn);
         }
     }
