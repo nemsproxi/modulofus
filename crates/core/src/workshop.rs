@@ -8,9 +8,7 @@ use crate::cost::{Calculator, Cost, Force, Way, BASE_JOB};
 use crate::files;
 use crate::jobs::{level_up, Candidate, MAX_LEVEL};
 use crate::prices::{AVERAGE, Journal, LOTS, MAX_PRICE, Offer, Reading, Source, World, ELSEWHERE};
-use crate::screen::Seen;
-#[cfg(test)]
-use crate::screen::Kind;
+use crate::screen::{Kind, Seen};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -24,6 +22,8 @@ const SEARCH_LIMIT: usize = 12;
 const TO_CHECK_LIMIT: usize = 12;
 /// Objets du stock dont le prix est à garder à jour.
 const DEAREST: usize = 10;
+/// Un objet regardé dans l'HDV n'est plus à revoir pendant ce temps, même si personne n'en vend.
+const LOOKED: i64 = 4 * 3600;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -483,6 +483,8 @@ pub struct Workshop {
     seen_in: World,
     /// Prix moyens surprenants, et l'heure de leur dernière lecture.
     doubt: HashMap<ItemId, (u64, i64)>,
+    /// Dernière fois que l'HDV d'un objet a été regardé, par serveur de jeu.
+    looked: HashMap<(World, ItemId), i64>,
 }
 
 impl Workshop {
@@ -505,7 +507,7 @@ impl Workshop {
             Journal::empty(&prices)
         });
         journal.set_world(prefs.world);
-        (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new() }, warning)
+        (Self { catalog: Catalog::shared(), journal, seen_in: prefs.world, prefs, path, dirty: false, writable: loaded.writable, doubt: HashMap::new(), looked: HashMap::new() }, warning)
     }
 
     /// Heure du PC, qui a pu être corrigée depuis les derniers relevés.
@@ -648,6 +650,9 @@ impl Workshop {
         };
         let read = seen.offers.iter().map(|(lot, price)| (*lot, *price)).chain(seen.average.map(|p| (AVERAGE, Some(p))));
         let mut new = false;
+        if seen.kind == Kind::Market {
+            self.looked.insert((self.seen_in, seen.item), now);
+        }
         // Le stock suit ce que le jeu affiche. Inutile de retenir zéro pour un objet jamais compté.
         if let Some(owned) = seen.owned.filter(|n| *n != self.prefs.stock.get(&seen.item).copied().unwrap_or(0)) {
             self.set_stock(seen.item, owned);
@@ -768,6 +773,9 @@ impl Workshop {
     pub fn exact(&mut self, item: ItemId, offers: &BTreeMap<u32, Option<u64>>, average: Option<u64>, now: i64) -> Result<bool, String> {
         let gear = self.catalog.item(item).is_some_and(|i| i.equipment);
         let mut new = false;
+        if !offers.is_empty() {
+            self.looked.insert((self.seen_in, item), now);
+        }
         for (lot, price) in offers.iter().map(|(l, p)| (*l, *p)).chain(average.map(|p| (AVERAGE, Some(p)))) {
             let last = self.journal.history(item).iter().rev().find(|r| r.lot == lot);
             // Un équipement ne se vend qu'à l'unité : ses autres lots n'ont pas à être notés vides.
@@ -1077,7 +1085,9 @@ impl Workshop {
         }
         let look = |(id, (uses, place)): (ItemId, (usize, usize))| {
             let offers = self.journal.offers(id);
-            let known: Vec<Offer> = offers.iter().copied().chain(self.journal.average(id)).collect();
+            // Le prix moyen ne se relit pas dans l'HDV : il ne compte que faute d'offre.
+            let known = if offers.is_empty() { self.journal.average(id).into_iter().collect() } else { offers.clone() };
+            let looked = self.looked.get(&(self.prefs.world, id)).is_some_and(|at| now - at < LOOKED);
             let at = known.iter().map(|o| o.at).min();
             // Le classement veut un prix à l'unité pour un objet suivi.
             let unranked = self.prefs.followed.contains(&id) && self.unit_price(id).is_none();
@@ -1092,6 +1102,9 @@ impl Workshop {
             } else {
                 return None;
             };
+            if looked && reason != Reason::Suspicious {
+                return None;
+            }
             Some((reason >= Reason::Average, place, Review { item: self.view_id(id)?, reason, uses, at }))
         };
         let mut list: Vec<(bool, usize, Review)> = uses.into_iter().filter_map(look).collect();
@@ -1342,6 +1355,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn revoir_les_prix_a_une_fin() {
+        let mut b = bench();
+        let ring = b.id("Anneau Ouroboulos");
+        b.w.follow(ring, true);
+        let ids = |b: &Bench, now| b.w.review(&[], now).into_iter().map(|r| r.item.id).collect::<Vec<_>>();
+        let all = ids(&b, 1000);
+        assert!(all.len() > 3);
+        // Personne n'en vend.
+        for id in &all {
+            b.w.exact(*id, &[(1, None), (10, None), (100, None), (1000, None)].into(), None, 1005).unwrap();
+        }
+        assert!(ids(&b, 1010).is_empty());
+        assert_eq!(ids(&b, 1005 + LOOKED), all, "quelques heures après, peut-être");
+        // Un prix moyen vieux de trois jours ne fait pas revenir des offres relues.
+        let now = 1000 + 3 * 86_400;
+        for id in &all {
+            b.w.exact(*id, &[(1, Some(50))].into(), Some(50), 1010).unwrap();
+        }
+        assert_eq!(ids(&b, now).len(), all.len());
+        for id in &all {
+            b.w.exact(*id, &[(1, Some(51))].into(), None, now).unwrap();
+        }
+        assert!(ids(&b, now + LOOKED).is_empty());
+        // Regardé sur un autre serveur, il reste à revoir sur celui-ci.
+        let mut b = bench();
+        b.w.follow(ring, true);
+        b.w.from(295, true);
+        b.w.from(296, false).exact(ring, &[(1, None)].into(), None, 1000).unwrap();
+        assert!(ids(&b, 1001).contains(&ring));
+    }
     #[test]
     fn a_revoir_un_craft_entier_avant_le_suivant() {
         let (mut b, ring) = bench().ring();
