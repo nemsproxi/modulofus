@@ -86,7 +86,7 @@
       <div class="fields one"><label>Kamas maintenant<input inputmode="decimal" autocomplete="off" aria-label="Kamas maintenant" bind:value={amount} /></label></div>
       <button class="btn main">Terminer</button>
     {:else}
-      {#if fortune}<h3>Session</h3>{/if}
+      <h3>Nouvelle session</h3>
       <div class={['start', { auto }]}>
         <input autocomplete="off" aria-label="Activité" placeholder={auto ? 'Donjons, récolte…' : 'Activité'} maxlength="200" bind:value={text} />
         {#if !auto}<input inputmode="decimal" autocomplete="off" aria-label="Kamas au départ" placeholder="Kamas au départ" bind:value={amount} />{/if}
