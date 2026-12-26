@@ -5,6 +5,7 @@ use crate::catalog::{ItemId, JobId, Recipe};
 use crate::cost::{Calculator, Cost, Force, Line, BASE_JOB};
 use crate::demand::{Demand, Demands, Verdict};
 use crate::prices::Offer;
+use crate::relist::blind;
 use crate::todo::{given, Offering, LEAST};
 use crate::trades::{State, Trade};
 use crate::wire::SALE_LASTS;
@@ -139,7 +140,7 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         // Ce qu'il faut fabriquer avant compte aussi.
         let steps = if rules.strict { own } else { calc }.plan(&[(item, quantity)], &stock).craft;
         let steps: Vec<&Recipe> = steps.iter().filter_map(|(i, _)| shop.catalog.recipe(*i)).collect();
-        if !steps.iter().all(|r| able(r)) {
+        if !steps.iter().all(|r| able(r)) || rules.strict && steps.iter().any(|r| blind(shop, trades, r)) {
             return None;
         }
         let unknown = |r: &&&Recipe| r.job != BASE_JOB && known(r.job).is_none_or(|level| level < r.level);
@@ -290,6 +291,16 @@ mod tests {
             b.shop.exact(*i, &[(1, Some(1000 / n + 1)), (100, Some(90_000 / n))].into(), None, NOW + 1).unwrap();
         }
         assert_eq!(one(&b), [(item, 300, 100)]);
+    }
+    #[test]
+    fn un_ingredient_a_son_propre_prix_bien_trop_bas_n_est_pas_a_ce_prix() {
+        let mut b = Bench::new();
+        let part = b.shop.catalog.recipe(b.ring).unwrap().ingredients[0].0;
+        let price = b.shop.own_offers(part)[0].price;
+        b.shop.exact(part, &BTreeMap::new(), Some(price * 2), NOW).unwrap();
+        assert_eq!(b.count(), 1, "celui d'un autre s'achète");
+        b.book.listed(&Listing { uid: 7, item: part, quantity: 1, price, left: SALE_LASTS }, "Prune|1", 200, NOW - 60).unwrap();
+        assert_eq!(b.count(), 0, "le sien, non");
     }
     #[test]
     fn seulement_des_prix_recents_que_le_joueur_a_vus() {

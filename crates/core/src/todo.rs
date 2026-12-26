@@ -154,7 +154,7 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
         let better = recipe.ingredients.iter().any(|(id, _)| high.iter().any(|m| m.item.id == *id));
         // Le relevé d'un autre joueur ne décide de rien.
         let lent = i.shared || shop.offers(i.item.id).iter().any(|o| o.shared);
-        if !sure || better || lent || stuck.contains(&i.item.id) || falls(i.item.id) {
+        if !sure || better || lent || relist::blind(shop, from.trades, recipe) || stuck.contains(&i.item.id) || falls(i.item.id) {
             return None;
         }
         // Brisé, il n'attend pas d'acheteur.
@@ -325,6 +325,21 @@ mod tests {
         assert_eq!(count(&b), Some(3), "quatre dans les sacs, trois en vente");
         b.shop.set_stock(b.ring, 9);
         assert_eq!(count(&b), None);
+    }
+    #[test]
+    fn son_propre_lot_trop_bas_ne_dit_pas_ce_que_coute_l_ingredient() {
+        let mut b = Bench::new();
+        b.craftable(3);
+        let part = b.shop.catalog.recipe(b.ring).unwrap().ingredients[0].0;
+        let mut book = crate::trades::Trades::open(b._dir.path()).0;
+        book.listed(&crate::wire::Listing { uid: 1, item: part, quantity: 1, price: 10, left: 9 * DAY }, "Prune|1", 200, NOW - 60).unwrap();
+        b.trades = book.all().to_vec();
+        b.shop.exact(part, &BTreeMap::new(), Some(11), NOW).unwrap();
+        assert_eq!(b.kinds(), [Kind::Craft], "au prix du marché");
+        b.shop.exact(part, &BTreeMap::new(), Some(30), NOW + 700).unwrap();
+        assert!(b.kinds().is_empty(), "le vendeur suivant demande bien plus");
+        b.trades.clear();
+        assert_eq!(b.kinds(), [Kind::Craft], "l'annonce d'un autre se prend à ce prix");
     }
     #[test]
     fn les_kamas_par_geste_decident() {

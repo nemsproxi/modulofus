@@ -1,6 +1,6 @@
 //! Ventes en cours à revoir : passées derrière un autre vendeur, invendues depuis longtemps, ou bientôt rendues.
 
-use crate::catalog::ItemId;
+use crate::catalog::{ItemId, Recipe};
 use crate::demand::SLOW;
 use crate::prices::Offer;
 use crate::sell::{standing, Key, Mine, Standing};
@@ -55,6 +55,16 @@ pub struct Review {
 pub fn mine(trades: &[Trade], item: ItemId, o: &Offer) -> bool {
     let same = |own: &&Trade| own.state != State::Bought && (own.item, own.quantity, own.price) == (item, u64::from(o.lot), o.price);
     trades.iter().filter(same).any(|own| own.at <= o.at && own.closed_at.is_none_or(|closed| closed >= o.at))
+}
+
+/// Un ingrédient de cette recette n'est vu qu'au prix d'un lot du joueur, nettement sous le prix moyen. Il ne s'achète pas à
+/// lui-même, et le jeu ne dit pas ce que demande le vendeur suivant.
+pub(crate) fn blind(shop: &Workshop, trades: &[Trade], recipe: &Recipe) -> bool {
+    recipe.ingredients.iter().any(|(id, _)| {
+        let Some(average) = shop.average(*id) else { return false };
+        let low = |o: &Offer| o.price.saturating_mul(10) < average.price.saturating_mul(9 * u64::from(o.lot));
+        shop.offers(*id).iter().any(|o| low(o) && mine(trades, *id, o))
+    })
 }
 
 /// `trades` : journal du marché suivi. `floor` : jamais sous cette part du prix moyen, en pour cent.
