@@ -550,7 +550,14 @@ impl Workshop {
                 p.job_levels.remove(&job);
             }
             Change::JobLevel { job, level } => {
-                p.job_levels.insert(job, level.min(MAX_LEVEL));
+                let level = level.min(MAX_LEVEL);
+                let raised = p.job_levels.insert(job, level).unwrap_or(0) < level;
+                // Monté ici, il l'est aussi dans Métiers. Corrigé vers le bas, rien n'y change.
+                let seen = if job == p.job.job { Some((&mut p.job.from, &mut p.job.to)) } else { p.goals.get_mut(&job).map(|(from, to)| (from, to)) };
+                if let Some((from, to)) = seen.filter(|(from, _)| raised && **from < level) {
+                    *from = level;
+                    *to = if *to > level { *to } else { next_goal(level) };
+                }
             }
             Change::Makes { item, count: 0 | 1 } => {
                 p.yields.remove(&item);
@@ -2007,6 +2014,28 @@ mod tests {
         assert_eq!(goal(&mut b, GoalChange { job: Some(24), ..Default::default() }), (24, 1, 20));
         assert_eq!(goal(&mut b, GoalChange { job: Some(16), ..Default::default() }), (16, 80, 84), "retrouvé");
         assert_eq!(goal(&mut b, GoalChange { from: Some(200), ..Default::default() }), (16, 200, 200));
+    }
+    #[test]
+    fn un_niveau_monte_dans_calcul_monte_aussi_dans_metiers() {
+        let mut b = bench();
+        b.w.apply(Change::Goal(GoalChange { from: Some(80), to: Some(84), ..Default::default() }));
+        b.w.apply(Change::Goal(GoalChange { job: Some(26), from: Some(30), to: Some(70), ..Default::default() }));
+        let level = |b: &mut Bench, job, level| {
+            b.w.apply(Change::JobLevel { job, level });
+            let p = b.w.prefs();
+            if p.job.job == job { (p.job.from, p.job.to) } else { p.goals[&job] }
+        };
+        assert_eq!(level(&mut b, 26, 50), (50, 70), "celui qui est affiché");
+        assert_eq!(level(&mut b, 16, 82), (82, 84), "un autre, déjà regardé");
+        assert_eq!(level(&mut b, 16, 90), (90, 100), "objectif dépassé : le palier suivant");
+        assert_eq!(level(&mut b, 16, 85), (90, 100), "jamais baissé tout seul");
+        assert_eq!(level(&mut b, 16, 0), (90, 100));
+        // Baissé exprès dans Métiers, pour un autre personnage : corriger Calcul vers le bas ne le remonte pas.
+        assert_eq!(level(&mut b, 26, 200), (200, 200));
+        b.w.apply(Change::Goal(GoalChange { from: Some(10), ..Default::default() }));
+        assert_eq!(level(&mut b, 26, 190), (10, 200));
+        b.w.apply(Change::JobLevel { job: 24, level: 60 });
+        assert!(!b.w.prefs().goals.contains_key(&24), "jamais regardé : rien à garder");
     }
     #[test]
     fn le_bonus_de_l_almanax_se_compte_tout_seul() {
