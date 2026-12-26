@@ -9,6 +9,7 @@ use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use modulofus_core::round::{Buying, Clip, Leg, Round, Selling};
+use modulofus_core::settings::ModuleId;
 use modulofus_core::stash::{self, Row};
 use modulofus_win::{clipboard, engine::App};
 use std::collections::BTreeSet;
@@ -222,6 +223,12 @@ fn release(handle: &AppHandle, turn: &mut Turn) {
     }
 }
 
+/// L'onglet Vente est lu pour le prix copié.
+fn reads(handle: &AppHandle) -> bool {
+    let s = handle.state::<Arc<App>>().settings();
+    s.copy_price && s.panels[&ModuleId::Sell].enabled
+}
+
 /// Un pas. Vrai si une tournée est en cours.
 fn step(handle: &AppHandle) -> bool {
     let net = handle.state::<Net>();
@@ -229,11 +236,14 @@ fn step(handle: &AppHandle) -> bool {
     let shop = shop.lock();
     let rounds = handle.state::<Rounds>();
     let mut turn = lock(&rounds.0);
-    let calm = turn.clip.calm(Instant::now());
+    let away = turn.other.is_some();
     let Some(round) = &mut turn.round else { return false };
     if let Round::Sell(tour) = round {
-        if calm {
-            tour.left();
+        if away || !reads(handle) {
+            tour.blind();
+        } else {
+            let shown = lock(&handle.state::<Copying>().price).shown;
+            tour.tab(shown, Instant::now());
         }
     }
     let held = |who: &str, item: ItemId| net.stocks().count(who, item);

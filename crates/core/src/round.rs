@@ -188,6 +188,8 @@ struct Sale {
     estimated: bool,
     old: bool,
     started: bool,
+    /// L'onglet Vente l'a montré.
+    seen: bool,
 }
 
 impl Sale {
@@ -200,7 +202,7 @@ impl Sale {
         });
         let planned: u64 = row.lots.iter().map(|(size, n)| u64::from(*size) * n).sum();
         let all = if planned > 0 { planned } else { row.quantity };
-        let mut sale = Self { quantity: all, lots: row.lots, value: row.value, estimated: row.estimated, old: row.old, started: false, item: row.item };
+        let mut sale = Self { quantity: all, lots: row.lots, value: row.value, estimated: row.estimated, old: row.old, started: false, seen: false, item: row.item };
         if sale.lots.is_empty() {
             sale.lots = greedy(all, sale.item.equipment);
         }
@@ -232,6 +234,9 @@ impl Sale {
 /// Étapes d'une tournée de vente : au-delà, les places manquent.
 const MOST: usize = 40;
 
+/// Une lecture ratée ou deux ne veulent pas dire que l'onglet Vente est fermé.
+const CLOSED: Duration = Duration::from_secs(3);
+
 /// Tournée de vente : elle suit le personnage devant, et vend ce qu'il a, le plus de valeur d'abord.
 #[derive(Clone, Debug)]
 pub struct Selling {
@@ -239,12 +244,14 @@ pub struct Selling {
     list: Vec<Sale>,
     /// Déjà mis en vente ou passés, par personnage.
     done: BTreeSet<(String, ItemId)>,
+    /// L'onglet Vente montrait un objet. Depuis quand il n'en montre plus.
+    tab: Option<Option<Instant>>,
 }
 
 impl Selling {
     /// `rows` : voir `stash::sales`. Vide : rien à vendre.
     pub fn start(who: &str, rows: Vec<Row>, shop: &Workshop) -> Self {
-        let mut tour = Self { who: String::new(), list: Vec::new(), done: BTreeSet::new() };
+        let mut tour = Self { who: String::new(), list: Vec::new(), done: BTreeSet::new(), tab: None };
         tour.follow(who, rows, shop);
         tour
     }
@@ -286,11 +293,26 @@ impl Selling {
         }
     }
 
-    /// L'onglet Vente ne montre plus rien : le reste d'un objet déjà en vente n'intéresse pas le joueur.
-    pub fn left(&mut self) {
-        if self.list.first().is_some_and(|s| s.started) {
+    /// Ce que montre l'onglet Vente. S'il se ferme, le reste d'un objet déjà en vente n'intéresse pas le joueur. Un objet qui n'y
+    /// a jamais été reconnu attend : rien ne dit que l'onglet est fermé.
+    pub fn tab(&mut self, shown: Option<ItemId>, now: Instant) {
+        if let Some(item) = shown {
+            self.list.iter_mut().filter(|s| s.item.id == item).for_each(|s| s.seen = true);
+            self.tab = Some(None);
+            return;
+        }
+        let Some(gone) = &mut self.tab else { return };
+        if now.saturating_duration_since(*gone.get_or_insert(now)) < CLOSED {
+            return;
+        }
+        self.tab = None;
+        if self.list.first().is_some_and(|s| s.started && s.seen) {
             self.skip();
         }
+    }
+    /// L'onglet Vente de ce personnage n'est plus regardé : ne plus le voir ne dit pas qu'il est fermé.
+    pub fn blind(&mut self) {
+        self.tab = None;
     }
 
     /// Commence par cet objet. Faux si ce personnage n'a pas de quoi le vendre.
@@ -394,7 +416,7 @@ pub struct Price {
     pub given: u64,
 }
 
-/// Le temps qu'un prix attendu arrive, ou que l'onglet Vente se ferme.
+/// Le temps qu'un prix attendu arrive.
 const CALM: Duration = Duration::from_secs(1);
 
 /// Partage le presse-papiers avec le prix copié, qui passe toujours devant.
@@ -418,10 +440,6 @@ impl Clip {
     /// Le prochain changement ne vient ni d'un clic ni d'un achat : ce que le joueur a copié reste.
     pub fn shy(&mut self) {
         self.shy = true;
-    }
-    /// Aucun prix n'est copié ni attendu depuis un moment.
-    pub fn calm(&self, now: Instant) -> bool {
-        self.free.is_some_and(|free| now.saturating_duration_since(free) >= CALM)
     }
 
     /// Faut-il copier ce nom maintenant ? `spent` : objet dont il ne reste rien à vendre, son prix ne sert plus. `text` : ce
@@ -611,8 +629,6 @@ mod tests {
         let mut sell = Selling::start("Kiwi-Bleu", rows, &b.shop);
         assert_eq!(tour(&sell)[0], ("Fer".into(), 124, vec![(100, 1), (10, 2), (1, 4)], 12_400), "le plus de valeur d'abord");
         assert_eq!(tour(&sell)[1].2, [(10, 3)]);
-        sell.left();
-        assert_eq!(sell.list.len(), 2, "rien n'est encore en vente");
         sell.listed("Prune", iron, 100);
         sell.listed("Kiwi-Bleu", iron, 100);
         sell.settle(|_, i| if i == iron { 124 } else { 30 });
@@ -623,10 +639,44 @@ mod tests {
         let mut other = sell.clone();
         other.listed("Kiwi-Bleu", sand, 10);
         assert_eq!(tour(&other), [("Sable Fin".to_string(), 20, vec![(10, 2)], 600)]);
-        sell.left();
+        sell.skip();
         assert_eq!(tour(&sell)[0].0, "Sable Fin");
         sell.settle(|_, _| 0);
         assert!(sell.list.is_empty(), "finie toute seule");
+    }
+    #[test]
+    fn le_reste_n_est_laisse_que_si_l_onglet_vente_se_ferme() {
+        let b = bench();
+        let iron = b.shop.catalog.named("Fer").unwrap().id;
+        let start = Instant::now();
+        // Une image par quart de seconde.
+        let look = |sell: &mut Selling, from: u64, to: u64, shown: Option<ItemId>| (from * 4..to * 4).for_each(|k| sell.tab(shown, start + Duration::from_millis(250 * k)));
+        let new = || Selling::start("Kiwi-Bleu", vec![row(&b, "Fer", 124, &[(100, 1), (10, 2), (1, 4)], 12_400), row(&b, "Sable Fin", 30, &[], 900)], &b.shop);
+        let left = |sell: &Selling| (tour(sell)[0].0.clone(), tour(sell)[0].1);
+        // Objet jamais reconnu, ou prix copié coupé.
+        let mut sell = new();
+        look(&mut sell, 0, 10, None);
+        sell.listed("Kiwi-Bleu", iron, 100);
+        look(&mut sell, 10, 60, None);
+        assert_eq!(left(&sell), ("Fer".into(), 24), "les autres lots restent à vendre");
+        // Fermé avant toute vente.
+        let mut sell = new();
+        look(&mut sell, 0, 5, Some(iron));
+        look(&mut sell, 5, 20, None);
+        assert_eq!(left(&sell), ("Fer".into(), 124));
+        look(&mut sell, 20, 25, Some(iron));
+        sell.listed("Kiwi-Bleu", iron, 100);
+        look(&mut sell, 25, 27, None);
+        assert_eq!(left(&sell), ("Fer".into(), 24), "mal lu un instant");
+        look(&mut sell, 27, 28, Some(iron));
+        // Un autre personnage passe devant.
+        let mut away = sell.clone();
+        look(&mut away, 28, 29, None);
+        away.blind();
+        look(&mut away, 29, 60, None);
+        assert_eq!(left(&away), ("Fer".into(), 24));
+        look(&mut sell, 28, 33, None);
+        assert_eq!(left(&sell), ("Sable Fin".into(), 30), "vu, puis fermé");
     }
     #[test]
     fn la_vente_suit_le_personnage_devant() {
@@ -728,7 +778,6 @@ mod tests {
     fn changer_de_personnage_n_efface_pas_ce_que_le_joueur_a_copie() {
         let mut d = Desk::new();
         d.turn("Fer", 0);
-        assert!(!d.clip.calm(d.start));
         d.clip.shy();
         d.turn("Orge", 100);
         assert_eq!(d.text, "Orge");
@@ -738,7 +787,6 @@ mod tests {
             d.turn("Blé", ms);
             assert_eq!(d.text, "Bonjour");
         }
-        assert!(d.clip.calm(d.start + Duration::from_secs(9)));
         d.turn("Fer", 5100);
         assert_eq!(d.text, "Fer", "une vente vue, elle, donne le suivant");
     }
