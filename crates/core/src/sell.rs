@@ -437,8 +437,15 @@ pub fn shown(lines: &[Line]) -> Option<Shown> {
 
 /// Place qui suit le dernier chiffre d'un nombre.
 fn tail(words: &[&Word], h: f32) -> Area {
-    let last = words.iter().filter(|w| w.text.chars().all(|c| c.is_ascii_digit())).max_by(|a, b| a.x.total_cmp(&b.x)).or(words.last());
-    last.map_or((0.0, 0.0, 0.0, 0.0), |w| (w.x + w.w + 0.15 * h, middle(w) - 0.6 * h, 7.0 * h, 1.2 * h))
+    let last = words.iter().filter(|w| w.text.starts_with(|c: char| c.is_ascii_digit())).max_by(|a, b| a.x.total_cmp(&b.x)).or(words.last());
+    last.map_or((0.0, 0.0, 0.0, 0.0), |w| {
+        // Le symbole du kama est parfois collé aux derniers chiffres : seuls ceux-ci comptent.
+        let (all, digits) = (w.text.chars().count(), w.text.chars().take_while(char::is_ascii_digit).count());
+        // Largeur d'un chiffre, d'après les groupes de trois du même nombre.
+        let clean = words.iter().find(|o| o.text.len() == 3 && o.text.chars().all(|c| c.is_ascii_digit())).map_or(0.0, |o| o.w / 3.0).max(1.08 * h);
+        let end = if digits < all { w.x + (digits as f32 * clean).min(w.w) } else { w.x + w.w };
+        (end + 0.15 * h, middle(w) - 0.6 * h, 7.0 * h, 1.2 * h)
+    })
 }
 
 /// Le nombre est lu en entier : il n'est suivi que du symbole du kama, bien plus étroit que trois chiffres.
@@ -450,13 +457,21 @@ fn ended(image: &Image, (x, y, w, tall): Area) -> bool {
         return false;
     }
     let at = |x: usize, y: usize| image.pixels[(y * image.w + x) * 4..][..3].iter().map(|v| i32::from(*v)).sum::<i32>();
-    let mut all: Vec<i32> = (left..right).flat_map(|x| (top..bottom).map(move |y| (x, y))).map(|(x, y)| at(x, y)).collect();
-    // Le fond couvre plus de la moitié de la place.
+    // Le fond est celui de la ligne, juste après le nombre : à droite du panneau, il peut être tout autre.
+    let near = (left + (0.45 * h).ceil() as usize).min(right).max(left + 1);
+    let mut all: Vec<i32> = (left..near).flat_map(|x| (top..bottom).map(move |y| at(x, y))).collect();
     let middle = all.len() / 2;
     let ground = *all.select_nth_unstable(middle).1;
+    let above = (0.45 * h).ceil() as usize;
     let (mut first, mut last) = (None, 0);
     for x in left..right {
-        if !(top..bottom).any(|y| (at(x, y) - ground).abs() > 90) {
+        let marked = (top..bottom).filter(|y| (at(x, *y) - ground).abs() > 90).count();
+        // Le bord de la ligne ou du panneau continue bien au-dessus et au-dessous. Un chiffre, non.
+        let beyond = [top.saturating_sub(above), (bottom + above).min(image.h - 1)];
+        if marked == bottom - top && beyond.iter().all(|y| (at(x, *y) - ground).abs() > 90) {
+            break;
+        }
+        if marked == 0 {
             continue;
         }
         // Un grand vide : la suite n'est plus ce nombre.
@@ -466,7 +481,7 @@ fn ended(image: &Image, (x, y, w, tall): Area) -> bool {
         first = first.or(Some(x));
         last = x;
     }
-    first.is_none_or(|first| ((last - first + 1) as f32) < 2.4 * h)
+    first.is_none_or(|first| ((last - first + 1) as f32) < 2.6 * h)
 }
 
 /// Ligne du tableau dont la taille de lot n'a pas été lue.
@@ -490,9 +505,10 @@ impl Shown {
             }
         }
         self.offers.sort_by_key(|o| o.0);
-        let whole = |price: u64| self.tails.iter().find(|t| t.0 == price).is_some_and(|t| ended(image, t.1));
-        self.offers.retain(|(_, price, gap)| ink(image, *gap) <= TRACE && whole(*price));
-        self.average = self.average.filter(|a| whole(*a));
+        // Une lecture sur quatre où le symbole du kama gêne ne condamne pas la ligne. Un même nombre peut être écrit ailleurs.
+        let whole = |price: u64, y: Option<f32>| self.tails.iter().filter(|t| t.0 == price && y.is_none_or(|y| (t.1 .1 - y).abs() < t.1 .3)).any(|t| ended(image, t.1));
+        self.offers.retain(|(_, price, gap)| ink(image, *gap) <= TRACE && whole(*price, Some(gap.1)));
+        self.average = self.average.filter(|a| whole(*a, None));
         self
     }
     pub fn prices(&self) -> Vec<(u32, u64)> {
@@ -502,6 +518,21 @@ impl Shown {
     pub fn same(&self, other: &Self) -> bool {
         (self.prices(), self.average, self.price) == (other.prices(), other.average, other.price)
     }
+}
+
+/// Lit le tableau et le prix moyen à plusieurs échelles, et encore à d'autres tant qu'il manque une ligne aperçue.
+pub fn table(image: &Image, mut read: impl FnMut(f32) -> Vec<Line>) -> Shown {
+    let mut reads: Vec<Shown> = [2.0, 2.7, 3.4, 1.5].into_iter().filter_map(|scale| shown(&read(scale))).collect();
+    let mut all = agreed(&reads).complete(image);
+    for scale in [2.35, 3.0, 4.0] {
+        let glimpsed = reads.iter().map(|r| r.offers.len() + r.loose.len()).max().unwrap_or(0);
+        if all.empty && all.average.is_some() || glimpsed > 0 && all.offers.len() >= glimpsed && all.average.is_some() {
+            break;
+        }
+        reads.extend(shown(&read(scale)));
+        all = agreed(&reads).complete(image);
+    }
+    all
 }
 
 /// Ce que deux lectures au moins disent pareil.

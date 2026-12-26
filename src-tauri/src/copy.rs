@@ -430,8 +430,7 @@ impl Desk {
         let (_, _, shot, _) = self.view.as_ref().filter(|(window, ..)| *window == id)?;
         let (area, known) = self.table.as_mut().filter(|_| self.still || force)?;
         if known.is_none() {
-            let reads: Vec<Shown> = [2.0, 2.7, 3.4, 1.5].iter().filter_map(|scale| sell::shown(&self.reader.read(shot, *area, *scale))).collect();
-            *known = Some(sell::agreed(&reads).complete(shot));
+            *known = Some(sell::table(shot, |scale| self.reader.read(shot, *area, scale)));
         }
         known.clone()
     }

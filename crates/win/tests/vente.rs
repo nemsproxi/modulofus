@@ -319,8 +319,7 @@ fn search(reader: &Reader, shot: &Image) -> Option<Area> {
 
 /// Tableau « Actuellement en vente », comme `Desk::table`.
 fn table(reader: &Reader, shot: &Image, area: Area) -> (Vec<(u32, u64)>, Option<u64>) {
-    let reads: Vec<_> = [2.0, 2.7, 3.4, 1.5].iter().filter_map(|scale| sell::shown(&reader.read(shot, area, *scale))).collect();
-    let all = sell::agreed(&reads).complete(shot);
+    let all = sell::table(shot, |scale| reader.read(shot, area, scale));
     (all.prices(), all.average)
 }
 

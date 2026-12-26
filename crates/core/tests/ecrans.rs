@@ -229,3 +229,59 @@ fn tableau_vide_ou_sans_taille_de_lot() {
     let seen = sell::shown(&lines).unwrap();
     assert_eq!((seen.empty, seen.average, seen.offers.len()), (true, Some(527_534), 0));
 }
+/// Tableau redessiné d'après les mots relevés. `out` : gris à droite du panneau. `row` : gris des lignes.
+fn drawn_table(lines: &[Line], out: u8, row: u8) -> modulofus_core::screen::Image {
+    let (w, h) = (400usize, 700usize);
+    let mut pixels = vec![out; w * h * 4];
+    let mut fill = |x: f32, y: f32, wide: f32, high: f32, gray: u8| {
+        for line in y as usize..(y + high) as usize {
+            pixels[(line * w + x as usize) * 4..(line * w + (x + wide) as usize) * 4].fill(gray);
+        }
+    };
+    fill(12.0, 45.0, 238.0, 600.0, 0x2C);
+    for y in [478.0, 517.0] {
+        fill(24.0, y, 226.0, 36.0, row);
+    }
+    for word in lines.iter().flatten() {
+        let count = ((word.w + 1.5) / 9.5).round().max(1.0);
+        let step = (word.w + 1.5) / count;
+        for i in 0..count as usize {
+            let (x, wide, high) = (word.x + i as f32 * step, step - 1.5, word.h.min(12.0));
+            for (x, y, w, h) in [(x, word.y, 2.0, high), (x + wide - 2.0, word.y, 2.0, high), (x, word.y, wide, 2.0), (x, word.y + high - 2.0, wide, 2.0)] {
+                fill(x, y, w, h, 0xE8);
+            }
+        }
+    }
+    modulofus_core::screen::Image { w, h, pixels }
+}
+#[test]
+fn prix_entiers_quel_que_soit_le_fond() {
+    let (_, _, lines) = screen("hdv-tableau");
+    let read = |reads: &[&[Line]], image: &modulofus_core::screen::Image| {
+        let all = sell::agreed(&reads.iter().map(|l| sell::shown(l).unwrap()).collect::<Vec<_>>()).complete(image);
+        (all.prices(), all.average)
+    };
+    let expected = (vec![(1, 509_998), (10, 4_999_996)], Some(527_534));
+    for (out, row) in [(0x18, 0x36), (0x18, 0x60), (0x56, 0x36), (0x90, 0x36), (0xFF, 0x36), (0x00, 0x70)] {
+        assert_eq!(read(&[&lines, &lines], &drawn_table(&lines, out, row)), expected, "{out:x} {row:x}");
+    }
+    // Le symbole du kama collé aux derniers chiffres, dans une lecture ou dans toutes.
+    let image = drawn_table(&lines, 0x18, 0x36);
+    let mut glued = lines.clone();
+    for line in &mut glued {
+        if line.len() > 1 && ["#", "&", "K"].contains(&line.last().unwrap().text.as_str()) {
+            let (sign, last) = (line.pop().unwrap(), line.last_mut().unwrap());
+            last.w = sign.x + sign.w - last.x;
+            last.text += &sign.text;
+        }
+    }
+    assert_ne!(glued, lines);
+    assert_eq!(read(&[&glued, &lines, &lines, &lines], &image), expected);
+    assert_eq!(read(&[&glued, &glued], &image), expected);
+    // Les derniers chiffres jamais lus : l'image les montre encore.
+    let mut cut = lines.clone();
+    cut.iter_mut().for_each(|l| l.retain(|w| !["998", "996", "534"].contains(&w.text.as_str())));
+    for (out, row) in [(0x18, 0x36), (0x56, 0x36), (0x18, 0x60)] {
+        assert_eq!(read(&[&cut, &cut], &drawn_table(&lines, out, row)), (vec![], None), "{out:x} {row:x}");
+    }
+}
