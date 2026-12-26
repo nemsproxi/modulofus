@@ -46,7 +46,7 @@
     <section aria-label="Fournée du jour">
       <Few list={batch.picks} by={(p) => p.item.id}>
         {#snippet children(p)}
-          <Line icon={p.item.icon} name={p.item.name} count={`×${kamas(p.quantity)}`} value={signed(p.profit)} good line={pace(p.demand) || 'Pour essayer'} run={() => show(String(p.item.id))} />
+          <Line icon={p.item.icon} name={p.item.name} count={`×${kamas(p.quantity)}`} value={signed(p.profit)} good line={[pace(p.demand) || (!p.job && 'Pour essayer'), p.job && `${p.job[0]} niv. ${p.job[1]}`].filter(Boolean).join(', ')} run={() => show(String(p.item.id))} />
         {/snippet}
       </Few>
       <p class="sum"><b>À acheter</b><b class="num">{kamas(batch.outlay)}</b></p>

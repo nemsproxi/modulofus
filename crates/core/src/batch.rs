@@ -1,8 +1,8 @@
 //! Fournée du jour : quoi fabriquer aujourd'hui et combien, sans noyer l'HDV ni vider la bourse. Seulement d'après des prix
 //! récents que le joueur a vus lui-même : un prix moyen, ancien ou venu d'un autre joueur ne fait dépenser personne.
 
-use crate::catalog::{ItemId, Recipe};
-use crate::cost::{Calculator, Cost, Force};
+use crate::catalog::{ItemId, JobId, Recipe};
+use crate::cost::{Calculator, Cost, Force, BASE_JOB};
 use crate::demand::{Demand, Demands, Verdict};
 use crate::prices::Offer;
 use crate::todo::{given, Offering, LEAST};
@@ -36,6 +36,8 @@ pub struct Pick {
     /// Vente après taxe, moins le coût, ton stock compté à sa valeur.
     pub profit: i64,
     pub demand: Option<Demand>,
+    /// Métier et niveau qu'il faut, si le joueur n'a pas dit qu'il les a.
+    pub job: Option<(String, u16)>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -98,6 +100,11 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         let on_sale = |t: &&Trade| t.item == item && t.state == State::Listed && t.priced_at() + SALE_LASTS > now;
         trades.iter().filter(on_sale).map(|t| t.quantity).sum::<u64>() + stock.get(&item).copied().unwrap_or(0)
     };
+    // Niveaux donnés dans Calcul ou dans Métiers. Un, c'est celui de départ : pas encore dit.
+    let known = |job: JobId| {
+        let goal = prefs.goals.get(&job).map(|g| g.0).into_iter().chain((prefs.job.job == job).then_some(prefs.job.from));
+        prefs.job_levels.get(&job).copied().into_iter().chain(goal.filter(|level| *level > 1)).max()
+    };
     let pick = |recipe: &Recipe, rules: Rules| {
         let (item, view) = (recipe.item, shop.view_id(recipe.item)?);
         let usual = shop.average(item);
@@ -126,9 +133,13 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
         });
         // Jamais vendu : le plus petit lot, pour essayer.
         let (profit, lot, quantity, demand) = ways.max_by_key(|(profit, lot, ..)| (if sold > 0 { *profit } else { 0 }, Reverse(*lot)))?;
-        Some(Pick { item: view, quantity, lot, profit, demand })
+        let known = known(recipe.job).is_some_and(|level| level >= recipe.level);
+        let job = shop.catalog.jobs.get(&recipe.job).filter(|_| recipe.job != BASE_JOB && !known);
+        Some(Pick { item: view, quantity, lot, profit, demand, job: job.map(|name| (name.clone(), recipe.level)) })
     };
-    let wanted = |r: &&Recipe| calc.can_craft(r) && !prefs.basket.contains_key(&r.item) && prefs.forced.get(&r.item) != Some(&Force::Buy);
+    // Au-dessus d'un niveau donné dans Calcul, il ne pourrait pas le fabriquer.
+    let able = |r: &Recipe| calc.can_craft(r) && prefs.job_levels.get(&r.job).is_none_or(|level| *level >= r.level);
+    let wanted = |r: &&Recipe| able(r) && !prefs.basket.contains_key(&r.item) && prefs.forced.get(&r.item) != Some(&Force::Buy);
     // Les courses déjà prévues prennent leur part du stock et des kamas.
     let mut targets: Vec<(ItemId, u64)> = prefs.basket.iter().map(|(i, n)| (*i, *n)).collect();
     let limit = purse.unwrap_or(PRUDENT).saturating_sub(calc.plan(&targets, &stock).total);
@@ -176,7 +187,7 @@ mod tests {
     use super::*;
     use crate::trades::Trades;
     use crate::wire::Listing;
-    use crate::workshop::Change;
+    use crate::workshop::{Change, GoalChange};
     use std::collections::HashMap;
 
     const NOW: i64 = 10_000_000;
@@ -327,6 +338,19 @@ mod tests {
         let mut b = Bench::new();
         b.list(1, b.ring, NOW - 60 * DAY);
         assert_eq!(b.count(), 1);
+    }
+    #[test]
+    fn le_metier_est_dit_ou_respecte() {
+        let mut b = Bench::new();
+        let job = |b: &Bench| b.get(None).picks.first().map(|p| p.job.clone());
+        assert_eq!(job(&b), Some(Some(("Bijoutier".into(), 80))), "niveau pas connu");
+        b.shop.apply(Change::Goal(GoalChange { from: Some(90), ..Default::default() }));
+        assert_eq!(job(&b), Some(None), "donné dans Métiers");
+        b.shop.apply(Change::JobLevel { job: 16, level: 79 });
+        b.shop.apply(Change::Goal(GoalChange { from: Some(1), ..Default::default() }));
+        assert_eq!(job(&b), None, "trop bas d'après Calcul");
+        b.shop.apply(Change::JobLevel { job: 16, level: 80 });
+        assert_eq!(job(&b), Some(None));
     }
     #[test]
     fn la_bourse_et_les_courses_comptent() {

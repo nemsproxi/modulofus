@@ -151,6 +151,10 @@
           "level": 80,
           "name": "Anneau Ouroboulos"
         },
+        "job": [
+          "Bijoutier",
+          80
+        ],
         "lot": 1,
         "profit": 31059,
         "quantity": 1
@@ -166,6 +170,10 @@
           "level": 80,
           "name": "Substrat de Fascine"
         },
+        "job": [
+          "Bûcheron",
+          80
+        ],
         "lot": 10,
         "profit": 12259,
         "quantity": 10

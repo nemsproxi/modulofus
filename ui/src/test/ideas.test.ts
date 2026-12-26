@@ -88,7 +88,7 @@ test('fournée du jour : le gain d’abord, le détail d’un clic, aux courses 
   await user.click(open)
   expect(screen.queryByRole('radio', { name: 'Rentabilité' }), 'elle prend la place des idées').toBeNull()
   const panel = screen.getByRole('region', { name: 'Fournée du jour' }).textContent!.replace(/\s+/g, ' ')
-  expect(panel).toMatch(/Anneau Ouroboulos ?×1 ?Pour essayer ?\+31 059.*Substrat de Fascine ?×10.*À acheter ?33 610/)
+  expect(panel).toMatch(/Anneau Ouroboulos ?×1 ?Bijoutier niv. 80 ?\+31 059.*Substrat de Fascine ?×10.*À acheter ?33 610/)
   await user.click(screen.getByRole('button', { name: 'Mettre aux courses' }))
   expect(invoke).toHaveBeenCalledWith('craft_add_basket', { items: demo.craft_batch.picks.map((p) => [p.item.id, p.quantity]) })
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
