@@ -17,8 +17,6 @@ use std::collections::BTreeSet;
 const SHOWN: usize = 5;
 /// En dessous, ça ne vaut pas d'ouvrir l'HDV.
 const LEAST: u64 = 1000;
-/// Jours avant le retour d'un lot : aujourd'hui ou demain.
-const SOON: i64 = 1;
 /// Fabrications comptées : au-delà, le prix baisse avant d'avoir tout vendu.
 const BATCH: u64 = 10;
 
@@ -82,13 +80,13 @@ fn score(value: u64, chance: u64, steps: u64) -> u64 {
     value.saturating_mul(chance) / 100 / steps.max(1)
 }
 
-/// Les ventes à reprendre, en une ligne.
-fn sales(kind: Kind, lines: &[&relist::Line], tax: impl Fn(u64) -> u64) -> Option<Step> {
-    let worth = |l: &relist::Line| tax(l.put.filter(|_| kind == Kind::Behind).unwrap_or(l.price)).saturating_mul(l.count as u64);
-    let top = lines.iter().max_by_key(|l| worth(l))?;
-    let count = lines.iter().map(|l| l.count as u64).sum();
-    let value = lines.iter().map(|l| worth(l)).sum();
-    let items: BTreeSet<ItemId> = lines.iter().map(|l| l.item.id).collect();
+/// Les ventes à reprendre, en une ligne, avec le nombre de lots concernés de chacune.
+fn sales(kind: Kind, lines: &[(&relist::Line, usize)], tax: impl Fn(u64) -> u64) -> Option<Step> {
+    let worth = |(l, lots): &(&relist::Line, usize)| tax(l.put.filter(|_| kind == Kind::Behind).unwrap_or(l.price)).saturating_mul(*lots as u64);
+    let (top, _) = lines.iter().max_by_key(|l| worth(l))?;
+    let count = lines.iter().map(|(_, lots)| *lots as u64).sum();
+    let value = lines.iter().map(worth).sum();
+    let items: BTreeSet<ItemId> = lines.iter().map(|(l, _)| l.item.id).collect();
     Some(Step { kind, item: top.item.clone(), count, others: items.len() - 1, value: Some(value), swing: None, score: score(value, 50, 1 + count) })
 }
 
@@ -100,9 +98,9 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
     let tax = |price: u64| shop.prefs().after_tax(price);
     let mut steps: Vec<Step> = Vec::new();
 
-    let (back, other): (Vec<&relist::Line>, Vec<_>) = from.review.iter().partition(|l| l.ends_in.is_some_and(|d| d <= SOON));
+    let back: Vec<_> = from.review.iter().map(|l| (l, l.ending)).filter(|(_, lots)| *lots > 0).collect();
     // Un prix à mettre n'est donné que s'il est sûr, et que l'écart dépasse la taxe.
-    let behind: Vec<&relist::Line> = other.into_iter().filter(|l| l.rival.is_some() && l.put.is_some()).collect();
+    let behind: Vec<_> = from.review.iter().filter(|l| l.rival.is_some() && l.put.is_some()).map(|l| (l, l.count - l.ending)).filter(|(_, lots)| *lots > 0).collect();
     steps.extend(sales(Kind::Back, &back, tax));
     steps.extend(sales(Kind::Behind, &behind, tax));
     // Ce qui ne part pas ne se fabrique pas, ne se rachète pas, et n'est pas si haut qu'il en a l'air.
@@ -198,7 +196,8 @@ mod tests {
         /// Vente en cours à revoir : un rival, un prix à mettre, un retour prévu.
         fn sale(&mut self, id: ItemId, price: u64, count: usize, put: Option<u64>, ends_in: Option<i64>) {
             let rival = Some(Offer { lot: 100, price: price - 1000, at: NOW, shared: false });
-            self.review.push(relist::Line { item: self.item(id), lot: 100, price, count, sellers: BTreeSet::new(), rival, slow: None, ends_in, above: None, put, too_low: put.is_none() });
+            let ending = if ends_in.is_some_and(|d| d <= 1) { count } else { 0 };
+            self.review.push(relist::Line { item: self.item(id), lot: 100, price, count, sellers: BTreeSet::new(), rival, slow: None, ends_in, ending, above: None, put, too_low: put.is_none() });
         }
         fn moved(&mut self, id: ItemId, up: bool) {
             let (price, usual) = if up { (6000, 4000) } else { (3000, 4000) };
@@ -245,6 +244,14 @@ mod tests {
         assert_eq!(steps.iter().find(|s| s.kind == Kind::Back).unwrap().item.id, copper);
         assert!(steps.iter().all(|s| s.kind != Kind::Almanax), "sans prix connu, l'offrande passe après");
         assert!(steps.windows(2).all(|w| w[0].score >= w[1].score));
+    }
+    #[test]
+    fn un_seul_lot_qui_revient_ne_compte_pas_pour_tous() {
+        let mut b = Bench::new();
+        b.sale(b.iron, 5000, 39, Some(4500), Some(1));
+        b.review[0].ending = 1;
+        let steps = b.rank();
+        assert_eq!(steps.iter().map(|s| (s.kind, s.count, s.value)).collect::<Vec<_>>(), [(Kind::Behind, 38, Some(38 * 4410)), (Kind::Back, 1, Some(4900))]);
     }
     #[test]
     fn les_kamas_par_geste_decident() {

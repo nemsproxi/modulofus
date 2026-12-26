@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const DAY: i64 = 86_400;
 const SOON: i64 = 3 * DAY;
+/// Jours avant le retour : aujourd'hui ou demain.
+const TOMORROW: i64 = 1;
 const SHOWN: usize = 30;
 
 #[derive(Clone, Debug, Serialize)]
@@ -29,6 +31,9 @@ pub struct Line {
     pub slow: Option<i64>,
     /// Jours avant le retour du lot. Négatif : il est sans doute déjà revenu.
     pub ends_in: Option<i64>,
+    /// Parmi ces lots, ceux qui reviennent d'ici demain.
+    #[serde(skip)]
+    pub ending: usize,
     /// De combien il dépasse le prix moyen, en pour cent.
     pub above: Option<u64>,
     /// Prix à mettre, quand il est sûr.
@@ -73,7 +78,7 @@ pub fn whole(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review 
         let Some(item) = shop.view_id(id) else { continue };
         // Le plus ancien parle pour tous.
         let since = group.iter().map(|t| t.priced_at()).min().unwrap_or(now);
-        let ends = group.iter().filter_map(|t| t.ends).min();
+        let ends = || group.iter().filter_map(|t| t.ends).map(|ends| ends - now);
         let offer = shop.offers(id).into_iter().find(|o| u64::from(o.lot) == lot);
         if now - since > old && offer.is_none_or(|o| now - o.at > old) {
             unseen.insert(id);
@@ -85,7 +90,8 @@ pub fn whole(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review 
         };
         let rival = offer.filter(|o| o.at > since && o.price < price && !mine(trades, id, o) && !waits(o.price));
         let slow = Some(now - since).filter(|age| *age >= SLOW).map(|age| age / DAY);
-        let ends_in = ends.map(|ends| ends - now).filter(|left| *left < SOON).map(|left| left.div_euclid(DAY));
+        let ends_in = ends().min().filter(|left| *left < SOON).map(|left| left.div_euclid(DAY));
+        let ending = ends().filter(|left| left.div_euclid(DAY) <= TOMORROW).count();
         if rival.is_none() && slow.is_none() && ends_in.is_none() {
             continue;
         }
@@ -100,7 +106,7 @@ pub fn whole(shop: &Workshop, trades: &[Trade], floor: u64, now: i64) -> Review 
         let too_low = target.zip(average).is_some_and(|(put, a)| put < a.saturating_mul(floor).div_ceil(100));
         // Un équipement vaut ce que valent ses jets.
         let put = target.filter(|_| average.is_some() && !too_low && !item.equipment);
-        lines.push(Line { item, lot, price, count: group.len(), sellers, rival, slow, ends_in, above, put, too_low });
+        lines.push(Line { item, lot, price, count: group.len(), sellers, rival, slow, ends_in, ending, above, put, too_low });
     }
     let worth = |l: &Line| l.price * l.count as u64;
     lines.sort_by(|a, b| worth(b).cmp(&worth(a)).then_with(|| a.item.name.cmp(&b.item.name)));
@@ -216,5 +222,10 @@ mod tests {
         assert_eq!(b.review().lines.len(), 1);
         b.sell(3, iron, 1, 60, 29 * DAY);
         assert_eq!(b.review().lines[1].ends_in, Some(-1));
+        // Un seul des lots identiques revient demain.
+        b.sell(4, iron, 100, 5000, 26 * DAY + 12 * 3600);
+        (5..10).for_each(|uid| b.sell(uid, iron, 100, 5000, 3600));
+        let r = b.review();
+        assert_eq!((r.lines[1].count, r.lines[1].ends_in, r.lines[1].ending), (6, Some(1), 1));
     }
 }
