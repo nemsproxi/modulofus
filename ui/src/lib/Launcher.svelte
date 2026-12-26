@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import { backend, sameAction, triggerName, type AppState } from '../api'
+  import { getCurrentWindow } from '@tauri-apps/api/window'
+  import { onMount, untrack } from 'svelte'
+  import { backend, inTauri, sameAction, triggerName, type AppState } from '../api'
   import ChooseWindows from './ChooseWindows.svelte'
   import { plural } from './format'
   import Icon from './Icon.svelte'
@@ -58,7 +59,21 @@
     wanted = to
   }
   const close = () => go(null)
-  const toggle = (d: Drawer) => go(drawer === d ? null : d)
+  /** Endroit des réglages à montrer, demandé par la recherche. */
+  let aim = $state.raw({ at: '' })
+  onMount(() => {
+    const take = () => void backend.invoke<string | null>('take_drawer').then((name) => {
+      const [to, at = ''] = (name ?? '').split(' ')
+      if (to !== 'todo' && to !== 'settings') return
+      aim = { at }
+      go(to)
+    })
+    const stop = inTauri ? getCurrentWindow().listen('target', take) : null
+    // Après l'abonnement, pour ne manquer aucune demande.
+    void Promise.resolve(stop).then(take)
+    return () => void stop?.then((f) => f())
+  })
+  const toggle = (d: Drawer) => { aim = { at: '' }; go(drawer === d ? null : d) }
   const on = (p: Pane) => app.settings.panels[p.id].enabled
   const live = (p: Pane) => app.settings.panels[p.id].visible
   const news = (p: Pane) => (p.id === 'ideas' ? spotted : 0)
@@ -119,7 +134,7 @@
         {#if installing}<!-- Rien à choisir : l'appli redémarre. -->
         {:else if greeting}<Welcome state={app} done={greeted} />
         {:else if app.choosing && drawer === 'notice'}<ChooseWindows state={app} />
-        {:else if drawer === 'settings'}<Settings state={app} />
+        {:else if drawer === 'settings'}{#key aim}<Settings state={app} aim={aim.at} />{/key}
         {:else if drawer === 'todo'}<TodoList state={app} />
         {:else if drawer === 'modules'}
           <ModuleCells {on} change={(p, value) => backend.invoke('set_enabled', { id: p.id, on: value })} />

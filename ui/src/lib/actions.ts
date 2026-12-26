@@ -8,6 +8,8 @@ import { fold } from './world'
 /** Ce que la recherche sait faire en plus de trouver. */
 export type Does =
   | { open: ModuleId; target?: string }
+  /** Dans la fenêtre principale : un tiroir, et l'endroit à y montrer. */
+  | { drawer: string }
   | { activate: number }
   | { timer: { text: string; seconds: number } }
   | { round: 'buy' | 'sell' | 'check' | 'skip' | 'stop' }
@@ -54,6 +56,14 @@ const places: Action[] = groups.flatMap((g) => g.panes.flatMap((p) => {
 }))
 const inside = (target: string, name: string, words = ''): Action => ({ id: `mcraft${target}`, name, detail: 'Prix & craft', icon: 'craft', group: 'kamas', does: { open: 'craft', target }, words })
 places.push(inside('shopping', 'Courses', 'liste'), inside('ranking', 'Classement', 'suivis favoris'), inside('review', 'Prix à revoir'))
+
+places.push({ ...inside('batch', 'Fournée du jour', 'fabriquer crafter'), detail: 'Bons plans', icon: 'ideas', does: { open: 'ideas', target: 'batch' } })
+const drawer = (name: string, icon: IconName, to: string, words = ''): Action => ({ id: `d${to}`, name, detail: to === 'settings' || to === 'todo' ? 'ModuloFus' : 'Réglages', icon, group: 'outils', does: { drawer: to }, words })
+places.push(
+  drawer('Que faire maintenant', 'todo', 'todo', 'conseils idees'), drawer('Réglages', 'sliders', 'settings', 'options parametres raccourcis theme'),
+  drawer('Écoute réseau', 'network', 'settings network', 'npcap'), drawer('Lecture automatique', 'screen', 'settings screen', 'ecran'), drawer('Prix partagés', 'share', 'settings share', 'partage'),
+  drawer('Mises à jour', 'update', 'settings update', 'version'), drawer('Diagnostic', 'help', 'settings help', 'aide souci probleme panne bug marche'),
+)
 
 const tours = (running: boolean): Action[] => running
   ? [{ id: 'skip', name: 'Passer au suivant', short: 'Passer', detail: 'Tournée', icon: 'skip', group: 'kamas', does: { round: 'skip' }, words: 'tournee courses ventes' },

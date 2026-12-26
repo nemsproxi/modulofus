@@ -282,6 +282,15 @@ pub async fn open_on(handle: AppHandle, app: Shared<'_>, id: ModuleId, target: S
 pub async fn take_target(targets: State<'_, panels::Targets>, id: ModuleId) -> Reply<Option<String>> {
     Ok(targets.take(id))
 }
+#[tauri::command]
+pub async fn open_drawer(handle: AppHandle, app: Shared<'_>, name: String) -> Reply {
+    panels::open_drawer(&handle, &app, name);
+    Ok(())
+}
+#[tauri::command]
+pub async fn take_drawer(targets: State<'_, panels::Targets>) -> Reply<Option<String>> {
+    Ok(targets.take_drawer())
+}
 /// Onglet demandé pour cette fenêtre.
 #[tauri::command]
 pub async fn take_tab(window: WebviewWindow, targets: State<'_, panels::Targets>) -> Reply<Option<ModuleId>> {

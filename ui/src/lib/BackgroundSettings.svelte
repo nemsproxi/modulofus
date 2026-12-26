@@ -8,12 +8,13 @@
   import Switch from './Switch.svelte'
 
   type Id = (typeof background)[number]['id']
-  let { state: app }: { state: AppState } = $props()
+  let { state: app, aim = '' }: { state: AppState; aim?: string } = $props()
   const live = changes()
   let sharing = $state(false)
   /** Ce qui empêche l'écoute réseau de servir. */
   let trouble = $state('')
-  let open = $state<Id | null>(null)
+  // svelte-ignore state_referenced_locally
+  let open = $state<Id | null>(background.find((b) => b.id === aim)?.id ?? null)
   let error = $state('')
   $effect(() => {
     void live.count

@@ -21,10 +21,12 @@
   let last = -EVERY
   $effect(() => {
     void live.count
-    const ask = () => { last = performance.now(); void offering(app).then((offering) => backend.invoke<Batch>('craft_batch', { offering })).then((b) => (batch = b ?? null)) }
+    const ask = () => { last = performance.now(); void offering(app).then((offering) => backend.invoke<Batch>('craft_batch', { offering })).then((b) => (batch = b ?? null), () => (open = false)) }
     const wait = setTimeout(ask, Math.max(0, last + EVERY - performance.now()))
     return () => clearTimeout(wait)
   })
+  // Plus rien à préparer : les idées reviennent.
+  $effect(() => { if (open && batch && !batch.picks.length) open = false })
   const show = (tab: string) => backend.invoke('open_on', { id: 'craft', target: tab })
   let busy = false
   async function shop() {

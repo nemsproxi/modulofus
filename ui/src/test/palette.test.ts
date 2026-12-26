@@ -173,6 +173,16 @@ test('rien de tapé : trois conseils au plus, après ses propres lieux, et jamai
   await vi.waitFor(() => expect(lines()).toHaveLength(8))
   expect(lines()[7]).toMatch(/^Écailles/)
 })
+test('réglages, conseils, fournée et pannes : le bon endroit', async () => {
+  const first = (text: string) => { const a = actions(text, sample(), null)[0]; return a && ('drawer' in a.does ? a.does.drawer : 'open' in a.does ? `${a.does.open} ${a.does.target}` : null) }
+  expect(Object.fromEntries(['réglages', 'que faire', 'fournée', 'npcap', 'écoute', 'mise à jour', 'diagnostic', 'prix partagés', 'un souci'.slice(3)].map((q) => [q, first(q)]))).toEqual({
+    'réglages': 'settings', 'que faire': 'todo', 'fournée': 'ideas batch', npcap: 'settings network', 'écoute': 'settings network', 'mise à jour': 'settings update', diagnostic: 'settings help', 'prix partagés': 'settings share', souci: 'settings help',
+  })
+  show()
+  await ask('npcap{Enter}')
+  await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith('close_palette', { to: 'opened' }))
+  expect(invoke).toHaveBeenCalledWith('open_drawer', { name: 'settings network' })
+})
 test('liste courte : huit lignes, la suite en descendant', async () => {
   show()
   await ask('bouf')

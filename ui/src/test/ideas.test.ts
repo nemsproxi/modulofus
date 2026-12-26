@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import IdeasModule from '../lib/IdeasModule.svelte'
+import ModuleView from '../lib/ModuleView.svelte'
 import demo from './demo.json'
 
 const user = userEvent.setup()
@@ -99,6 +100,16 @@ test('la fournée est demandée en même temps que les idées : elle ne les pous
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('craft_batch', expect.anything()))
   expect(await screen.findByText(/Pas encore assez de prix/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Fournée/ }), 'rien à préparer sans idée').toBeNull()
+})
+test('ouverte par la recherche : la fournée tout de suite, ou les idées s’il n’y en a pas', async () => {
+  replies.take_target = 'batch'
+  const { unmount } = render(ModuleView, { id: 'ideas', state: sample() })
+  expect(await screen.findByRole('region', { name: 'Fournée du jour' })).toBeInTheDocument()
+  unmount()
+  replies.craft_batch = { picks: [], outlay: 0, profit: 0 }
+  render(ModuleView, { id: 'ideas', state: sample() })
+  await screen.findByRole('button', { name: /^Fournée du jour/ })
+  expect(await screen.findByRole('radio', { name: 'Bénéfice' })).toBeInTheDocument()
 })
 test('fournée sans prix sûrs : ils se revoient d’un clic', async () => {
   replies.craft_batch = { picks: [], outlay: 0, profit: 0, lack: 'prices' }

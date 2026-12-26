@@ -11,7 +11,7 @@
   import Frame from './Frame.svelte'
   import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
-  import { changes } from './live.svelte'
+  import { changes, onTarget } from './live.svelte'
   import { old, outlets } from './marks'
 
   let { state: app }: { state: AppState } = $props()
@@ -21,6 +21,7 @@
   let list = $state.raw<Idea[] | null>(null)
   let added = $state.raw<number[]>([])
   let batch = $state(false)
+  onTarget((target) => { if (target === 'batch') batch = true })
 
   function read(): Partial<IdeaFilter> { try { return JSON.parse(localStorage.getItem('ideas') ?? '{}') } catch { return {} } }
   function change(more: Partial<IdeaFilter>) {

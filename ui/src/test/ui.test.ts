@@ -48,6 +48,20 @@ test('la barre ne montre que les modules actifs : un clic affiche ou masque', as
   await open('Fenêtres & souris')
   expect(invoke).toHaveBeenCalledWith('show_panel', { id: 'windows' })
 })
+test('demandée par la recherche : la fenêtre principale s’ouvre au bon endroit', async () => {
+  let name = 'settings network'
+  invoke.mockImplementation((async (c: string) => (c === 'take_drawer' ? name : undefined)) as never)
+  const { unmount } = show(Launcher)
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Détails : Écoute réseau' })).toHaveAttribute('aria-expanded', 'true'))
+  unmount()
+  name = 'settings help'
+  const other = show(Launcher)
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Diagnostic' })).toHaveFocus())
+  other.unmount()
+  name = 'todo'
+  show(Launcher)
+  expect(await screen.findByRole('heading', { name: 'Que faire maintenant' })).toBeInTheDocument()
+})
 test('objets suivis à bon prix : un nombre sur Bons plans, qui ouvre À acheter', async () => {
   let count = 2
   invoke.mockImplementation((async (c: string) => (c === 'watch_count' ? count : undefined)) as never)

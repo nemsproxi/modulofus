@@ -1,5 +1,6 @@
 <script lang="ts">
   import { open, save } from '@tauri-apps/plugin-dialog'
+  import { untrack } from 'svelte'
   import BackgroundSettings from './BackgroundSettings.svelte'
   import Icon from './Icon.svelte'
   import { SEND } from './CopyName.svelte'
@@ -8,7 +9,9 @@
   import UpdateNotice from './UpdateNotice.svelte'
   import { backend, inTauri, sameAction, triggerName, type Action, type AppState, type ClickMethod, type Trigger } from '../api'
 
-  let { state: app }: { state: AppState } = $props()
+  /** `aim` : endroit à montrer d'emblée, en arrière-plan ou en bas. */
+  let { state: app, aim = '' }: { state: AppState; aim?: string } = $props()
+  const here = (at: string) => (node: HTMLElement) => { if (untrack(() => aim) !== at) return; node.focus(); node.scrollIntoView?.({ block: 'center' }) }
   let waiting = $state('')
   let error = $state<{ name: string; text: string } | null>(null)
   let note = $state('')
@@ -77,7 +80,7 @@
 </script>
 
 <h2>En arrière-plan</h2>
-<BackgroundSettings state={app} />
+<BackgroundSettings state={app} {aim} />
 
 <h2>Raccourcis</h2>
 {#snippet shortcut(name: string, action: Action)}
@@ -120,12 +123,12 @@
 <div class="row" title="Au lancement ou à la fermeture, jamais pendant que tu joues"><span class="grow">Mises à jour automatiques</span>
   <Switch label="Mises à jour automatiques" on={app.settings.auto_update} change={(on) => backend.invoke('set_auto_update', { on })} /></div>
 <div class="row"><span class="grow">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</span>
-  <button class="btn" disabled={app.update.status === 'checking'} onclick={() => backend.invoke('update_check')}>Vérifier</button></div>
+  <button class="btn" {@attach here('update')} disabled={app.update.status === 'checking'} onclick={() => backend.invoke('update_check')}>Vérifier</button></div>
 <UpdateNotice state={app} full />
 <div class="even">
   <button class="btn" title="Enregistrer tes réglages dans un fichier" onclick={exporter}>Exporter</button>
   <button class="btn" title="Reprendre les réglages d'un fichier" onclick={importer}>Importer</button>
-  <button class="btn" title="À copier quand quelque chose ne marche pas" onclick={diagnostic}>Diagnostic</button>
+  <button class="btn" title="À copier quand quelque chose ne marche pas" {@attach here('help')} onclick={diagnostic}>Diagnostic</button>
 </div>
 {#if note}<p class="mut" role="status">{note}</p>{/if}
 

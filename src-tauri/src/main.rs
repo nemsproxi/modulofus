@@ -147,6 +147,8 @@ fn main() {
             commands::open_on,
             commands::take_target,
             commands::take_tab,
+            commands::open_drawer,
+            commands::take_drawer,
             commands::hide_panel,
             commands::close_palette,
             commands::tell,

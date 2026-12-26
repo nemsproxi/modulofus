@@ -106,6 +106,7 @@
     try {
       if ('type' in does) { query = does.type; field.focus(); return }
       if ('open' in does) return await goTo(does.open, does.target ?? '')()
+      if ('drawer' in does) { await backend.invoke('open_drawer', { name: does.drawer }); return await leave('opened') }
       if ('activate' in does) { await backend.invoke('activate', { id: does.activate }); return await leave('opened') }
       if ('timer' in does) {
         // Coupé, le module ne sonnerait pas.
@@ -122,7 +123,7 @@
       if (does.round !== 'stop') await tell({ leg: round?.legs[0] ?? null, who: round?.who ?? undefined })
     } catch (e) { trouble = String(e) }
   }
-  const verbs = (a: Action) => ('open' in a.does ? 'ouvrir' : 'activate' in a.does ? 'afficher' : 'lancer')
+  const verbs = (a: Action) => ('open' in a.does || 'drawer' in a.does ? 'ouvrir' : 'activate' in a.does ? 'afficher' : 'lancer')
   const doing = (a: Action & { rank: number }): Result => ({ id: a.id, name: a.name, detail: a.detail, icon: a.icon, tone: a.group, run: act(a), verb: verbs(a), rank: a.rank })
   const line = (p: Place): Result => ({ id: `p${p.id ?? key(p)}`, name: p.name, run: go(p), icon: 'travel', tone: 'monde', verb: 'copier le trajet',
     detail: [p.kind, p.zone !== p.name && p.zone, elsewhere(p) && `à utiliser dans ${elsewhere(p)}`].filter(Boolean).join(', ') })

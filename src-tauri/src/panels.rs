@@ -252,6 +252,8 @@ struct Wanted {
     targets: std::collections::HashMap<ModuleId, String>,
     /// Par fenêtre : l'onglet.
     tabs: std::collections::HashMap<String, ModuleId>,
+    /// Dans la fenêtre principale : le tiroir, et l'endroit à y montrer.
+    drawer: Option<String>,
 }
 
 impl Targets {
@@ -263,6 +265,9 @@ impl Targets {
     }
     pub fn take_tab(&self, window: &str) -> Option<ModuleId> {
         self.lock().tabs.remove(window)
+    }
+    pub fn take_drawer(&self) -> Option<String> {
+        self.lock().drawer.take()
     }
 }
 
@@ -281,6 +286,13 @@ pub fn open_on(handle: &AppHandle, app: &Arc<App>, id: ModuleId, target: String)
     show_module(handle, app, id);
     // La fenêtre vient chercher sa cible elle-même : elle vient peut-être d'être créée.
     let _ = handle.emit_to(label(home), "target", ());
+}
+
+/// Ouvre la fenêtre principale sur un de ses tiroirs.
+pub fn open_drawer(handle: &AppHandle, app: &Arc<App>, name: String) {
+    handle.state::<Targets>().lock().drawer = Some(name);
+    crate::tray::open_launcher(handle, app);
+    let _ = handle.emit_to(LAUNCHER, "target", ());
 }
 
 /// Recherche flottante demandée au clavier, au milieu de l'écran où est le joueur. Un deuxième appui la referme.
