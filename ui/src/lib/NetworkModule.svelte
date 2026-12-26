@@ -56,6 +56,7 @@
         {/each}
       </details>
     {/if}
+  {:else}<p class="empty"><b>{app.settings.panels.network.enabled ? 'Démarrage…' : "L'écoute est coupée"}</b></p>
   {/if}
 </Frame>
 
