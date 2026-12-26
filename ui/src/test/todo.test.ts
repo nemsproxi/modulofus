@@ -45,7 +45,7 @@ test('vendre au plus haut lance la tournée par cet objet, même s’il est en b
   invoke.mockImplementation((async (c: string) => { if (c === 'round_sell') throw 'Rien à vendre'; return replies[c] }) as never)
   await open()
   await user.click(await screen.findByRole('button', { name: /^Cuivre ?×600.*Vends, \+43 %/ }))
-  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7], first: copper.id })
+  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7], offering: null, first: copper.id })
   expect(invoke).toHaveBeenLastCalledWith('open_on', { id: 'stock', target: '' })
 })
 test('offrande du jour : comptée pour ceux qui ne l’ont pas faite', async () => {
@@ -66,7 +66,7 @@ test('sans bénéfice connu, pas de chiffre ; rien à faire, c’est dit', async
   const gift = demo.todo_get.find((s) => s.kind === 'almanax') as Step
   expect(show({ ...gift, value: null }).value).toBe('')
   expect(show({ ...gift, kind: 'buy', swing: -38 }).line).toBe('Achète, −38 %')
-  await run({ ...gift, kind: 'buy' })
+  await run({ ...gift, kind: 'buy' }, sample())
   expect(invoke, 'la liste où il est').toHaveBeenLastCalledWith('open_on', { id: 'deals', target: String(gift.item.id) })
   replies.todo_get = []
   await open()

@@ -44,7 +44,7 @@ test('rien à saisir : le nombre d’équipements vus est donné', async () => {
 
 test('objets suivis : le prix d’habitude, celui du joueur, et qui l’a vu', async () => {
   render(DealsModule, { state: sample() })
-  expect(await screen.findByRole('tab', { name: /^Suivis/ })).toHaveAttribute('aria-selected', 'true')
+  await vi.waitFor(() => expect(screen.getByRole('tab', { name: /^Suivis/ })).toHaveAttribute('aria-selected', 'true'))
   // Sans ouvrir : le prix, et ce dont il faut se méfier.
   expect(plain()).toMatch(/Fer ?×100 ?2 100, vu par un autre ?−38 %/)
   expect(plain()).toMatch(/Anneau Ouroboulos ?29 500, regarde ses jets/)

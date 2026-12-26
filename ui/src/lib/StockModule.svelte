@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { type AppState, backend } from '../api'
   import type { Round, Stash, StockRow } from '../workshop'
   import { rounds } from './after.svelte'
@@ -17,6 +18,7 @@
   import { changes } from './live.svelte'
   import { old } from './marks'
   import NextStep from './NextStep.svelte'
+  import { keeping } from './todo'
   import RoundPanel from './RoundPanel.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -35,7 +37,7 @@
     void live.count
     const wanted = kept
     void backend.invoke<Round | null>('round_get').then((r) => tour.follow(r ?? null))
-    void backend.invoke<Stash>('stock_advice', { kept: wanted }).then((s) => { if (wanted === kept) stash = s ?? null })
+    void untrack(() => keeping(app)).then((keep) => backend.invoke<Stash>('stock_advice', keep)).then((s) => { if (wanted === kept) stash = s ?? null })
   })
   function what(r: StockRow): string {
     if (r.outlet === 'crush') return 'À briser'
@@ -51,7 +53,7 @@
   let error = $state('')
   async function sell() {
     error = ''
-    try { await backend.invoke('round_sell', { kept }) } catch (e) { error = String(e) }
+    try { await backend.invoke('round_sell', await keeping(app)) } catch (e) { error = String(e) }
     live.bump()
   }
   let opened = $state<string | number | null>(null)

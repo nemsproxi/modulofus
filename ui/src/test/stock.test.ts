@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import StockModule from '../lib/StockModule.svelte'
 import type { Stash, StockRow } from '../workshop'
+import demo from './demo.json'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
@@ -73,12 +74,20 @@ test('« Je garde » écarte un objet, et s’en souvient', async () => {
   const { unmount } = render(StockModule, { state: sample() })
   await user.click(await screen.findByRole('button', { name: /^Fer/ }))
   await user.click(screen.getByRole('button', { name: 'Je garde : Fer' }))
-  expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [1] })
+  await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [1], offering: null }))
   unmount()
   render(StockModule, { state: sample() })
-  expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [1] })
+  await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [1], offering: null }))
   await user.click(await screen.findByRole('button', { name: 'Ne plus garder' }))
-  expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [] })
+  await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith('stock_advice', { kept: [], offering: null }))
+})
+test('l’offrande du jour garde sa part', async () => {
+  const state = sample()
+  state.settings.panels.almanax.enabled = true
+  invoke.mockImplementation((async (c: string) => (c === 'stock_advice' ? stash : demo[c as 'desk_get'])) as never)
+  vi.spyOn(Date, 'now').mockReturnValue(demo.now * 1000)
+  render(StockModule, { state })
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('stock_advice', { kept: [], offering: expect.objectContaining({ heads: expect.any(Number) }) }))
 })
 test('sans stock, il dit comment il arrive', async () => {
   render(StockModule, { state: sample() })

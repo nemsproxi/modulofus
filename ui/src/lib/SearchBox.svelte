@@ -22,12 +22,11 @@
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
   import ItemPic from './ItemPic.svelte'
-  import { readKept } from './kept'
   import { gains } from './marks'
   import { type Desk, spoken } from './desk'
   import { placeOf } from './modules'
   import { changes, onTarget } from './live.svelte'
-  import { places as doneIn, run as doStep, show, todo } from './todo'
+  import { keeping, places as doneIn, run as doStep, show, todo } from './todo'
   import { byKey, command, elsewhere, fold, key, MINE, search } from './world'
   import { spot } from './place'
 
@@ -125,7 +124,7 @@
         await leave()
         return await tell({ big: spoken(does.timer.seconds), line: does.timer.text === 'Minuteur' ? 'Minuteur lancé' : does.timer.text })
       }
-      if (does.round === 'sell') await backend.invoke('round_sell', { kept: readKept() })
+      if (does.round === 'sell') await backend.invoke('round_sell', await keeping(app))
       else await backend.invoke(`round_${does.round}`)
       round = (await backend.invoke<Round | null>('round_get')) ?? null
       if (!round && does.round === 'buy') { trouble = 'Ta liste de courses est vide'; return }
@@ -139,7 +138,7 @@
     detail: [p.kind, p.zone !== p.name && p.zone, elsewhere(p) && `à utiliser dans ${elsewhere(p)}`].filter(Boolean).join(', ') })
   const advise = (s: Step): Result => {
     const { name, count, line, value } = show(s)
-    return { id: `s${s.kind}`, name: `${name} ${count}`.trim(), detail: line, value, sign: doneIn[s.kind] as IconName, icon: doneIn[s.kind] as IconName, tone: placeOf(doneIn[s.kind])!.group.id, pic: s.item.icon, verb: 'ouvrir', run: async () => { await doStep(s); await leave('opened') } }
+    return { id: `s${s.kind}`, name: `${name} ${count}`.trim(), detail: line, value, sign: doneIn[s.kind] as IconName, icon: doneIn[s.kind] as IconName, tone: placeOf(doneIn[s.kind])!.group.id, pic: s.item.icon, verb: 'ouvrir', run: async () => { await doStep(s, app); await leave('opened') } }
   }
   const drops = new Map(loot)
   const grown = new Map(resources.map((r) => [r.id, r]))

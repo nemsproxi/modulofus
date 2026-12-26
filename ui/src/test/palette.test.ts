@@ -112,7 +112,7 @@ test('tournées : lancées depuis la recherche, le premier objet annoncé au jeu
   round = null
   await user.click(await screen.findByRole('button', { name: 'Arrêter la tournée' }))
   await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
-  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7] })
+  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7], offering: null })
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('tell', { what: expect.objectContaining({ who: 'Prune' }) }))
 })
 test('rien à acheter ou refus : la raison, et la recherche reste ouverte', async () => {

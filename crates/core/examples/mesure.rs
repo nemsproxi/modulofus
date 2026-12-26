@@ -26,7 +26,7 @@ use modulofus_core::workshop::{Change, Filter, GoalChange, IdeaFilter, Workshop}
 use modulofus_core::{relist, sell, stash};
 use serde_json::json;
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::{Debug, Write};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::hint::black_box;
@@ -172,7 +172,7 @@ fn main() {
     bench.run("ventes à revoir", || relist::review(&shop, book.all(), 70, NOW));
     bench.run("idées de craft", || shop.ideas(&IdeaFilter::default(), |i| mill.worth(&shop, i, NOW), &demands, NOW));
     bench.run("tous les crafts", || shop.all_crafts(&Filter::default(), NOW));
-    bench.run("quoi faire du stock", || stash::stash(&shop, &mill, &BTreeSet::new(), |_| Vec::new(), &near, &demands, NOW));
+    bench.run("quoi faire du stock", || stash::stash(&shop, &mill, &stash::Keep::default(), |_| Vec::new(), &near, &demands, NOW));
     bench.run("bonnes affaires", || market.deals(&shop, &mill, &[], NOW));
     bench.run("lots à redécouper", || shop.splits(NOW - DAY));
     bench.run("brisage : classement", || mill.ranking(&shop, NOW));

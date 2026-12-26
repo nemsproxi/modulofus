@@ -58,7 +58,7 @@ test('ventes : le personnage, son objet, et sans ceux que le joueur garde', asyn
   localStorage.setItem('gardes', '[7]')
   render(StockModule, { state: sample() })
   await user.click(await screen.findByRole('button', { name: 'Faire les ventes' }))
-  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7] })
+  expect(invoke).toHaveBeenCalledWith('round_sell', { kept: [7], offering: null })
   const now = await screen.findByTestId('round')
   expect(plain(now)).toMatch(/Prune ?Fer ×104 1 × 100 ?4 à l'unité/)
   expect(screen.getByText('Ensuite')).toBeInTheDocument()

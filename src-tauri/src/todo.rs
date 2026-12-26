@@ -24,7 +24,7 @@ pub async fn todo_get(handle: AppHandle, app: State<'_, Arc<App>>, shop: State<'
     let demands = Demands::read(&trades, now);
     let shop = shop.lock();
     let review = relist::whole(&shop, &trades, app.settings().price_floor, now).lines;
-    let moves = watch::moves(&handle, &shop, &trades, &kept, false);
+    let moves = watch::moves(&handle, &shop, &trades, &kept, offering, false);
     let near = handle.state::<Sharing>().near(market);
     let (ideas, jets) = {
         let mill = handle.state::<Mill>();

@@ -11,7 +11,8 @@ use modulofus_core::catalog::ItemId;
 use modulofus_core::mishap::{attempt, forever};
 use modulofus_core::round::{Buying, Checking, Clip, Leg, Purpose, Round, Selling};
 use modulofus_core::settings::ModuleId;
-use modulofus_core::stash::{self, Row};
+use modulofus_core::stash::{self, Keep, Row};
+use modulofus_core::todo::Offering;
 use modulofus_core::workshop::ItemView;
 use modulofus_win::{clipboard, engine::App};
 use std::collections::BTreeSet;
@@ -35,8 +36,8 @@ struct Turn {
     clip: Clip,
     /// Dernière étape connue : objet et quantité.
     told: Option<(ItemId, u64)>,
-    /// Objets que le joueur garde.
-    kept: BTreeSet<ItemId>,
+    /// Ce que le joueur garde.
+    kept: Keep,
     /// Personnage devant qui n'est pas celui de la tournée, depuis quand, et s'il a déjà été essayé.
     other: Option<(String, Instant, bool)>,
     /// Dernier objet mis en vente.
@@ -89,7 +90,7 @@ pub async fn round_done(shop: State<'_, Shop>, rounds: State<'_, Rounds>) -> Rep
 #[tauri::command]
 pub async fn round_buy(handle: AppHandle, shop: State<'_, Shop>) -> Reply {
     let round = Buying::start(&shop.lock(), now());
-    begin(&handle, Round::Buy(round), BTreeSet::new());
+    begin(&handle, Round::Buy(round), Keep::default());
     Ok(())
 }
 /// `items` : prix à revoir. Sans eux, ceux que Prix & craft conseille.
@@ -100,13 +101,14 @@ pub async fn round_check(handle: AppHandle, items: Option<Vec<ItemId>>) -> Reply
         return Err("Aucun prix à revoir.".into());
     }
     let round = Checking::start(&handle.state::<Shop>().lock(), &items, now());
-    begin(&handle, Round::Check(round), BTreeSet::new());
+    begin(&handle, Round::Check(round), Keep::default());
     Ok(())
 }
 /// Pour le dernier personnage joué, ou le premier qui a quelque chose à vendre. `kept` : objets à laisser de côté. `first` : objet
-/// par lequel commencer, avec le personnage qui l'a.
+/// par lequel commencer, avec le personnage qui l'a. `offering` : offrande du jour, si quelqu'un doit encore la faire.
 #[tauri::command]
-pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<'_, Net>, kept: BTreeSet<ItemId>, first: Option<ItemId>) -> Reply {
+pub async fn round_sell(handle: AppHandle, app: State<'_, Arc<App>>, net: State<'_, Net>, kept: BTreeSet<ItemId>, offering: Option<Offering>, first: Option<ItemId>) -> Reply {
+    let kept = Keep { items: kept, offering };
     if !net.has_stock() {
         return Err("Il faut l'écoute réseau et le jeu ouvert pour connaître ton stock.".into());
     }
@@ -143,20 +145,21 @@ pub async fn round_stop(handle: AppHandle, rounds: State<'_, Rounds>) -> Reply {
 }
 
 /// Ce que ce personnage peut vendre. Vide s'il est sur un autre serveur : ces prix ne sont pas les siens.
-fn sales(handle: &AppHandle, who: &str, kept: &BTreeSet<ItemId>) -> Vec<Row> {
+fn sales(handle: &AppHandle, who: &str, kept: &Keep) -> Vec<Row> {
     let (shop, sharing) = (handle.state::<Shop>(), handle.state::<Sharing>());
     let demands = demands(&shop, &handle.state::<Book>(), &sharing);
     let shop = shop.lock();
-    if !sharing.near(shop.market())(who) {
+    let near = sharing.near(shop.market());
+    if !near(who) {
         return Vec::new();
     }
     let stock = handle.state::<Net>().stocks().total(|name| name == who);
     let mill = handle.state::<Mill>();
     let mill = mill.lock();
-    stash::sales(&shop, &mill, kept, who, &stock, &demands, now())
+    stash::sales(&shop, &mill, kept, who, &stock, &near, &demands, now())
 }
 
-fn begin(handle: &AppHandle, round: Round, kept: BTreeSet<ItemId>) {
+fn begin(handle: &AppHandle, round: Round, kept: Keep) {
     {
         let rounds = handle.state::<Rounds>();
         let mut turn = lock(&rounds.0);

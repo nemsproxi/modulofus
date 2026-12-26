@@ -8,6 +8,7 @@ use crate::workshop::{now, Shop};
 use modulofus_core::catalog::ItemId;
 use modulofus_core::moves::{Move, Moves};
 use modulofus_core::stash;
+use modulofus_core::todo::Offering;
 use modulofus_core::trades::Trade;
 use modulofus_core::watch::{Signal, Watch};
 use modulofus_core::workshop::Workshop;
@@ -64,9 +65,9 @@ pub async fn watch_count(guard: State<'_, Guard>, shop: State<'_, Shop>, book: S
 }
 
 /// Prix qui ont bougé. `shop` est déjà pris, et `trades` vient de son marché. `kept` : objets que le joueur ne vend pas.
-pub fn moves(handle: &AppHandle, shop: &Workshop, trades: &[Trade], kept: &BTreeSet<ItemId>, shown: bool) -> Vec<Move> {
+pub fn moves(handle: &AppHandle, shop: &Workshop, trades: &[Trade], kept: &BTreeSet<ItemId>, offering: Option<Offering>, shown: bool) -> Vec<Move> {
     let near = handle.state::<Sharing>().near(shop.market());
-    let busy = stash::busy(shop, &handle.state::<Mill>().lock(), &near, now());
+    let busy = stash::busy(shop, &handle.state::<Mill>().lock(), &near, offering, now());
     let spare = |item| {
         let owned = shop.prefs().stock.get(&item).copied().filter(|_| !kept.contains(&item));
         owned.unwrap_or(0).saturating_sub(busy.get(&item).copied().unwrap_or(0))
@@ -75,10 +76,10 @@ pub fn moves(handle: &AppHandle, shop: &Workshop, trades: &[Trade], kept: &BTree
 }
 /// `shown` : le joueur a cette liste sous les yeux.
 #[tauri::command]
-pub async fn price_moves(handle: AppHandle, shop: State<'_, Shop>, book: State<'_, Book>, sharing: State<'_, Sharing>, kept: BTreeSet<ItemId>, shown: bool) -> Result<Vec<Move>, String> {
+pub async fn price_moves(handle: AppHandle, shop: State<'_, Shop>, book: State<'_, Book>, sharing: State<'_, Sharing>, kept: BTreeSet<ItemId>, offering: Option<Offering>, shown: bool) -> Result<Vec<Move>, String> {
     let market = shop.lock().market();
     let trades = book.here(market, &sharing);
-    let list = moves(&handle, &shop.lock(), &trades, &kept, shown);
+    let list = moves(&handle, &shop.lock(), &trades, &kept, offering, shown);
     Ok(list)
 }
 /// Le jeu vient de donner tous ses prix moyens.

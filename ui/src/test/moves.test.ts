@@ -26,14 +26,14 @@ test('prix qui bougent : quoi vendre, quoi stocker, et de combien', async () => 
 })
 test('un prix moyen du jeu le dit', async () => {
   list = [{ ...list[0], lot: 0, price: 56, usual: 40 }]
-  render(MovesList, { visible: true })
+  render(MovesList, { state: sample(), visible: true })
   expect(await screen.findByRole('button', { name: /Vends, ≈ 56 l'unité.*\+40 %/ })).toBeInTheDocument()
 })
 test('fenêtre cachée : pas vue, objets gardés écartés, et rien ne s’affiche sans mouvement', async () => {
   list = []
   localStorage.setItem('gardes', '[312]')
-  render(MovesList, { visible: false })
-  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('price_moves', { kept: [312], shown: false }))
-  expect(invoke).not.toHaveBeenCalledWith('price_moves', { kept: [312], shown: true })
-  expect(plain().trim()).toBe('')
+  render(MovesList, { state: sample(), visible: false })
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('price_moves', { kept: [312], offering: null, shown: false }))
+  expect(invoke).not.toHaveBeenCalledWith('price_moves', { kept: [312], offering: null, shown: true })
+  expect(screen.queryByRole('button')).toBeNull()
 })

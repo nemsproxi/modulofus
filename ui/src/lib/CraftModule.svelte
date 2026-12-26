@@ -22,9 +22,9 @@
   import PasteList from './PasteList.svelte'
   import PrefsView from './PrefsView.svelte'
   import PriceEditor from './PriceEditor.svelte'
-  import { readKept } from './kept'
   import RoundPanel from './RoundPanel.svelte'
   import SheetView from './SheetView.svelte'
+  import { keeping } from './todo'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
@@ -49,7 +49,7 @@
   let round = $derived(tour.round)
   let review = $state.raw<Review[] | null>(null)
   const selling: After = { done: 'Tout est fabriqué', name: 'Faire les ventes', icon: 'play', run: async () => {
-    try { await backend.invoke('round_sell', { kept: readKept() }) } catch (e) { throw String(e).startsWith('Rien à vendre') ? "Ouvre l'HDV d'abord : ton stock s'y met à jour" : e }
+    try { await backend.invoke('round_sell', await keeping(app)) } catch (e) { throw String(e).startsWith('Rien à vendre') ? "Ouvre l'HDV d'abord : ton stock s'y met à jour" : e }
     // C'est la suite : il n'y a plus rien à défaire, ni à proposer.
     emptied = null
     await clear('forget')

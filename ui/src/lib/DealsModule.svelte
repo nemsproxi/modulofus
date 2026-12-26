@@ -54,7 +54,7 @@
   </div>
   <!-- Toujours là : c'est leur nombre qui dit s'il y a quelque chose à voir. -->
   <div hidden={tab !== 'watch'}><WatchList visible={app.settings.panels.deals.visible && tab === 'watch'} bind:watched /></div>
-  <div hidden={tab !== 'moves'}><MovesList visible={app.settings.panels.deals.visible && tab === 'moves'} bind:list={moves} /></div>
+  <div hidden={tab !== 'moves'}><MovesList state={app} visible={app.settings.panels.deals.visible && tab === 'moves'} bind:list={moves} /></div>
   {#if tab === 'deals'}
     <Few list={found?.deals ?? []} by={(_, i) => i}>
       {#snippet children(d, i)}

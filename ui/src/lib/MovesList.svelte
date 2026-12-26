@@ -1,18 +1,19 @@
 <script lang="ts">
-  import { backend } from '../api'
+  import { untrack } from 'svelte'
+  import { type AppState, backend } from '../api'
   import type { Move } from '../workshop'
   import { copy } from './CopyName.svelte'
   import Facts from './Facts.svelte'
   import Few from './Few.svelte'
   import { ago, kamas } from './format'
   import Icon from './Icon.svelte'
-  import { readKept } from './kept'
   import Line from './Line.svelte'
   import { changes } from './live.svelte'
   import { swing } from './swing'
+  import { keeping } from './todo'
 
   /** `visible` : la fenêtre est affichée. Un signal montré ne revient pas les jours suivants. */
-  let { visible, list = $bindable(null) }: { visible: boolean; list?: Move[] | null } = $props()
+  let { state: app, visible, list = $bindable(null) }: { state: AppState; visible: boolean; list?: Move[] | null } = $props()
   const live = changes()
   let place = $state<HTMLElement>()
   $effect(() => {
@@ -20,7 +21,7 @@
     if (!place) return
     // Une fenêtre repliée garde sa page : rien n'y est sous les yeux du joueur.
     const shown = visible && (place.checkVisibility?.() ?? true)
-    void backend.invoke<Move[]>('price_moves', { kept: readKept(), shown }).then((l) => (list = l ?? []))
+    void untrack(() => keeping(app)).then((keep) => backend.invoke<Move[]>('price_moves', { ...keep, shown })).then((l) => (list = l ?? []))
   })
   let opened = $state<string | number | null>(null)
   const each = (m: Move, price: number) => (m.lot === 0 ? `≈ ${kamas(price)} l'unité` : m.lot === 1 ? kamas(price) : `${kamas(price)} les ${kamas(m.lot)}`)

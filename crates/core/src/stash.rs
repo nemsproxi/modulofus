@@ -6,6 +6,7 @@ use crate::demand::{Demand, Demands};
 use crate::fair::{self, Fair};
 use crate::prices::Offer;
 use crate::stock::Place;
+use crate::todo::{given, Offering};
 use crate::workshop::{IdeaFilter, ItemView, Outlet, Workshop};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -91,35 +92,49 @@ fn by_jets(sale: Row, jets: &[(u64, i64)], tax: impl Fn(u64) -> u64, old: impl F
     Row { value, estimated: sale.estimated && !all, careful: sale.careful && !all, old: sale.old && !all || jets.iter().any(|(_, at)| old(*at)), ..sale }
 }
 
-/// `kept` : objets que le joueur ne veut pas voir ici. `places` : où se trouve chaque objet. `here` : personnages comptés.
+/// Ce que le joueur garde.
+#[derive(Clone, Debug, Default)]
+pub struct Keep {
+    /// Objets qu'il ne veut pas voir ici.
+    pub items: BTreeSet<ItemId>,
+    /// Celle du jour garde sa part.
+    pub offering: Option<Offering>,
+}
+
+/// `places` : où se trouve chaque objet. `here` : personnages comptés.
 pub fn stash(
     shop: &Workshop,
     crusher: &Crusher,
-    kept: &BTreeSet<ItemId>,
+    keep: &Keep,
     places: impl Fn(ItemId) -> Vec<Place>,
     here: &dyn Fn(&str) -> bool,
     demands: &Demands,
     now: i64,
 ) -> Stash {
-    let mut all = weigh(shop, crusher, kept, &shop.prefs().stock, places, here, demands, now);
+    let mut all = weigh(shop, crusher, keep, &shop.prefs().stock, places, here, here, demands, now);
     all.more = all.rows.len().saturating_sub(SHOWN);
     all.rows.truncate(SHOWN);
     all
 }
 
-/// Ce qu'un seul personnage peut mettre en vente, avec ce qu'il a : le plus de valeur d'abord.
-pub fn sales(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, name: &str, stock: &HashMap<ItemId, u64>, demands: &Demands, now: i64) -> Vec<Row> {
+/// Ce qu'un seul personnage peut mettre en vente, avec ce qu'il a : le plus de valeur d'abord. `near` : personnages de son
+/// serveur.
+#[allow(clippy::too_many_arguments)]
+pub fn sales(shop: &Workshop, crusher: &Crusher, keep: &Keep, name: &str, stock: &HashMap<ItemId, u64>, near: &dyn Fn(&str) -> bool, demands: &Demands, now: i64) -> Vec<Row> {
     let stock = stock.iter().map(|(item, count)| (*item, *count)).collect();
-    let mut rows = weigh(shop, crusher, kept, &stock, |_| Vec::new(), &|n| n == name, demands, now).rows;
+    let mut rows = weigh(shop, crusher, keep, &stock, |_| Vec::new(), &|n| n == name, near, demands, now).rows;
     rows.retain(|r| r.outlet == Outlet::Sell);
     rows
 }
 
-/// Pas à vendre : ce qui est porté, et ce que la liste de courses va utiliser.
-pub fn busy(shop: &Workshop, crusher: &Crusher, here: &dyn Fn(&str) -> bool, now: i64) -> HashMap<ItemId, u64> {
+/// Pas à vendre : ce qui est porté, et ce que la liste de courses et l'offrande du jour vont utiliser.
+pub fn busy(shop: &Workshop, crusher: &Crusher, here: &dyn Fn(&str) -> bool, offering: Option<Offering>, now: i64) -> HashMap<ItemId, u64> {
     let mut busy: HashMap<ItemId, u64> = shop.needed(now).into_iter().collect();
     for item in crusher.worn(here) {
         *busy.entry(item).or_default() += 1;
+    }
+    if let Some(o) = offering {
+        *busy.entry(o.item).or_default() += given(offering, o.item);
     }
     busy
 }
@@ -128,16 +143,25 @@ pub fn busy(shop: &Workshop, crusher: &Crusher, here: &dyn Fn(&str) -> bool, now
 fn weigh(
     shop: &Workshop,
     crusher: &Crusher,
-    kept: &BTreeSet<ItemId>,
+    keep: &Keep,
     stock: &BTreeMap<ItemId, u64>,
     places: impl Fn(ItemId) -> Vec<Place>,
     here: &dyn Fn(&str) -> bool,
+    near: &dyn Fn(&str) -> bool,
     demands: &Demands,
     now: i64,
 ) -> Stash {
     let old = |at: i64| now - at > shop.prefs().old_after * 3600;
-    let busy = busy(shop, crusher, here, now);
-    let spare = |item: &ItemId| stock.get(item).copied().unwrap_or(0).saturating_sub(busy.get(item).copied().unwrap_or(0));
+    let busy = busy(shop, crusher, near, keep.offering, now);
+    let mut worn: HashMap<ItemId, u64> = HashMap::new();
+    crusher.worn(here).for_each(|item| *worn.entry(item).or_default() += 1);
+    // Ce qui est réservé peut venir d'un autre personnage.
+    let spare = |item: &ItemId| {
+        let of = |map: &HashMap<ItemId, u64>| map.get(item).copied().unwrap_or(0);
+        let own = stock.get(item).copied().unwrap_or(0);
+        let all = shop.prefs().stock.get(item).copied().unwrap_or(0).max(own);
+        own.saturating_sub(of(&worn)).min(all.saturating_sub(of(&busy)))
+    };
     let mut better: HashMap<ItemId, Better> = HashMap::new();
     for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i, now), demands, now) {
         let Some(recipe) = shop.catalog.recipe(idea.item.id).filter(|r| shop.able(r)) else { continue };
@@ -168,7 +192,7 @@ fn weigh(
     }
 
     let mut all = Stash::default();
-    for item in stock.keys().filter(|i| !kept.contains(i)) {
+    for item in stock.keys().filter(|i| !keep.items.contains(i)) {
         let (quantity, Some(view)) = (spare(item), shop.view_id(*item)) else { continue };
         if quantity == 0 {
             continue;
@@ -221,6 +245,7 @@ mod tests {
     struct Bench {
         shop: Workshop,
         mill: Crusher,
+        keep: Keep,
         _dir: tempfile::TempDir,
     }
     impl Bench {
@@ -228,7 +253,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let mut shop = Workshop::open(dir.path()).0;
             shop.apply(Change::Tax(0));
-            Self { shop, mill: Crusher::open(dir.path()), _dir: dir }
+            Self { shop, mill: Crusher::open(dir.path()), keep: Keep::default(), _dir: dir }
         }
         fn id(&self, name: &str) -> ItemId {
             self.shop.catalog.named(name).unwrap().id
@@ -240,7 +265,7 @@ mod tests {
             id
         }
         fn stash(&self, kept: &[ItemId]) -> Stash {
-            stash(&self.shop, &self.mill, &kept.iter().copied().collect(), |_| Vec::new(), &|_| true, &Demands::default(), NOW)
+            stash(&self.shop, &self.mill, &Keep { items: kept.iter().copied().collect(), ..self.keep.clone() }, |_| Vec::new(), &|_| true, &Demands::default(), NOW)
         }
     }
 
@@ -287,6 +312,9 @@ mod tests {
         b.shop.set_basket(ring, 0);
         b.shop.set_basket(scale, 15);
         assert_eq!(b.stash(&[]).rows.iter().find(|r| r.item.id == scale).unwrap().quantity, 5);
+        b.shop.set_basket(scale, 0);
+        b.keep.offering = Some(Offering { item: scale, quantity: 4, reward: 10, heads: 3 });
+        assert_eq!(b.stash(&[]).rows.iter().find(|r| r.item.id == scale).unwrap().quantity, 8, "trois personnages font l'offrande");
     }
     #[test]
     fn un_personnage_ne_vend_que_ce_qu_il_a() {
@@ -295,12 +323,19 @@ mod tests {
         let iron = b.has("Fer", 1000, &[(100, 5001), (10, 401)], None);
         let own = |uid, worn| Own { uid, item: ring, effects: vec![(118, 25)], worn };
         b.mill.set_worn("Prune", &[own(1, true)], NOW).unwrap();
-        let of = |name: &str, has: &[(ItemId, u64)]| {
-            let rows = sales(&b.shop, &b.mill, &BTreeSet::new(), name, &has.iter().copied().collect(), &Demands::default(), NOW);
+        let of = |b: &Bench, name: &str, has: &[(ItemId, u64)]| {
+            let rows = sales(&b.shop, &b.mill, &b.keep, name, &has.iter().copied().collect(), &|_| true, &Demands::default(), NOW);
             rows.into_iter().map(|r| (r.item.id, r.quantity, r.lots)).collect::<Vec<_>>()
         };
-        assert_eq!(of("Prune", &[(ring, 1), (iron, 120)]), [(iron, 120, vec![(100, 1), (10, 2)])], "elle porte son anneau");
-        assert_eq!(of("Kiwi-Bleu", &[(ring, 2), (iron, 10)]), [(ring, 2, vec![(1, 2)]), (iron, 10, vec![(10, 1)])]);
+        assert_eq!(of(&b, "Prune", &[(ring, 1), (iron, 120)]), [(iron, 120, vec![(100, 1), (10, 2)])], "elle porte son anneau");
+        assert_eq!(of(&b, "Kiwi-Bleu", &[(ring, 2), (iron, 10)]), [(ring, 2, vec![(1, 2)]), (iron, 10, vec![(10, 1)])]);
+        // À deux, ils ont plus que ce qui est réservé : le reste se vend, chez l'un ou chez l'autre.
+        b.shop.set_stock(iron, 220);
+        b.shop.set_basket(iron, 130);
+        assert_eq!(of(&b, "Prune", &[(iron, 120)]), [(iron, 90, vec![(10, 9)])]);
+        assert_eq!(of(&b, "Kiwi-Bleu", &[(iron, 30)]), [(iron, 30, vec![(10, 3)])]);
+        b.shop.set_stock(iron, 130);
+        assert!(of(&b, "Prune", &[(iron, 100)]).is_empty());
     }
     #[test]
     fn briser_quand_les_runes_valent_plus() {
@@ -383,7 +418,7 @@ mod tests {
             book.sold("Kiwi-Bleu", iron, 10, 9, NOW - 80_000).unwrap();
         }
         let demands = Demands::read(book.all(), NOW);
-        let s = stash(&b.shop, &b.mill, &BTreeSet::new(), |_| Vec::new(), &|_| true, &demands, NOW);
+        let s = stash(&b.shop, &b.mill, &b.keep, |_| Vec::new(), &|_| true, &demands, NOW);
         let d = s.rows[0].demand.unwrap();
         assert_eq!((s.rows[0].lots[0].0, d.lot, d.verdict), (100, 100, Verdict::Slow), "les lots de 100 restent en vente, ceux de 10 partent");
         assert!(b.stash(&[]).rows[0].demand.is_none());

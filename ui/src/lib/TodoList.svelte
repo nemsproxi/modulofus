@@ -26,7 +26,7 @@
 {#if error}<p class="warn" role="alert">{error}</p>
 {:else if steps}
   <Few list={steps} most={5} by={(s) => s.kind}>
-    {#snippet children(s)}<div class="step" data-group={placeOf(places[s.kind])?.group.id}><Line icon={s.item.icon} {...show(s)} sign={places[s.kind] as IconName} good run={() => run(s)} /></div>{/snippet}
+    {#snippet children(s)}<div class="step" data-group={placeOf(places[s.kind])?.group.id}><Line icon={s.item.icon} {...show(s)} sign={places[s.kind] as IconName} good run={() => run(s, app)} /></div>{/snippet}
   </Few>
   {#if !steps.length}<p class="empty"><b>Rien d'urgent</b></p>{/if}
 {/if}

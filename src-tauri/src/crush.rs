@@ -12,7 +12,7 @@ use modulofus_core::demand::Demands;
 use modulofus_core::deals::{Deal, Market};
 use modulofus_core::fair::{self, Fair};
 use modulofus_core::gather::{gather, Stop};
-use modulofus_core::stash::{self, Stash};
+use modulofus_core::stash::{self, Keep, Stash};
 use modulofus_core::todo::Offering;
 use modulofus_core::workshop::{Idea, IdeaFilter, Split};
 use std::collections::BTreeSet;
@@ -143,7 +143,7 @@ pub async fn gear_worth(shop: State<'_, Shop>, mill: State<'_, Mill>, sharing: S
     let list = mill.lock().valued(market, &here, now());
     Ok(fair::sorted(list.into_iter().filter(|(item, _)| *item == id).map(|(_, fair)| fair).collect()))
 }
-/// Quoi faire de tout le stock. `kept` : objets à laisser de côté.
+/// Quoi faire de tout le stock. `kept` : objets à laisser de côté. `offering` : offrande du jour, si quelqu'un doit encore la faire.
 #[tauri::command]
 pub async fn stock_advice(
     shop: State<'_, Shop>,
@@ -152,10 +152,11 @@ pub async fn stock_advice(
     book: State<'_, Book>,
     sharing: State<'_, Sharing>,
     kept: BTreeSet<ItemId>,
+    offering: Option<Offering>,
 ) -> Reply<Stash> {
     let demands = demands(&shop, &book, &sharing);
     let shop = shop.lock();
     let near = sharing.near(shop.market());
     let mill = mill.lock();
-    Ok(stash::stash(&shop, &mill, &kept, |item| net.places(item), &near, &demands, now()))
+    Ok(stash::stash(&shop, &mill, &Keep { items: kept, offering }, |item| net.places(item), &near, &demands, now()))
 }

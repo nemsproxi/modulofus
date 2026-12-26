@@ -29,7 +29,7 @@ use modulofus_core::watch::Watch;
 use modulofus_core::wire::{Listing, Stall, SALE_LASTS};
 use modulofus_core::workshop::{Change, Filter, IdeaFilter, Workshop};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 const NOW: i64 = 1_766_000_000;
@@ -163,7 +163,7 @@ fn tour(p: &Path, d: &mut Dice) {
     mill.fusions(&shop);
     mill.sheet(&shop, HAT, NOW);
     Market::default().deals(&shop, &mill, &[], NOW);
-    let whole = stash::stash(&shop, &mill, &BTreeSet::new(), |i| stocks.places(i), &here, &demands, NOW);
+    let whole = stash::stash(&shop, &mill, &stash::Keep::default(), |i| stocks.places(i), &here, &demands, NOW);
     assert!(whole.rows.iter().all(|r| r.quantity > 0));
     gather(&shop, |i| stocks.places(i), &here, NOW);
     let mut away = Away::open(p);
@@ -174,7 +174,7 @@ fn tour(p: &Path, d: &mut Dice) {
     let mut rounds = [
         Round::Buy(Buying::start(&shop, NOW)),
         Round::Check(Checking::start(&shop, &[IRON, HAT, 0], NOW)),
-        Round::Sell(Selling::start(ME, stash::sales(&shop, &mill, &BTreeSet::new(), ME, &stocks.total(here), &demands, NOW), &shop)),
+        Round::Sell(Selling::start(ME, stash::sales(&shop, &mill, &stash::Keep::default(), ME, &stocks.total(here), &here, &demands, NOW), &shop)),
     ];
     for round in &mut rounds {
         for _ in 0..6 {
