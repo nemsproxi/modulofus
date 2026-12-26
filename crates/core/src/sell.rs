@@ -306,6 +306,14 @@ pub fn chosen_near(lines: &[Line], catalog: &Catalog, asked: Option<ItemId>) -> 
     Some(Chosen { item: named(catalog, &name, level, asked)?, lot: quantity(&side, h) })
 }
 
+/// Quantité seule, pour un objet que le catalogue ne connaît pas.
+pub fn lot_read(lines: &[Line]) -> Option<u32> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    let side: Vec<&Word> = words.into_iter().filter(|w| w.x < title.x + 26.0 * h && w.x > title.x - 3.0 * h).collect();
+    quantity(&side, h)
+}
+
 /// Nom affiché à gauche de l'onglet Vente, tel qu'il est lu, reconnu ou non.
 pub fn chosen_name(lines: &[Line]) -> Option<String> {
     let words: Vec<&Word> = lines.iter().flatten().collect();
@@ -317,11 +325,18 @@ pub fn chosen_name(lines: &[Line]) -> Option<String> {
 fn named(catalog: &Catalog, name: &str, level: Option<u16>, asked: Option<ItemId>) -> Option<ItemId> {
     let asked = asked.and_then(|id| catalog.item(id));
     let read = fold(name);
-    if let Some(item) = asked.filter(|i| i.folded == read) {
+    if read.is_empty() {
+        return None;
+    }
+    // Le début ou la fin d'un nom long peut manquer.
+    let part = |i: &&crate::catalog::Item| i.folded == read || read.chars().count() >= 5 && i.folded.contains(&read) && level.is_none_or(|l| l == i.level);
+    if let Some(item) = asked.filter(part) {
         return Some(item.id);
     }
-    let level = level.filter(|_| !read.is_empty());
-    level.and_then(|_| identify(catalog, name, level)).or_else(|| identify(catalog, name, None)).or_else(|| asked.filter(|i| resembles(&read, &i.folded)).map(|i| i.id))
+    // Un nom auquel il manque une ligne peut être celui d'un autre objet : un nom plus long, de ce niveau, le trahit.
+    let longer = || catalog.items().any(|i| Some(i.level) == level && i.folded != read && i.folded.contains(&read));
+    let fits = |id: &ItemId| level.is_none() || catalog.item(*id).map(|i| i.level) == level || !longer();
+    level.and_then(|_| identify(catalog, name, level)).filter(fits).or_else(|| identify(catalog, name, None).filter(fits)).or_else(|| asked.filter(|i| resembles(&read, &i.folded)).map(|i| i.id))
 }
 
 /// Un tiers des lettres au plus sont mal lues.
@@ -336,6 +351,9 @@ fn resembles(read: &str, name: &str) -> bool {
 pub struct Shown {
     /// Taille de lot, prix, et l'espace vide entre les deux : de l'encre à cet endroit, et un chiffre n'a pas été lu.
     pub offers: Vec<(u32, u64, Area)>,
+    pub loose: Vec<Loose>,
+    /// Aucun nombre sous « Actuellement en vente » : personne n'en vend.
+    pub empty: bool,
     pub average: Option<u64>,
     /// L'objet choisi est déjà en vente.
     pub listed: bool,
@@ -369,30 +387,59 @@ pub fn shown(lines: &[Line]) -> Option<Shown> {
     let field: Vec<&Word> = row(title.y + 1.6 * h, title.y + 4.4 * h).into_iter().filter(|w| w.x < title.x + 13.0 * h && w.h < 2.2 * h).collect();
     let listed = side.iter().any(|w| is(w, "retirer"));
     let price = number(&field).filter(|_| listed && field[0].x < title.x + 1.6 * h);
-    let mut offers = Vec::new();
-    let head = side.iter().find(|w| is(w, "lot") && w.y > title.y + 25.0 * h);
-    if let Some(head) = head {
+    let (mut offers, mut loose) = (Vec::new(), Vec::new());
+    let digit = |w: &Word| w.text.contains(|c: char| c.is_ascii_digit());
+    if let Some(head) = side.iter().find(|w| is(w, "lot") && w.y > title.y + 25.0 * h) {
         let split = head.x + 2.6 * h;
-        let below: Vec<&Word> = side.iter().filter(|w| w.y > head.y + 2.0 * h && w.y < head.y + 26.0 * h).copied().collect();
-        for size in below.iter().filter(|w| w.x < split && w.x > head.x - 3.0 * h && w.text.contains(|c: char| c.is_ascii_digit())) {
-            let y = middle(size);
-            let line = row(y - 0.9 * h, y + 0.9 * h);
-            let (left, right): (Vec<&Word>, Vec<&Word>) = line.into_iter().filter(|w| w.x > head.x - 3.0 * h).partition(|w| w.x < split);
-            // « 1 000 » s'écrit en deux morceaux : le premier parle pour tous.
-            if !std::ptr::eq(left[0], *size) || left.iter().any(|w| w.text.contains(char::is_alphabetic)) {
-                continue;
-            }
-            let lot = number(&left).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
-            if let (Some(lot), Some(price), Some(first)) = (lot, number(&right), right.first()) {
-                let from = left.iter().map(|w| w.x + w.w).fold(0.0, f32::max) + 0.4 * h;
-                offers.push((lot, price, (from, first.y, (first.x - 0.4 * h - from).max(1.0), first.h)));
+        // Une ligne se repère à son prix : la taille de lot, souvent un seul chiffre, peut échapper à la lecture.
+        let mut costs: Vec<&Word> = Vec::new();
+        for w in side.iter().filter(|w| w.x >= split && w.y > head.y + 2.0 * h && w.y < head.y + 26.0 * h && digit(w)) {
+            if costs.iter().all(|c| (middle(c) - middle(w)).abs() > 1.5 * h) {
+                costs.push(w);
             }
         }
+        for cost in costs {
+            let y = middle(cost);
+            let (left, right): (Vec<&Word>, Vec<&Word>) = row(y - 0.9 * h, y + 0.9 * h).into_iter().filter(|w| w.x > head.x - 3.0 * h).partition(|w| w.x < split);
+            let (Some(price), Some(first)) = (number(&right), right.first()) else { continue };
+            let gap = |from: f32| (from, first.y, (first.x - 0.4 * h - from).max(1.0), first.h);
+            let lot = number(&left).filter(|_| !left.iter().any(|w| w.text.contains(char::is_alphabetic))).and_then(|n| u32::try_from(n).ok()).filter(|l| LOTS.contains(l));
+            match lot {
+                Some(lot) => offers.push((lot, price, gap(left.iter().map(|w| w.x + w.w).fold(0.0, f32::max) + 0.4 * h))),
+                None => loose.push(Loose { price, cell: (head.x - 2.8 * h, y - 0.85 * h, 5.3 * h, 1.7 * h), gap: gap(split) }),
+            }
+        }
+        offers.sort_by_key(|o| o.0);
     }
-    Some(Shown { offers, average, listed, price })
+    let table = side.iter().find(|w| fold(&w.text).starts_with("actuellement"));
+    let empty = table.is_some_and(|t| !side.iter().any(|w| w.y > t.y + 1.5 * h && w.y < t.y + 30.0 * h && digit(w)));
+    Some(Shown { offers, loose, empty, average, listed, price })
+}
+
+/// Ligne du tableau dont la taille de lot n'a pas été lue.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loose {
+    pub price: u64,
+    /// Case où la taille de lot est dessinée.
+    pub cell: Area,
+    /// Espace vide entre elle et le prix.
+    pub gap: Area,
 }
 
 impl Shown {
+    /// Complète les lignes dont la taille de lot n'est pas lue, d'après son dessin, et retire celles dont un chiffre a pu échapper.
+    pub fn complete(mut self, image: &Image) -> Self {
+        for row in std::mem::take(&mut self.loose) {
+            let (x, y, w, h) = row.cell;
+            let lot = drawn(image, (x.max(0.0) as usize, (x + w) as usize), (y.max(0.0) as usize, (y + h) as usize), h / 1.7);
+            if let Some(lot) = lot.filter(|l| self.offers.iter().all(|o| o.0 != *l)) {
+                self.offers.push((lot, row.price, row.gap));
+            }
+        }
+        self.offers.sort_by_key(|o| o.0);
+        self.offers.retain(|(_, _, gap)| ink(image, *gap) <= TRACE);
+        self
+    }
     pub fn prices(&self) -> Vec<(u32, u64)> {
         self.offers.iter().map(|o| (o.0, o.1)).collect()
     }
@@ -412,7 +459,18 @@ pub fn agreed(reads: &[Shown]) -> Shown {
         let price = twice(reads.iter().filter_map(|r| r.offers.iter().find(|o| o.0 == lot).map(|o| o.1)))?;
         reads.iter().flat_map(|r| &r.offers).find(|o| (o.0, o.1) == (lot, price)).copied()
     };
-    Shown { offers: LOTS.into_iter().filter_map(offer).collect(), average: twice(reads.iter().filter_map(|r| r.average)), listed: reads.iter().any(|r| r.listed), price: twice(reads.iter().filter_map(|r| r.price)) }
+    let offers: Vec<(u32, u64, Area)> = LOTS.into_iter().filter_map(offer).collect();
+    // Vue deux fois au même prix, à la même hauteur, sans que sa taille ne soit jamais lue deux fois.
+    let mut loose: Vec<Loose> = Vec::new();
+    for l in reads.iter().flat_map(|r| &r.loose) {
+        let same = |o: &Loose| o.price == l.price && (o.cell.1 - l.cell.1).abs() < l.cell.3 / 2.0;
+        let seen = reads.iter().filter(|r| r.loose.iter().any(same) || r.offers.iter().any(|o| o.1 == l.price && (o.2 .1 - l.gap.1).abs() < l.cell.3 / 2.0)).count();
+        if seen >= 2 && !loose.iter().any(same) && !offers.iter().any(|o| (o.2 .1 - l.gap.1).abs() < l.cell.3 / 2.0) {
+            loose.push(*l);
+        }
+    }
+    let empty = !reads.is_empty() && reads.iter().all(|r| r.empty);
+    Shown { offers, loose, empty, average: twice(reads.iter().filter_map(|r| r.average)), listed: reads.iter().any(|r| r.listed), price: twice(reads.iter().filter_map(|r| r.price)) }
 }
 
 /// Nom de l'objet : les lignes au-dessus de « Niv. ».
@@ -423,7 +481,14 @@ fn heading(side: &[&Word], h: f32, catalog: &Catalog) -> Option<ItemId> {
 
 /// Nom et niveau. Un nom long tient sur deux ou trois lignes : elles se suivent de près, en remontant depuis « Niv. ».
 fn label(side: &[&Word], h: f32) -> Option<(String, Option<u16>)> {
-    let mark = side.iter().find(|w| fold(&w.text).starts_with("niv"))?;
+    let whole = |w: &Word| w.text.trim_matches('.').parse::<u16>().ok().filter(|l| (1..=200).contains(l));
+    // « Niv. » mal lu : la ligne au-dessus de « Prix du lot » qui finit par un niveau.
+    let level_row = || {
+        let (title, _) = price_title(side)?;
+        let number = side.iter().filter(|w| whole(w).is_some() && w.y < title.y - h && title.y - w.y < 5.0 * h).max_by(|a, b| a.y.total_cmp(&b.y))?;
+        side.iter().filter(|w| near(w, number) && w.x <= number.x).min_by(|a, b| a.x.total_cmp(&b.x))
+    };
+    let mark = side.iter().find(|w| fold(&w.text).starts_with("niv")).or_else(level_row)?;
     let mut above: Vec<&Word> = side.iter().filter(|w| w.y + 0.5 * h < mark.y && w.x > mark.x - h && w.text.chars().any(char::is_alphanumeric)).copied().collect();
     above.sort_by(|a, b| middle(b).total_cmp(&middle(a)));
     let mut rows: Vec<Vec<&Word>> = Vec::new();
@@ -443,8 +508,8 @@ fn label(side: &[&Word], h: f32) -> Option<(String, Option<u16>)> {
     }
     rows.iter_mut().for_each(|r| r.sort_by(|a, b| a.x.total_cmp(&b.x)));
     let name = rows.iter().rev().flatten().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
-    let digits: String = side.iter().filter(|w| near(w, mark) && w.x >= mark.x).flat_map(|w| w.text.chars()).filter(char::is_ascii_digit).collect();
-    Some((name, digits.parse().ok().filter(|l| (1..=200).contains(l))))
+    let level = side.iter().filter(|w| near(w, mark) && w.x >= mark.x).find_map(|w| whole(w));
+    Some((name, level))
 }
 
 /// Taille de lot d'après la largeur du nombre dessiné, en capitales du jeu : 1, 10, 100 et 1 000 ne se confondent pas. Un « 1 »
@@ -457,6 +522,11 @@ pub fn drawn_lot(image: &Image, lines: &[Line]) -> Option<u32> {
     let (left, right) = ((label.x + 0.4 * h) as usize, (label.x + 9.4 * h) as usize);
     let row = middle(label) + 3.24 * h;
     let (top, bottom) = ((row - 0.85 * h) as usize, (row + 0.85 * h) as usize);
+    drawn(image, (left, right), (top, bottom), h)
+}
+
+/// `h` : hauteur d'une capitale.
+fn drawn(image: &Image, (left, right): (usize, usize), (top, bottom): (usize, usize), h: f32) -> Option<u32> {
     if right >= image.w || bottom >= image.h {
         return None;
     }
@@ -529,6 +599,8 @@ pub enum Advice {
     Put(u64),
     /// À copier aussi, en prévenant : nettement sous le prix moyen.
     Low(u64),
+    /// À copier aussi : bien au-dessus du prix moyen. Courant pour une ressource à quelques kamas.
+    High(u64),
     /// À copier aussi : le prix moyen est inconnu, rien ne permet de juger.
     Blind(u64),
     /// Personne n'en vend dans cette taille de lot : prix tiré du prix moyen ou des autres tailles.
@@ -537,6 +609,8 @@ pub enum Advice {
     NoOffer,
     /// Bien trop bas : souvent un lot de 100 mis au prix d'un seul, pour piéger celui qui passe dessous.
     TooLow(u64),
+    /// Prix moyen inconnu, pour un gros lot ou un gros prix : au joueur de juger.
+    Unchecked(u64),
     /// Le tableau affiché n'a pas été lu avec certitude.
     Unread,
     /// Il est anormalement haut : la taxe de mise en vente serait perdue pour rien.
@@ -547,7 +621,7 @@ impl Advice {
     /// Prix à copier.
     pub fn price(&self) -> Option<u64> {
         match self {
-            Self::Put(p) | Self::Low(p) | Self::Blind(p) | Self::Alone(p) => Some(*p),
+            Self::Put(p) | Self::Low(p) | Self::High(p) | Self::Blind(p) | Self::Alone(p) => Some(*p),
             _ => None,
         }
     }
@@ -557,22 +631,34 @@ impl Advice {
 const ABSURD: u64 = 5;
 /// Sous cette part du prix habituel, en pour cent, c'est un piège ou une erreur.
 const TRAP: u64 = 33;
+/// La taxe perdue sur un prix trop haut ne compte qu'à partir d'ici.
+const CHEAP: u64 = 10_000;
+/// Sans prix moyen, un prix plus haut n'est pas copié.
+const BLIND: u64 = 1_000_000;
 
 /// 1 kama sous le moins cher de la même taille de lot, ou au même prix si c'est le sien.
 pub fn advise(item: ItemId, lot: u32, sheet: &Sheet, own: &[Key], floor: u64) -> Advice {
     let size = u64::from(lot);
     // Ce que vaut le lot : d'après le prix moyen, sinon d'après les autres tailles de lot.
-    let others = || sheet.offers.iter().filter(|(l, _)| **l != lot).filter_map(|(l, p)| Some(p.as_ref()?.saturating_mul(size) / u64::from(*l))).min().filter(|p| *p > 0);
-    let usual = sheet.average.map(|a| a.saturating_mul(size)).or_else(others);
-    let Some(lowest) = sheet.offers.get(&lot).copied().flatten() else { return usual.map_or(Advice::NoOffer, Advice::Alone) };
+    let others: Vec<u64> = sheet.offers.iter().filter(|(l, _)| **l != lot).filter_map(|(l, p)| Some(p.as_ref()?.saturating_mul(size) / u64::from(*l))).filter(|p| *p > 0).collect();
+    let (least, most) = (others.iter().min().copied(), others.iter().max().copied());
+    let usual = sheet.average.map(|a| a.saturating_mul(size));
+    let Some(lowest) = sheet.offers.get(&lot).copied().flatten() else {
+        // Une seule autre offre peut être un piège : il en faut deux du même ordre.
+        let agreed = least.zip(most).filter(|(a, b)| others.len() > 1 && *b <= a.saturating_mul(2)).map(|(a, _)| a);
+        return usual.or(agreed).filter(|p| *p > 0).map_or(Advice::NoOffer, Advice::Alone);
+    };
+    let usual = usual.or(least);
     let target = if own.contains(&Key { item, lot, price: lowest }) { lowest } else { (lowest - 1).max(1) };
-    let Some(usual) = usual else { return Advice::Blind(target) };
+    let blind = if lot == 1 && target <= BLIND { Advice::Blind(target) } else { Advice::Unchecked(target) };
+    let Some(usual) = usual else { return blind };
     let under = |percent: u64| target < usual.saturating_mul(percent).div_ceil(100);
     if under(floor.min(TRAP)) {
         Advice::TooLow(target)
     } else if target > usual.saturating_mul(ABSURD) {
-        Advice::TooHigh(target)
+        if target > CHEAP { Advice::TooHigh(target) } else { Advice::High(target) }
     } else if sheet.average.is_none() {
+        // Les autres tailles de lot confirment : un gros lot peut être copié.
         Advice::Blind(target)
     } else if under(floor) {
         Advice::Low(target)
@@ -1000,7 +1086,12 @@ mod tests {
         let sheet = Sheet { offers: [(1, Some(60)), (10, Some(550)), (100, Some(5000)), (1000, None)].into(), average: Some(55) };
         let say = |lot| advise(1, lot, &sheet, &[Key { item: 1, lot: 10, price: 550 }], 70);
         assert_eq!([say(1), say(10), say(100), say(1000)], [Advice::Put(59), Advice::Put(550), Advice::Put(4999), Advice::Alone(55_000)], "jamais l'offre d'une autre taille");
-        assert_eq!(advise(1, 100, &Sheet { offers: [(1, Some(40)), (100, None)].into(), average: None }, &[], 70), Advice::Alone(4000));
+        assert_eq!(advise(1, 100, &Sheet { offers: [(1, Some(40)), (10, Some(420)), (100, None)].into(), average: None }, &[], 70), Advice::Alone(4000));
+        assert_eq!(advise(1, 1, &Sheet { offers: [(1, None), (10, Some(1000))].into(), average: None }, &[], 70), Advice::NoOffer, "une seule autre offre peut être un piège");
+        let alone = |lot: u32, price| advise(1, lot, &Sheet { offers: [(lot, Some(price))].into(), average: None }, &[], 70);
+        assert_eq!((alone(100, 60), alone(1, 900_000_000)), (Advice::Unchecked(59), Advice::Unchecked(899_999_999)));
+        // À quelques kamas, l'unité vaut souvent bien plus que la moyenne.
+        assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(20))].into(), average: Some(3) }, &[], 70), Advice::High(19));
         assert_eq!(advise(1, 1, &Sheet::default(), &[], 70), Advice::NoOffer);
         let low = Sheet { offers: [(1, Some(31))].into(), average: Some(55) };
         assert_eq!((advise(1, 1, &low, &[], 70), Advice::Low(30).price(), Advice::TooLow(9).price()), (Advice::Low(30), Some(30), None), "copié, mais signalé");
@@ -1009,7 +1100,7 @@ mod tests {
         assert_eq!(advise(1, 100, &Sheet { offers: [(1, Some(55)), (100, Some(60))].into(), average: None }, &[], 70), Advice::TooLow(59), "même sans prix moyen : les autres lots le disent");
         assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(60))].into(), average: None }, &[], 70), Advice::Blind(59));
         let dream = Sheet { offers: [(1, Some(900_000_000)), (10, Some(2700))].into(), average: Some(50) };
-        assert_eq!((advise(1, 1, &dream, &[], 70), advise(1, 10, &dream, &[], 70)), (Advice::TooHigh(899_999_999), Advice::TooHigh(2699)), "2 % de taxe sur un prix rêvé");
+        assert_eq!((advise(1, 1, &dream, &[], 70), advise(1, 10, &dream, &[], 70)), (Advice::TooHigh(899_999_999), Advice::High(2699)), "2 % de taxe sur un prix rêvé");
         assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(1))].into(), average: Some(1) }, &[], 70), Advice::Put(1));
     }
     #[test]

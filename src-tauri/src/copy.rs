@@ -44,6 +44,8 @@ const WANTED: Duration = Duration::from_secs(5);
 const WANTED_CLICK: Duration = Duration::from_secs(3);
 /// Le prix moyen donné par le jeu ne sert plus à vérifier l'écran.
 const USUAL: i64 = 2 * 24 * 3600;
+/// Il ne sert plus non plus à juger un prix, ni à en estimer un.
+const FRESH: i64 = 7 * 24 * 3600;
 const HINT: Duration = Duration::from_secs(4);
 /// Au-delà, le marché a pu changer.
 const LONGEST: Duration = Duration::from_secs(180);
@@ -342,7 +344,8 @@ impl Desk {
                 let recent = usual.filter(|a| crate::workshop::now() - a.at < USUAL).map(|a| a.price);
                 let sure = self.tables.sure(age, recent);
                 // Le temps de se remplir ou d'être mieux lu, puis on fait avec.
-                if net.hears() && age < LATE || (!sure || !shown.offers.iter().any(|o| o.0 == lot)) && age < GIVE_UP {
+                let ready = shown.empty || shown.offers.iter().any(|o| o.0 == lot);
+                if net.hears() && age < LATE || (!sure || !ready) && age < GIVE_UP {
                     return;
                 }
                 let seen = shown.clone();
@@ -351,6 +354,7 @@ impl Desk {
             }
         };
         // Le prix moyen de la dernière liste du jeu dépanne s'il ne se lit pas.
+        let usual = usual.filter(|a| crate::workshop::now() - a.at < FRESH);
         let sheet = Sheet { average: sheet.average.or(usual.map(|a| a.price)), ..sheet };
         let sales = |name: &str| net.known_sales(name).unwrap_or_else(|| self.handle.state::<Book>().lock().open_lots(name));
         let mut own = sales(&self.account);
@@ -387,9 +391,7 @@ impl Desk {
         let (area, known) = self.table.as_mut().filter(|_| self.still || force)?;
         if known.is_none() {
             let reads: Vec<Shown> = [2.0, 2.7, 3.4].iter().filter_map(|scale| sell::shown(&self.reader.read(shot, *area, *scale))).collect();
-            let mut all = sell::agreed(&reads);
-            all.offers.retain(|(_, _, gap)| sell::ink(shot, *gap) <= sell::TRACE);
-            *known = Some(all);
+            *known = Some(sell::agreed(&reads).complete(shot));
         }
         known.clone()
     }
@@ -438,7 +440,11 @@ impl Desk {
             let cut = sell::after_quantity(&lines).is_none_or(|right| sell::ink(&shot, right) > sell::TRACE);
             let name = sell::chosen_name(&lines);
             let known = name.as_ref().and_then(|n| self.names.get(n).copied());
-            let Some(c) = sell::chosen_near(&lines, &self.catalog, asked.or(known)) else {
+            // Certains objets, surtout d'apparat, manquent au catalogue : le jeu donne quand même leur numéro et leurs offres.
+            let foreign = asked.or(known).filter(|id| self.catalog.item(*id).is_none());
+            let found = sell::chosen_near(&lines, &self.catalog, asked.or(known));
+            let found = found.or_else(|| name.as_ref().and(foreign).map(|item| Chosen { item, lot: sell::lot_read(&lines) }));
+            let Some(c) = found else {
                 self.stranger = name.or(self.stranger.take());
                 continue;
             };
@@ -518,7 +524,7 @@ impl Desk {
         let keys: Vec<Key> = mine.iter().chain(&family).copied().chain(guesses.map(|(_, key, _)| *key)).collect();
         let advice = lot.map(|lot| match shown {
             // Absente du tableau lu : pas en vente, ou pas lue. Rien ne permet de trancher.
-            Some(_) if lowest.is_none() => Advice::Unread,
+            Some(s) if lowest.is_none() && !s.empty => Advice::Unread,
             _ => sell::advise(item, lot, sheet, &keys, floor),
         });
         let now = crate::workshop::now();
@@ -552,7 +558,8 @@ impl Desk {
         // Après la copie, qui n'attend pas ce calcul.
         let trades = self.handle.state::<Book>().here(market, &self.handle.state::<Sharing>());
         let demand = lot.and_then(|lot| Demands::read(&trades, now).near(item, u64::from(lot)));
-        let name = self.catalog.item(item).map_or_else(|| "Objet".into(), |i| i.name.clone());
+        let learnt = || self.names.iter().find(|(_, id)| **id == item).map_or_else(|| "Objet".into(), |(name, _)| name.clone());
+        let name = self.catalog.item(item).map_or_else(learnt, |i| i.name.clone());
         let copied = Copied { name, item, unknown: false, lot, lowest, advice, standing, demand, at: now };
         if !std::mem::take(&mut self.quiet) {
             self.tell(&copied);

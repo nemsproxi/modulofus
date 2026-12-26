@@ -1,5 +1,10 @@
 # Versions de ModuloFus
 
+## 0.1.31
+- Prix copié dans l'HDV, encore plus d'objets : ressources à quelques kamas, objets que personne ne vend (prix estimé d'après le prix moyen), objets d'apparat absents du catalogue, et lots de 1 mal lus dans le tableau
+- Un niveau mal lu n'empêche plus de reconnaître l'objet, et un nom à moitié lu n'est plus pris pour un autre
+- Sans prix moyen connu, un gros lot ou un gros prix est affiché mais pas copié : à toi de juger
+
 ## 0.1.30
 - Prix copié dans l'HDV : les objets au nom long, écrit sur deux ou trois lignes, sont enfin reconnus. C'est pour ça que ça marchait sur certains objets et pas d'autres
 - Un « 1 » dans la quantité est reconnu à son dessin, même quand la lecture le rate

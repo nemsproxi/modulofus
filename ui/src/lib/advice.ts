@@ -5,13 +5,13 @@ import { kamas } from './format'
 export function priceOf(c: Copied): number | null {
   const a = c.advice
   if (!a || typeof a !== 'object') return null
-  return 'put' in a ? a.put : 'low' in a ? a.low : 'blind' in a ? a.blind : 'alone' in a ? a.alone : null
+  return 'put' in a ? a.put : 'low' in a ? a.low : 'high' in a ? a.high : 'blind' in a ? a.blind : 'alone' in a ? a.alone : null
 }
 /** Prix copié, mais à regarder avant de coller. */
 export function doubtful(c: Copied): string {
   const a = c.advice
   if (!a || typeof a !== 'object') return ''
-  return 'low' in a ? 'Bien sous le prix moyen' : 'blind' in a ? 'Prix moyen inconnu' : 'alone' in a ? 'Personne n\'en vend, estimé' : ''
+  return 'low' in a ? 'Bien sous le prix moyen' : 'high' in a ? 'Bien au-dessus du prix moyen' : 'blind' in a ? 'Prix moyen inconnu' : 'alone' in a ? 'Personne n\'en vend, estimé' : ''
 }
 export const lotOf = (c: Copied) => (c.lot === null ? 'quantité pas lue' : c.lot === 1 ? "à l'unité" : `lot de ${kamas(c.lot)}`)
 /** Pourquoi rien n'a été copié. */
@@ -20,6 +20,7 @@ export function whyNot(c: Copied): string {
   if (c.advice === null) return 'Quantité pas lue'
   if (c.advice === 'noOffer') return 'Personne n\'en vend, prix inconnu'
   if (c.advice === 'unread') return 'Prix pas lisible'
+  if ('unchecked' in c.advice) return `${kamas(c.advice.unchecked)} ? Prix moyen inconnu`
   if ('tooHigh' in c.advice) return `${kamas(c.lowest ?? c.advice.tooHigh)}, anormalement haut`
   return 'tooLow' in c.advice ? `${kamas(c.lowest ?? c.advice.tooLow)}, anormalement bas` : ''
 }

@@ -378,7 +378,8 @@ impl Desk {
             Event::Offers { item, offers } => {
                 let back = net.judge(|h| h.missed.clear());
                 if !known(item) {
-                    // Le prix de l'objet d'avant est quand même retiré du presse-papiers.
+                    // Absent du catalogue : ses offres servent quand même au prix copié, et retirent celui d'avant.
+                    lock(&net.heard).sheets.offers(account, item, offers, Instant::now());
                     self.handle.state::<Copying>().offers(account, item);
                     return Ok(back);
                 }
@@ -404,10 +405,10 @@ impl Desk {
                 Ok(true)
             }
             Event::Average { item, price } => {
+                lock(&net.heard).sheets.average(account, item, price, Instant::now());
                 if !known(item) {
                     return Ok(false);
                 }
-                lock(&net.heard).sheets.average(account, item, price, Instant::now());
                 shop.lock().from(world, true).exact(item, &BTreeMap::new(), Some(price), now)
             }
             Event::Averages(list) => {

@@ -197,3 +197,34 @@ fn quantite_dessinee() {
     assert_eq!((draw(&[], 165), draw(&[(41, 5)], 90), draw(&[(41, 60)], 165), draw(&[(70, 5)], 165)), (None, None, None, None));
     assert_eq!([(None, Some(1)), (Some(10), None), (Some(10), Some(10)), (Some(1), Some(1000))].map(|(a, b)| sell::sure_lot(a, b)), [Some(1), Some(10), Some(10), None]);
 }
+#[test]
+fn niveau_mal_lu_et_ligne_perdue() {
+    let catalog = Catalog::embedded();
+    let hair = catalog.named("Cheveux de Tal Kasha").unwrap();
+    for mark in ["NlV.", "N1V.", "MV.", "NIU."] {
+        let mut lines = sale(&hair.name, hair.level, 12.0);
+        lines.iter_mut().flatten().filter(|w| w.text == "NIV.").for_each(|w| w.text = mark.into());
+        assert_eq!(sell::chosen(&lines, &catalog).map(|c| c.item), Some(hair.id), "{mark}");
+    }
+    // La première ligne du nom n'est pas lue : ce qui reste est le nom d'un autre objet, d'un autre niveau.
+    let belt = catalog.named("Ceinture du Roks Or").unwrap();
+    let lines = sale("Or", belt.level, 12.0);
+    assert_eq!(sell::chosen(&lines, &catalog), None);
+    let long = sale("Tal Kasha", hair.level, 12.0);
+    assert_eq!(sell::chosen_near(&long, &catalog, Some(hair.id)).map(|c| c.item), Some(hair.id));
+}
+#[test]
+fn tableau_vide_ou_sans_taille_de_lot() {
+    let (_, _, mut lines) = screen("hdv-tableau");
+    // Le « 1 » n'est pas lu : la ligne reste connue par son prix.
+    lines.iter_mut().for_each(|l| l.retain(|w| !(w.text == "1" && w.y > 480.0)));
+    let seen = sell::shown(&lines).unwrap();
+    assert_eq!((seen.prices(), seen.loose.len(), seen.loose[0].price, seen.empty), (vec![(10, 4_999_996)], 1, 509_998, false));
+    let (x, y, w, h) = seen.loose[0].cell;
+    assert!(x < 75.0 && x + w > 82.0 && x + w < 150.0 && y < 491.0 && y + h > 501.0, "{x} {y} {w} {h}");
+    assert_eq!(sell::agreed(&[seen.clone(), seen.clone()]).loose.len(), 1);
+    // Personne n'en vend.
+    lines.iter_mut().for_each(|l| l.retain(|w| w.y < 470.0));
+    let seen = sell::shown(&lines).unwrap();
+    assert_eq!((seen.empty, seen.average, seen.offers.len()), (true, Some(527_534), 0));
+}
