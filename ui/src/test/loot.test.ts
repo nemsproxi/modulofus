@@ -112,6 +112,8 @@ test('fortune : total, gains, courbe et ce qui la compose', async () => {
   expect(plain(document.body)).toContain('≈ −300 000 en 3 jours')
   expect(plain(document.body)).toContain('+3 500 000 en 8 jours')
   expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000 ?Ventes en banque : ≈ 600 000/)
+  await user.click(screen.getByRole('button', { name: "J'ai tout retiré" }))
+  expect(invoke).toHaveBeenLastCalledWith('vault_empty')
   expect(screen.queryByText('Total'), 'un seul total').toBeNull()
   // Au clavier, chaque jour se lit.
   const slider = screen.getByRole('slider', { name: 'Fortune jour par jour' })

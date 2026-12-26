@@ -130,6 +130,7 @@ fn main() {
             crush::crush_coef,
             purse::purse_get,
             fortune::fortune_get,
+            fortune::vault_empty,
             net::net_status,
             net::net_install,
             screen::screen_status,

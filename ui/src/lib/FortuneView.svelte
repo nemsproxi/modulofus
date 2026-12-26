@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { backend } from '../api'
   import type { Fortune } from '../workshop'
   import { brief, kamas, signed } from './format'
   import { place, since } from './fortune'
+  import Icon from './Icon.svelte'
 
   let { fortune: f }: { fortune: Fortune } = $props()
   const about = (rough: boolean) => (rough ? '≈ ' : '')
@@ -38,10 +40,12 @@
 <div class="tiles">
   {#each [['Kamas', f.kamas], ['Stock', f.stock], ['En vente', f.sale]] as const as [name, n] (name)}<div title={kamas(n)}><span>{name}</span><b>{brief(n)}</b></div>{/each}
 </div>
-{#if f.vault}<p class="mut" title={`≈ ${kamas(f.vault)}`}>Ventes en banque : <b class="num">≈ {brief(f.vault)}</b></p>{/if}
+{#if f.vault}<p class="vault mut"><span title={`≈ ${kamas(f.vault)}`}>Ventes en banque : <b class="num">≈ {brief(f.vault)}</b></span>
+  <button class="x" title="J'ai tout retiré" aria-label="J'ai tout retiré" onclick={() => backend.invoke('vault_empty')}><Icon name="check" /></button></p>{/if}
 
 <style>
   p { margin: 0; }
+  .vault { display: flex; align-items: center; justify-content: space-between; }
   .big { font-size: 26px; font-weight: 600; line-height: 1.2; }
   .gains { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 2px 0 6px; }
   .gains b { font-weight: 600; }

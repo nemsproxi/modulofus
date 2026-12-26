@@ -169,7 +169,7 @@ impl Purse {
     /// Chaque changement depuis un instant.
     pub fn moves(&self, since: i64) -> Vec<Move> {
         let pairs = self.hands.values().flat_map(|points| points.windows(2));
-        pairs.filter(|p| p[1].at >= since).map(|p| Move { name: p[1].name.clone(), at: p[1].at, change: gap(p[1].kamas, p[0].kamas) }).collect()
+        pairs.filter(|p| p[1].at >= since).map(|p| Move { name: p[1].name.clone(), at: p[1].at, change: gap(p[1].kamas, p[0].kamas), cut: p[1].cut }).collect()
     }
 
     pub fn view(&self, now: i64, shift: i64) -> View {
@@ -216,10 +216,14 @@ mod tests {
         p.record("Kiwi-Bleu", 1250, NOON + 21).unwrap();
         let run = Run { before: 1500, after: 1550, gains: vec![("Kiwi-Bleu".into(), 250), ("Prune".into(), -200)] };
         assert_eq!(p.since(start), run);
-        assert_eq!(p.moves(start), [("Kiwi-Bleu", 21, 250), ("Prune", 20, -200)].map(|(name, at, change)| Move { name: name.into(), at: NOON + at, change }));
+        assert_eq!(p.moves(start), [("Kiwi-Bleu", 21, 250), ("Prune", 20, -200)].map(|(name, at, change)| Move { name: name.into(), at: NOON + at, change, cut: false }));
         assert_eq!(Purse::open(dir.path(), NOON + 30, 0).since(start), run, "retrouvée au redémarrage");
         assert!(!p.record("", 9, NOON + 30).unwrap(), "personnage non suivi");
         assert_eq!(p.since(start), run);
+        let mut again = Purse::open(dir.path(), NOON + 40, 0);
+        again.record("Prune", 900, NOON + 50).unwrap();
+        again.record("Prune", 950, NOON + 60).unwrap();
+        assert_eq!(again.moves(NOON + 40).iter().map(|m| (m.change, m.cut)).collect::<Vec<_>>(), [(600, true), (50, false)]);
     }
     #[test]
     fn ce_qui_a_bouge_sans_etre_suivi_n_est_pas_gagne_pendant_la_session() {

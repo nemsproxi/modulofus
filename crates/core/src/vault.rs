@@ -22,6 +22,8 @@ pub struct Move {
     pub name: String,
     pub at: i64,
     pub change: i64,
+    /// Rien n'était suivi juste avant : il a pu se passer autre chose entre les deux montants.
+    pub cut: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -47,6 +49,15 @@ impl Vault {
         let path = dir.join("banque.json");
         let saved = files::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok());
         Self { path, saved: saved.unwrap_or(Saved { at: now, ..Saved::default() }), written: 0 }
+    }
+
+    /// Le joueur a tout retiré. `here` : personnages concernés.
+    pub fn empty(&mut self, trades: &[Trade], moves: &[Move], here: impl Fn(&str) -> bool, now: i64) -> Result<(), String> {
+        self.follow(trades, moves, now)?;
+        // Ce qui vient d'être vendu est compté, pour ne pas revenir.
+        self.saved.run(trades, moves, now);
+        self.saved.amounts.retain(|name, _| !here(name));
+        files::save(&self.path, &self.saved).map_err(|e| format!("Kamas en banque non enregistrés : {e}"))
     }
 
     /// Les mouvements de kamas utiles à `follow` commencent là.
@@ -90,9 +101,18 @@ impl Saved {
         let given = |m: &Move| moves.iter().any(|o| o.name != m.name && o.change == -m.change && (o.at - m.at).abs() <= LINK);
         let taken = moves.iter().filter(|m| m.change > 0 && span(m.at) && !given(m)).map(|m| (m.at, m.name.as_str(), m.change as u64, None));
         let mut events: Vec<(i64, &str, u64, Option<u32>)> = sold.chain(taken).collect();
-        events.sort_by_key(|(at, .., id)| (*at, id.is_none()));
-        for (_, name, amount, id) in events {
+        // Il a pu tout retirer sans que rien ne le dise : seules les ventes annoncées à ce retour sont sûres.
+        events.extend(moves.iter().filter(|m| m.cut && span(m.at)).map(|m| (m.at, m.name.as_str(), 0, None)));
+        events.sort_by_key(|(at, _, amount, id)| (*at, id.is_none(), *amount == 0));
+        for (at, name, amount, id) in events {
             match id {
+                None if amount == 0 => {
+                    let new = |t: &&Trade| t.seller() == name && self.sales.contains_key(&t.id) && t.closed_at.is_some_and(|sold| (at - LINK..=at).contains(&sold));
+                    let sure: u64 = trades.iter().filter(new).map(|t| t.price).sum();
+                    if let Some(own) = self.amounts.get_mut(name) {
+                        *own = sure.min(*own);
+                    }
+                }
                 Some(id) => {
                     *self.amounts.entry(name.to_string()).or_default() += amount;
                     self.sales.insert(id, amount);
@@ -146,7 +166,7 @@ mod tests {
             assert!(self.book.sold(name, 312, 100, price, at).unwrap());
         }
         fn kamas(&mut self, name: &str, change: i64, at: i64) {
-            self.moves.push(Move { name: name.into(), at, change });
+            self.moves.push(Move { name: name.into(), at, change, cut: false });
         }
         fn bank(&mut self, now: i64) -> Vec<(String, u64)> {
             self.vault.follow(self.book.all(), &self.moves, now).unwrap().into_iter().collect()
@@ -197,6 +217,36 @@ mod tests {
         let id = b.book.all()[0].id;
         b.book.apply(TradeChange::NotSold(id), 0, NOW + 1010).unwrap();
         assert!(b.bank(NOW + 1011).is_empty());
+    }
+    #[test]
+    fn ce_qui_n_a_pas_ete_suivi_ne_se_devine_pas() {
+        let mut b = bench();
+        b.sell("Kiwi-Bleu", 1_000_000, NOW + 10);
+        b.sell("Prune", 700, NOW + 20);
+        assert_eq!(b.bank(NOW + 1000).len(), 2);
+        // ModuloFus fermé, il retire tout et en dépense une partie. Au retour, une vente est annoncée.
+        let back = NOW + 90_000;
+        b.sell("Kiwi-Bleu", 5000, back - 1);
+        b.moves.push(Move { name: "Kiwi-Bleu".into(), at: back, change: 100_000, cut: true });
+        let left = [is("Kiwi-Bleu", 5000), is("Prune", 700)].concat();
+        assert_eq!(b.bank(back + 1), left);
+        assert_eq!(b.bank(back + 9000), left);
+        // Suivi, un simple achat ne dit rien.
+        b.kamas("Kiwi-Bleu", -900, back + 9010);
+        assert_eq!(b.bank(back + 9900), left);
+    }
+    #[test]
+    fn remis_a_zero_par_le_joueur() {
+        let mut b = bench();
+        b.sell("Kiwi-Bleu", 5000, NOW + 10);
+        b.sell("Mangue", 700, NOW + 10);
+        b.sell("Kiwi-Bleu", 60, NOW + 990);
+        b.bank(NOW + 1000);
+        b.vault.empty(b.book.all(), &b.moves, |n| n != "Mangue", NOW + 1000).unwrap();
+        assert_eq!(b.bank(NOW + 1001), is("Mangue", 700), "il joue ailleurs");
+        b.vault = Vault::open(b.dir.path(), NOW + 1002);
+        b.sell("Kiwi-Bleu", 80, NOW + 1010);
+        assert_eq!(b.bank(NOW + 5000), [is("Kiwi-Bleu", 80), is("Mangue", 700)].concat());
     }
     #[test]
     fn une_horloge_en_avance_ne_bloque_rien() {

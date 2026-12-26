@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 const EVERY: Duration = Duration::from_secs(60);
 
@@ -93,6 +93,19 @@ pub async fn fortune_get(handle: AppHandle, wealth: State<'_, Wealth>) -> Result
     let near = handle.state::<Sharing>().near(handle.state::<Shop>().lock().market());
     let now = now();
     Ok(wealth.lock().view(&points, near, now, shift(now)))
+}
+
+/// Le joueur a retiré l'argent de ses ventes sans que ModuloFus le voie.
+#[tauri::command]
+pub async fn vault_empty(handle: AppHandle, wealth: State<'_, Wealth>) -> Result<(), String> {
+    let near = handle.state::<Sharing>().near(handle.state::<Shop>().lock().market());
+    {
+        let mut vault = wealth.vault.lock().unwrap_or_else(|e| e.into_inner());
+        let moves = handle.state::<Purses>().lock().moves(vault.since());
+        vault.empty(handle.state::<Book>().lock().all(), &moves, near, now())?;
+    }
+    let _ = handle.emit("workshop", ());
+    Ok(())
 }
 
 pub fn watch(handle: AppHandle) {
