@@ -111,6 +111,15 @@ impl Away {
     /// Des lots viennent d'être soldés dans le journal. `place` : sa liste dans cet HDV vient d'arriver. Sans elle, c'est
     /// une vente annoncée.
     pub fn settled(&mut self, who: &str, place: Option<&str>, trades: &[Trade], now: i64) {
+        if who.is_empty() && place.is_none() {
+            // Annoncé avant que le personnage soit connu : le lot soldé dit qui vendait.
+            let sellers: BTreeSet<&str> = trades.iter().filter(|t| t.closed_at == Some(now) && t.uid.is_some()).map(Trade::seller).filter(|s| !s.is_empty()).collect();
+            for seller in sellers {
+                self.heard(seller, false, trades, now);
+                self.settled(seller, None, trades, now);
+            }
+            return;
+        }
         let Some(note) = self.notes.get_mut(who).filter(|n| n.since > 0) else { return };
         // Ensuite, il est là : ses ventes ne sont plus une surprise.
         let away = match place {
@@ -295,6 +304,19 @@ mod tests {
         assert_eq!(b.brief(), [(700, 1, 0, false)]);
         b.list(PLACE, &[], T + 9 * HOUR, true);
         assert_eq!(b.brief(), [(700, 1, 0, false)]);
+    }
+    #[test]
+    fn annonce_avant_que_le_personnage_soit_connu() {
+        let mut b = Bench::new();
+        b.list(PLACE, &[lot(1, 500, SALE_LASTS), lot(2, 60, SALE_LASTS)], T, false);
+        let home = T + 9 * HOUR;
+        // Le titre de la fenêtre ne dit pas encore qui c'est.
+        b.away.heard("", true, b.book.all(), home);
+        b.book.sold("", IRON, 100, 500, home).unwrap();
+        b.away.settled("", None, b.book.all(), home);
+        assert_eq!((b.brief(), b.view()[0].since), (vec![(500, 1, 0, false)], T));
+        b.list(PLACE, &[], home + 60, true);
+        assert_eq!((b.brief(), b.view()[0].since), (vec![(560, 2, 0, false)], T));
     }
     #[test]
     fn deux_absences_sans_lire_se_suivent() {
