@@ -333,11 +333,11 @@ if (!only || only === 'launcher') {
   await page.waitForFunction(() => window.__faux.listening('glance') && window.__faux.listening('copied'))
   const say = (event, payload) => page.evaluate(([e, p]) => window.__faux.emit(e, p), [event, payload])
   const glance = { id: 1, name: LONG, craftable: true, craft: 5, craftEstimated: true, missing: 0, market: null, marketAt: null, average: null, old: true }
-  for (const copied of [...more.copy_status, { ...more.copy_status[0], advice: 'noOffer', lowest: null }, { ...more.copy_status[0], advice: 'noAverage' }, { ...more.copy_status[0], name: LONG }]) {
+  for (const copied of [...more.copy_status, { ...more.copy_status[0], advice: 'noOffer', lowest: null }, { ...more.copy_status[0], advice: 'unread' }, { ...more.copy_status[0], advice: { low: 4999 } }, { ...more.copy_status[0], advice: null, lot: null, unknown: true }, { ...more.copy_status[0], name: LONG }]) {
     for (const [event, payload] of [['glance', glance], ['copied', copied], ['glance', null], ['copied', null], ['copied', copied], ['glance', glance]]) await say(event, payload)
     await settle(page)
     const seen = await text(page)
-    check(copied.advice?.put ? /4\s?999/.test(seen) && seen.includes('copié') : seen.includes('Rien de copié'), 'Petite fenêtre', `${JSON.stringify(copied.advice)} affiche « ${seen} »`)
+    check(copied.advice?.put || copied.advice?.low ? /4\s?999/.test(seen) && seen.includes('copié') : seen.includes('Rien de copié'), 'Petite fenêtre', `${JSON.stringify(copied.advice)} affiche « ${seen} »`)
     check(!/undefined|NaN|null/.test(seen), 'Petite fenêtre', `texte brut : ${seen}`)
     await say('copied', null)
     await settle(page)
