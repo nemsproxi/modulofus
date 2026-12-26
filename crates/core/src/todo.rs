@@ -120,6 +120,18 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
     }).max_by_key(|s| s.score));
 
     let falls = |id: ItemId| from.moves.iter().any(|m| !m.up && m.item.id == id);
+    let list = shop.shopping(now);
+    // Fabrications possibles une fois servies l'offrande et la liste de courses, sauf pour l'objet lui-même.
+    let free = |id: ItemId| {
+        let taken = |part: ItemId| {
+            let crafts = list.craft.iter().filter(|c| c.item.id != id).filter_map(|c| Some((c.quantity, shop.catalog.recipe(c.item.id)?)));
+            let used: u64 = crafts.flat_map(|(times, r)| r.ingredients.iter().filter(|(i, _)| *i == part).map(move |(_, n)| n * times)).sum();
+            let asked = shop.prefs().basket.get(&part).copied().unwrap_or(0);
+            used + asked + from.offering.filter(|o| o.item == part).map_or(0, |o| o.quantity.saturating_mul(o.heads))
+        };
+        let left = |part: ItemId| shop.prefs().stock.get(&part).copied().unwrap_or(0).saturating_sub(taken(part));
+        shop.catalog.recipe(id).and_then(|r| r.ingredients.iter().map(|(i, n)| left(*i) / (*n).max(1)).min()).unwrap_or(0)
+    };
     let craft = |i: &Idea| {
         let slow = i.demand.is_some_and(|d| d.verdict == Verdict::Slow);
         let sure = !i.old && !i.estimated && !i.careful && !slow && i.ready > 0;
@@ -130,7 +142,10 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
         if !sure || better || lent || stuck.contains(&i.item.id) || falls(i.item.id) {
             return None;
         }
-        let count = i.ready.min(BATCH);
+        let count = i.ready.min(free(i.item.id)).min(BATCH);
+        if count == 0 {
+            return None;
+        }
         let value = u64::try_from(i.profit).ok()?.saturating_mul(count);
         let known = i.outlet == Outlet::Crush || i.demand.is_some_and(|d| d.verdict != Verdict::Unsure);
         let kind = if i.outlet == Outlet::Crush { Kind::Crush } else { Kind::Craft };
@@ -359,6 +374,33 @@ mod tests {
         assert_eq!(b.kinds(), [Kind::Sell, Kind::Behind]);
         b.moves[0].item = b.item(b.ring);
         assert_eq!(b.kinds(), [Kind::Behind, Kind::Sell], "un équipement se vend un par un");
+    }
+    #[test]
+    fn un_craft_laisse_ce_que_l_offrande_et_les_courses_utilisent() {
+        let mut b = Bench::new();
+        b.craftable(5);
+        let parts = b.shop.catalog.recipe(b.ring).unwrap().ingredients.clone();
+        let count = |b: &Bench| b.rank().iter().find(|s| s.kind == Kind::Craft).map(|s| s.count);
+        assert_eq!(count(&b), Some(5));
+        // Un peu plus d'une recette part en offrande.
+        b.offering = Some(Offering { item: parts[0].0, quantity: parts[0].1 + 1, reward: 10, heads: 1 });
+        assert_eq!(count(&b), Some(3));
+        b.offering = b.offering.map(|o| Offering { heads: 0, ..o });
+        assert_eq!(count(&b), Some(5), "déjà faite");
+        // La liste demande une ressource telle quelle.
+        let raw = parts.iter().find(|(i, _)| b.shop.catalog.recipe(*i).is_none()).unwrap();
+        b.shop.set_basket(raw.0, raw.1 * 4);
+        assert_eq!(count(&b), Some(1));
+        b.shop.set_basket(raw.0, 0);
+        // Elle demande un autre objet qui se fait avec.
+        let ring = b.ring;
+        let other = b.shop.catalog.recipes().find(|r| r.item != ring && r.ingredients.iter().any(|(i, n)| *i == raw.0 && *n <= raw.1 * 5)).unwrap().item;
+        b.shop.set_basket(other, 1000);
+        assert_eq!(count(&b), None);
+        b.shop.set_basket(other, 0);
+        // Elle demande cet objet même : ses ingrédients sont là pour lui.
+        b.shop.set_basket(ring, 5);
+        assert_eq!(count(&b), Some(5));
     }
     #[test]
     fn l_offrande_du_jour_compte_ce_qui_manque() {
