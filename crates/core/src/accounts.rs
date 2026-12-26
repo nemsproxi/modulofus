@@ -6,6 +6,7 @@ pub type WindowId = isize;
 pub struct GameWindow {
     pub id: WindowId,
     pub title: String,
+    pub program: Program,
     pub minimized: bool,
 }
 
@@ -21,6 +22,26 @@ pub struct Account {
 pub fn is_dofus(process: &str) -> bool {
     let name = process.to_lowercase();
     name.starts_with("dofus") && !name.contains("retro") && !name.contains("touch")
+}
+
+/// À qui est une fenêtre. Le titre seul ne suffit pas : celui d'une page web peut citer un personnage et la version du jeu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Program {
+    Dofus,
+    Other,
+    /// Windows refuse de le dire, par exemple pour un jeu lancé en administrateur : seul le joueur le sait.
+    Hidden,
+}
+
+impl Program {
+    /// `process` : nom de son fichier, vide s'il n'a pas pu être lu.
+    pub fn of(process: &str) -> Self {
+        match process {
+            "" => Self::Hidden,
+            name if is_dofus(name) => Self::Dofus,
+            _ => Self::Other,
+        }
+    }
 }
 
 /// Nouvel ordre des comptes connectés, suivi des personnages absents pour ne pas les oublier.
@@ -112,7 +133,7 @@ impl Choice {
         if self.seen.contains(&window.id) {
             return self.chosen.contains(&window.id);
         }
-        character_name(&window.title).is_some_and(|n| remembered.contains(&n))
+        window.program == Program::Dofus && character_name(&window.title).is_some_and(|n| remembered.contains(&n))
     }
 
     /// Ouverte depuis le choix, et pas suivie : à signaler au joueur.
@@ -131,7 +152,8 @@ impl Choice {
 /// Personnages à cocher d'avance la prochaine fois : les choisis, et ceux d'avant qui ne sont pas ouverts.
 pub fn remember_choice(old: &[String], open: &[GameWindow], chosen: &[WindowId]) -> Vec<String> {
     let named = |w: &GameWindow| character_name(&w.title);
-    let shown: Vec<String> = open.iter().filter_map(named).collect();
+    // Décocher une page web n'oublie pas le personnage qu'elle cite.
+    let shown: Vec<String> = open.iter().filter(|w| w.program != Program::Other).filter_map(named).collect();
     let picked = open.iter().filter(|w| chosen.contains(&w.id)).filter_map(named);
     let mut names: Vec<String> = old.iter().filter(|n| !shown.contains(n)).cloned().chain(picked).collect();
     let mut seen = std::collections::HashSet::new();
@@ -148,8 +170,13 @@ pub fn refuse_choice(old: &[String], games: &[GameWindow], chosen: &[WindowId]) 
 }
 
 /// Personnage que le joueur n'a encore ni accepté ni refusé. L'écran de connexion n'en montre aucun : rien à demander.
-pub fn stranger(title: &str, remembered: &[String], refused: &[String]) -> bool {
-    character_name(title).is_some_and(|n| !remembered.contains(&n) && !refused.contains(&n))
+pub fn to_ask(window: &GameWindow, remembered: &[String], refused: &[String]) -> bool {
+    let sure = match window.program {
+        Program::Dofus => remembered,
+        Program::Hidden => &[],
+        Program::Other => return false,
+    };
+    character_name(&window.title).is_some_and(|n| !sure.contains(&n) && !refused.contains(&n))
 }
 
 /// Range les fenêtres selon `order` ; les personnages inconnus suivent, par identifiant.
@@ -181,7 +208,10 @@ mod tests {
     use super::*;
 
     fn w(id: WindowId, title: &str) -> GameWindow {
-        GameWindow { id, title: title.into(), minimized: false }
+        of(id, title, Program::Dofus)
+    }
+    fn of(id: WindowId, title: &str, program: Program) -> GameWindow {
+        GameWindow { id, title: title.into(), program, minimized: false }
     }
     fn ids(accounts: &[Account]) -> Vec<WindowId> {
         accounts.iter().map(|a| a.id).collect()
@@ -278,7 +308,7 @@ mod tests {
         assert_eq!(refused, ["Mangue", "Prune"], "Kiwi vient d'être coché");
         assert_eq!(refuse_choice(&refused, &open, &[1]), ["Mangue", "Prune"], "une seule fois chacun");
         let known = ["Kiwi".to_string()];
-        let ask = |title| stranger(title, &known, &refused);
+        let ask = |title| to_ask(&w(9, title), &known, &refused);
         assert!(!ask("Kiwi - Iop - 3.8") && !ask("Prune - Cra - 3.8"));
         assert!(!ask("Dofus 3.8"), "pas encore connecté");
         assert!(ask("Fraise - Sram - 3.8"));
@@ -294,6 +324,24 @@ mod tests {
         let new = w(5, "Fraise - Sram - 3.8");
         assert!(!choice.follows(&new, &known) && choice.is_new(&new, &known));
         assert!(!choice.is_new(&open[3], &known) && !choice.is_new(&open[1], &known));
+    }
+    #[test]
+    fn une_page_web_n_est_pas_un_personnage() {
+        let (known, refused) = (["Kiwi-Bleu".to_string()], ["Prune".to_string()]);
+        let ask = |title, process| to_ask(&of(1, title, Program::of(process)), &known, &refused);
+        let follows = |title, process| Choice::default().follows(&of(1, title, Program::of(process)), &known);
+        let (page, game) = ("Kiwi-Bleu - Guide 3.8 - Navigateur", "Kiwi-Bleu - Iop - 3.8.4.9 - Release");
+        assert!(!follows(page, "navigateur.exe") && !ask(page, "navigateur.exe"), "ni suivie, ni demandée");
+        assert!(follows(game, "Dofus.exe") && !ask(game, "Dofus.exe"));
+        // Programme caché : jamais suivi d'office, jamais passé sous silence, sauf s'il a déjà été refusé.
+        assert!(!follows(game, "") && ask(game, "") && ask("Mangue - Eni - 3.8.4.9", ""));
+        assert!(!ask("Prune - Cra - 3.8.4.9", "") && !ask("Dofus 3.8.4.9", ""));
+        // Une fois cochée par le joueur, elle est suivie, quel que soit son programme.
+        let choice = Choice { chosen: vec![1], seen: vec![1] };
+        assert!(choice.follows(&of(1, game, Program::Hidden), &known));
+        // Décocher la page ne retire pas le personnage de la mémoire.
+        assert_eq!(remember_choice(&known, &[of(1, page, Program::Other)], &[]), known);
+        assert!(remember_choice(&known, &[of(1, game, Program::Hidden)], &[]).is_empty());
     }
     #[test]
     fn l_ordre_garde_les_absents() {

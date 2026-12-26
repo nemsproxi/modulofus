@@ -3,7 +3,7 @@
 
 use crate::{click, companion, game, hook::Hooks, snap};
 use modulofus_core::accounts::{
-    character_name, game_version, has_game_version, is_dofus, newer_game, merge_order, refuse_choice, remember_choice, stranger, title_told, Choice, sort_accounts, step, Account, GameWindow, WindowId};
+    character_name, game_version, has_game_version, is_dofus, newer_game, merge_order, refuse_choice, remember_choice, title_told, to_ask, Choice, Program, sort_accounts, step, Account, GameWindow, WindowId};
 use modulofus_core::catalog::GAME_VERSION;
 use modulofus_core::geometry::{self, bring_back, Layout, Rect};
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
@@ -370,7 +370,7 @@ impl App {
             let asked = inner.choosing;
             if inner.alone && !inner.settings.remembered.is_empty() {
                 let Settings { remembered, refused, .. } = &inner.settings;
-                let new = windows.iter().any(|w| is_dofus(&w.process) && stranger(&w.title, remembered, refused));
+                let new = open.iter().any(|w| to_ask(w, remembered, refused));
                 (inner.first_choice, inner.choosing) = (false, new);
             }
             // Tant que le joueur n'a pas choisi, rien n'est suivi.
@@ -775,7 +775,7 @@ impl App {
             let mut inner = lock(&self.inner);
             let open = to_core(&inner.windows);
             inner.settings.remembered = remember_choice(&inner.settings.remembered, &open, &ids);
-            let games: Vec<GameWindow> = inner.windows.iter().zip(&open).filter(|(w, _)| is_dofus(&w.process)).map(|(_, g)| g.clone()).collect();
+            let games: Vec<GameWindow> = open.iter().filter(|w| w.program != Program::Other).cloned().collect();
             inner.settings.refused = refuse_choice(&inner.settings.refused, &games, &ids);
             inner.dirty = true;
             inner.choice = Choice { chosen: ids, seen: open.iter().map(|w| w.id).collect() };
@@ -853,12 +853,12 @@ impl App {
         drop(inner);
         let useful = |w: &game::Window| {
             let p = w.process.to_lowercase();
-            p.contains("dofus") || p.contains("ganymede") || followed.contains(&w.id)
+            p.contains("dofus") || p.contains("ganymede") || followed.contains(&w.id) || p.is_empty() && has_game_version(&w.title)
         };
         for w in game::list(|_| true).into_iter().filter(useful) {
             out += &format!(
                 "{} | {} | {} | {}x{} | suivie : {} | réduite : {} | administrateur : {:?}\n",
-                w.process, title_told(&w.title), w.class, w.w, w.h, followed.contains(&w.id), w.minimized, w.elevated
+                if w.process.is_empty() { "programme caché" } else { &w.process }, title_told(&w.title), w.class, w.w, w.h, followed.contains(&w.id), w.minimized, w.elevated
             );
         }
         out
@@ -884,7 +884,7 @@ fn newer(inner: &Inner) -> Option<String> {
 }
 
 fn to_core(windows: &[game::Window]) -> Vec<GameWindow> {
-    windows.iter().map(|w| GameWindow { id: w.id, title: w.title.clone(), minimized: w.minimized }).collect()
+    windows.iter().map(|w| GameWindow { id: w.id, title: w.title.clone(), program: Program::of(&w.process), minimized: w.minimized }).collect()
 }
 
 fn candidates(inner: &Inner) -> Vec<CandidateView> {
@@ -894,7 +894,11 @@ fn candidates(inner: &Inner) -> Vec<CandidateView> {
         let suggested = if inner.choice.seen.contains(&w.id) {
             inner.choice.chosen.contains(&w.id)
         } else {
-            known || is_dofus(&w.process) && name.as_ref().is_none_or(|n| !inner.settings.refused.contains(n))
+            match Program::of(&w.process) {
+                Program::Dofus => known || name.as_ref().is_none_or(|n| !inner.settings.refused.contains(n)),
+                Program::Hidden => known,
+                Program::Other => false,
+            }
         };
         CandidateView { id: w.id, title: w.title.clone(), name, process: w.process.clone(), suggested }
     };
@@ -909,7 +913,7 @@ fn new_windows(inner: &Inner) -> usize {
     let games: Vec<&str> = inner.windows.iter().filter(chosen).map(|w| w.process.as_str()).collect();
     let open = to_core(&inner.windows);
     let new = |(w, core): &(&game::Window, &GameWindow)| {
-        let game = is_dofus(&w.process) || games.contains(&w.process.as_str());
+        let game = core.program != Program::Other || games.contains(&w.process.as_str());
         let refused = character_name(&w.title).is_some_and(|n| inner.settings.refused.contains(&n));
         game && !refused && inner.choice.is_new(core, &inner.settings.remembered)
     };

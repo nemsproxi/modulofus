@@ -19,7 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub struct Window {
     pub id: WindowId,
     pub title: String,
-    /// Nom du fichier du programme, sans dossier.
+    /// Nom du fichier du programme, sans dossier. Vide si Windows refuse de le dire.
     pub process: String,
     pub class: String,
     pub w: i32,
@@ -59,7 +59,7 @@ fn find(title_ok: impl Fn(&str) -> bool, process_ok: impl Fn(&str) -> bool) -> V
                 if title.is_empty() || !title_ok(&title) {
                     return None;
                 }
-                let (process, elevated) = process_of(h)?;
+                let (process, elevated) = process_of(h).unwrap_or_default();
                 if !process_ok(&process) {
                     return None;
                 }
