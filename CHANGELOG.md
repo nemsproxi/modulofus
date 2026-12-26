@@ -1,5 +1,15 @@
 # Versions de ModuloFus
 
+## 0.1.28
+- Prix copié dans l'HDV, plus sûr et plus rapide : le prix de l'objet ou du lot d'avant ne revient plus après un clic, et sans l'Écoute réseau, ModuloFus vérifie que le tableau affiché est bien celui de l'objet choisi. Il ne reste plus muet après un changement de fenêtre
+- Est-ce que ça se vend ? D'après tes propres ventes, ModuloFus dit si un objet part vite, lentement ou reste en vente : dans À crafter, Mon stock, Prix à mettre et la fiche d'un objet. À crafter a un nouveau classement « Ce qui part »
+- Objets suivis : mets l'étoile sur la fiche d'un objet, et il apparaît en haut de À acheter quand il est vu nettement sous son prix habituel, ou sous le prix que tu choisis. Un petit nombre sur l'icône Bons plans te le signale, une seule fois par offre
+- Brisage : l'âge du coefficient compte. Après un jour, il ne te conseille plus d'acheter, de fabriquer ou de briser. Après une semaine, il est oublié
+- L'image des objets s'affiche dans toutes les listes
+- Almanax, Brisage, Pense-bête et réglages plus clairs : l'essentiel en grand, le reste replié. Minuteurs de 10 min, 30 min, 1 h et 2 h en un clic
+- Courses : « J'ai tout acheté » en un clic, qui peut s'annuler. Donjons rangés par niveau, avec les derniers vus en premier. La dernière quête ouverte revient toute seule
+- Une liste vide faute d'Écoute réseau a un bouton pour l'activer sur place
+
 ## 0.1.27
 - Prix copié dans l'HDV, refait : ModuloFus suit l'onglet Vente en continu et réagit à chaque clic, sans attendre un message du jeu. Il marche aussi sans l'Écoute réseau, en lisant « Actuellement en vente »
 - Il suit la quantité choisie par le jeu : 124 objets, c'est le prix du lot de 100, puis du lot de 10, puis à l'unité. Le deuxième lot de 10 ne passe pas sous le premier

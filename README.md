@@ -11,7 +11,7 @@ Boîte à outils Windows pour Dofus 3. Une petite barre d'icônes ouvre les modu
 | Idées de craft | les crafts les plus rentables d'après tes prix et ton stock, à vendre ou à briser |
 | Prix à mettre | dans l'onglet Vente de l'HDV, copie le bon prix pour la quantité affichée dès que tu cliques sur un objet, et liste les ventes à revoir. Demande l'Écoute réseau |
 | Prix partagés | les prix d'HDV vus par les joueurs de ton serveur, si tu l'actives |
-| Bonnes affaires | équipements sous-cotés d'après leurs jets, et lots à redécouper |
+| Bonnes affaires | équipements sous-cotés d'après leurs jets, lots à redécouper, et tes objets suivis quand ils sont à bon prix |
 | Brisage | quoi briser, avec quel focus, à partir de quel coefficient, et quelles runes fusionner |
 | Métiers | les recettes les moins chères pour monter un métier |
 | Achats & ventes | journal de l'HDV rempli depuis le chat, bilan réel |
