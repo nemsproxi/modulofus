@@ -57,6 +57,21 @@ test('les mots courants mènent à la bonne action', () => {
   // Un mot voisin ne passe pas devant l'objet qui le porte.
   expect(actions('rune', sample(), null)[0].rank).toBeGreaterThan(1)
 })
+test('ce qui se lance demande le mot entier, sinon les objets qui commencent pareil passent devant', async () => {
+  const rank = (text: string, round: Round | null = null) => actions(text, sample(), round).find((a) => 'round' in a.does || 'timer' in a.does)!.rank
+  for (const text of ['cour', 'vent', 'minu', 'faire les cour']) expect(rank(text), text).toBeGreaterThan(1)
+  for (const text of ['courses', 'ventes', 'minuteur', 'chrono', 'faire les courses']) expect(rank(text), text).toBeLessThanOrEqual(1)
+  expect(rank('arre', demo.round as Round)).toBeGreaterThan(1)
+  expect(actions('alma', sample(), null)[0].rank, 'ouvrir une fenêtre ne lance rien').toBe(1)
+  // Entrée tapée avant la réponse du moteur : elle attend les objets.
+  const before = invoke.getMockImplementation()!
+  const small = { ...ring, id: 999, name: "Minuscule Essai" }
+  invoke.mockImplementation((async (c: string, a: never) => (c === 'craft_search' ? new Promise((r) => setTimeout(() => r([small]), 30)) : before(c, a))) as never)
+  show()
+  await ask('minu{Enter}')
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: '999' }))
+  expect(calls()).not.toContain('desk_change')
+})
 test('minuteur : lancé, module réveillé, main rendue au jeu, et dit près de la souris', async () => {
   show()
   await ask('minuteur 10{Enter}')

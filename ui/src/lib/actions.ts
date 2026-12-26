@@ -76,7 +76,7 @@ export function actions(query: string, app: AppState, round: Round | null): (Act
   if (!words.length) return []
   const asked = readTimer(query)
   if (asked) return [{ ...timer(asked.text, asked.seconds), rank: 0 }]
-  if (words.length === 1 && clock(words[0])) return [600, 1800, 3600].map((s) => ({ ...timer('Minuteur', s), rank: words[0].length > 3 ? 1 : 1.5 }))
+  if (words.length === 1 && clock(words[0])) return [600, 1800, 3600].map((s) => ({ ...timer('Minuteur', s), rank: CLOCKS.includes(words[0]) ? 1 : 1.5 }))
   const start = words.join(' ')
   return [...tours(!!round), ...people(app), ...places].flatMap((a) => {
     const name = fold(a.name)
@@ -84,7 +84,9 @@ export function actions(query: string, app: AppState, round: Round | null): (Act
     if (!words.every((w) => known.some((k) => k.startsWith(w)))) return []
     // Deux ou trois lettres : l'objet cherché d'abord, sauf un personnage.
     const sure = start.length > 3 || (start.length > 1 && 'activate' in a.does)
+    // Lancer se fait en l'écrivant : un début de mot cherche peut-être un objet.
+    const said = !('round' in a.does) || words.every((w) => known.includes(w))
     // Trouvé par un autre mot que son nom : après les objets qui, eux, le portent.
-    return [{ ...a, rank: name === start || fold(a.short ?? '') === start ? 0 : !sure ? 2 : name.split(' ').some((n) => n.startsWith(words[0])) ? 1 : 1.5 }]
+    return [{ ...a, rank: name === start || fold(a.short ?? '') === start ? 0 : !sure ? 2 : said && name.split(' ').some((n) => n.startsWith(words[0])) ? 1 : 1.5 }]
   }).sort((a, b) => a.rank - b.rank).slice(0, MOST)
 }

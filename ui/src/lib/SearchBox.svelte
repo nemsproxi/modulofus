@@ -61,12 +61,14 @@
     void live.count
     void backend.invoke<Round | null>('round_get').then((r) => (round = r ?? null))
   })
+  /** Objets de la recherche en cours : Entrée les attend. */
+  let asked: Promise<unknown> = Promise.resolve()
   $effect(() => {
     const text = query
     ;[whole, trouble] = [false, '']
     at = text.trim() ? 0 : -1
     if (!text.trim()) { items = []; return }
-    void backend.invoke<Item[]>('craft_search', { text, craftable: false }).then((r) => { if (text === query) items = r ?? [] })
+    asked = backend.invoke<Item[]>('craft_search', { text, craftable: false }).then((r) => { if (text === query) items = r ?? [] }, () => {})
   })
   onTarget(() => { query = ''; field.focus() })
 
@@ -162,7 +164,12 @@
       at = at < 0 ? (step > 0 ? 0 : n - 1) : (at + step + n) % n
       void tick().then(() => document.getElementById(`result-${at}`)?.scrollIntoView?.({ block: 'nearest' }))
     }
-    if (e.key === 'Enter') void (e.ctrlKey ? (results[at]?.where ?? results[at]?.run) : results[at]?.run)?.()
+    if (e.key === 'Enter') void enter(e.ctrlKey)
+  }
+  async function enter(where: boolean) {
+    await asked
+    const chosen = results[at]
+    await (where ? (chosen?.where ?? chosen?.run) : chosen?.run)?.()
   }
 </script>
 
