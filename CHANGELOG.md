@@ -1,5 +1,13 @@
 # Versions de ModuloFus
 
+## 0.1.29
+- Deux fois moins de texte à l'écran, dans toutes les fenêtres et dans les réglages
+- Listes : une image, un nom, un chiffre et une seule ligne. Clique sur une ligne pour voir le reste, et sur « Voir plus » pour la suite
+- Un petit « ? » dans la tranche de la fenêtre explique les calculs, seulement si tu le demandes
+- Prix anciens, objets qui partent mal, coefficients à vérifier : une petite icône ou deux mots au lieu d'une phrase
+- Quand une action est refusée, la fenêtre dit pourquoi
+- Brisage : un coefficient vu sur un autre serveur n'est plus retenu
+
 ## 0.1.28
 - Prix copié dans l'HDV, plus sûr et plus rapide : le prix de l'objet ou du lot d'avant ne revient plus après un clic, et sans l'Écoute réseau, ModuloFus vérifie que le tableau affiché est bien celui de l'objet choisi. Il ne reste plus muet après un changement de fenêtre
 - Est-ce que ça se vend ? D'après tes propres ventes, ModuloFus dit si un objet part vite, lentement ou reste en vente : dans À crafter, Mon stock, Prix à mettre et la fiche d'un objet. À crafter a un nouveau classement « Ce qui part »
