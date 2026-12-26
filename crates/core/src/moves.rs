@@ -237,7 +237,11 @@ fn level(shop: &Workshop, trades: &[Trade], id: ItemId, up: bool, averages: Opti
         let today = shop.history(id).iter().filter(|r| r.lot == o.lot && r.at.div_euclid(DAY) == o.at.div_euclid(DAY)).filter_map(|r| r.price).min();
         Level::new(o.lot, if up { today? } else { o.price }, o.at, &days(shop, id, o.lot, o.at))
     };
-    if let Some(known) = seen.iter().find_map(judge) {
+    if let Some(mut known) = seen.iter().find_map(judge) {
+        // Vu seulement pendant une flambée, son prix d'habitude serait trop haut.
+        if let Some(a) = average.filter(|a| !up && now - a.at < MONTH) {
+            known.0.usual = known.0.usual.min(a.price.saturating_mul(u64::from(known.0.lot)));
+        }
         // Seul et hors de prix, il ne se vendra pas.
         let alone = average.is_some_and(|a| known.0.unit(known.0.price) > a.price.saturating_mul(3) / 2);
         return (!up || !alone).then_some(known);
@@ -334,6 +338,18 @@ mod tests {
         assert!(b.look(false, NOW + FRESH).is_empty(), "sans doute vendu depuis");
         b.shop.follow(b.iron, true);
         assert!(b.look(false, NOW).is_empty(), "déjà dans les objets suivis");
+    }
+    #[test]
+    fn revenu_au_prix_moyen_apres_une_flambee_n_est_pas_une_affaire() {
+        let mut b = Bench::new();
+        b.buys();
+        b.see(100, 3000, NOW);
+        // Il ne l'avait vu que pendant la flambée.
+        let average = |b: &mut Bench, price| b.shop.exact(b.iron, &BTreeMap::new(), Some(price), NOW).unwrap();
+        average(&mut b, 31);
+        assert!(b.look(false, NOW).is_empty());
+        average(&mut b, 45);
+        assert_eq!(b.look(false, NOW).len(), 1);
     }
     #[test]
     fn les_ingredients_de_ce_qu_il_vend_comptent() {
