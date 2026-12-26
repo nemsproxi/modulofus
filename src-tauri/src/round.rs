@@ -181,6 +181,38 @@ pub fn listed(handle: &AppHandle, account: &str, item: ItemId, quantity: u64) {
     }
 }
 
+/// Le stock de ce personnage vient d'arriver, en ouvrant l'HDV : celui d'avant pouvait dater.
+pub fn stocked(handle: &AppHandle, account: &str) {
+    let rounds = handle.state::<Rounds>();
+    let kept = {
+        let mut turn = lock(&rounds.0);
+        // Il n'avait rien à vendre d'après l'ancien stock : la tournée le réessaie.
+        if let Some((_, _, tried)) = turn.other.as_mut().filter(|(name, ..)| name == account) {
+            *tried = false;
+        }
+        match &turn.round {
+            Some(Round::Sell(tour)) if tour.who() == account => turn.kept.clone(),
+            _ => return,
+        }
+    };
+    let rows = sales(handle, account, &kept);
+    let shop = handle.state::<Shop>();
+    let shop = shop.lock();
+    let mut turn = lock(&rounds.0);
+    let Turn { round: Some(round @ Round::Sell(_)), clip, .. } = &mut *turn else { return };
+    if round.who() != Some(account) {
+        return;
+    }
+    let first = |round: &Round| round.first(&shop, now()).map(|l| l.item.id);
+    let before = first(round);
+    if let Round::Sell(tour) = round {
+        tour.follow(account, rows, &shop);
+    }
+    if first(round) != before {
+        clip.shy();
+    }
+}
+
 /// Le joueur vend maintenant avec un autre personnage : la tournée le suit.
 fn follow(handle: &AppHandle) {
     let front = handle.state::<Arc<App>>().front_account().map(|(_, name)| name).filter(|name| !name.is_empty());

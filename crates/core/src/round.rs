@@ -256,11 +256,19 @@ impl Selling {
         tour
     }
 
-    /// Le joueur est passé sur ce personnage. Faux s'il n'a rien à vendre : la tournée reste sur l'autre.
+    /// Le joueur est passé sur ce personnage, ou son stock vient d'arriver. Faux s'il n'a rien à vendre : la tournée reste telle
+    /// quelle.
     pub fn follow(&mut self, who: &str, rows: Vec<Row>, shop: &Workshop) -> bool {
         let new = rows.into_iter().filter(|r| !self.done.contains(&(who.into(), r.item.id))).filter_map(|r| Sale::new(r, shop));
         let mut list: Vec<Sale> = new.collect();
         list.sort_by_key(|s| std::cmp::Reverse(s.value));
+        // L'objet en cours reste devant, déjà en vente ou non.
+        if let Some(now) = self.list.first().filter(|_| self.who == who) {
+            if let Some(at) = list.iter().position(|s| s.item.id == now.item.id) {
+                (list[at].started, list[at].seen) = (now.started, now.seen);
+                list[..=at].rotate_right(1);
+            }
+        }
         list.truncate(MOST);
         if !list.is_empty() {
             (self.who, self.list) = (who.into(), list);
@@ -709,6 +717,20 @@ mod tests {
         assert!(!sell.take(b.shop.catalog.named("Cuivre").unwrap().id), "elle n'en a pas");
         assert!(sell.follow("Kiwi-Bleu", rows(), &b.shop));
         assert_eq!(tour(&sell)[0].0, "Sable Fin", "ce qui a été passé ne revient pas");
+    }
+    #[test]
+    fn un_stock_plus_recent_refait_la_liste_sans_perdre_l_objet_en_cours() {
+        let b = bench();
+        let iron = b.shop.catalog.named("Fer").unwrap().id;
+        let mut sell = Selling::start("Kiwi-Bleu", vec![row(&b, "Orge", 10, &[], 999), row(&b, "Fer", 110, &[(100, 1), (10, 1)], 500)], &b.shop);
+        sell.skip();
+        sell.listed("Kiwi-Bleu", iron, 100);
+        // Il en a gagné depuis, et du blé.
+        assert!(sell.follow("Kiwi-Bleu", vec![row(&b, "Orge", 10, &[], 999), row(&b, "Blé", 200, &[], 900), row(&b, "Fer", 30, &[], 90)], &b.shop));
+        assert_eq!(tour(&sell).iter().map(|s| (s.0.as_str(), s.1)).collect::<Vec<_>>(), [("Fer", 30), ("Blé", 200)], "ce qui a été passé ne revient pas");
+        assert!(sell.list[0].started);
+        assert!(sell.follow("Kiwi-Bleu", Vec::new(), &b.shop));
+        assert_eq!(sell.list.len(), 2, "rien à en dire : la liste reste");
     }
     #[test]
     fn ce_qu_un_craft_vend_mieux_est_garde() {

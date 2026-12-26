@@ -436,7 +436,9 @@ impl Desk {
             }
             Event::Stock { bag, bank } => {
                 lock(&net.stocks).set(account, &bag, &bank, now)?;
-                self.restock()
+                let new = self.restock()?;
+                round::stocked(&self.handle, account);
+                Ok(new)
             }
             Event::Gear(gear) => {
                 let mill = self.handle.state::<Mill>();
