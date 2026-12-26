@@ -77,13 +77,13 @@
   let emptied = $state.raw<{ said: string; back: Change } | null>(null)
   let soon: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => clearTimeout(soon))
-  function empty(what: 'basket' | 'stock') {
-    emptied = what === 'basket'
-      ? { said: 'Liste vidée', back: { restoreBasket: Object.fromEntries(shopping!.basket.map((b) => [b.item.id, b.quantity])) } }
+  function empty(what: 'basket' | 'made' | 'stock') {
+    emptied = what !== 'stock'
+      ? { said: what === 'made' ? 'Liste terminée' : 'Liste vidée', back: { restoreBasket: Object.fromEntries(shopping!.basket.map((b) => [b.item.id, b.quantity])) } }
       : { said: 'Stock vidé', back: { restoreStock: shopping!.stock } }
     clearTimeout(soon)
     soon = setTimeout(() => (emptied = null), 10_000)
-    void clear(what === 'basket' ? 'clearBasket' : 'clearStock')
+    void clear(what === 'stock' ? 'clearStock' : 'clearBasket')
   }
   const clear = (change: Change) => backend.invoke('craft_change', { change }).then(live.bump)
   /** Ce que « J'ai tout acheté » vient de changer, pour revenir en arrière. */
@@ -174,10 +174,15 @@
   {:else if tab === 'shopping' && round?.kind === 'buy'}<RoundPanel {round} state={app} bump={live.bump} />
   {:else if tab === 'shopping' && shopping}
     {#if shopping.basket.length}
-      <p class="sum" data-testid="shopping-total"><b>Total</b>{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>
-      {#if shopping.buy.length}<button class="btn main" onclick={() => backend.invoke('round_buy').then(live.bump)}><Icon name="play" />Faire les courses</button>{/if}
-      {#if shopping.missing}<p class="warn">Il manque {shopping.missing} prix</p>{/if}
-      <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
+      {#if shopping.buy.length}
+        <p class="sum" data-testid="shopping-total"><b>Total</b>{#key shopping.total}<b class="num bump">{shopping.estimated ? '≈ ' : ''}{kamas(shopping.total)} kamas</b>{/key}</p>
+        <button class="btn main" onclick={() => backend.invoke('round_buy').then(live.bump)}><Icon name="play" />Faire les courses</button>
+        {#if shopping.missing}<p class="warn">Il manque {shopping.missing} prix</p>{/if}
+        <Flags suspicious={shopping.suspicious} estimated={shopping.estimated} old={shopping.old} oldAfter={prefs?.oldAfter ?? 24} />
+      {:else}
+        <p class="sum"><b>Tu as tout</b></p>
+        {#if !shopping.craft.length}<button class="btn main" onclick={() => empty('made')}><Icon name="check" />Terminé</button>{/if}
+      {/if}
       <details name="courses" open={untrack(() => pasting.open)}><summary>Objectif <span class="mut cut">{shopping.basket.map((b) => `${b.item.name} ×${kamas(b.quantity)}`).join(', ')}</span>{#if cheaper}<span class="tag soft" title="Au moins un objet coûte moins cher tout fait">moins cher en HDV</span>{/if}</summary>
       {#each shopping.basket as { item, quantity: n, buying, buyPrice, saving } (item.id)}
         <div class="buy"><ItemPic icon={item.icon} size={22} /><button class="link" onclick={() => open(item.id)}>{item.name}</button><span></span><span class="own">{@render quantity('craft_set_basket', `Quantité : ${item.name}`, item.id, n)}</span>
@@ -198,15 +203,17 @@
         {/snippet}
       </Few>
       {#if !undoable}<button class="btn wide" title="Ajoute ces quantités à ce que tu possèdes" onclick={haveAll}><Icon name="check" />J'ai tout acheté</button>{/if}
-      </details>
-      {:else}<p class="empty"><b>Tu as tout</b></p>{/if}
+      </details>{/if}
       {#if undoable}<p class="mut" role="status">Ajouté à ton stock <button class="small-link" onclick={undo}>Annuler</button></p>{/if}
-      <GatherList />
       <!-- Plus rien à acheter : c'est la suite. -->
-      {#if shopping.craft.length}<details name="courses" open={!shopping.buy.length}><summary>À fabriquer <span class="mut">{shopping.craft.length}</span></summary>
-      {#each shopping.craft as { item, quantity: n, feasible } (item.id)}<div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} />
+      <GatherList next={!shopping.buy.length} />
+      {#if shopping.craft.length}<details name={shopping.buy.length ? 'courses' : undefined} open={!shopping.buy.length}><summary>À fabriquer <span class="mut">{shopping.craft.length}</span></summary>
+      <Few list={shopping.craft} most={5} by={(line) => line.item.id}>
+        {#snippet children({ item, quantity: n, feasible })}<div class="buy"><ItemPic icon={item.icon} size={22} /><span>{kamas(n)} × <CopyName name={item.name} />
         {#if !feasible}<br /><span class="warn">métier trop bas</span>{/if}</span><span></span>
-        {#if !shopping.basket.some((l) => l.item.id === item.id)}<span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping.stock[item.id] ?? 0)}</span>{/if}</div>{/each}
+        {#if !shopping!.basket.some((l) => l.item.id === item.id)}<span class="own">{@render quantity('craft_set_stock', `Possédé : ${item.name}`, item.id, shopping!.stock[item.id] ?? 0)}</span>{/if}</div>{/snippet}
+      </Few>
+      {#if !shopping.buy.length}<button class="btn main" onclick={() => empty('made')}><Icon name="check" />J'ai tout fabriqué</button>{/if}
       </details>{/if}
     {/if}
     {#if shopping.inStock.length}

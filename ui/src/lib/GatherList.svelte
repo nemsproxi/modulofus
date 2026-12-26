@@ -9,6 +9,7 @@
   import { changes } from './live.svelte'
 
   /** Ingrédients déjà possédés par d'autres personnages, ou en banque : un passage par ligne. */
+  let { next = false }: { /** Plus rien à acheter : c'est ce qui vient. */ next?: boolean } = $props()
   const live = changes()
   let stops = $state.raw<Stop[]>([])
   let who = $derived([...new Set(stops.map((s) => s.name || '?'))].join(', '))
@@ -18,10 +19,13 @@
     void backend.invoke<Stop[]>('craft_gather').then((s) => (stops = s ?? []))
   })
   const key = (s: Stop) => `${s.name}${s.bank}`
+  // Un ou deux passages : le premier est montré d'emblée, une seule fois.
+  let shown = false
+  $effect(() => { if (next && !shown && stops.length) { shown = true; if (stops.length < 3) opened = key(stops[0]) } })
 </script>
 
 {#if stops.length}
-  <details name="courses"><summary>À rassembler <span class="mut cut">{who}</span></summary>
+  <details name={next ? undefined : 'courses'} open={next}><summary>À rassembler <span class="mut cut">{who}</span></summary>
   <Few list={stops} by={key}>
     {#snippet children(s)}
       <Line key={key(s)} bind:opened icon={s.items[0].item.icon} name={s.name || '?'} line={s.bank ? 'En banque' : 'Dans son sac'} value={plural(s.items.length, 'objet')}>

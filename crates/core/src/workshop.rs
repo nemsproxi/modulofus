@@ -861,6 +861,22 @@ impl Workshop {
         new
     }
 
+    /// Un personnage revient avec des objets de la liste, et des ingrédients en moins : ils sont fabriqués, et quittent la liste.
+    /// Sans ça, elle demanderait de tout racheter. `change` : ce qu'il a en plus, ou en moins, depuis son dernier stock.
+    pub fn made(&mut self, change: impl Fn(ItemId) -> i64) {
+        let done = |(item, _): &(&ItemId, &u64)| {
+            let more = u64::try_from(change(**item)).ok().filter(|n| *n > 0 && self.prefs.forced.get(item) != Some(&Force::Buy))?;
+            let crafts = more.div_ceil(self.makes(**item));
+            // Un seul suffit : les autres étaient peut-être à un autre personnage.
+            let used = self.catalog.recipe(**item)?.ingredients.iter().any(|(part, n)| change(*part) <= 0i64.saturating_sub_unsigned(n.saturating_mul(crafts)));
+            used.then_some((**item, more))
+        };
+        let list: Vec<(ItemId, u64)> = self.prefs.basket.iter().filter_map(|line| done(&line)).collect();
+        for (item, count) in list {
+            self.set_basket(item, self.prefs.basket[&item].saturating_sub(count));
+        }
+    }
+
     /// Résumé d'un objet pour la petite fenêtre.
     pub fn glance(&self, id: ItemId, now: i64) -> Option<Glance> {
         let item = self.catalog.item(id)?;
@@ -1931,6 +1947,27 @@ mod tests {
         b.w.replace_stock(&many);
         let s = b.w.shopping(5000);
         assert_eq!((s.in_stock.len(), s.more_stock), (15, 485));
+    }
+    #[test]
+    fn ce_qui_est_fabrique_quitte_la_liste() {
+        let (mut b, ring) = bench().ring();
+        let recipe = b.w.catalog.recipe(ring).unwrap().ingredients.clone();
+        let (part, n) = recipe[0];
+        let told = |rings: i64, used: u64| move |item: ItemId| if item == ring { rings } else if item == part { -(used as i64) } else { 0 };
+        b.w.set_basket(ring, 3);
+        b.w.made(told(0, 5 * n));
+        b.w.made(told(2, 0));
+        b.w.made(told(2, 2 * n - 1));
+        b.w.made(told(-2, 2 * n));
+        assert_eq!(b.w.prefs().basket[&ring], 3, "acheté, vendu ou repris de l'HDV : rien n'est fabriqué");
+        b.w.made(told(2, 2 * n));
+        assert_eq!(b.w.prefs().basket[&ring], 1);
+        b.w.apply(Change::Force { item: ring, way: Some(Force::Buy) });
+        b.w.made(told(2, 2 * n));
+        assert_eq!(b.w.prefs().basket[&ring], 1, "à acheter");
+        b.w.apply(Change::Force { item: ring, way: None });
+        b.w.made(told(5, 5 * n));
+        assert!(b.w.prefs().basket.is_empty(), "plus que demandé");
     }
     #[test]
     fn liste_defilee_et_prix_moyen_douteux() {

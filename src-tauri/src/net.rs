@@ -490,7 +490,14 @@ impl Desk {
                 Ok(kept)
             }
             Event::Stock { bag, bank } => {
+                let before = net.stocks().sides(account);
                 lock(&net.stocks).set(account, &bag, &bank, now)?;
+                let mut shop = shop.lock();
+                if let Some([had, kept]) = before.filter(|_| self.handle.state::<Sharing>().near(shop.market())(account)) {
+                    let sum = |sides: [Option<&u64>; 2]| sides.into_iter().flatten().fold(0i64, |all, n| all.saturating_add_unsigned(*n));
+                    shop.made(|id| sum([bag.get(&id), bank.get(&id)]) - sum([had.get(&id), kept.get(&id)]));
+                }
+                drop(shop);
                 let new = self.restock()?;
                 round::stocked(&self.handle, account);
                 Ok(new)

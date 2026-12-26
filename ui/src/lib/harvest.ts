@@ -40,6 +40,14 @@ export function fields(ids: Iterable<number>): Field[] {
   }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
+/** Première carte du circuit le plus fourni en cette ressource. Le même que dans Récolte, qui retient le nombre de cartes. */
+export function departure(id: number): Stop | null {
+  let most = 30
+  try { most = JSON.parse(localStorage.getItem('harvest') ?? '{}').most ?? most } catch { /* celui de départ */ }
+  const [best] = fields([id])
+  return best ? (circuit(best.stops, most)[0] ?? null) : null
+}
+
 /** Valeur d'un tour à une ressource par récolte. Un banc partagé vaut son poisson choisi le moins cher : rien ne dit lequel sort. */
 export function fieldWorth(ids: Iterable<number>, key: string, loop: Stop[], prices: Map<number, number>): { value: number; unknown: number } {
   const kept = new Set(loop.map((p) => `${p.x},${p.y}`))

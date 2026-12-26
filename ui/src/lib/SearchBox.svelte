@@ -15,7 +15,7 @@
   import { type Action, actions, quick } from './actions'
   import { loot, quests } from 'virtual:noms'
   import { dungeons } from './dungeons'
-  import { resources } from './harvest'
+  import { departure, resources } from './harvest'
   import type { Item, Round } from '../workshop'
   import { copy, toast } from './CopyName.svelte'
   import { kamas, signed } from './format'
@@ -29,6 +29,7 @@
   import { changes, onTarget } from './live.svelte'
   import { places as doneIn, run as doStep, show, todo } from './todo'
   import { byKey, command, elsewhere, fold, key, MINE, search } from './world'
+  import { spot } from './place'
 
   /** `leave` : ce que fait la fenêtre une fois un résultat choisi. `stay` : les quêtes s'ouvrent dans cette même fenêtre. */
   let { state: app, leave: done, stay = false }: { state: AppState; leave: (to: Back) => Promise<unknown>; stay?: boolean } = $props()
@@ -99,6 +100,15 @@
     await leave()
     if (!stay) await tell({ big: 'Trajet copié', line: elsewhere(p) ? `À utiliser dans ${elsewhere(p)}` : p.name })
   }
+  /** Une ressource : le trajet vers la zone la plus fournie est copié, et son circuit s'ouvre. */
+  const gather = (crop: { id: number; name: string }) => async () => {
+    const from = departure(crop.id)
+    if (!from) return goTo('harvest', crop.name)()
+    const p = spot(from.x, from.y, from.world)
+    await copy(command(p), elsewhere(p) && `, à utiliser une fois dans ${elsewhere(p)}`)
+    await goTo('harvest', `${crop.name}>`)()
+    if (!stay) await tell({ big: 'Trajet copié', line: elsewhere(p) ? `À utiliser dans ${elsewhere(p)}` : crop.name })
+  }
   /** Fenêtre refermée : le résultat se lit près de la souris. */
   const tell = (what: unknown) => backend.invoke('tell', { what }).catch(() => {})
   const act = ({ does }: Action) => async () => {
@@ -150,7 +160,7 @@
       ...actions(query, app, round).map(doing),
       ...items.slice(0, EACH).map((i): Result => {
         const crop = grown.get(i.id)
-        const where = crop ? goTo('harvest', crop.name) : drops.has(i.id) ? goTo('loot', String(i.id)) : undefined
+        const where = crop ? gather(crop) : drops.has(i.id) ? goTo('loot', String(i.id)) : undefined
         return { id: `i${i.id}`, name: i.name, detail: `${i.kind}, niv. ${i.level}`, run: goTo('craft', String(i.id)), icon: 'craft', tone: 'kamas', item: i.id, pic: i.icon, priced: true, verb: 'ouvrir', where }
       }),
       ...places.map(line),

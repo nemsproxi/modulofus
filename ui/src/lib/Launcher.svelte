@@ -2,6 +2,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { onMount, untrack } from 'svelte'
   import { backend, inTauri, sameAction, triggerName, type AppState } from '../api'
+  import { unseen } from './away'
   import ChooseWindows from './ChooseWindows.svelte'
   import { plural } from './format'
   import Icon from './Icon.svelte'
@@ -16,7 +17,7 @@
   import UpdateNotice from './UpdateNotice.svelte'
   import Welcome from './Welcome.svelte'
   import { isNew, welcomed } from './welcome'
-  import type { NetStatus } from '../workshop'
+  import type { AwayView, NetStatus } from '../workshop'
 
   let { state: app }: { state: AppState } = $props()
   type Drawer = 'modules' | 'todo' | 'settings' | 'notice'
@@ -31,10 +32,13 @@
   let lost = $state(false)
   /** Objets suivis vus à bon prix, pas encore montrés dans À acheter. */
   let spotted = $state(0)
+  /** Personnages dont des ventes ont bougé pendant leur absence, pas encore montrés. */
+  let returned = $state(0)
   $effect(() => {
     void heard.count
     void backend.invoke<NetStatus>('net_status').then((s) => (lost = !!s?.lost))
     void backend.invoke<number>('watch_count').then((n) => (spotted = n ?? 0))
+    void backend.invoke<AwayView>('away_get').then((v) => (returned = unseen(v)))
   })
   let messages = $derived([app.needsAdmin && 'admin', app.warning && `avis ${app.warning}`, app.whatsNew && 'nouveautés', lost && 'écoute', ...app.alarms.map((a) => `alarme ${a}`)].filter((m) => typeof m === 'string'))
   /** Messages refermés par le joueur : ils ne se rouvrent pas tout seuls, sauf s'ils ont disparu entre-temps. */
@@ -81,9 +85,10 @@
   const toggle = (d: Drawer) => { aim = { at: '' }; go(drawer === d ? null : d) }
   const on = (p: Pane) => app.settings.panels[p.id].enabled
   const live = (p: Pane) => app.settings.panels[p.id].visible
-  const news = (p: Pane) => (p.id === 'ideas' ? spotted : 0)
-  const nameOf = (p: Pane) => (news(p) ? `${p.name}, ${plural(spotted, 'objet suivi', 'objets suivis')} à bon prix` : p.name)
-  const show = (p: Pane) => news(p) ? backend.invoke('open_on', { id: 'deals', target: 'watch' }) : backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
+  const news = (p: Pane) => (p.id === 'ideas' ? spotted : p.id === 'trades' ? returned : 0)
+  const nameOf = (p: Pane) => (!news(p) ? p.name : p.id === 'ideas' ? `${p.name}, ${plural(spotted, 'objet suivi', 'objets suivis')} à bon prix` : `${p.name}, du nouveau pour ${plural(returned, 'personnage')}`)
+  const show = (p: Pane) => { const run = act(p); if (p.id === 'trades') returned = 0; return run }
+  const act = (p: Pane) => news(p) ? backend.invoke('open_on', p.id === 'ideas' ? { id: 'deals', target: 'watch' } : { id: 'trades', target: '' }) : backend.invoke(live(p) ? 'hide_panel' : 'show_panel', { id: p.id })
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && drawer) close() }} />
@@ -99,7 +104,7 @@
     {#each groups as g (g.id)}
       {#if g.panes.some(on)}<div class="bunch" data-group={g.id}>
           {#each g.panes.filter(on) as p (p.id)}
-            <button class={['r', { live: live(p) }]} aria-label={nameOf(p)} title={nameOf(p)} aria-pressed={live(p)} onclick={() => show(p)}><Icon name={p.id as IconName} />{#if news(p)}<b class="count" aria-hidden="true">{Math.min(spotted, 9)}</b>{/if}</button>
+            <button class={['r', { live: live(p) }]} aria-label={nameOf(p)} title={nameOf(p)} aria-pressed={live(p)} onclick={() => show(p)}><Icon name={p.id as IconName} />{#if news(p)}<b class="count" aria-hidden="true">{Math.min(news(p), 9)}</b>{/if}</button>
           {/each}
         </div>{/if}
     {/each}

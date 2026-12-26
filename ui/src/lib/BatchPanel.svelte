@@ -11,7 +11,7 @@
 
   /** `open` : ouverte, elle prend la place des idées. `ready` : il y a des idées. Demandée en même temps qu'elles, elle ne les pousse pas ensuite. */
   let { state: app, open = $bindable(false), ready }: { state: AppState; open?: boolean; ready: boolean } = $props()
-  /** Fournée du jour : prête d'un clic, mise aux courses d'un autre. Sans prix sûrs, elle propose de les revoir. */
+  /** Fournée du jour : prête d'un clic, ses courses lancées d'un autre. Sans prix sûrs, elle propose de les revoir. */
   const live = changes()
   let batch = $state.raw<Batch | null>(null)
   let error = $state('')
@@ -38,6 +38,7 @@
     await backend.invoke('craft_add_basket', { items: batch!.picks.map((p) => [p.item.id, p.quantity]) })
     // La même fournée ne part pas deux fois.
     ;[open, batch] = [false, null]
+    await backend.invoke('round_buy')
     live.bump()
     await show('shopping')
   }
@@ -58,7 +59,8 @@
         {/snippet}
       </Few>
       <p class="sum"><b>À acheter</b><b class="num">{kamas(batch.outlay)}</b></p>
-      <button class="btn main" onclick={shop}><Icon name="deals" />Mettre aux courses</button>
+      <!-- Rien à acheter : la liste montre tout de suite quoi fabriquer. -->
+      <button class="btn main" onclick={shop}>{#if batch.outlay}<Icon name="play" />Faire les courses{:else}<Icon name="craft" />Fabriquer{/if}</button>
     </section>
   {/if}
 {:else if batch?.lack && batch.lack !== 'prices'}<p class="mut">Fournée du jour : {lacks[batch.lack]}</p>

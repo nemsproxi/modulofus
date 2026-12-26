@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample, triggerName, type AppState } from '../api'
+import AwayList from '../lib/AwayList.svelte'
 import GanymedeModule from '../lib/GanymedeModule.svelte'
 import GanymedeWatch from '../lib/GanymedeWatch.svelte'
 import Launcher from '../lib/Launcher.svelte'
@@ -11,6 +12,7 @@ import { background, groups, placeOf } from '../lib/modules'
 import { FOLDED, shell } from '../lib/shell.svelte'
 import WindowsModule from '../lib/WindowsModule.svelte'
 import engine from '../../../crates/core/src/settings.rs?raw'
+import demo from './demo.json'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
@@ -82,6 +84,22 @@ test('objets suivis à bon prix : un nombre sur Bons plans, qui ouvre À acheter
   show(Launcher, on)
   await open('Bons plans')
   expect(invoke).toHaveBeenCalledWith('hide_panel', { id: 'ideas' })
+})
+test('ventes parties pendant l’absence : un nombre sur Ventes, jusqu’à ce qu’elles soient vues', async () => {
+  invoke.mockImplementation((async (c: string) => (c === 'away_get' ? demo.away_get : undefined)) as never)
+  const on = (s: AppState) => { s.settings.panels.trades.enabled = true }
+  const { unmount } = show(Launcher, on)
+  await user.click(await screen.findByRole('button', { name: 'Ventes, du nouveau pour 2 personnages' }))
+  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'trades', target: '' })
+  expect(await screen.findByRole('button', { name: 'Ventes' }), 'un second clic la masque').toBeInTheDocument()
+  unmount()
+  const list = render(AwayList)
+  await screen.findByRole('button', { name: /^Prune/ })
+  list.unmount()
+  show(Launcher, on)
+  await vi.waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'away_get').length).toBeGreaterThan(2))
+  expect(screen.queryByRole('button', { name: /^Ventes, / })).toBeNull()
+  localStorage.removeItem('absences-vues')
 })
 test('chaque module est rangé une seule fois, dans une fenêtre, un onglet ou les réglages', async () => {
   show(Launcher)

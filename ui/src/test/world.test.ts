@@ -204,6 +204,12 @@ test('Almanax de l’équipe : personnages connus, moins le stock et ceux qui l�
   await user.click(screen.getByRole('checkbox', { name: 'Compter Mirabelle' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { almanaxFor: { character: 'Mirabelle', on: true } } })
 })
+test('Almanax : faite par tous, d’un clic', async () => {
+  almanaxOn(noon, { accounts: ['Kiwi-Bleu', 'Prune', 'Mangue'], almanax: { day: '2026-12-25', done: ['Prune'], away: ['Mangue'] } })
+  await user.click(await screen.findByRole('button', { name: 'Tout cocher' }))
+  const said = invoke.mock.calls.filter(([c]) => c === 'desk_change').map(([, a]) => (a as { change: { offered: { character: string } } }).change.offered.character)
+  expect(said, 'ni celui qui l’a faite, ni celui qui ne la fait pas').toEqual(['Kiwi-Bleu'])
+})
 test('Almanax : tout le monde l’a faite, ou tout est en stock', async () => {
   almanaxOn(noon, { stock: { 11229: 4 }, almanax: { day: '2026-12-25', done: ['Kiwi-Bleu'] } })
   expect(await today().findByText('fait')).toBeInTheDocument()

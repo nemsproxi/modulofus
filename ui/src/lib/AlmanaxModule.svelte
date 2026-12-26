@@ -62,6 +62,8 @@
   const known = (date: string) => !!costs[date] && !costs[date]!.missing
   const amount = (date: string) => (known(date) ? `${costs[date]!.estimated ? '≈ ' : ''}${kamas(costs[date]!.total)}` : 'prix ?')
   const offer = (character: string, on: boolean) => change({ offered: { character, day: today, on } })
+  /** Faite par toute l'équipe. */
+  async function allDone() { for (const n of team) if (!done.has(n)) await backend.invoke('desk_change', { change: { offered: { character: n, day: today, on: true } } }); live.bump() }
   async function change(change: object) {
     await backend.invoke('desk_change', { change })
     live.bump()
@@ -95,6 +97,7 @@
         <div class="team"><label class="one"><input type="checkbox" aria-label={`Offrande faite : ${team[0]}`} checked={done.has(team[0])} onchange={(e) => offer(team[0], e.currentTarget.checked)} /><span>Offrande faite</span></label></div>
       {:else if names.length}
         <div class="head"><h3>{choosing ? "Qui fait l'Almanax ?" : `Offrande ${done.size}/${team.length}`}</h3>
+          {#if !choosing && done.size < team.length}<button class="small-link" title="Tous l'ont faite" onclick={allDone}>Tout cocher</button>{/if}
           <button class="small-link" title="Choisir les personnages" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>{choosing ? 'Terminé' : 'Équipe'}</button></div>
         <div class="team" role="group" aria-label={choosing ? "Qui fait l'Almanax" : 'Offrande faite'}>
           {#if choosing}

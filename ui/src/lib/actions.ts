@@ -44,7 +44,7 @@ export function readTimer(query: string): { text: string; seconds: number } | nu
 const timer = (text: string, seconds: number): Action => ({ id: `t${seconds}`, name: `Minuteur ${spoken(seconds)}`, detail: text === 'Minuteur' ? '' : text, icon: 'timers', group: 'outils', does: { timer: { text, seconds } }, words: '' })
 
 const MORE: Partial<Record<ModuleId, string>> = {
-  craft: 'fiche', ideas: 'crafter', deals: 'acheter', stock: 'inventaire banque', trades: 'hdv', sell: 'vendre', session: 'fortune kamas', crush: 'briser runes coefficient',
+  craft: 'fiche', ideas: 'crafter', deals: 'acheter', stock: 'inventaire banque', trades: 'hdv absence vendu', sell: 'vendre', session: 'fortune kamas', crush: 'briser runes coefficient',
   travel: 'zaap travel', harvest: 'ressources', almanax: 'offrande', windows: 'multicompte clic personnages', notes: 'taches', timers: 'minuteur timer chrono alarme',
 }
 /** Chaque fenêtre et chaque onglet, par son nom. */

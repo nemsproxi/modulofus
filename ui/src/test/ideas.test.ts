@@ -84,7 +84,7 @@ test('aucune idée : la raison dépend des filtres', async () => {
   expect(await screen.findByText(/Pas encore assez de prix/)).toBeInTheDocument()
   expect(screen.getByRole('checkbox', { name: 'Prix HDV vus seulement' })).not.toBeChecked()
 })
-test('fournée du jour : le gain d’abord, le détail d’un clic, aux courses d’un autre', async () => {
+test('fournée du jour : le gain d’abord, le détail d’un clic, ses courses lancées d’un autre', async () => {
   render(IdeasModule, { state: sample() })
   const open = await screen.findByRole('button', { name: /^Fournée du jour ?\+43\s318$/ })
   expect(screen.queryByText('À acheter')).toBeNull()
@@ -92,8 +92,17 @@ test('fournée du jour : le gain d’abord, le détail d’un clic, aux courses 
   expect(screen.queryByRole('radio', { name: 'Rentabilité' }), 'elle prend la place des idées').toBeNull()
   const panel = screen.getByRole('region', { name: 'Fournée du jour' }).textContent!.replace(/\s+/g, ' ')
   expect(panel).toMatch(/Anneau Ouroboulos ?×1 ?Bijoutier niv. 80 ?\+31 059.*Substrat de Fascine ?×10.*À acheter ?33 610/)
-  await user.click(screen.getByRole('button', { name: 'Mettre aux courses' }))
+  await user.click(screen.getByRole('button', { name: 'Faire les courses' }))
   expect(invoke).toHaveBeenCalledWith('craft_add_basket', { items: demo.craft_batch.picks.map((p) => [p.item.id, p.quantity]) })
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
+  const order = invoke.mock.calls.map(([c]) => c)
+  expect(order.indexOf('round_buy'), 'la tournée part avec toute la liste').toBeGreaterThan(order.indexOf('craft_add_basket'))
+})
+test('fournée : tout est déjà là, il ne reste qu’à fabriquer', async () => {
+  replies.craft_batch = { ...demo.craft_batch, outlay: 0 }
+  render(IdeasModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: /^Fournée du jour/ }))
+  await user.click(screen.getByRole('button', { name: 'Fabriquer' }))
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
 })
 test('la fournée est demandée en même temps que les idées : elle ne les pousse pas ensuite', async () => {
@@ -124,7 +133,7 @@ test('fournée : un double clic ne la met aux courses qu’une fois', async () =
   render(IdeasModule, { state: sample() })
   await user.click(await screen.findByRole('button', { name: /^Fournée du jour/ }))
   invoke.mockImplementation((async (c: string) => { await new Promise((r) => setTimeout(r, 30)); return replies[c] }) as never)
-  await user.dblClick(screen.getByRole('button', { name: 'Mettre aux courses' }))
+  await user.dblClick(screen.getByRole('button', { name: 'Faire les courses' }))
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: 'shopping' }))
   expect(invoke.mock.calls.filter(([c]) => c === 'craft_add_basket')).toHaveLength(1)
 })

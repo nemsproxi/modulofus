@@ -260,7 +260,8 @@ test('recherche : image, prix, et où trouver l’objet', async () => {
   // Une seule ligne par objet, même s'il se récolte.
   expect(screen.getAllByRole('option', { name: /^Blé ?Céréale/ })).toHaveLength(1)
   await user.keyboard('{Control>}{Enter}{/Control}')
-  expect(invoke).toHaveBeenCalledWith('open_on', { id: 'harvest', target: 'Blé' })
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('open_on', { id: 'harvest', target: 'Blé>' }))
+  expect(writeText, 'le trajet est déjà copié').toHaveBeenLastCalledWith(expect.stringMatching(/^\/travel -?\d+,-?\d+$/))
   option.querySelector('img')?.dispatchEvent(new Event('error'))
   await vi.waitFor(() => expect(container.querySelector('img')).toBeNull())
 })

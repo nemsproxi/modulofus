@@ -2,8 +2,9 @@ import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
-import { circuit, fields, length, resources, type Stop } from '../lib/harvest'
+import { circuit, departure, fields, length, resources, type Stop } from '../lib/harvest'
 import HarvestModule from '../lib/HarvestModule.svelte'
+import ModuleView from '../lib/ModuleView.svelte'
 
 const user = userEvent.setup()
 const invoke = vi.spyOn(backend, 'invoke')
@@ -72,6 +73,23 @@ test('choisir une ressource, une zone, puis suivre le circuit', async () => {
   await user.click(screen.getByRole('button', { name: `Voir les ${loop.length} cartes` }))
   await user.click(screen.getByRole('button', { name: new RegExp(`^Carte ${loop.length} :`) }))
   expect(writeText).toHaveBeenLastCalledWith(`/travel ${loop.at(-1)!.x},${loop.at(-1)!.y}`)
+})
+test('demandée par la recherche : la zone la plus fournie, au départ déjà copié', async () => {
+  localStorage.setItem('harvest', JSON.stringify({ picked: [id('Ortie')], most: 12 }))
+  let target: string | null = 'Blé>'
+  invoke.mockImplementation((async (c: string) => (c === 'take_target' ? target : undefined)) as never)
+  const best = fields([id('Blé')])[0]
+  const { unmount } = render(ModuleView, { id: 'harvest', state: sample() })
+  expect(await screen.findByRole('heading', { name: best.name })).toBeInTheDocument()
+  const start = departure(id('Blé'))!
+  expect(screen.getByRole('button', { name: new RegExp(`^Carte 1 : ${start.x},${start.y}`) }), 'le même départ').toHaveAttribute('aria-current', 'step')
+  expect(screen.getByRole('button', { name: /^Copier la suite \(2\// })).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Zones' }))
+  expect(screen.getByRole('button', { name: 'Retirer : Blé' })).toBeInTheDocument()
+  unmount()
+  target = 'Blé'
+  render(ModuleView, { id: 'harvest', state: sample() })
+  expect(await screen.findByRole('button', { name: /^Copier le départ/ }), 'rien de copié : à copier').toBeInTheDocument()
 })
 test('un choix déjà fait ouvre directement les zones, et se retire', async () => {
   localStorage.setItem('harvest', JSON.stringify({ picked: [id('Blé')] }))

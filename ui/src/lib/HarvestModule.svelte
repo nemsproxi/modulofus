@@ -61,7 +61,18 @@
   let lap = $derived(zone ? `récolte|${zone.key}|${[...picked].sort((a, b) => a - b).join(',')}|${loop.length}` : '')
   let speed = $derived(laps >= 0 && lap ? pace(lap) : null)
   let worth = $derived(zone ? fieldWorth(picked, zone.key, loop, prices) : null)
-  onTarget((name) => { const r = resources.find((r) => r.name === name); if (r) { picked.clear(); picked.add(r.id); job = r.job; zone = null; choosing = false } })
+  /** Le nom d'une ressource, puis « > » si le trajet vers son départ vient d'être copié. */
+  onTarget((target) => {
+    const [name, gone] = target.split('>')
+    const r = resources.find((r) => r.name === name)
+    if (!r) return
+    picked.clear()
+    picked.add(r.id)
+    ;[job, choosing, zone] = [r.job, false, null]
+    // La zone la plus fournie d'abord ; les autres sont à un clic.
+    if (found[0]) open(found[0])
+    if (zone && gone !== undefined) [step, started] = [0, Date.now()]
+  })
   /** La carte en cours et les suivantes ; toutes sur demande. */
   const SHOWN = 5
   let from = $derived(full ? 0 : Math.max(0, Math.min(step, loop.length - SHOWN)))

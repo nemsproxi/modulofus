@@ -267,11 +267,29 @@ test('« J’ai tout acheté » remplit ce que tu possèdes, et se défait', asy
   expect(invoke).toHaveBeenCalledWith('craft_set_stock', { id: scales, quantity: 22 })
   expect(await screen.findByText('Tu as tout')).toBeInTheDocument()
   expect(screen.getByText('À fabriquer').closest('details'), 'la suite').toHaveAttribute('open')
+  expect(screen.getByText('À rassembler').closest('details'), 'et chez qui prendre le reste').toHaveAttribute('open')
+  expect(await screen.findByRole('button', { name: /^Kiwi-Bleu/ }), 'le premier passage se lit sans clic').toHaveAttribute('aria-expanded', 'true')
   expect(invoke.mock.calls.filter(([c]) => c === 'craft_set_stock')).toHaveLength(lines.length)
   await user.click(screen.getByRole('button', { name: 'Annuler' }))
   expect(await screen.findByRole('button', { name: "J'ai tout acheté" })).toBeInTheDocument()
   expect(stock[scales]).toBe(5)
   expect(lines.filter((l) => l.id !== scales).every((l) => stock[l.id] === 0)).toBe(true)
+})
+test('tout est fabriqué : la liste se termine d’un clic, et se défait', async () => {
+  let basket = demo.craft_shopping.basket
+  const base = invoke.getMockImplementation()!
+  invoke.mockImplementation((async (c: string, a: { change: string | object }) => {
+    if (c === 'craft_change') { basket = a.change === 'clearBasket' ? [] : demo.craft_shopping.basket; return }
+    if (c === 'craft_shopping') return { ...demo.craft_shopping, basket, buy: [], total: 0, craft: basket.length ? demo.craft_shopping.craft : [] }
+    return base(c as never, a as never)
+  }) as never)
+  render(CraftModule, { state: sample() })
+  await user.click(screen.getByRole('tab', { name: 'Courses' }))
+  await user.click(await screen.findByRole('button', { name: "J'ai tout fabriqué" }))
+  expect(await screen.findByText('Liste de courses vide')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Annuler' }))
+  expect(await screen.findByRole('button', { name: "J'ai tout fabriqué" })).toBeInTheDocument()
+  expect(invoke).toHaveBeenCalledWith('craft_change', { change: { restoreBasket: { 18424: 2 } } })
 })
 test('le prix à 1 kama de moins se lit avant de le copier', async () => {
   await openRing()

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { backend } from '../api'
   import type { AwayLot, AwayView, Back } from '../workshop'
+  import { seen } from './away'
   import Few from './Few.svelte'
   import { ago, kamas, plural } from './format'
   import Icon from './Icon.svelte'
   import ItemPic from './ItemPic.svelte'
   import Line from './Line.svelte'
   import { changes } from './live.svelte'
+  import { asleep } from './shell.svelte'
 
   /** Ce qui a quitté l'HDV pendant l'absence de chaque personnage. Lu, un bilan disparaît dès qu'il est refermé. */
   const live = changes()
@@ -15,6 +17,7 @@
     void live.count
     void backend.invoke<AwayView>('away_get').then((v) => { if (v) view = { list: v.list, names: { ...view.names, ...v.names } } })
   })
+  $effect(() => { if (view.list.length && !asleep()) seen(view) })
   /** Bilan ouvert : le moteur l'a déjà oublié. */
   let reading = $state.raw<Back | null>(null)
   let opened = $state<string | number | null>(null)
