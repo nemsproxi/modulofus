@@ -17,7 +17,7 @@
   let folded = $state(untrack(() => { try { return !!pane && localStorage.getItem(key) === '1' } catch { return false } }))
   // Une alarme se montre même repliée.
   let closed = $derived(folded && !app.alarms.length)
-  $effect(() => { if (!place?.embedded) shell.width = closed ? FOLDED : null })
+  $effect(() => { if (!place?.embedded) [shell.width, shell.folded] = [closed ? FOLDED : null, closed] })
   function keep(on: boolean) {
     folded = on
     try { localStorage.setItem(key, on ? '1' : '0') } catch { /* sans gravité */ }

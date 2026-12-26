@@ -104,3 +104,51 @@ test('les flèches passent d’un onglet à l’autre', async () => {
   await vi.waitFor(() => expect(screen.getByRole('tab', { name: 'Session' })).toHaveAttribute('aria-selected', 'true'))
   await vi.waitFor(() => expect(screen.getByRole('tab', { name: 'Session' })).toHaveFocus())
 })
+test('des annonces en rafale ne font recalculer la fenêtre que deux fois, et rien tant qu’elle est repliée ou masquée', async () => {
+  invoke.mockImplementation((async (c: string) => (c === 'get_state' ? sample() : undefined)) as never)
+  const user = userEvent.setup()
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  render(App, { label: 'notes' })
+  await screen.findByRole('button', { name: 'Masquer' })
+  await vi.waitFor(() => expect(heard.has('workshop')).toBe(true))
+  const asked = () => invoke.mock.calls.filter(([c]) => c === 'desk_get').length
+  const burst = () => { for (let i = 0; i < 20; i++) heard.get('workshop')!({ payload: null }) }
+  const settle = () => new Promise((r) => setTimeout(r, 450))
+  await settle()
+  let before = asked()
+  burst()
+  await turn()
+  expect(asked() - before, 'le premier changement se voit tout de suite').toBe(1)
+  await settle()
+  expect(asked() - before, 'puis le dernier').toBe(2)
+  // Le joueur est dans la fenêtre : la suite de son geste n'attend presque pas.
+  await settle()
+  focus.mockReturnValue(true)
+  before = asked()
+  burst()
+  await turn()
+  burst()
+  await new Promise((r) => setTimeout(r, 200))
+  expect(asked() - before).toBe(2)
+
+  const state = (visible: boolean) => { const s = sample(); s.settings.panels.notes.visible = visible; return { payload: s } }
+  for (const [sleep, wake] of [
+    [() => user.click(screen.getByRole('button', { name: 'Replier Pense-bête' })), () => user.click(screen.getByRole('button', { name: 'Déplier Pense-bête' }))],
+    [async () => heard.get('state')!(state(false)), async () => heard.get('state')!(state(true))],
+  ]) {
+    await sleep()
+    await settle()
+    before = asked()
+    burst()
+    await settle()
+    expect(asked() - before, 'personne ne la regarde').toBe(0)
+    await wake()
+    await settle()
+    expect(asked() - before, 'à jour dès son retour').toBe(1)
+    before = asked()
+    await sleep()
+    await wake()
+    await settle()
+    expect(asked() - before, 'rien de neuf : rien à refaire').toBe(0)
+  }
+}, 15_000)

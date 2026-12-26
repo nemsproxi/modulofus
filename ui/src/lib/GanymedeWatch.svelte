@@ -2,8 +2,8 @@
   import { autoCopy, copySpot, readStep, type Step } from './ganymede'
   import { changes } from './live.svelte'
 
-  // Suit l'étape en cours quel que soit l'onglet affiché.
-  const live = changes()
+  // Suit l'étape en cours quel que soit l'onglet affiché, même masqué.
+  const live = changes({ always: true })
   let last: Step | null = null
   $effect(() => {
     void live.count

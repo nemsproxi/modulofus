@@ -1,19 +1,46 @@
 import { listen } from '@tauri-apps/api/event'
-import { onMount } from 'svelte'
+import { onMount, untrack } from 'svelte'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { backend, inTauri } from '../api'
-import { getPlace } from './shell.svelte'
+import { asleep, getPlace } from './shell.svelte'
 
-/** Compteur qui avance quand l'atelier change, ici ou dans une autre fenêtre, et chaque minute pour les âges. */
-export function changes() {
+/** Deux mises à jour d'une fenêtre sont espacées d'au moins ça : un clic dans l'HDV en annonce souvent trois ou quatre d'affilée.
+ * Moins quand le joueur est dans la fenêtre : il attend le résultat de son geste. */
+const pace = () => (document.hasFocus() ? 120 : 400)
+
+/** Compteur qui avance quand l'atelier change, ici ou dans une autre fenêtre, et chaque minute pour les âges. Le premier
+ * changement compte tout de suite, ceux qui le suivent de près sont réunis. Une fenêtre masquée ou repliée se met à jour quand
+ * elle revient, sauf avec `always`. */
+export function changes({ always = false } = {}) {
   let count = $state(0)
+  let late = false
+  let rest: ReturnType<typeof setTimeout> | undefined
+  const bump = () => {
+    late = rest !== undefined || (!always && asleep())
+    if (late) return
+    count += 1
+    rest = setTimeout(() => { rest = undefined; if (late) bump() }, pace())
+  }
+  $effect(() => { if (!asleep() && late) untrack(bump) })
   onMount(() => {
-    const bump = () => { count += 1 }
     const stop = inTauri ? listen('workshop', bump) : null
-    const timer = setInterval(bump, 60_000)
-    return () => { clearInterval(timer); void stop?.then((f) => f()) }
+    const timer = setInterval(() => { clearTimeout(rest); rest = undefined; bump() }, 60_000)
+    return () => { clearInterval(timer); clearTimeout(rest); void stop?.then((f) => f()) }
   })
   return { get count() { return count }, /** Dans l'appli, le moteur prévient déjà toutes les fenêtres. */ bump: () => { if (!inTauri) count += 1 } }
+}
+
+/** L'heure, en secondes, à la seconde près tant que la fenêtre se voit. */
+export function clock() {
+  let now = $state(Date.now() / 1000)
+  $effect(() => {
+    if (asleep()) return
+    const set = () => { now = Date.now() / 1000 }
+    set()
+    const tick = setInterval(set, 1000)
+    return () => clearInterval(tick)
+  })
+  return { get now() { return now }, set: () => { now = Date.now() / 1000 } }
 }
 
 /** Un objet vient d'être reconnu dans Dofus. */

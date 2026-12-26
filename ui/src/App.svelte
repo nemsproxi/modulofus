@@ -101,6 +101,7 @@
     document.documentElement.dataset.theme = app?.settings.theme ?? ''
     document.documentElement.dataset.group = place?.group.id ?? ''
   })
+  $effect(() => { shell.hidden = !!place && !!app && !app.settings.panels[place.pane.id].visible })
   $effect(() => { if (width !== null && app) fit() })
   let started = false
   $effect.pre(() => { if (app && place && !started) { started = true; void hold(untrack(() => tab)) } })

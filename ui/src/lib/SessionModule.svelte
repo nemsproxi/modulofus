@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
   import { backend, type AppState } from '../api'
   import { left, perHour, type Desk, type Session } from './desk'
   import type { Fortune, Purse } from '../workshop'
@@ -9,12 +8,13 @@
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import ListenHelp from './ListenHelp.svelte'
-  import { changes } from './live.svelte'
+  import { changes, clock } from './live.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
   let sessions = $state.raw<Session[]>([])
-  let now = $state(Date.now() / 1000)
+  const time = clock()
+  let now = $derived(time.now)
   let text = $state('')
   let amount = $state('')
   let error = $state('')
@@ -30,13 +30,9 @@
   let waiting = $derived(app.accounts.flatMap((a) => (a.name && !purse?.heard.includes(a.name) ? [a.name] : [])))
   let past = $derived(sessions.filter((s) => s.endedAt !== null).reverse())
 
-  onMount(() => {
-    const tick = setInterval(() => (now = Date.now() / 1000), 1000)
-    return () => clearInterval(tick)
-  })
   $effect(() => {
     void live.count
-    void backend.invoke<Desk>('desk_get').then((d) => { sessions = d?.sessions ?? []; now = Date.now() / 1000 })
+    void backend.invoke<Desk>('desk_get').then((d) => { sessions = d?.sessions ?? []; time.set() })
     void backend.invoke<Purse>('purse_get').then((p) => (purse = p ?? null))
     void backend.invoke<Fortune | null>('fortune_get').then((f) => (fortune = f ?? null))
   })

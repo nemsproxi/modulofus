@@ -1,26 +1,22 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
   import { backend, type AppState } from '../api'
   import { left, parseDuration, type Desk } from './desk'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
-  import { changes } from './live.svelte'
+  import { changes, clock } from './live.svelte'
 
   let { state: app }: { state: AppState } = $props()
   const live = changes()
   let desk = $state.raw<Desk | null>(null)
-  let now = $state(Date.now() / 1000)
+  const time = clock()
+  let now = $derived(time.now)
   let text = $state('')
   let duration = $state('')
   let error = $state('')
 
-  onMount(() => {
-    const tick = setInterval(() => (now = Date.now() / 1000), 1000)
-    return () => clearInterval(tick)
-  })
   $effect(() => {
     void live.count
-    void backend.invoke<Desk>('desk_get').then((d) => { desk = d; now = Date.now() / 1000 })
+    void backend.invoke<Desk>('desk_get').then((d) => { desk = d; time.set() })
   })
   async function change(change: unknown) {
     error = ''
