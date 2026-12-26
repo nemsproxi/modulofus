@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-type Items = BTreeMap<ItemId, u64>;
+pub type Items = BTreeMap<ItemId, u64>;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Holder {
@@ -81,6 +81,10 @@ impl Stocks {
     /// Ce que ce personnage possède de cet objet, banque comprise.
     pub fn count(&self, name: &str, item: ItemId) -> u64 {
         self.holders.get(name).map_or(0, |h| [&h.bag, &h.bank].iter().filter_map(|side| side.get(&item)).sum())
+    }
+    /// Son sac, puis sa banque.
+    pub fn sides(&self, name: &str) -> Option<[Items; 2]> {
+        self.holders.get(name).map(|h| [h.bag.clone(), h.bank.clone()])
     }
     pub fn names(&self) -> Vec<String> {
         self.holders.keys().cloned().collect()
@@ -165,6 +169,7 @@ mod tests {
         s.set("Mangue", &m(&[(2, 10)]), &m(&[(2, 90), (3, 7)]), 4).unwrap();
         assert_eq!(s.total(|_| true), m(&[(1, 6), (2, 140), (3, 7), (9, 9)]));
         let places = s.places(2).into_iter().map(|p| (p.name, p.bank, p.count)).collect::<Vec<_>>();
+        assert_eq!(s.sides("Mangue"), Some([Items::from([(2, 10)]), Items::from([(2, 90), (3, 7)])]));
         assert_eq!((s.count("Mangue", 2), s.count("Kiwi", 2), s.count("Inconnu", 2)), (100, 0, 0));
         assert_eq!(places, [("Mangue".to_string(), true, 90), ("Prune".into(), true, 40), ("Mangue".into(), false, 10)]);
         s.add("Prune", 1, 10).unwrap();

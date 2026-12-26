@@ -1,6 +1,9 @@
 const integer = new Intl.NumberFormat('fr-FR')
 export const kamas = (n: number) => integer.format(n)
 export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + integer.format(Math.abs(n))
+const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 })
+/** « 12,3 M » pour une case étroite. */
+export const brief = (n: number) => (n < 10_000_000 ? kamas(n) : compact.format(n))
 /** « 212,5 % ». */
 export const percent = (n: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: n < 100 ? 1 : 0 }).format(n)} %`
 /** Nombre moyen de runes. */

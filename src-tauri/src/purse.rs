@@ -13,7 +13,7 @@ use tauri::State;
 pub struct Purses(Mutex<Purse>);
 
 /// Avance de l'heure du joueur sur l'heure universelle.
-fn shift(now: i64) -> i64 {
+pub fn shift(now: i64) -> i64 {
     reader::local_seconds(now) - now
 }
 

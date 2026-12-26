@@ -1,6 +1,7 @@
 //! Écoute réseau : transforme ce que Dofus reçoit en prix, stock, achats et ventes.
 
 use crate::crush::{Mill, Stands};
+use crate::fortune::Wealth;
 use crate::purse::Purses;
 use crate::round;
 use crate::share::Sharing;
@@ -323,6 +324,9 @@ impl Desk {
             return;
         }
         let account = self.account(port);
+        if !account.is_empty() && !events.is_empty() {
+            self.handle.state::<Wealth>().heard(now());
+        }
         let mut changed = first;
         for event in events {
             changed |= self.apply(&account, event).unwrap_or_else(|e| {

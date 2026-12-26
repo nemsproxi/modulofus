@@ -2,9 +2,10 @@
   import { onMount } from 'svelte'
   import { backend, type AppState } from '../api'
   import { left, perHour, type Desk, type Session } from './desk'
-  import type { Purse } from '../workshop'
+  import type { Fortune, Purse } from '../workshop'
   import { kamas as format, parsePrice, signed } from './format'
   import Few from './Few.svelte'
+  import FortuneView from './FortuneView.svelte'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
   import ListenHelp from './ListenHelp.svelte'
@@ -19,6 +20,7 @@
   let error = $state('')
   let open = $derived(sessions.at(-1)?.endedAt === null ? sessions.at(-1)! : null)
   let purse = $state.raw<Purse | null>(null)
+  let fortune = $state.raw<Fortune | null>(null)
   let typing = $state(false)
   /** Les kamas arrivent du jeu : rien à taper. */
   let known = $derived(app.settings.panels.network.enabled && !!purse?.heard.length)
@@ -36,6 +38,7 @@
     void live.count
     void backend.invoke<Desk>('desk_get').then((d) => { sessions = d?.sessions ?? []; now = Date.now() / 1000 })
     void backend.invoke<Purse>('purse_get').then((p) => (purse = p ?? null))
+    void backend.invoke<Fortune | null>('fortune_get').then((f) => (fortune = f ?? null))
   })
   async function change(change: unknown) {
     error = ''
@@ -67,7 +70,7 @@
 {/snippet}
 
 <Frame title="Session" state={app} pinned={app.settings.panels.session.pinned}
-  help="Kamas portés par tes personnages. L'argent des ventes et ce que tu mets en banque n'y sont pas.">
+  help="Session : kamas portés, sans l'argent des ventes ni la banque. Fortune : kamas, objets et ventes en cours, après taxe, sans ce que tu portes. ≈ : des prix sont anciens ou inconnus. En pointillé : jours sans relevé.">
   <form onsubmit={submit}>
     {#if open && auto}
       {let rate = $derived(perHour(0, won, now - open.startedAt))}
@@ -94,6 +97,7 @@
     {/if}
   </form>
   {#if error}<p class="warn" role="alert">{error}</p>{/if}
+  {#if fortune}<FortuneView {fortune} />{/if}
   {#if purse?.hands.length}
     <h3>Tes kamas</h3>
     <div class="list">
@@ -101,7 +105,7 @@
         <div class="row"><span class="grow">{h.name}{#if h.today}<span class={['today', h.today > 0 ? 'gain' : 'mut']} title="Aujourd'hui">{signed(h.today)}</span>{/if}</span><span class="num">{format(h.kamas)}</span></div>
       {/each}
     </div>
-    {#if purse.hands.length > 1}<p class="sum"><b>Total</b><b class="num">{format(total)}</b></p>{/if}
+    {#if purse.hands.length > 1 && !fortune}<p class="sum"><b>Total</b><b class="num">{format(total)}</b></p>{/if}
     <details><summary>Jour par jour</summary>
       {#each purse.days as d (d.at)}
         <div class="row"><span class="grow">{weekday(d.at)}</span><span class={['num', { gain: d.gain > 0 }]}>{signed(d.gain)}</span></div>

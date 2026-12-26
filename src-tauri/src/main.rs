@@ -8,6 +8,8 @@ mod crush;
 mod copy;
 mod desk;
 #[cfg(windows)]
+mod fortune;
+#[cfg(windows)]
 mod ganymede;
 #[cfg(windows)]
 mod trades;
@@ -121,6 +123,7 @@ fn main() {
             crush::crush_runes,
             crush::crush_coef,
             purse::purse_get,
+            fortune::fortune_get,
             net::net_status,
             net::net_install,
             screen::screen_status,
@@ -213,6 +216,8 @@ fn main() {
             tauri_app.manage(watch::Guard(std::sync::Mutex::new(modulofus_core::watch::Watch::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
             tauri_app.manage(purse::Purses::new(&folder));
+            let (wealth, fortune_warning) = fortune::Wealth::new(&folder);
+            tauri_app.manage(wealth);
             tauri_app.manage(screen::Watch::default());
             let (sharing, share_warning) = share::Sharing::new(&folder);
             tauri_app.manage(sharing);
@@ -226,7 +231,7 @@ fn main() {
             if let Some(path) = exported {
                 app.warn(format!("Le module Archimonstres est retiré. Tes captures sont dans {}", path.display()));
             }
-            for text in warning.into_iter().chain(desk_warning).chain(trades_warning).chain(crush_warning).chain(share_warning) {
+            for text in warning.into_iter().chain(desk_warning).chain(trades_warning).chain(crush_warning).chain(share_warning).chain(fortune_warning) {
                 app.warn(text);
             }
             ganymede::watch(handle.clone());
@@ -239,6 +244,7 @@ fn main() {
             net::watch(handle.clone());
             share::watch(handle.clone());
             round::watch(handle.clone());
+            fortune::watch(handle.clone());
             // Sans elle, le reste de l'appli marche quand même.
             match screen::create(&handle) {
                 Ok(()) => {

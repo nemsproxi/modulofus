@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/svelte'
+import { fireEvent, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
 import LootModule from '../lib/LootModule.svelte'
 import SessionModule from '../lib/SessionModule.svelte'
-import type { Purse } from '../workshop'
+import { place, since } from '../lib/fortune'
+import type { Fortune, Purse } from '../workshop'
 import { perHour } from '../lib/desk'
 
 const user = userEvent.setup()
@@ -12,11 +13,12 @@ const invoke = vi.spyOn(backend, 'invoke')
 const plain = (e: HTMLElement) => e.textContent!.replace(/\s+/g, ' ')
 let sessions: unknown[]
 let purse: Purse | undefined
+let fortune: Fortune | undefined
 beforeEach(() => {
   sessions = []
   invoke.mockReset()
-  purse = undefined
-  invoke.mockImplementation((async (c: string) => (c === 'desk_get' ? { sessions: structuredClone(sessions) } : c === 'purse_get' ? purse : undefined)) as never)
+  purse = fortune = undefined
+  invoke.mockImplementation((async (c: string) => (c === 'desk_get' ? { sessions: structuredClone(sessions) } : c === 'purse_get' ? purse : c === 'fortune_get' ? fortune : undefined)) as never)
 })
 
 test('butin : monstres, taux et zones', async () => {
@@ -95,6 +97,33 @@ test('avec l’écoute réseau, une session démarre et se termine sans rien tap
   expect(screen.queryByLabelText('Kamas maintenant')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Terminer' }))
   expect(invoke).toHaveBeenCalledWith('desk_change', { change: { endSession: { kamas: 1_500_000, before: 1_400_000 } } })
+})
+test('fortune : total, gains, courbe et ce qui la compose', async () => {
+  const day = 86_400
+  const now = Math.floor(Date.now() / 1000)
+  const state = listening()
+  fortune = { total: 12_500_000, kamas: 1_500_000, stock: 10_000_000, sale: 1_000_000, rough: true,
+    curve: [{ at: now - 8 * day, total: 9_000_000, rough: false }, { at: now - 3 * day, total: 12_800_000, rough: false }, { at: now, total: 12_500_000, rough: true }],
+    gains: [{ days: 3, amount: -300_000, rough: true }, { days: 8, amount: 3_500_000, rough: false }] }
+  render(SessionModule, { state })
+  expect(plain(await screen.findByTestId('fortune'))).toBe('≈ 12 500 000')
+  expect(plain(document.body)).toContain('≈ −300 000 en 3 jours')
+  expect(plain(document.body)).toContain('+3 500 000 en 8 jours')
+  expect(plain(document.body)).toMatch(/Kamas ?1 500 000 ?Stock ?10 M ?En vente ?1 000 000/)
+  expect(screen.queryByText('Total'), 'un seul total').toBeNull()
+  // Au clavier, chaque jour se lit.
+  const slider = screen.getByRole('slider', { name: 'Fortune jour par jour' })
+  expect(slider).toHaveAttribute('aria-valuetext', expect.stringMatching(/^Aujourd'hui : ≈/))
+  await fireEvent.input(slider, { target: { value: '1' } })
+  expect(plain(document.body)).toMatch(/\d+ \S+ 12 800 000/)
+})
+test('courbe : à l’échelle du temps, les jours sans relevé se voient', () => {
+  const day = 86_400
+  const at = (d: number, total: number) => ({ at: 1_798_200_000 + d * day, total, rough: false })
+  const dots = place([at(0, 100), at(1, 300), at(4, 200)], 112, 62)
+  expect(dots).toEqual([{ x: 6, y: 56, gap: false }, { x: 31, y: 6, gap: false }, { x: 106, y: 31, gap: true }])
+  expect(place([at(0, 5)], 112, 62)).toHaveLength(1)
+  expect([since(1), since(7)]).toEqual(['depuis hier', 'en 7 jours'])
 })
 test('les kamas se tapent encore, si on préfère ou sans écoute réseau', async () => {
   const state = listening()

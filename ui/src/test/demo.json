@@ -1874,6 +1874,92 @@
       }
     ]
   },
+  "fortune_get": {
+    "curve": [
+      {
+        "at": 1796814000,
+        "rough": false,
+        "total": 7800000
+      },
+      {
+        "at": 1796900400,
+        "rough": false,
+        "total": 8000000
+      },
+      {
+        "at": 1796986800,
+        "rough": false,
+        "total": 8300000
+      },
+      {
+        "at": 1797073200,
+        "rough": false,
+        "total": 8700000
+      },
+      {
+        "at": 1797418800,
+        "rough": false,
+        "total": 9400000
+      },
+      {
+        "at": 1797505200,
+        "rough": false,
+        "total": 9700000
+      },
+      {
+        "at": 1797591600,
+        "rough": false,
+        "total": 10100000
+      },
+      {
+        "at": 1797678000,
+        "rough": false,
+        "total": 10100000
+      },
+      {
+        "at": 1797850800,
+        "rough": false,
+        "total": 10400000
+      },
+      {
+        "at": 1797937200,
+        "rough": false,
+        "total": 10800000
+      },
+      {
+        "at": 1798023600,
+        "rough": false,
+        "total": 11200000
+      },
+      {
+        "at": 1798110000,
+        "rough": false,
+        "total": 11800000
+      },
+      {
+        "at": 1798200000,
+        "rough": false,
+        "total": 12246567
+      }
+    ],
+    "gains": [
+      {
+        "amount": 446567,
+        "days": 1,
+        "rough": false
+      },
+      {
+        "amount": 2146567,
+        "days": 7,
+        "rough": false
+      }
+    ],
+    "kamas": 2046567,
+    "rough": false,
+    "sale": 1900000,
+    "stock": 8300000,
+    "total": 12246567
+  },
   "incomplete": {
     "alert": null,
     "alertAuto": null,

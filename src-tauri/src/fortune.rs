@@ -1,0 +1,96 @@
+//! Fortune des personnages. Le calcul est dans `modulofus_core::fortune`.
+
+use crate::crush::Mill;
+use crate::net::Net;
+use crate::purse::{shift, Purses};
+use crate::share::Sharing;
+use crate::trades::Book;
+use crate::workshop::{now, Shop};
+use modulofus_core::fortune::{day, measure, Fortune, Known, Point, View};
+use modulofus_win::engine::App;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use tauri::{AppHandle, Manager, State};
+
+const EVERY: Duration = Duration::from_secs(60);
+
+pub struct Wealth {
+    fortune: Mutex<Fortune>,
+    /// Dernière fois que le jeu a parlé d'un personnage. Zéro : déjà noté.
+    heard: AtomicI64,
+}
+
+impl Wealth {
+    /// Le second résultat est un avertissement à afficher.
+    pub fn new(folder: &Path) -> (Self, Option<String>) {
+        let (fortune, warning) = Fortune::open(folder);
+        (Self { fortune: Mutex::new(fortune), heard: AtomicI64::new(0) }, warning)
+    }
+    fn lock(&self) -> MutexGuard<'_, Fortune> {
+        self.fortune.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// Un jour sans jouer n'a pas de point.
+    pub fn heard(&self, at: i64) {
+        self.heard.store(at, Ordering::Relaxed);
+    }
+}
+
+/// Chaque personnage connu du marché suivi, à l'instant.
+fn points(handle: &AppHandle) -> BTreeMap<String, Point> {
+    let now = now();
+    let mut all: BTreeMap<String, Known> = BTreeMap::new();
+    for hand in handle.state::<Purses>().lock().view(now, shift(now)).hands {
+        all.entry(hand.name).or_default().kamas = Some(hand.kamas);
+    }
+    {
+        let net = handle.state::<Net>();
+        let stocks = net.stocks();
+        for name in stocks.names().into_iter().filter(|n| !n.is_empty()) {
+            all.entry(name.clone()).or_default().stock = stocks.sides(&name);
+        }
+    }
+    for (name, own) in handle.state::<Book>().lock().open_by() {
+        if let Some(known) = all.get_mut(&name) {
+            known.sale += own.key.price;
+        }
+    }
+    let shop = handle.state::<Shop>();
+    let shop = shop.lock();
+    let near = handle.state::<Sharing>().near(shop.market());
+    all.retain(|name, _| near(name));
+    let mill = handle.state::<Mill>();
+    let mill = mill.lock();
+    let worth = |(name, mut known): (String, Known)| {
+        known.worn = mill.worn(&|n| n == name).collect();
+        let point = measure(&shop, &known, now);
+        (name, point)
+    };
+    all.into_iter().map(worth).collect()
+}
+
+#[tauri::command]
+pub async fn fortune_get(handle: AppHandle, wealth: State<'_, Wealth>) -> Result<Option<View>, String> {
+    let points = points(&handle);
+    let near = handle.state::<Sharing>().near(handle.state::<Shop>().lock().market());
+    let now = now();
+    Ok(wealth.lock().view(&points, near, now, shift(now)))
+}
+
+pub fn watch(handle: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(EVERY);
+        let wealth = handle.state::<Wealth>();
+        let at = wealth.heard.swap(0, Ordering::Relaxed);
+        if at == 0 {
+            continue;
+        }
+        let points = points(&handle);
+        let noted = wealth.lock().record(day(at, shift(at)), &points);
+        if let Err(e) = noted {
+            handle.state::<Arc<App>>().warn(e);
+        }
+    });
+}

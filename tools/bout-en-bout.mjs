@@ -61,7 +61,7 @@ function change(value, how, key = '') {
 /** demo : de vraies vues. vide : premier lancement. long : noms et prix démesurés. muet : rien n'est trouvé. refus : tout échoue. */
 const answers = {
   demo: replies,
-  vide: { ...change(replies, 'vide'), ganymede_step: null, craft_jobs: demo.craft_jobs },
+  vide: { ...change(replies, 'vide'), ganymede_step: null, fortune_get: null, craft_jobs: demo.craft_jobs },
   long: { ...change(replies, 'long'), round_get: change(demo.round_sale, 'long') }, // une tournée en cours
   muet: {},
   refus: null,

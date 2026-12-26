@@ -30,3 +30,4 @@ pub mod demand;
 pub mod watch;
 pub mod stash;
 pub mod round;
+pub mod fortune;
