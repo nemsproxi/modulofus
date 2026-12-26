@@ -1,5 +1,8 @@
 # Versions de ModuloFus
 
+## 0.1.42
+- Prix copié : il l'est aussi quand le moins cher est bien au-dessus du prix moyen. L'annonce orange te prévient, à toi de voir
+
 ## 0.1.41
 - Banque : des kamas déposés, ou donnés à un autre de tes personnages, ne passent plus pour une perte dans ta fortune
 - Une question à la fois : quand 100 000 kamas ou plus sortent d'un sac sans raison connue, ModuloFus demande s'ils sont en banque. Dix secondes pour changer d'avis
