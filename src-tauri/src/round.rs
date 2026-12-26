@@ -354,7 +354,8 @@ pub fn watch(handle: AppHandle) {
         });
         if on.is_none() {
             // Reprise telle quelle, la tournée retomberait sur la même erreur.
-            let turn = std::mem::take(&mut *lock(&handle.state::<Rounds>().0));
+            let mut turn = std::mem::take(&mut *lock(&handle.state::<Rounds>().0));
+            attempt(|| release(&handle, &mut turn));
             if turn.round.is_some() {
                 let _ = handle.emit("workshop", ());
             }

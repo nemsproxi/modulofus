@@ -110,17 +110,17 @@ pub async fn vault_empty(handle: AppHandle, wealth: State<'_, Wealth>) -> Result
 }
 
 pub fn watch(handle: AppHandle) {
-    std::thread::spawn(move || loop {
+    std::thread::spawn(move || modulofus_core::mishap::forever(|| {
         std::thread::sleep(EVERY);
         let wealth = handle.state::<Wealth>();
         let at = wealth.heard.swap(0, Ordering::Relaxed);
         if at == 0 {
-            continue;
+            return;
         }
         let points = points(&handle);
         let noted = wealth.lock().record(day(at, shift(at)), &points);
         if let Err(e) = noted {
             handle.state::<Arc<App>>().warn(e);
         }
-    });
+    }));
 }

@@ -1,6 +1,6 @@
 //! Vérifie, télécharge et installe les nouvelles versions, sans jamais interrompre une partie.
 
-use modulofus_core::mishap::forever;
+use modulofus_core::mishap::{attempt, forever};
 use modulofus_update::{self as server, Release, When};
 use modulofus_win::engine::{App, Update};
 use std::path::{Path, PathBuf};
@@ -34,7 +34,9 @@ pub fn start(handle: &AppHandle, app: &Arc<App>) {
     handle.manage(Updater { ask, found: Mutex::new(None), ready: Mutex::new(None) });
     let (handle, app) = (handle.clone(), app.clone());
     thread::spawn(move || forever(|| {
-        if let Err(reason) = check(&handle, &app) {
+        // Une erreur ici ne doit pas retélécharger la mise à jour sans attendre.
+        let checked = attempt(|| check(&handle, &app)).unwrap_or_else(|| Err("la recherche s'est arrêtée, nouvel essai plus tard".into()));
+        if let Err(reason) = checked {
             app.set_update(Update::Failed { reason });
         }
         let _ = asked.recv_timeout(EVERY);

@@ -52,11 +52,14 @@ fn pause(failed: u32) -> Duration {
 
 /// Vrai la première fois que cette erreur arrive depuis le lancement : elle n'est notée qu'une fois.
 pub fn first_time(place: &str) -> bool {
-    NEWS.store(true, Ordering::Relaxed);
+    // Rattrapée, elle n'a arrêté aucune demande d'une fenêtre.
+    if !caught() {
+        NEWS.store(true, Ordering::Relaxed);
+    }
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(place.into())
 }
 
-/// Une erreur est arrivée depuis la dernière question.
+/// Une erreur que personne ne rattrape est arrivée depuis la dernière question : une demande d'une fenêtre s'est peut-être perdue.
 pub fn news() -> bool {
     NEWS.swap(false, Ordering::Relaxed)
 }
@@ -92,5 +95,7 @@ mod tests {
     fn notee_une_seule_fois() {
         assert!(first_time("fair.rs:12") && !first_time("fair.rs:12") && first_time("wire.rs:9"));
         assert!(news() && !news());
+        attempt(|| first_time("wire.rs:9"));
+        assert!(!news(), "rattrapée : aucune demande n'est perdue");
     }
 }

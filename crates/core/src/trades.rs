@@ -587,7 +587,7 @@ impl Trades {
             TradeChange::Reprice { id, price, fee } => {
                 check(1, price)?;
                 let t = self.in_sale(id)?;
-                (t.price, t.fees, t.changes) = (price, t.fees.saturating_add(fee.min(MAX)), t.changes + 1);
+                (t.price, t.fees, t.changes) = (price, t.fees.saturating_add(fee).min(MAX), t.changes + 1);
             }
             TradeChange::Remove(id) => self.list.retain(|t| t.id != id),
         }

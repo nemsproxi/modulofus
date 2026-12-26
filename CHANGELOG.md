@@ -1,5 +1,13 @@
 # Versions de ModuloFus
 
+## 0.1.40
+- Plus solide : une erreur interne n'arrête que ce qu'elle touche, ModuloFus reste ouvert
+- Messages du jeu et fichiers abîmés : un nombre impossible n'arrête plus l'appli et ne fausse plus les calculs
+- Mise à jour : elle ne redémarre plus ModuloFus si tu as déjà commencé à t'en servir
+- Lancement : une page web qui cite ton personnage n'est plus prise pour sa fenêtre
+- Jets égaux : l'annonce d'un inconnu au même prix qu'une de tes ventes sur un autre serveur compte de nouveau
+- Diagnostic : les noms de tes personnages en sortent aussi quand ils sont écrits sans accents ou un peu mal lus
+
 ## 0.1.39
 - Correctif : ouvrir dans l'HDV un équipement que tu possèdes pouvait fermer ModuloFus
 - Jets égaux : une ou deux annonces bien trop basses, erreur ou piège, ne donnent plus le prix

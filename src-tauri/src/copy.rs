@@ -643,8 +643,10 @@ impl Desk {
         net.known_sales(&self.account)?;
         let now = crate::workshop::now();
         let world = self.handle.state::<Sharing>().home(&self.account);
+        // Le même prix sur un autre serveur est celui d'un inconnu.
+        let near = self.handle.state::<Sharing>().near(world);
         let others = self.handle.state::<Book>().lock().open_by();
-        let others = others.into_iter().filter(|(name, m)| *name != self.account && m.key.item == item).map(|(_, m)| m.key.price);
+        let others = others.into_iter().filter(|(name, m)| *name != self.account && m.key.item == item && near(name)).map(|(_, m)| m.key.price);
         let average = {
             let shop = self.handle.state::<crate::workshop::Shop>();
             let shop = shop.lock();

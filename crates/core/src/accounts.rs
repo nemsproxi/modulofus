@@ -96,10 +96,38 @@ pub fn title_told(title: &str) -> String {
     game_version(title).map_or_else(|| "sans version".into(), |v| format!("{v}, {who}"))
 }
 
+/// Retire les noms tels quels, quels que soient leurs signes et leur casse. Le plus long d'abord : « Kiwi » ne doit pas laisser
+/// « -Bleu » derrière lui.
+fn without_exact(text: &str, names: &[String]) -> String {
+    let same = |a: char, b: char| a == b || a.to_lowercase().eq(b.to_lowercase());
+    let mut names: Vec<Vec<char>> = names.iter().map(|n| n.trim().chars().collect()).filter(|n: &Vec<char>| n.len() > 2).collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    let text: Vec<char> = text.chars().collect();
+    let (mut out, mut at) = (String::with_capacity(text.len()), 0);
+    while let Some(c) = text.get(at) {
+        let rest = &text[at..];
+        // Un mot ne se coupe pas en deux.
+        let whole = |a: Option<&char>, b: Option<&char>| !(a.is_some_and(|c| c.is_alphanumeric()) && b.is_some_and(|c| c.is_alphanumeric()));
+        let fits = |n: &&Vec<char>| {
+            rest.len() >= n.len() && rest.iter().zip(n.iter()).all(|(a, b)| same(*a, *b))
+                && whole(at.checked_sub(1).and_then(|i| text.get(i)), n.first()) && whole(n.last(), rest.get(n.len()))
+        };
+        if let Some(name) = names.iter().find(fits) {
+            out.push('…');
+            at += name.len();
+        } else {
+            out.push(*c);
+            at += 1;
+        }
+    }
+    out
+}
+
 /// Texte à confier à quelqu'un d'autre : les noms donnés n'y sont plus, même écrits sans accents, tirets ni espaces. Entre « »,
 /// où est cité ce qui a été lu à l'écran, une ou deux lettres peuvent différer. Seulement des mots entiers : « Mina » ne doit rien
 /// retirer à « minable ». Un nom d'une ou deux lettres est laissé, il effacerait n'importe quoi.
 pub fn without_names(text: &str, names: &[String]) -> String {
+    let text = &without_exact(text, names);
     let letters = |t: &str| fold(t).replace(' ', "");
     let names: Vec<String> = names.iter().map(|n| letters(n)).filter(|n| n.chars().count() > 2).collect();
     let longest = names.iter().map(|n| n.chars().count()).max().unwrap_or(0) + 2;
@@ -359,6 +387,12 @@ mod tests {
         // Un mot d'un objet du jeu n'est pas un nom mal lu, sauf si c'est exactement un nom.
         assert_eq!(without_names("lu « Sable Fin »", &["Sables".into(), "Fine".into()]), "lu « Sable Fin »");
         assert_eq!(without_names("lu « Sable Fin »", &["Sable".into()]), "lu « … Fin »");
+        // Un nom de session Windows peut porter d'autres signes.
+        for name in ["Prune (PC)", "prune&kiwi", "Prune #2", "Prune$"] {
+            let told = format!("C:\\Users\\{}\\x, {name}", name.to_uppercase());
+            assert_eq!(without_names(&told, &[name.into()]), "C:\\Users\\…\\x, …");
+        }
+        assert_eq!(without_names("prune&kiwis", &["prune&kiwi".into()]), "prune&kiwis", "mots entiers");
         assert_eq!(title_told("Kiwi-Bleu - Iop - 3.8.4.9 - Release"), "3.8.4.9, personnage");
         assert_eq!(title_told("Dofus 3.8.4.9"), "3.8.4.9, écran de connexion");
         assert_eq!(title_told("Dofus"), "sans version");
