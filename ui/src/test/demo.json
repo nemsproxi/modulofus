@@ -3028,14 +3028,14 @@
         },
         "lots": [
           {
-            "count": 2,
+            "count": 1,
             "price": null,
             "size": 1
           }
         ],
         "old": false,
-        "quantity": 2,
-        "total": 81338
+        "quantity": 1,
+        "total": 40669
       },
       {
         "estimated": false,

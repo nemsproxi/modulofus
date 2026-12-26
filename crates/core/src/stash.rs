@@ -1,7 +1,7 @@
 //! Quoi faire de ce qu'on possède : vendre, briser ou fabriquer avec, du plus rentable au moins rentable.
 
 use crate::catalog::ItemId;
-use crate::crush::{Coef, Crusher, Trust};
+use crate::crush::{Coef, Crushed, Crusher, Trust};
 use crate::demand::{Demand, Demands};
 use crate::fair::{self, Fair};
 use crate::prices::Offer;
@@ -139,6 +139,20 @@ pub fn busy(shop: &Workshop, crusher: &Crusher, here: &dyn Fn(&str) -> bool, off
     busy
 }
 
+/// Tout ce qui ne se vend pas : ce qui sert, et ce qui se brise.
+pub fn unsold(shop: &Workshop, crusher: &Crusher, here: &dyn Fn(&str) -> bool, offering: Option<Offering>, now: i64) -> HashMap<ItemId, u64> {
+    let mut all = busy(shop, crusher, here, offering, now);
+    for c in crusher.all_owned(shop, here, now).iter().filter(|c| c.trust == Trust::Fresh && better_crushed(c)) {
+        *all.entry(c.item.id).or_default() += 1;
+    }
+    all
+}
+
+/// Ses runes valent plus que sa vente, si le coefficient n'a pas bougé.
+fn better_crushed(c: &Crushed) -> bool {
+    c.trust != Trust::Unknown && c.cost.is_some_and(|sale| c.best > sale)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn weigh(
     shop: &Workshop,
@@ -180,7 +194,7 @@ fn weigh(
     let mut coefs: HashMap<ItemId, (Coef, Trust)> = HashMap::new();
     let mut jets: HashMap<ItemId, Vec<Fair>> = HashMap::new();
     for c in crusher.all_owned(shop, here, now) {
-        let better = c.coef.filter(|_| c.trust != Trust::Unknown && c.cost.is_some_and(|sale| c.best > sale));
+        let better = c.coef.filter(|_| better_crushed(&c));
         if better.is_none() || c.trust != Trust::Fresh {
             jets.entry(c.item.id).or_default().extend(c.fair);
         }
@@ -350,6 +364,7 @@ mod tests {
         let s = b.stash(&[]);
         assert_eq!((s.rows.len(), s.rows[0].outlet, s.rows[0].quantity), (1, Outlet::Crush, 2), "jamais plus que le stock");
         assert!(s.rows[0].value > 200);
+        assert_eq!(unsold(&b.shop, &b.mill, &|_| true, None, NOW)[&ring], 3, "ni pour les prix qui bougent");
         assert_eq!(s.rows[0].coef.map(|c| c.at), Some(NOW));
         // Relevé avant-hier : l'objet se vend, et la ligne dit que le brisage est à vérifier.
         b.mill.set_coef(ring, Some(100.0), NOW - 2 * 86_400).unwrap();

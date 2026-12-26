@@ -67,7 +67,7 @@ pub async fn watch_count(guard: State<'_, Guard>, shop: State<'_, Shop>, book: S
 /// Prix qui ont bougé. `shop` est déjà pris, et `trades` vient de son marché. `kept` : objets que le joueur ne vend pas.
 pub fn moves(handle: &AppHandle, shop: &Workshop, trades: &[Trade], kept: &BTreeSet<ItemId>, offering: Option<Offering>, shown: bool) -> Vec<Move> {
     let near = handle.state::<Sharing>().near(shop.market());
-    let busy = stash::busy(shop, &handle.state::<Mill>().lock(), &near, offering, now());
+    let busy = stash::unsold(shop, &handle.state::<Mill>().lock(), &near, offering, now());
     let spare = |item| {
         let owned = shop.prefs().stock.get(&item).copied().filter(|_| !kept.contains(&item));
         owned.unwrap_or(0).saturating_sub(busy.get(&item).copied().unwrap_or(0))
