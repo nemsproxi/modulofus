@@ -62,6 +62,7 @@ test('nouveaux raccourcis et thème', async () => {
   for (const name of ['Premier personnage', 'Revenir au précédent affiché', "Fenêtre qui m'appelle", 'Recherche globale']) {
     expect(screen.getByRole('button', { name: `${name} : aucun` })).toBeInTheDocument()
   }
+  expect([...document.querySelectorAll('h2')].map((h) => h.textContent), 'quatre parties : tout tient sans défiler').toEqual(['En arrière-plan', 'Raccourcis', 'Même clic partout', 'ModuloFus'])
   await user.selectOptions(screen.getByRole('combobox', { name: 'Thème' }), 'Brakmar')
   expect(invoke).toHaveBeenCalledWith('set_theme', { theme: 'brakmar' })
 })

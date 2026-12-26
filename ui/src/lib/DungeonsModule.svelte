@@ -107,13 +107,12 @@
       {/each}
     {:else}
       <div class="head"><h2>{picked.name}</h2><button class="small-link" onclick={() => (picked = null)}>Tous</button></div>
-      <p class="mut">Niv. {picked.level}, {plural(picked.rooms, 'salle')}</p>
+      <p class="mut size">Niv. {picked.level}, {plural(picked.rooms, 'salle')}</p>
       {#if picked.at}<button class="btn main" onclick={() => go(picked!)}><Icon name="copy" />Copier le trajet<b aria-hidden="true">{picked.at[0]},{picked.at[1]}</b></button>{/if}
       <div class="even">
         {#if guide(picked.name)}<button class="btn" onclick={() => openSite(guide(picked!.name)!)}>Guide</button>{/if}
         <button class="btn" onclick={() => openSite(searchGuide(picked!.name))}>{guide(picked.name) ? 'Chercher' : 'Chercher un guide'}</button>
       </div>
-      <h3>Boss</h3>
       {#each picked.bosses as m (m.id)}{@render fighter(m, true)}{/each}
       {#each picked.notes as [name, text], i (i)}<details><summary>{name}</summary><p class="rules">{text}</p></details>{/each}
 
@@ -152,14 +151,15 @@
 </Frame>
 
 <style>
-  .head { margin-top: 10px; }
+  .head { margin-top: 8px; }
+  .size { margin: 0; }
   .text { padding: 4px 0; line-height: 1.3; }
-  .fighter { display: block; padding: 2px 0 8px; line-height: 1.35; }
+  .fighter { display: block; padding: 6px 0 4px; line-height: 1.35; }
   .fighter > b { font-weight: 600; font-size: 15px; }
   .res { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin: 5px 0 3px; }
   .res > span { padding: 4px 0 5px; text-align: center; white-space: pre-line; font-size: 13px; line-height: 1.25; background: var(--field); }
   .res > .weak { background: var(--h); color: var(--hink); font-weight: 600; }
-  .line { display: flex; align-items: center; gap: 10px; min-height: var(--one); }
-  .run { margin: 6px 0; line-height: 1.3; }
+  .line { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+  .run { margin: 0; line-height: 1.3; }
   .rules { white-space: pre-line; font-size: 13px; }
 </style>

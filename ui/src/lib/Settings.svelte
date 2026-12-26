@@ -111,29 +111,25 @@
   </label>
 {/each}
 
-<h2>Apparence</h2>
+<h2>ModuloFus</h2>
 <label class="row"><span class="grow">Thème</span>
   <select aria-label="Thème" value={app.settings.theme} onchange={(e) => backend.invoke('set_theme', { theme: e.currentTarget.value })}>
     {#each themes as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
   </select></label>
-
-<h2>Mises à jour</h2>
-<div class="row" title="Au lancement ou à la fermeture, jamais pendant que tu joues"><span class="grow">Automatiques</span>
+<div class="row" title="Au lancement ou à la fermeture, jamais pendant que tu joues"><span class="grow">Mises à jour automatiques</span>
   <Switch label="Mises à jour automatiques" on={app.settings.auto_update} change={(on) => backend.invoke('set_auto_update', { on })} /></div>
 <div class="row"><span class="grow">Version {app.version}{app.update.status === 'upToDate' ? ', à jour' : ''}</span>
   <button class="btn" disabled={app.update.status === 'checking'} onclick={() => backend.invoke('update_check')}>Vérifier</button></div>
 <UpdateNotice state={app} full />
-
-<h2>Fichiers</h2>
 <div class="even">
-  <button class="btn" onclick={exporter}>Exporter</button>
-  <button class="btn" onclick={importer}>Importer</button>
-  <button class="btn" onclick={diagnostic}>Diagnostic</button>
+  <button class="btn" title="Enregistrer tes réglages dans un fichier" onclick={exporter}>Exporter</button>
+  <button class="btn" title="Reprendre les réglages d'un fichier" onclick={importer}>Importer</button>
+  <button class="btn" title="À copier quand quelque chose ne marche pas" onclick={diagnostic}>Diagnostic</button>
 </div>
 {#if note}<p class="mut" role="status">{note}</p>{/if}
 
 <style>
-  h2 { font-size: 16px; font-weight: 600; margin: 20px 0 2px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 16px 0 2px; }
   h2:first-child { margin-top: 4px; }
   .key:disabled { opacity: .5; cursor: default; }
   .none { color: var(--mut); border-color: var(--edge); }
