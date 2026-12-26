@@ -1,5 +1,6 @@
 //! À rassembler : les ingrédients de la liste de courses que tes personnages ont déjà, et chez qui les prendre.
 
+use crate::cost::Force;
 use crate::stock::Place;
 use crate::workshop::{ItemView, Workshop};
 use serde::Serialize;
@@ -30,6 +31,18 @@ pub fn gather(shop: &Workshop, places: impl Fn(u32) -> Vec<Place>, here: &dyn Fn
             *left.entry(*item).or_default() += count.saturating_mul(craft.quantity);
         }
     }
+    // Demandés tels quels : ils viennent aussi du stock.
+    let prefs = shop.prefs();
+    for (item, count) in &prefs.basket {
+        if shop.catalog.recipe(*item).is_none() || prefs.forced.get(item) == Some(&Force::Buy) {
+            *left.entry(*item).or_default() += count;
+        }
+    }
+    // Pas plus que le stock montré au joueur, qu'il a pu corriger : le reste est à acheter.
+    left.retain(|item, need| {
+        *need = (*need).min(prefs.stock.get(item).copied().unwrap_or(0));
+        *need > 0
+    });
     // Par personnage : ce qu'il a dans son sac, puis en banque.
     let mut holders: BTreeMap<String, Vec<(u32, [u64; 2])>> = BTreeMap::new();
     for item in left.keys() {
@@ -79,6 +92,8 @@ pub fn gather(shop: &Workshop, places: impl Fn(u32) -> Vec<Place>, here: &dyn Fn
 mod tests {
     use super::*;
 
+    use crate::workshop::Change;
+
     const NOW: i64 = 1000;
 
     fn place(name: &str, bank: bool, count: u64) -> Place {
@@ -100,6 +115,8 @@ mod tests {
         let everything = |item: u32| if [scale, ball, sand].contains(&item) { vec![place("Prune", true, 5000), place("Kiwi-Bleu", false, 5000)] } else { vec![] };
         assert!(gather(&shop, everything, &all, NOW).is_empty(), "rien à fabriquer");
         shop.set_basket(ring, 2);
+        assert!(gather(&shop, |_| vec![place("Prune", true, 5000)], &all, NOW).is_empty(), "le joueur dit ne rien avoir");
+        [scale, ball, sand].into_iter().for_each(|i| shop.set_stock(i, 5000));
         assert!(gather(&shop, everything, &all, NOW).is_empty(), "tout est dans un sac : rien à aller chercher");
 
         // Prune a tout sauf un bout du sable : Mangue ne sert à rien, Kiwi-Bleu complète.
@@ -116,7 +133,19 @@ mod tests {
             ("Prune", true, vec![("Boule de Boulépique", need(ball))]),
             ("Kiwi-Bleu", true, vec![("Sable Fin", need(sand) - 1)]),
         ].map(|(name, bank, mut items)| { items.sort_by_key(|(n, _)| id(&shop, n)); (name, bank, items) }));
+        shop.set_stock(ball, 3);
+        assert_eq!(told(&gather(&shop, split, &all, NOW))[1], ("Prune", true, vec![("Boule de Boulépique", 3)]), "stock corrigé à la main");
         let near = |name: &str| name != "Prune";
         assert!(gather(&shop, split, &near, NOW).iter().all(|s| s.name != "Prune"), "sur un autre serveur, rien ne se transporte");
+
+        // Une ressource, ou un objet à acheter tout fait, mis tels quels dans la liste.
+        shop.set_basket(ring, 0);
+        shop.set_basket(sand, 100);
+        shop.set_stock(sand, 40);
+        shop.set_basket(ring, 1);
+        shop.set_stock(ring, 1);
+        shop.apply(Change::Force { item: ring, way: Some(Force::Buy) });
+        let stops = gather(&shop, |_| vec![place("Prune", true, 60)], &all, NOW);
+        assert_eq!(told(&stops), [("Prune", true, vec![("Sable Fin", 40), ("Anneau Ouroboulos", 1)])]);
     }
 }
