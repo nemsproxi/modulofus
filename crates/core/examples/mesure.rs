@@ -165,13 +165,13 @@ fn main() {
     let mut watch = Watch::open(dir);
     bench.run("objets suivis : signaux", || watch.look(&shop, book.all(), false, NOW));
     bench.run("objets suivis : classement", || shop.ranking(NOW));
-    bench.run("prix à revoir", || shop.review(NOW));
+    bench.run("prix à revoir", || shop.review(&[], NOW));
     bench.run("liste de courses", || shop.shopping(NOW));
     let mut round = Round::Buy(Buying::start(&shop, NOW));
     bench.run("tournée : un pas", || { round.settle(&shop, |_, _| 1); round.first(&shop, NOW) });
     bench.run("tournée : la liste", || round.legs(&shop, NOW));
     shop.apply(Change::Goal(GoalChange { from: Some(1), to: Some(200), ..GoalChange::default() }));
-    bench.run("métier de 1 à 200", || shop.job(NOW));
+    bench.run("métier de 1 à 200", || shop.job("2026-12-26", NOW));
     let ring = catalog.named("Gelano").unwrap().id;
     bench.run("fiche d'un objet", || shop.sheet(ring, NOW));
     bench.run("petite fenêtre au survol", || shop.glance(ring, NOW));
