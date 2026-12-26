@@ -483,6 +483,9 @@ impl Desk {
         if self.blind >= 2 && self.searched.is_none_or(|at| at.elapsed() > SEARCH * 4) {
             self.searched = Some(Instant::now());
             area = self.search(id).unwrap_or(area);
+            if let Some(view) = &mut self.view {
+                view.area = area;
+            }
         }
         let Some(shot) = reader::part(id, sell::frame(area)) else {
             // Fenêtre réduite, ou devenue trop petite pour montrer cet endroit.
