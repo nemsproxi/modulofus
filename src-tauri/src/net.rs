@@ -8,7 +8,7 @@ use crate::round;
 use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
-use modulofus_core::catalog::ItemId;
+use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::grasp::{self, Review};
 use crate::copy::Copying;
 use modulofus_core::paste::Sheets;
@@ -23,6 +23,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
+
+/// Entre deux vérifications des réglages, du marché suivi et des cartes réseau.
+const CHECK: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Default, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -205,15 +208,21 @@ pub fn watch(handle: AppHandle) {
                 Err(e) => phase(Phase::Failed, Some(e)),
                 Ok((ear, segments)) => {
                     phase(Phase::Listening, None);
-                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), talks: HashMap::new(), names: Arc::clone(&names), owners: HashMap::new(), followed: HashSet::new(), market: None };
+                    let mut desk = Desk { handle: handle.clone(), app: app.clone(), catalog: Catalog::shared(), talks: HashMap::new(), names: Arc::clone(&names), owners: HashMap::new(), followed: HashSet::new(), market: None };
                     let start = Instant::now();
+                    let mut checked = start;
                     loop {
-                        match segments.recv_timeout(Duration::from_millis(500)) {
+                        match segments.recv_timeout(CHECK) {
                             Ok(segment) => desk.hear(&segment),
                             Err(RecvTimeoutError::Timeout) => {}
                             Err(RecvTimeoutError::Disconnected) => break,
                         }
                         desk.late(start.elapsed().as_millis() as u64);
+                        // Pas à chaque paquet : ils arrivent par dizaines, et le prix de l'objet cliqué est peut-être dans le suivant.
+                        if checked.elapsed() < CHECK {
+                            continue;
+                        }
+                        checked = Instant::now();
                         desk.moved();
                         if !enabled() {
                             break;
@@ -242,6 +251,8 @@ fn named_place(account: &str, place: Option<u64>) -> String {
 struct Desk {
     handle: AppHandle,
     app: Arc<App>,
+    /// À part de l'atelier : les offres du jeu n'attendent pas une fenêtre qui s'en sert.
+    catalog: Arc<Catalog>,
     /// Une conversation par connexion.
     talks: HashMap<u16, Talk>,
     names: Arc<Mutex<Names>>,
@@ -260,11 +271,7 @@ impl Desk {
                 lock(&self.handle.state::<Net>().heard).buyers.remove(&name);
             }
         }
-        let events = {
-            let shop = self.handle.state::<Shop>();
-            let shop = shop.lock();
-            self.talks.entry(segment.local).or_insert_with(|| Talk::new(Arc::clone(&self.names))).push(segment, &shop.catalog)
-        };
+        let events = self.talks.entry(segment.local).or_insert_with(|| Talk::new(Arc::clone(&self.names))).push(segment, &self.catalog);
         let first = !std::mem::replace(&mut lock(&self.handle.state::<Net>().status).traffic, true);
         self.handle_all(segment.local, events, first);
     }
@@ -292,10 +299,8 @@ impl Desk {
         let ports: Vec<u16> = self.talks.keys().copied().collect();
         for port in ports {
             let events = {
-                let shop = self.handle.state::<Shop>();
-                let shop = shop.lock();
                 let Some(talk) = self.talks.get_mut(&port) else { continue };
-                let events = talk.late(ms, &shop.catalog);
+                let events = talk.late(ms, &self.catalog);
                 if talk.lost() {
                     // Un lot a pu être repris sans qu'on le sache.
                     self.followed.clear();
@@ -372,7 +377,7 @@ impl Desk {
     }
 
     fn note(&self, what: &'static str, item: ItemId, quantity: u64, price: u64) {
-        let name = self.handle.state::<Shop>().lock().catalog.item(item).map_or_else(|| "Objet sans recette".into(), |i| i.name.clone());
+        let name = self.catalog.item(item).map_or_else(|| "Objet sans recette".into(), |i| i.name.clone());
         let net = self.handle.state::<Net>();
         let mut status = lock(&net.status);
         status.recent.push_front(Note { at: now(), what, name, quantity, price });
@@ -384,8 +389,8 @@ impl Desk {
         let shop = self.handle.state::<Shop>();
         let book = self.handle.state::<Book>();
         let net = self.handle.state::<Net>();
-        let known = |id: ItemId| shop.lock().catalog.item(id).is_some();
-        let tax = shop.lock().prefs().tax;
+        let known = |id: ItemId| self.catalog.item(id).is_some();
+        let tax = || shop.lock().prefs().tax;
         let world = self.handle.state::<Sharing>().home(account);
         let now = now();
         let live = matches!(event, Event::Kamas(_));
@@ -497,7 +502,7 @@ impl Desk {
             }
             Event::Listings { list, place, tax: rate } => {
                 // La taxe du serveur est donnée par le jeu.
-                if rate != tax {
+                if rate != tax() {
                     let mut shop = shop.lock();
                     shop.apply(modulofus_core::workshop::Change::Tax(rate));
                     shop.save()?;
@@ -523,11 +528,13 @@ impl Desk {
                 round::listed(&self.handle, account, new.item, new.quantity);
                 lock(&net.stocks).add(account, new.item, -(new.quantity as i64))?;
                 self.restock()?;
+                let tax = tax();
                 book.lock().listed(&new, &named_place(account, place), tax, now)?;
                 self.note("listed", new.item, new.quantity, new.price);
                 Ok(true)
             }
             Event::Repriced(list) => {
+                let tax = tax();
                 for (uid, price) in list {
                     lock(&net.heard).sales.reprice(account, uid, price, now);
                     book.lock().repriced(uid, price, tax, now)?;

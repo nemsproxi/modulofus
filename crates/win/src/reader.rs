@@ -115,7 +115,7 @@ fn photograph(window: (i32, i32, i32, i32), edges: (i32, i32, i32, i32)) -> Opti
         drawn && lines == h
     };
     // Windows laisse souvent la transparence à zéro : l'image serait lue comme vide.
-    pixels.iter_mut().skip(3).step_by(4).for_each(|alpha| *alpha = 255);
+    pixels.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
     copied.then_some(Shot { image: Image { w: w as usize, h: h as usize, pixels }, x: left, y: top, window })
 }
 

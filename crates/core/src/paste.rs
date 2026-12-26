@@ -194,6 +194,9 @@ const LASTING: Duration = Duration::from_secs(30);
 /// La dernière fiche demandée par un personnage reste celle de l'objet affiché, un moment.
 const KEPT: Duration = Duration::from_secs(60);
 
+/// Plus rien ne demande une fiche aussi ancienne.
+const FORGOTTEN: Duration = Duration::from_secs(600);
+
 /// Ce que chaque compte a reçu pour chaque objet, et quand.
 type Heard<T> = HashMap<(String, ItemId), (Instant, T)>;
 
@@ -209,6 +212,9 @@ pub struct Sheets {
 impl Sheets {
     pub fn offers(&mut self, account: &str, item: ItemId, offers: BTreeMap<u32, Option<u64>>, now: Instant) {
         self.last.insert(account.into(), item);
+        // Une soirée passée en HDV en laisserait des milliers.
+        self.offers.retain(|_, (at, _)| now.saturating_duration_since(*at) < FORGOTTEN);
+        self.averages.retain(|_, (at, _)| now.saturating_duration_since(*at) < FORGOTTEN);
         self.offers.insert((account.into(), item), (now, offers));
     }
     pub fn average(&mut self, account: &str, item: ItemId, price: u64, now: Instant) {
@@ -372,6 +378,19 @@ mod tests {
         assert!(!has(&s, "Prune", 7, 61, 61) && !has(&s, "Prune", 7, 0, 600) && !has(&s, "Kiwi", 7, 1, 1));
         s.offers("Prune", 8, BTreeMap::new(), at(10));
         assert!(!has(&s, "Prune", 7, 30, 30), "un autre objet a été demandé depuis");
+    }
+    #[test]
+    fn les_vieilles_fiches_ne_s_accumulent_pas() {
+        let start = Instant::now();
+        let mut s = Sheets::default();
+        for item in 0..5000 {
+            let now = start + Duration::from_secs(u64::from(item));
+            s.average("Kiwi-Bleu", item, 5, now);
+            s.offers("Kiwi-Bleu", item, BTreeMap::from([(1, Some(5))]), now);
+        }
+        assert!(s.offers.len() <= 600 && s.averages.len() <= 600, "{}", s.offers.len());
+        let now = start + Duration::from_secs(5000);
+        assert!(s.current("Kiwi-Bleu", 4999, now, now).is_some(), "la dernière reste");
     }
     #[test]
     fn le_prix_moyen_arrive_avant_ou_apres_les_offres() {

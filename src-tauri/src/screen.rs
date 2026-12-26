@@ -7,8 +7,9 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::accounts::WindowId;
+use modulofus_core::catalog::Catalog;
 use modulofus_core::round::just_bought;
-use modulofus_core::screen::{self, agree, chat_areas, confirmed, list_area, market_area, pointed, read_chat, sentence, ChatTrade, Kind, Line, Pinned, Seen};
+use modulofus_core::screen::{self, agree, chat_areas, confirmed, list_area, market_area, pointed, read_chat, sentence, ChatTrade, Image, Kind, Line, Pinned, Seen};
 use modulofus_core::sell;
 use modulofus_core::settings::ModuleId;
 use modulofus_core::workshop::Glance;
@@ -108,7 +109,7 @@ pub fn watch(handle: AppHandle) {
     let other = handle.clone();
     thread::spawn(move || {
         if let Some(watcher) = Watcher::new(handle, true) {
-            Hover { watcher, overlay, pinned: Pinned::default(), shown: None }.run();
+            Hover { watcher, overlay, pinned: Pinned::default(), shown: None, blank: None, title: None }.run();
         }
     });
     thread::spawn(move || {
@@ -122,6 +123,8 @@ struct Watcher {
     handle: AppHandle,
     app: Arc<App>,
     reader: reader::Reader,
+    /// À part de l'atelier : reconnaître un nom ne fait attendre personne.
+    catalog: Arc<Catalog>,
     /// Compte devant, et depuis quand.
     front: Option<(WindowId, Instant)>,
 }
@@ -130,7 +133,7 @@ impl Watcher {
     fn new(handle: AppHandle, report: bool) -> Option<Self> {
         let app = handle.state::<Arc<App>>().inner().clone();
         match reader::Reader::new() {
-            Ok(reader) => Some(Self { handle, app, reader, front: None }),
+            Ok(reader) => Some(Self { handle, app, reader, catalog: Catalog::shared(), front: None }),
             Err(e) => {
                 if report {
                     handle.state::<Watch>().lock().error = Some(e.clone());
@@ -166,7 +169,7 @@ impl Watcher {
 
     fn read(&self, shot: &reader::Shot, area: (f32, f32, f32, f32), scale: f32) -> Vec<Seen> {
         let lines = self.reader.read(&shot.image, area, scale);
-        screen::read(&lines, &self.handle.state::<Shop>().lock().catalog)
+        screen::read(&lines, &self.catalog)
     }
 
     /// Enregistre des prix sûrs et prévient les fenêtres s'il y a du nouveau.
@@ -218,6 +221,10 @@ struct Hover {
     pinned: Pinned,
     /// Point où la petite fenêtre a été montrée.
     shown: Option<(i32, i32)>,
+    /// Image où rien n'a été reconnu : la même n'est pas relue.
+    blank: Option<Image>,
+    /// Nom de l'infobulle montrée : sa place dans la fenêtre, et son image. Tant qu'il est là, elle l'est aussi.
+    title: Option<(sell::Area, Image)>,
 }
 
 impl Hover {
@@ -240,7 +247,7 @@ impl Hover {
                 if anchor.1 != id || self.shown.is_some_and(|s| far(s, 18)) {
                     self.hide();
                 }
-                (anchor, since, tries) = ((at, id), Instant::now(), 0);
+                (anchor, since, tries, self.blank) = ((at, id), Instant::now(), 0, None);
             } else if tries < 4 {
                 // L'infobulle peut mettre un moment à apparaître : quelques essais, puis plus rien tant que rien ne bouge.
                 if since.elapsed() > STILL * (1 + 3 * tries) {
@@ -249,19 +256,29 @@ impl Hover {
             } else if self.shown.is_some() && since.elapsed() > Duration::from_millis(1500) {
                 // Souris immobile : l'infobulle est peut-être refermée.
                 since = Instant::now();
-                self.look((id, &name), at, false);
+                if !self.stays(id) {
+                    self.look((id, &name), at, false);
+                }
             }
         }
+    }
+
+    /// L'infobulle montrée est encore là, d'après l'image de son nom : bien plus léger que de tout relire.
+    fn stays(&self, id: WindowId) -> bool {
+        self.title.as_ref().is_some_and(|(area, title)| reader::part(id, *area).is_some_and(|now| now.image == *title))
     }
 
     /// Lit l'infobulle sous la souris. Vrai quand son prix est sûr. `first` : pas une simple vérification.
     fn look(&mut self, (id, account): (WindowId, &str), at: (i32, i32), first: bool) -> bool {
         let Some(shot) = self.watcher.capture(id, Some((at.0, at.1, 620, 560))) else { return false };
+        if self.blank.as_ref() == Some(&shot.image) {
+            return false;
+        }
         let lines = self.watcher.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), 2.0);
         let text = lines.iter().map(|l: &Line| sentence(std::slice::from_ref(l))).collect::<Vec<_>>().join("\n");
         self.watcher.handle.state::<Watch>().lock().text = text;
         let (left, top) = (shot.x as f32, shot.y as f32);
-        let mut seen = screen::read(&lines, &self.watcher.handle.state::<Shop>().lock().catalog);
+        let mut seen = screen::read(&lines, &self.watcher.catalog);
         seen.retain(|s| s.kind == Kind::Tip);
         // En place à l'écran, pour reconnaître une infobulle épinglée d'un survol à l'autre.
         seen.iter_mut().for_each(|s| (s.x, s.y) = (s.x + left, s.y + top));
@@ -269,8 +286,12 @@ impl Hover {
         let found = pointed(&self.pinned.moving(seen, mouse), mouse.0, mouse.1).cloned();
         let Some(found) = found.map(|f| Seen { x: f.x - left, y: f.y - top, ..f }) else {
             self.hide();
+            self.blank = Some(shot.image);
             return false;
         };
+        self.blank = None;
+        let (x, y, w, h) = (found.x.max(0.0).floor(), found.y.max(0.0).floor(), (16.0 * found.h).floor(), (4.0 * found.h).floor());
+        self.title = Some((sell::moved((x, y, w, h), shot.at()), shot.image.enlarge(x, y, w, h, 1.0).0));
         if !first {
             return true;
         }
@@ -306,6 +327,7 @@ impl Hover {
     }
 
     fn hide(&mut self) {
+        self.title = None;
         if self.shown.take().is_some() {
             if !self.watcher.handle.state::<Copying>().telling() {
                 reader::set_seen(self.overlay, false);
@@ -337,8 +359,10 @@ impl Scan {
             let Some((id, name)) = self.watcher.account() else { continue };
             let start = Instant::now();
             let pending = self.look(id, &name);
-            // Jamais plus d'un quart du temps d'un cœur du processeur, un peu plus quand un prix attend sa confirmation.
-            let rest = if pending { start.elapsed().max(Duration::from_millis(150)) } else { (start.elapsed() * 3).max(Duration::from_millis(700)) };
+            // Jamais plus d'un quart du temps d'un cœur du processeur, un peu plus quand un prix attend sa confirmation. Écouté,
+            // le jeu donne lui-même les prix et les achats : l'écran ne fait que compléter, deux fois moins souvent.
+            let (times, least) = if self.watcher.handle.state::<Net>().hears() { (7, 1500) } else { (3, 700) };
+            let rest = if pending { start.elapsed().max(Duration::from_millis(150)) } else { (start.elapsed() * times).max(Duration::from_millis(least)) };
             thread::sleep(rest);
         }
     }
@@ -405,7 +429,7 @@ impl Scan {
             let trade = known.unwrap_or_else(|| {
                 let [first, second] = [2.5, 3.2].map(|scale| {
                     let near = sentence(&self.watcher.reader.read(&shot.image, area, scale));
-                    read_chat(&near, &self.watcher.handle.state::<Shop>().lock().catalog)
+                    read_chat(&near, &self.watcher.catalog)
                 });
                 first.filter(|f| second.as_ref() == Some(f))
             });

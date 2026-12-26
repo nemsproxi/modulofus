@@ -114,6 +114,14 @@ fn tableau_des_moins_chers() {
             for (x, y, pw, ph) in [area, sell::shown_area(&lines).unwrap(), sell::price_field(&lines).unwrap()] {
                 assert!(x >= left && y >= top && x + pw <= left + w && y + ph <= top + h, "{name}");
             }
+            // Relu seul, l'onglet est reconnu à sa place ; ailleurs, il est à chercher de nouveau.
+            let field = sell::moved(sell::price_field(&lines).unwrap(), (-area.0, -area.1));
+            let from = |dx: f32, dy: f32| -> Vec<Line> { lines.iter().map(|l| l.iter().map(|w| Word { x: w.x - area.0 + dx, y: w.y - area.1 + dy, ..w.clone() }).collect()).collect() };
+            assert!(sell::still_there(&from(0.0, 0.0), field) && sell::still_there(&from(2.0, -2.0), field), "{name}");
+            for (dx, dy) in [(12.0, 0.0), (-12.0, 0.0), (0.0, 12.0), (0.0, -12.0)] {
+                assert!(!sell::still_there(&from(dx, dy), field), "{name} {dx} {dy}");
+            }
+            assert!(!sell::still_there(&[], field));
         }
         sell::shown(&lines).unwrap()
     });

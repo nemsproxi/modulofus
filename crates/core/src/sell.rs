@@ -299,6 +299,13 @@ pub fn frame((x, y, w, h): Area) -> Area {
     (left, top, x + w + edge - left, y + 3.0 * h - top)
 }
 
+/// L'onglet est resté au même endroit, à quelques points près : la lecture n'est pas plus précise. `field` : place connue du champ
+/// du prix, voir `price_field`.
+pub fn still_there(lines: &[Line], field: Area) -> bool {
+    let near = |a: f32, b: f32| (a - b).abs() < field.2 / 40.0;
+    price_field(lines).is_some_and(|f| near(f.0, field.0) && near(f.1, field.1) && near(f.2, field.2))
+}
+
 /// Même endroit, compté depuis un autre coin.
 pub fn moved((x, y, w, h): Area, (dx, dy): (f32, f32)) -> Area {
     (x + dx, y + dy, w, h)

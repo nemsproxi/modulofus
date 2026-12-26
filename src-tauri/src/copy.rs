@@ -148,7 +148,7 @@ pub fn watch(handle: AppHandle) {
         let now = Instant::now();
         let mut desk = Desk {
             handle, app, reader, catalog: Catalog::shared(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
-            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
+            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, place: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
         loop {
             let wait = desk.turn();
@@ -199,6 +199,8 @@ struct Desk {
     pressed: bool,
     next: Instant,
     searched: Option<Instant>,
+    /// Dernière place de l'onglet et de son champ du prix, et taille de la fenêtre : il s'y rouvre presque toujours.
+    place: Option<(Area, Area, (i32, i32))>,
     /// L'onglet est cherché jusque-là.
     wanted: Option<Instant>,
     /// Recherches de suite sans le trouver.
@@ -289,7 +291,7 @@ impl Desk {
             let area = match hint {
                 Some(area) => Some(area),
                 None if self.wanted.is_some() && due => {
-                    let found = self.search(id);
+                    let found = self.again(id).or_else(|| self.search(id));
                     self.searched = Some(Instant::now());
                     if found.is_none() {
                         self.log(|a| a.reach(Stop::NoTab));
@@ -386,7 +388,9 @@ impl Desk {
     fn price(&mut self, id: WindowId, item: ItemId, lot: u32, since: Instant, now: Instant) {
         let handle = self.handle.clone();
         let net = handle.state::<Net>();
-        let usual = handle.state::<crate::workshop::Shop>().lock().average(item);
+        // Seulement s'il sert : une fenêtre peut être en train de se servir de l'atelier.
+        let shop = handle.state::<crate::workshop::Shop>();
+        let usual = |most: i64| shop.lock().average(item).filter(|a| crate::workshop::now() - a.at < most).map(|a| a.price);
         let (sheet, shown, seen) = match net.sheet_now(&self.account, item, since) {
             Some(sheet) => (sheet, None, None),
             None => {
@@ -398,8 +402,7 @@ impl Desk {
                 }
                 let Some(shown) = self.table(id, true, age > MOVING) else { return };
                 self.tables.see(item, &shown);
-                let recent = usual.filter(|a| crate::workshop::now() - a.at < USUAL).map(|a| a.price);
-                let sure = self.tables.sure(age, recent);
+                let sure = self.tables.sure(age, usual(USUAL));
                 // Le temps de se remplir ou d'être mieux lu, puis on fait avec.
                 let ready = shown.empty || shown.offers.iter().any(|o| o.0 == lot);
                 if net.hears() && age < LATE || (!sure || !ready) && age < GIVE_UP {
@@ -411,8 +414,7 @@ impl Desk {
             }
         };
         // Le prix moyen de la dernière liste du jeu dépanne s'il ne se lit pas.
-        let usual = usual.filter(|a| crate::workshop::now() - a.at < FRESH);
-        let sheet = Sheet { average: sheet.average.or(usual.map(|a| a.price)), ..sheet };
+        let sheet = Sheet { average: sheet.average.or_else(|| usual(FRESH)), ..sheet };
         let sales = |name: &str| net.known_sales(name).unwrap_or_else(|| self.handle.state::<Book>().lock().open_lots(name));
         let mut own = sales(&self.account);
         // Le prix de la vente choisie est écrit à l'écran : c'est la sienne, même si rien d'autre ne le dit.
@@ -455,6 +457,15 @@ impl Desk {
             self.typed = false;
         }
         known.clone()
+    }
+
+    /// L'onglet est-il encore où il était ? Bien plus rapide que de lire toute la fenêtre. Seulement quand le jeu vient d'annoncer
+    /// des offres : sinon il est rarement ouvert.
+    fn again(&self, id: WindowId) -> Option<Area> {
+        let (area, field, size) = self.place.filter(|_| self.handle.state::<Net>().hears())?;
+        let shot = reader::part(id, area).filter(|s| (s.window.2, s.window.3) == size)?;
+        let lines = self.reader.read(&shot.image, (0.0, 0.0, shot.image.w as f32, shot.image.h as f32), 2.0);
+        sell::still_there(&lines, sell::moved(field, back(shot.at()))).then_some(area)
     }
 
     /// Place de l'onglet Vente dans toute la fenêtre.
@@ -559,6 +570,9 @@ impl Desk {
             ..r
         });
         self.blind = if seen.is_some() { 0 } else { self.blind + 1 };
+        if let Some(field) = self.field.filter(|_| seen.is_some()) {
+            self.place = Some((area, field, (window.0 as i32, window.1 as i32)));
+        }
         self.view = Some(View { window: id, area, image: shot, at, seen });
         seen
     }
@@ -616,17 +630,9 @@ impl Desk {
             Some(s) if lowest.is_none() && !s.empty => Advice::Unread,
             _ => sell::advise(item, lot, sheet, &keys, floor),
         });
-        let now = crate::workshop::now();
-        let (tax, market) = {
-            let shop = self.handle.state::<crate::workshop::Shop>();
-            let shop = shop.lock();
-            (shop.prefs().tax, shop.market())
-        };
         // Le moins cher est à un autre de ses personnages : pas de taxe à payer pour se dépasser soi-même.
         let cheapest = lot.zip(lowest).map(|(lot, price)| Key { item, lot, price });
         let relative = cheapest.is_some_and(|k| family.contains(&k) && !mine.contains(&k));
-        let copies = lowest.is_some() && advice.is_some_and(|a| a.price().is_some()) && !relative;
-        let standing = lot.zip(lowest).filter(|_| copies).and_then(|(lot, lowest)| sell::standing(item, lot, lowest, own, tax, now));
         if let Some(price) = advice.and_then(|a| a.price()) {
             // La fenêtre a pu changer pendant la lecture.
             if self.app.front_account().is_none_or(|(_, name)| name != self.account) {
@@ -652,7 +658,15 @@ impl Desk {
         }
         let path = lot.map(|_| if shown.is_some() { Path::Table } else { Path::Net });
         self.log(|a| a.end(Stop::of(advice.as_ref()), path, Instant::now()));
-        // Après la copie, qui n'attend pas ce calcul.
+        // Après la copie, qui n'attend ni ces calculs, ni une fenêtre qui se sert de l'atelier.
+        let now = crate::workshop::now();
+        let (tax, market) = {
+            let shop = self.handle.state::<crate::workshop::Shop>();
+            let shop = shop.lock();
+            (shop.prefs().tax, shop.market())
+        };
+        let copies = lowest.is_some() && advice.is_some_and(|a| a.price().is_some()) && !relative;
+        let standing = lot.zip(lowest).filter(|_| copies).and_then(|(lot, lowest)| sell::standing(item, lot, lowest, own, tax, now));
         let trades = self.handle.state::<Book>().here(market, &self.handle.state::<Sharing>());
         let demand = lot.and_then(|lot| Demands::read(&trades, now).near(item, u64::from(lot)));
         let learnt = || self.names.iter().find(|(_, id)| **id == item).map_or_else(|| "Objet".into(), |(name, _)| name.clone());
