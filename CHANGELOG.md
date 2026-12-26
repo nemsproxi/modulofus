@@ -9,6 +9,7 @@
 - Almanax, Brisage, Pense-bête et réglages plus clairs : l'essentiel en grand, le reste replié. Minuteurs de 10 min, 30 min, 1 h et 2 h en un clic
 - Courses : « J'ai tout acheté » en un clic, qui peut s'annuler. Donjons rangés par niveau, avec les derniers vus en premier. La dernière quête ouverte revient toute seule
 - Une liste vide faute d'Écoute réseau a un bouton pour l'activer sur place
+- Corrections : Brisage ne mélange plus les objets de personnages de serveurs différents, la recherche s'ouvre sur l'écran de la souris, un import raté ne laisse plus un mélange, et une horloge en avance ne bloque plus les prix
 
 ## 0.1.27
 - Prix copié dans l'HDV, refait : ModuloFus suit l'onglet Vente en continu et réagit à chaque clic, sans attendre un message du jeu. Il marche aussi sans l'Écoute réseau, en lisant « Actuellement en vente »

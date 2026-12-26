@@ -143,6 +143,8 @@ pub struct Tables {
     moved: bool,
     /// Il a déjà été reconnu comme celui de cet objet.
     trusted: bool,
+    /// Celui de l'objet d'avant n'a jamais été reconnu : il peut encore arriver, sous le nom de celui-ci.
+    pending: bool,
 }
 
 /// Même ligne, ou même prix moyen.
@@ -154,7 +156,7 @@ impl Tables {
     /// Un objet s'affiche. Le tableau du précédent n'a peut-être pas été lu : il n'y a alors rien à quoi comparer.
     pub fn enter(&mut self, item: ItemId) {
         if self.item != Some(item) {
-            *self = Self { item: Some(item), other: self.now.take(), ..Self::default() };
+            *self = Self { item: Some(item), other: self.now.take(), pending: self.item.is_some() && !self.trusted, ..Self::default() };
         }
     }
 
@@ -171,7 +173,7 @@ impl Tables {
         if now.average.zip(usual).is_some_and(|(a, b)| a > b.saturating_mul(2) || b > a.saturating_mul(2)) {
             return false;
         }
-        self.trusted |= match self.other.as_ref().filter(|o| !o.offers.is_empty() || o.average.is_some()) {
+        self.trusted |= (!self.pending || age >= FILLED) && match self.other.as_ref().filter(|o| !o.offers.is_empty() || o.average.is_some()) {
             // Deux objets bon marché peuvent avoir une ligne en commun, jamais tout le tableau.
             Some(other) => !common(other, now) || age >= GIVE_UP && (other.prices(), other.average) != (now.prices(), now.average),
             None => self.moved || age >= FILLED,
@@ -349,7 +351,7 @@ mod tests {
         t.see(8, &iron);
         assert!(!t.sure(ms(300), None));
         t.see(8, &table(Some(300), &[(1, 300)]));
-        assert!(t.sure(ms(300), None));
+        assert!(!t.sure(ms(300), None) && t.sure(FILLED, None), "celui d'un objet sauté peut encore arriver");
         t.enter(8);
         assert!(t.sure(ms(0), None), "un autre lot du même objet : déjà reconnu");
         // Deux objets bon marché au même prix à l'unité.

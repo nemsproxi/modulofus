@@ -27,7 +27,7 @@ test('mes objets : briser ou vendre', async () => {
 test('mes objets : ceux d’un autre serveur ne comptent pas, et ça se dit', async () => {
   replies.crush_owned = { ...demo.crush_owned, elsewhere: true }
   render(CrushModule, { state: sample() })
-  expect(await screen.findByText(/Sans les équipements de tes personnages d'un autre serveur/)).toBeInTheDocument()
+  expect(await screen.findByText(/Sans tes personnages d'un autre serveur/)).toBeInTheDocument()
   cleanup()
   replies.crush_owned = { list: [], elsewhere: true }
   render(CrushModule, { state: sample() })
