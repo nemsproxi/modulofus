@@ -3,6 +3,7 @@
 use crate::catalog::ItemId;
 use crate::crush::{Coef, Crusher, Trust};
 use crate::demand::{Demand, Demands};
+use crate::fair::{self, Fair};
 use crate::prices::Offer;
 use crate::stock::Place;
 use crate::workshop::{IdeaFilter, ItemView, Outlet, Workshop};
@@ -43,6 +44,8 @@ pub struct Row {
     pub coef: Option<Coef>,
     /// Comment partent ceux que le joueur a déjà mis en vente.
     pub demand: Option<Demand>,
+    /// À vendre : ce que valent les jets de chaque exemplaire, les plus chers d'abord.
+    pub jets: Vec<Fair>,
     pub places: Vec<Place>,
 }
 
@@ -144,8 +147,13 @@ fn weigh(
     // coefficient récent.
     let mut crushed: HashMap<ItemId, Vec<u64>> = HashMap::new();
     let mut coefs: HashMap<ItemId, (Coef, Trust)> = HashMap::new();
-    for c in crusher.owned(shop, here, now) {
-        let Some(coef) = c.coef.filter(|_| c.trust != Trust::Unknown && c.cost.is_some_and(|sale| c.best > sale)) else { continue };
+    let mut jets: HashMap<ItemId, Vec<Fair>> = HashMap::new();
+    for c in crusher.all_owned(shop, here, now) {
+        let better = c.coef.filter(|_| c.trust != Trust::Unknown && c.cost.is_some_and(|sale| c.best > sale));
+        if better.is_none() || c.trust != Trust::Fresh {
+            jets.entry(c.item.id).or_default().extend(c.fair);
+        }
+        let Some(coef) = better else { continue };
         coefs.insert(c.item.id, (coef, c.trust));
         if c.trust == Trust::Fresh {
             crushed.entry(c.item.id).or_default().push(c.best);
@@ -158,7 +166,7 @@ fn weigh(
         if quantity == 0 {
             continue;
         }
-        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, coef: None, demand: None, places: places(*item).into_iter().filter(|p| here(&p.name)).collect() };
+        let row = |outlet, quantity, value| Row { item: view.clone(), quantity, outlet, value, lots: Vec::new(), estimated: false, old: false, careful: false, craft: None, coef: None, demand: None, jets: Vec::new(), places: places(*item).into_iter().filter(|p| here(&p.name)).collect() };
         let mut runes = crushed.remove(item).unwrap_or_default();
         runes.truncate(quantity as usize);
         if !runes.is_empty() {
@@ -186,7 +194,7 @@ fn weigh(
         let main = sale.lots.iter().max_by_key(|(lot, n)| u64::from(*lot) * n).map(|(lot, _)| u64::from(*lot));
         let demand = main.map_or_else(|| demands.item(*item), |lot| demands.near(*item, lot));
         let coef = coefs.get(item).filter(|c| c.1 == Trust::Old).map(|c| c.0);
-        all.rows.push(Row { craft: better.remove(item), coef, demand, ..sale });
+        all.rows.push(Row { craft: better.remove(item), coef, demand, jets: fair::sorted(jets.remove(item).unwrap_or_default()), ..sale });
     }
     all.rows.sort_by(|a, b| b.value.cmp(&a.value).then_with(|| a.item.name.cmp(&b.item.name)));
     all.total = all.rows.iter().map(|r| r.value).sum();
@@ -301,6 +309,23 @@ mod tests {
         assert_eq!((s.rows.len(), s.rows[0].outlet, s.rows[0].coef.map(|c| c.at)), (1, Outlet::Sell, Some(NOW - 2 * 86_400)));
         b.mill.set_coef(ring, Some(100.0), NOW - 8 * 86_400).unwrap();
         assert!(b.stash(&[]).rows[0].coef.is_none());
+    }
+    #[test]
+    fn les_jets_de_chaque_exemplaire_a_vendre() {
+        use crate::wire::Stall;
+        let mut b = Bench::new();
+        let ring = b.has("Anneau Ouroboulos", 3, &[(1, 30_001)], None);
+        let own = |uid, force, worn| Own { uid, item: ring, effects: vec![(118, force)], worn };
+        let gear = vec![own(1, 25, false), own(2, 1, false), own(3, 24, false), own(4, 25, true)];
+        b.mill.set_worn("Prune", &gear, NOW).unwrap();
+        b.mill.set_gear("Prune", gear).unwrap();
+        assert!(b.stash(&[]).rows[0].jets.is_empty(), "annonces jamais vues");
+        let stall = |price, force| Stall { price, effects: vec![(118, force)] };
+        let stalls = [stall(30_001, 1), stall(31_000, 1), stall(45_001, 25), stall(46_000, 25)];
+        let board = fair::Board::new(&b.mill, ring, &stalls, [], None, NOW);
+        b.mill.note(0, ring, &board, &|_| true, NOW).unwrap();
+        let jets = |b: &Bench| b.stash(&[]).rows[0].jets.iter().map(|f| f.price).collect::<Vec<_>>();
+        assert_eq!(jets(&b), [Some(45_000), Some(30_000)], "un prix par valeur, les plus chers d'abord");
     }
     #[test]
     fn comment_part_le_lot_conseille() {

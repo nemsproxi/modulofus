@@ -10,6 +10,7 @@ use modulofus_core::catalog::ItemId;
 use modulofus_core::crush::{Crushed, Crusher, Fusion};
 use modulofus_core::demand::Demands;
 use modulofus_core::deals::{Deal, Market};
+use modulofus_core::fair::{self, Fair};
 use modulofus_core::gather::{gather, Stop};
 use modulofus_core::stash::{self, Stash};
 use modulofus_core::todo::Offering;
@@ -131,6 +132,15 @@ pub async fn craft_gather(shop: State<'_, Shop>, net: State<'_, Net>, sharing: S
     let shop = shop.lock();
     let near = sharing.near(shop.market());
     Ok(gather(&shop, |item| net.places(item), &near, now()))
+}
+/// Ce que valent les jets de chacun de ses exemplaires de cet objet, ou de ceux d'un seul personnage.
+#[tauri::command]
+pub async fn gear_worth(shop: State<'_, Shop>, mill: State<'_, Mill>, sharing: State<'_, Sharing>, id: ItemId, who: Option<String>) -> Reply<Vec<Fair>> {
+    let market = shop.lock().market();
+    let near = sharing.near(market);
+    let here = |name: &str| near(name) && who.as_ref().is_none_or(|who| who == name);
+    let list = mill.lock().valued(market, &here, now());
+    Ok(fair::sorted(list.into_iter().filter(|(item, _)| *item == id).map(|(_, fair)| fair).collect()))
 }
 /// Quoi faire de tout le stock. `kept` : objets à laisser de côté.
 #[tauri::command]

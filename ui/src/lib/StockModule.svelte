@@ -9,6 +9,7 @@
   import { ago, kamas, lots, percent, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
+  import { jets } from './jets'
   import { readKept, writeKept } from './kept'
   import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
@@ -67,6 +68,7 @@
           line={what(r)} marks={[old(r.old)]} tag={r.outlet === 'crush' && stale(r.coef) ? 'à vérifier' : r.craft ? 'à crafter' : slow(r.demand)}>
           <Facts list={[
             ["Qui l'a", where(r)],
+            ['Jets égaux', jets(r.jets)],
             ['Ventes', sells(r.demand), r.demand?.verdict === 'slow'],
             ['Mieux', r.craft && `Fabrique ${r.craft.name}, ${signed(r.craft.profit)} chacun, ${plural(r.craft.ready, 'faisable')}${slow(r.craft.demand) ? `, mais ${slow(r.craft.demand)}` : ''}`],
             ['Coefficient', r.coef && `${percent(r.coef.value)} ${ago(r.coef.at)}`, stale(r.coef)],

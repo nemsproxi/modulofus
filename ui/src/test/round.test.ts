@@ -67,6 +67,18 @@ test('ventes : le personnage, son objet, et sans ceux que le joueur garde', asyn
   await user.click(screen.getByRole('tab', { name: 'Courses' }))
   expect(await screen.findByText('Objectif')).toBeInTheDocument()
 })
+test('ventes : les jets d’un équipement disent leur prix, ceux du personnage qui vend', async () => {
+  replies.gear_worth = [{ price: 45_000, sure: true, better: 2, worse: 9, at: Date.now() / 1000 - 7300 }]
+  const equipment = leg(7, 'Gelano', { quantity: 1, lots: [{ size: 1, count: 1, price: null }] })
+  equipment.item.equipment = true
+  round = { kind: 'sell', who: 'Prune', legs: [equipment, leg(1, 'Fer')] }
+  render(StockModule, { state: sample() })
+  await vi.waitFor(() => expect(plain(screen.getByTestId('round'))).toMatch(/Prune ?Gelano ?Jets égaux : 45 000, vu il y a 2 h/))
+  expect(invoke).toHaveBeenCalledWith('gear_worth', { id: 7, who: 'Prune' })
+  await user.click(screen.getByRole('button', { name: 'Passer' }))
+  await vi.waitFor(() => expect(plain(screen.getByTestId('round'))).toContain('Fer'))
+  expect(plain()).not.toContain('Jets égaux')
+})
 test('ventes refusées : la raison est dite ; sans personnage connu, rien à lancer', async () => {
   replies.round_sell = 'refus'
   const { unmount } = render(StockModule, { state: sample() })

@@ -94,6 +94,9 @@ export interface NetStatus {
 export interface Coef { value: number; at: number }
 /** Comment partent les ventes du joueur, par lot de cette taille. `half` : secondes en moins desquelles la moitié est partie. */
 export interface Demand { lot: number; sold: number; unsold: number; waiting: number; half: number | null; verdict: 'quick' | 'steady' | 'slow' | 'unsure' }
+/** 1 kama sous l'annonce la moins chère aux jets au moins aussi bons. `price` : `null`, inconnu. `better`, `worse` : annonces au moins
+ * aussi bonnes, et moins bonnes. `sure` : une deuxième demande à peu près autant. */
+export interface Fair { price: number | null; sure: boolean; better: number; worse: number; at: number }
 /** Que faire d'un objet possédé. `craft` : fabrication qui rapporte plus que le vendre. `places` : qui l'a. */
 export interface StockRow {
   item: Item; quantity: number; outlet: 'sell' | 'crush'; value: number; lots: [number, number][]; estimated: boolean; old: boolean; careful: boolean
@@ -101,6 +104,8 @@ export interface StockRow {
   /** À briser : le coefficient compté. À vendre : un coefficient trop vieux pour conseiller de briser. */
   coef: Coef | null
   demand: Demand | null
+  /** Équipement à vendre : ce que valent les jets de chaque exemplaire. */
+  jets?: Fair[]
   places: { name: string; bank: boolean; count: number }[]
 }
 export interface Stash { rows: StockRow[]; more: number; total: number; unpriced: number }
@@ -169,4 +174,4 @@ export interface Said { big: string; line: string }
 export type Advice = { put: number } | { low: number } | { high: number } | { blind: number } | { unchecked: number } | { alone: number } | 'noOffer' | 'unread' | { tooLow: number } | { tooHigh: number }
 /** Le même lot, déjà en vente : son retard sur le moins cher, et la taxe d'un changement de prix. */
 export type Standing = 'best' | { behind: { mine: number; gap: number; fee: number; days: number; wait: boolean } }
-export interface Copied { name: string; item: number; unknown?: boolean; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; demand: Demand | null; at: number }
+export interface Copied { name: string; item: number; unknown?: boolean; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; demand: Demand | null; /** Seulement s'il est nettement au-dessus du prix copié. */ fair?: Fair | null; at: number }

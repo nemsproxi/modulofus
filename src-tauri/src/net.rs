@@ -9,6 +9,7 @@ use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
 use modulofus_core::catalog::{Catalog, ItemId};
+use modulofus_core::fair::{self, Bags, Board};
 use modulofus_core::grasp::{self, Review};
 use crate::copy::Copying;
 use modulofus_core::paste::Sheets;
@@ -73,6 +74,8 @@ struct Heard {
     buyers: HashSet<String>,
     sheets: Sheets,
     sales: OnSale,
+    /// Exemplaires dont les jets sont connus.
+    bags: Bags,
     /// Plus rien n'est reconnu.
     deaf: bool,
     /// Fiches de l'HDV vues à l'écran, mais jamais reçues.
@@ -118,6 +121,11 @@ impl Net {
     /// `None` : liste pas reçue, ou perdue avec un morceau du trafic.
     pub fn known_sales(&self, account: &str) -> Option<Vec<Mine>> {
         lock(&self.heard).sales.of(account)
+    }
+    /// Combien ce personnage a de cet objet, si les jets de chacun sont connus.
+    pub fn holds(&self, account: &str, item: ItemId) -> Option<u64> {
+        let known = lock(&self.heard).bags.knows(account, item);
+        known.then(|| lock(&self.stocks).count(account, item))
     }
     /// Où trouver un objet. Vide sans l'écoute réseau.
     pub fn places(&self, item: ItemId) -> Vec<Place> {
@@ -304,7 +312,10 @@ impl Desk {
                 if talk.lost() {
                     // Un lot a pu être repris sans qu'on le sache.
                     self.followed.clear();
-                    lock(&self.handle.state::<Net>().heard).sales.clear();
+                    let net = self.handle.state::<Net>();
+                    let mut heard = lock(&net.heard);
+                    heard.sales.clear();
+                    heard.bags.clear();
                 }
                 events
             };
@@ -419,10 +430,20 @@ impl Desk {
                 Ok(new || back)
             }
             Event::Stalls { item, stalls } => {
-                let market = shop.lock().from(world, true).market();
+                let (market, usual) = {
+                    let mut shop = shop.lock();
+                    let shop = shop.from(world, true);
+                    (shop.market(), fair::usual(shop, item, now))
+                };
                 // Un personnage sans serveur choisi n'a pas de marché connu.
                 if world == market {
+                    let own = book.lock().open_sales().into_iter().filter(|o| o.0 == item).map(|o| o.1);
+                    let mill = self.handle.state::<Mill>();
+                    let mut mill = mill.lock();
+                    let board = Board::new(&mill, item, &stalls, own, usual, now);
                     self.handle.state::<Stands>().lock().set(market, item, stalls, now);
+                    let near = self.handle.state::<Sharing>().near(market);
+                    mill.note(market, item, &board, &near, now)?;
                 }
                 Ok(true)
             }
@@ -452,6 +473,8 @@ impl Desk {
                 let mut mill = mill.lock();
                 mill.set_worn(account, &gear, now)?;
                 mill.set_gear(account, gear)?;
+                drop(mill);
+                lock(&net.heard).bags.told(account);
                 Ok(true)
             }
             Event::Worn(gear) => {
@@ -491,7 +514,11 @@ impl Desk {
                 Ok(told? || new)
             }
             Event::Bought { item, quantity, price } => {
-                lock(&net.heard).buyers.insert(account.to_string());
+                {
+                    let mut heard = lock(&net.heard);
+                    heard.buyers.insert(account.to_string());
+                    heard.bags.joined(account, Some(item));
+                }
                 if !known(item) {
                     return Ok(false);
                 }
@@ -544,7 +571,12 @@ impl Desk {
                 Ok(true)
             }
             Event::Removed(uid) => {
-                let back = lock(&net.heard).sales.take(account, uid);
+                let back = {
+                    let mut heard = lock(&net.heard);
+                    let back = heard.sales.take(account, uid);
+                    heard.bags.joined(account, back.map(|key| key.item));
+                    back
+                };
                 if let Some(back) = back {
                     lock(&net.stocks).add(account, back.item, i64::from(back.lot))?;
                     self.restock()?;

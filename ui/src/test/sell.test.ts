@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte'
+import { cleanup, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { backend, sample } from '../api'
@@ -81,6 +81,23 @@ test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien'
     expect(plain()).toMatch(text)
     tone('no')
   }
+})
+
+test('de bien meilleurs jets que le moins cher : leur prix est dit, et ce qui est copié ne change pas', async () => {
+  const fair = { price: 45_000, sure: true, better: 3, worse: 12, at: now }
+  const { rerender } = render(CopiedView, { copied: line({ advice: { put: 29_999 }, fair }) })
+  expect(plain()).toMatch(/29 999 ?×1 ?Jets égaux : 45 000$/)
+  expect(document.querySelector('.notice'), 'à regarder avant de coller').toHaveClass('doubt')
+  await rerender({ copied: line({ advice: { put: 29_999 }, standing: 'best', fair: null }) })
+  expect(plain()).not.toContain('Jets')
+  cleanup()
+  recent = [line({ item: 2, name: 'Gelano', advice: { put: 29_999 }, fair }), line({ advice: { put: 29_999 }, fair })]
+  show()
+  await user.click(await screen.findByRole('button', { name: /Copier 29.999, Gelano/ }))
+  expect(await navigator.clipboard.readText()).toBe('29999')
+  await user.click(screen.getByTitle('3 annonces aussi bonnes, 12 moins bonnes. Copier ce prix'))
+  expect(await navigator.clipboard.readText()).toBe('45000')
+  expect(plain()).toMatch(/Juste avant ?Bave de Mol Usk ×1 ?Jets égaux : 45 000 ?29 999/)
 })
 
 test('ventes à revoir : la raison, et le prix à mettre quand il est sûr', async () => {

@@ -3,6 +3,7 @@
 //! L'écran dit quel objet est choisi et dans quelle quantité : sans cette certitude, rien n'est copié. Coller le prix d'un seul
 //! objet sur un lot de 100 coûterait trop cher. Les offres viennent du jeu par l'écoute réseau, sinon du tableau affiché.
 
+use crate::crush::{Mill, Stands};
 use crate::net::Net;
 use crate::screen::OVERLAY;
 use crate::share::Sharing;
@@ -11,6 +12,7 @@ use modulofus_core::accounts::WindowId;
 use modulofus_core::attempts::{Attempts, Cause, Glimpse, Path, Stop};
 use modulofus_core::catalog::{Catalog, ItemId};
 use modulofus_core::demand::{Demand, Demands};
+use modulofus_core::fair::{self, Board, Fair};
 use modulofus_core::paste::{Follow, Step, Tables, GIVE_UP};
 use modulofus_core::round::Price;
 use modulofus_core::screen::Image;
@@ -73,6 +75,8 @@ pub struct Copied {
     standing: Option<Standing>,
     /// Comment part ce lot d'habitude.
     demand: Option<Demand>,
+    /// Prix des jets égaux aux siens, s'il est nettement au-dessus du prix copié.
+    fair: Option<Fair>,
     at: i64,
 }
 
@@ -350,7 +354,7 @@ impl Desk {
             // Mieux vaut le dire que se taire.
             if let Some(name) = self.stranger.take() {
                 self.named = true;
-                self.tell(&Copied { name, item: 0, unknown: true, lot: None, lowest: None, advice: None, standing: None, demand: None, at: crate::workshop::now() });
+                self.tell(&Copied { name, item: 0, unknown: true, lot: None, lowest: None, advice: None, standing: None, demand: None, fair: None, at: crate::workshop::now() });
             }
         }
         match self.follow.see(sight, now) {
@@ -623,6 +627,39 @@ impl Desk {
         keys
     }
 
+    /// Ce que valent les jets de l'équipement affiché, d'après les annonces que le jeu vient d'envoyer. `lowest` : la moins chère
+    /// de celles qui ont donné le prix copié.
+    fn fair(&self, item: ItemId, lot: Option<u32>, lowest: Option<u64>, own: &[Mine]) -> Option<Fair> {
+        let lowest = lowest.filter(|_| lot == Some(1) && self.catalog.item(item).is_some_and(|i| i.equipment))?;
+        let net = self.handle.state::<Net>();
+        let held = net.holds(&self.account, item)?;
+        net.known_sales(&self.account)?;
+        let now = crate::workshop::now();
+        let world = self.handle.state::<Sharing>().home(&self.account);
+        let others = self.handle.state::<Book>().lock().open_by();
+        let others = others.into_iter().filter(|(name, m)| *name != self.account && m.key.item == item).map(|(_, m)| m.key.price);
+        let average = {
+            let shop = self.handle.state::<crate::workshop::Shop>();
+            let shop = shop.lock();
+            if shop.market() != world {
+                return None;
+            }
+            fair::usual(&shop, item, now)
+        };
+        let sales: Vec<u64> = own.iter().filter(|m| m.key.item == item).map(|m| m.key.price).collect();
+        let mill = self.handle.state::<Mill>();
+        let mill = mill.lock();
+        let stands = self.handle.state::<Stands>();
+        let stands = stands.lock();
+        let (stalls, at) = stands.stalls(world, item, fair::LIVE, now)?;
+        // D'autres annonces que celles du prix copié.
+        if stalls.iter().map(|s| s.price).min() != Some(lowest) {
+            return None;
+        }
+        let board = Board::new(&mill, item, stalls, sales.iter().copied().chain(others), average, at);
+        fair::shown(&mill, item, &self.account, held, &sales, stalls, &board)
+    }
+
     /// Copie le prix, ou dit pourquoi il ne l'est pas. `lot` absent : la quantité n'est pas certaine. Faux : à refaire.
     fn give(&mut self, item: ItemId, lot: Option<u32>, sheet: &Sheet, shown: Option<&Shown>, own: &[Mine]) -> bool {
         let floor = self.app.settings().price_floor;
@@ -638,6 +675,7 @@ impl Desk {
             Some(s) if lowest.is_none() && !s.empty => Advice::Unread,
             _ => sell::advise(item, lot, sheet, &keys, floor),
         });
+        let advice = if fair::COPIED { advice.map(|a| fair::chosen(a, self.fair(item, lot, lowest, own).as_ref())) } else { advice };
         // Le moins cher est à un autre de ses personnages : pas de taxe à payer pour se dépasser soi-même.
         let cheapest = lot.zip(lowest).map(|(lot, price)| Key { item, lot, price });
         let relative = cheapest.is_some_and(|k| family.contains(&k) && !mine.contains(&k));
@@ -677,9 +715,11 @@ impl Desk {
         let standing = lot.zip(lowest).filter(|_| copies).and_then(|(lot, lowest)| sell::standing(item, lot, lowest, own, tax, now));
         let trades = self.handle.state::<Book>().here(market, &self.handle.state::<Sharing>());
         let demand = lot.and_then(|lot| Demands::read(&trades, now).near(item, u64::from(lot)));
+        let price = advice.and_then(|a| a.price());
+        let fair = price.and_then(|price| self.fair(item, lot, lowest, own).filter(|f| f.above(price)));
         let learnt = || self.names.iter().find(|(_, id)| **id == item).map_or_else(|| "Objet".into(), |(name, _)| name.clone());
         let name = self.catalog.item(item).map_or_else(learnt, |i| i.name.clone());
-        let copied = Copied { name, item, unknown: false, lot, lowest, advice, standing, demand, at: now };
+        let copied = Copied { name, item, unknown: false, lot, lowest, advice, standing, demand, fair, at: now };
         if !std::mem::take(&mut self.quiet) {
             self.tell(&copied);
         }

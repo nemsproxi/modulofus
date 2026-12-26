@@ -35,6 +35,7 @@ const more = {
   round_get: null,
   copy_status: [
     { name: 'Sable Fin', item: 1, lot: 100, lowest: 5000, advice: { put: 4999 }, at: now },
+    { name: 'Anneau Ouroboulos', item: 18424, lot: 1, lowest: 30_000, advice: { put: 29_999 }, fair: { price: 45_000, sure: true, better: 3, worse: 12, at: now }, at: now - 30 },
     { name: 'Fer', item: 312, lot: null, lowest: null, advice: null, at: now - 60 },
     { name: 'Gelano', item: 2469, lot: 1, lowest: 10, advice: { tooLow: 9 }, at: now - 90 },
   ],

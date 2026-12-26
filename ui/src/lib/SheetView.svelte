@@ -1,6 +1,6 @@
 <script lang="ts">
   import { backend } from '../api'
-  import type { Demand, Force, Sheet } from '../workshop'
+  import type { Demand, Fair, Force, Sheet } from '../workshop'
   import CopyName, { copy } from './CopyName.svelte'
   import { itemPage, openSite } from './links'
   import CostHint from './CostHint.svelte'
@@ -10,6 +10,7 @@
   import Icon from './Icon.svelte'
   import { ago, kamas, parseCount, parsePrice, signed } from './format'
   import ItemPic from './ItemPic.svelte'
+  import { jets } from './jets'
   import { changes } from './live.svelte'
   import PriceEditor from './PriceEditor.svelte'
 
@@ -17,6 +18,7 @@
   const live = changes()
   let s = $state.raw<Sheet | null>(null)
   let demand = $state.raw<Demand | null | undefined>()
+  let fair = $state.raw<Fair[] | null>(null)
   let editing = $state<number | null>(null)
 
   $effect(() => {
@@ -24,6 +26,7 @@
     const wanted = id
     void backend.invoke<Sheet | null>('craft_sheet', { id: wanted }).then((r) => { if (wanted === id) s = r })
     void backend.invoke<Demand | null>('craft_demand', { id: wanted }).then((d) => { if (wanted === id) demand = d ?? null })
+    void backend.invoke<Fair[]>('gear_worth', { id: wanted }).then((f) => { if (wanted === id) fair = f ?? null })
   })
   const edit = (item: number) => (editing = editing === item ? null : item)
 
@@ -66,6 +69,7 @@
       <b><button class={['price', { none: !s.price, old: s.priceOld || s.priceSuspicious }]} aria-label={`Prix de ${s.item.name}`} aria-expanded={editing === s.item.id}
         onclick={() => edit(s!.item.id)}>{s.price ? `${s.priceEstimated ? '≈ ' : ''}${kamas(s.price.price)}` : 'prix ?'}</button></b></div>
   </div>
+  {#if jets(fair)}<div class="row" title="D'après les annonces aux jets au moins aussi bons que les tiens"><span class="grow">Jets égaux</span><span class="mut right">{jets(fair)}</span></div>{/if}
   {#if editing === s.item.id}<PriceEditor id={s.item.id} saved={live.bump} />{/if}
   {#if s.craftable}
     <div class="decision" data-testid="decision">

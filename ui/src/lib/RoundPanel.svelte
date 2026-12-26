@@ -1,10 +1,11 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
-  import type { Round } from '../workshop'
+  import type { Fair, Round } from '../workshop'
   import CopyName from './CopyName.svelte'
   import Few from './Few.svelte'
   import { kamas, plural } from './format'
   import Icon from './Icon.svelte'
+  import { jets } from './jets'
   import ItemPic from './ItemPic.svelte'
   import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
@@ -15,6 +16,12 @@
   let { round, state: app, bump }: { round: Round; state: AppState; bump: () => void } = $props()
   let now = $derived(round.legs[0])
   let rest = $derived(left(round.legs))
+  let fair = $state.raw<Fair[] | null>(null)
+  $effect(() => {
+    const [id, who] = [now.item.id, round.who]
+    fair = null
+    if (who && now.item.equipment) void backend.invoke<Fair[]>('gear_worth', { id, who }).then((f) => { if (id === now.item.id) fair = f })
+  })
   const run = (command: string, args = {}) => backend.invoke(command, args).then(bump)
 </script>
 
@@ -22,7 +29,7 @@
   {#key now.item.id}<div class="now" data-testid="round" role="status">
     <ItemPic icon={now.item.icon} size={48} />
     <span class="grow">{#if round.who}<span class="who">{round.who}</span>{/if}<b class="name"><CopyName name={now.item.name} /></b>
-      {#if round.kind === 'check'}<span class="was">{now.total === null ? 'Prix inconnu' : `Avant : ${worth(now)}`}</span>{/if}</span>
+      {#if round.kind === 'check'}<span class="was">{now.total === null ? 'Prix inconnu' : `Avant : ${worth(now)}`}</span>{:else if jets(fair)}<span class="was">Jets égaux : {jets(fair)}</span>{/if}</span>
     {#if now.quantity}<b class="num">×{kamas(now.quantity)}</b>{/if}
     {#if now.lots.length}<span class="lots">{#each now.lots as lot (lot.size)}<span class="lot"><b>{take(now, lot)}</b>{#if lot.price !== null}<span class="num">{now.estimated ? '≈ ' : ''}{kamas(lot.price)}</span>{/if}</span>{/each}</span>{/if}
   </div>{/key}

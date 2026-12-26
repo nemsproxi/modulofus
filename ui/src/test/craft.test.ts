@@ -54,6 +54,15 @@ test('la fiche montre coût, décision et revente', async () => {
   expect(screen.getByText('à crafter')).toBeInTheDocument()
   expect(screen.getByTitle(/Au moins un prix date de plus de 24 h/)).toHaveTextContent('prix anciens')
 })
+test('la fiche dit ce que valent tes jets', async () => {
+  replies.gear_worth = [{ price: 51_999, sure: true, better: 2, worse: 2, at: Date.now() / 1000 - 7300 }]
+  await openRing()
+  expect(await screen.findByText(/^51.999, vu il y a 2 h$/)).toBeInTheDocument()
+  cleanup()
+  replies.gear_worth = []
+  await openRing()
+  expect(screen.queryByText('Jets égaux'), "il n'en a pas").toBeNull()
+})
 test('la fiche dit si ça part, ou qu’on ne le sait pas', async () => {
   const cases: [unknown, string][] = [
     [demo.craft_demand, 'Part vite par 100 : 3 vendus, la moitié en moins de 7 h'],

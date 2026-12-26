@@ -39,6 +39,18 @@ test('quoi vendre, comment, et qui l’a', async () => {
   await user.click(screen.getByRole('button', { name: 'Substrat' }))
   expect(invoke).toHaveBeenCalledWith('open_on', { id: 'craft', target: '9' })
 })
+test('un équipement dit ce que valent ses jets, et quand les annonces ont été vues', async () => {
+  const fair = (price: number | null, better: number, worse: number) => ({ price, sure: true, better, worse, at: Date.now() / 1000 - 7300 })
+  const ring = (id: number, jets: ReturnType<typeof fair>[]) => row(id, `Anneau ${id}`, { quantity: jets.length, lots: [[1, jets.length]], jets })
+  stash.rows = [ring(1, [fair(45_000, 2, 9), fair(30_000, 11, 0)]), ring(2, [fair(null, 0, 9)]), ring(3, [fair(null, 1, 9)])]
+  render(StockModule, { state: sample() })
+  await user.click(await screen.findByRole('button', { name: /^Anneau 1/ }))
+  expect(plain()).toContain('Jets égaux45 000, 30 000, vu il y a 2 h')
+  await user.click(screen.getByRole('button', { name: /^Anneau 2/ }))
+  expect(plain()).toContain('Jets égauxaucun aussi bon en vente, vu il y a 2 h')
+  await user.click(screen.getByRole('button', { name: /^Anneau 3/ }))
+  expect(plain(), 'un prix sans rapport : rien à dire').not.toContain('Jets égaux')
+})
 test('un vieux coefficient ne fait plus briser : il demande à vérifier', async () => {
   stash.rows = [row(2, 'Gelano', { coef: { value: 400, at: Date.now() / 1000 - 3 * 86_400 - 9 } })]
   render(StockModule, { state: sample() })

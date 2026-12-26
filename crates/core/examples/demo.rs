@@ -62,6 +62,12 @@ fn main() {
     let mut market = modulofus_core::deals::Market::default();
     let stall = |price, force, vita| modulofus_core::wire::Stall { price, effects: vec![(118, force), (125, vita), (117, 1)] };
     market.set(0, ring, vec![stall(29_500, 25, 28), stall(41_500, 25, 27), stall(43_000, 24, 30), stall(47_000, 25, 30)], now - 60);
+    {
+        // Ses jets valent mieux que ceux des moins chers.
+        let stalls = [stall(41_500, 5, 21), stall(42_000, 6, 22), stall(52_000, 25, 28), stall(53_500, 25, 29)];
+        let board = modulofus_core::fair::Board::new(&mill, ring, &stalls, [], Some(42_000), now - 7200);
+        mill.note(0, ring, &board, &|_| true, now).unwrap();
+    }
     let iron = id(&w, "Fer");
     w.set_price(iron, 100, Some(3454), now).unwrap();
     w.set_price(iron, 10, Some(480), now).unwrap();
@@ -196,6 +202,7 @@ fn main() {
         w.set_stock(item, count);
     }
     let places = |item| if item == iron { vec![place("Kiwi-Bleu", true, 200), place("Prune", false, 40)] } else { vec![place("Kiwi-Bleu", false, w.prefs().stock[&item])] };
+    out["gear_worth"] = json!(modulofus_core::fair::sorted(mill.valued(0, &|_| true, now).into_iter().filter(|(item, _)| *item == ring).map(|(_, fair)| fair).collect()));
     out["stock_advice"] = json!(modulofus_core::stash::stash(&w, &mill, &Default::default(), places, &|_| true, &demands, now));
     out["craft_batch"] = {
         let mut other = Workshop::open(&dir.join("fournee")).0;

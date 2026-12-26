@@ -787,7 +787,7 @@ mod tests {
     /// Ce que `stash::sales` rend.
     fn row(b: &Bench, name: &str, quantity: u64, lots: &[(u32, u64)], value: u64) -> Row {
         let item = b.shop.view_id(b.shop.catalog.named(name).unwrap().id).unwrap();
-        Row { item, quantity, outlet: crate::workshop::Outlet::Sell, value, lots: lots.to_vec(), estimated: lots.is_empty(), old: false, careful: false, craft: None, coef: None, demand: None, places: Vec::new() }
+        Row { item, quantity, outlet: crate::workshop::Outlet::Sell, value, lots: lots.to_vec(), estimated: lots.is_empty(), old: false, careful: false, craft: None, coef: None, demand: None, jets: Vec::new(), places: Vec::new() }
     }
     type Step = (String, u64, Vec<(u32, u64)>, u64);
     fn tour(sell: &Selling) -> Vec<Step> {

@@ -9,6 +9,7 @@
   import { kamas, parseCount } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
+  import { rivals } from './jets'
   import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
   import SalesReview from './SalesReview.svelte'
@@ -39,7 +40,8 @@
     <button class="last" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
       <span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
   {:else}<div class="last no"><span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small><small class="warn">Rien de copié. {whyNot(c)}</small></span></div>{/if}
-  {#if doubtful(c)}<p class="verdict warn">{doubtful(c)}</p>{/if}
+  {#if c.fair?.price}<button class="btn wide" title={`${rivals(c.fair)}. Copier ce prix`} onclick={() => copy(String(c.fair!.price))}><Icon name="copy" />Jets égaux<b class="num">{kamas(c.fair.price)}</b></button>
+  {:else if doubtful(c)}<p class="verdict warn">{doubtful(c)}</p>{/if}
   {#if own}<p class={['verdict', { mut: c.standing !== 'best' }]} title={own.long}>{own.short}</p>{/if}
   {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
 {/snippet}

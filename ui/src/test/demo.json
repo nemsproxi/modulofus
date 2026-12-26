@@ -2175,6 +2175,15 @@
     "total": 12246567,
     "vault": 0
   },
+  "gear_worth": [
+    {
+      "at": 1798192800,
+      "better": 2,
+      "price": 51999,
+      "sure": true,
+      "worse": 2
+    }
+  ],
   "incomplete": {
     "alert": null,
     "alertAuto": null,
@@ -3311,6 +3320,15 @@
           "level": 80,
           "name": "Anneau Ouroboulos"
         },
+        "jets": [
+          {
+            "at": 1798192800,
+            "better": 2,
+            "price": 51999,
+            "sure": true,
+            "worse": 2
+          }
+        ],
         "lots": [
           [
             1,
@@ -3351,6 +3369,7 @@
           "level": 80,
           "name": "Écailles d'Ouroboulos"
         },
+        "jets": [],
         "lots": [
           [
             1,
@@ -3384,6 +3403,7 @@
           "level": 80,
           "name": "Carapace du Mantiscore"
         },
+        "jets": [],
         "lots": [
           [
             1,
@@ -3424,6 +3444,7 @@
           "level": 1,
           "name": "Fer"
         },
+        "jets": [],
         "lots": [
           [
             10,
@@ -3462,6 +3483,7 @@
           "level": 80,
           "name": "Substrat de Fascine"
         },
+        "jets": [],
         "lots": [
           [
             1,
@@ -3495,6 +3517,7 @@
           "level": 80,
           "name": "Sable Fin"
         },
+        "jets": [],
         "lots": [
           [
             1,
