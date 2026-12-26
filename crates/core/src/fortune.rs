@@ -1,6 +1,7 @@
 //! Fortune : kamas, stock et ventes en cours de tous les personnages, et sa courbe jour par jour.
 
 use crate::catalog::ItemId;
+use crate::fair::{prudent, Fair};
 use crate::files;
 use crate::workshop::Workshop;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,8 @@ pub struct Known {
     /// Sac, puis banque.
     pub stock: Option<[BTreeMap<ItemId, u64>; 2]>,
     pub worn: Vec<ItemId>,
+    /// Ce que valent les jets de ses équipements à vendre.
+    pub jets: Vec<(ItemId, Fair)>,
     /// Kamas demandés pour ses ventes en cours.
     pub sale: u64,
     /// Kamas des ventes restés en banque.
@@ -57,8 +60,7 @@ pub struct Known {
 }
 
 /// Prix moyen d'abord : il bouge moins qu'une offre, et la courbe avec. Faux s'il est ancien ou vient d'un autre joueur.
-fn price(shop: &Workshop, item: ItemId, now: i64) -> Option<(f64, bool)> {
-    let sure = |at: i64| now - at <= shop.prefs().old_after * 3600;
+fn price(shop: &Workshop, item: ItemId, sure: impl Fn(i64) -> bool) -> Option<(f64, bool)> {
     let average = shop.average(item).map(|a| (a.price as f64, sure(a.at) && !a.shared));
     average.or_else(|| {
         let offers = shop.offers(item);
@@ -71,6 +73,8 @@ fn price(shop: &Workshop, item: ItemId, now: i64) -> Option<(f64, bool)> {
 pub fn measure(shop: &Workshop, known: &Known, now: i64) -> Point {
     let (mut doubt, mut kinds, mut unpriced) = (0, 0u64, 0u64);
     let mut worn = known.worn.clone();
+    let mut jets = known.jets.clone();
+    let sure = |at: i64| now - at <= shop.prefs().old_after * 3600;
     let mut worth = |items: &BTreeMap<ItemId, u64>| -> u64 {
         items.iter().map(|(item, count)| {
             let before = worn.len();
@@ -81,13 +85,29 @@ pub fn measure(shop: &Workshop, known: &Known, now: i64) -> Point {
                 return 0;
             }
             kinds += 1;
-            let Some((unit, sure)) = price(shop, *item, now) else {
+            // Un équipement vaut d'abord ce que valent ses jets.
+            let good = prudent(jets.iter().filter(|(i, _)| i == item).map(|(_, f)| *f), count);
+            let mut value = 0;
+            for (price, at) in &good {
+                let one = shop.prefs().after_tax(*price);
+                value += one;
+                doubt += if sure(*at) { 0 } else { one };
+                // Ceux du sac ne comptent pas encore une fois en banque.
+                if let Some(used) = jets.iter().position(|(i, f)| i == item && f.solid() == Some(*price)) {
+                    jets.swap_remove(used);
+                }
+            }
+            let rest = count - good.len() as u64;
+            if rest == 0 {
+                return value;
+            }
+            let Some((unit, sure)) = price(shop, *item, sure) else {
                 unpriced += 1;
-                return 0;
+                return value;
             };
-            let value = shop.prefs().after_tax((unit * count as f64) as u64);
-            doubt += if sure { 0 } else { value };
-            value
+            let rest = shop.prefs().after_tax((unit * rest as f64) as u64);
+            doubt += if sure { 0 } else { rest };
+            value + rest
         }).sum()
     };
     let stock = known.stock.as_ref().map(|[bag, bank]| (worth(bag), worth(bank)));
@@ -248,7 +268,7 @@ mod tests {
         shop.exact(iron, &BTreeMap::from([(1, Some(9999))]), Some(10), NOON).unwrap();
         shop.exact(ring, &BTreeMap::new(), Some(1000), NOON).unwrap();
         shop.exact(sand, &BTreeMap::from([(1, Some(60)), (10, Some(500))]), None, NOON).unwrap();
-        let mut known = Known { kamas: Some(7), stock: Some([BTreeMap::from([(iron, 100), (ring, 3)]), BTreeMap::from([(sand, 20), (999_999_999, 5)])]), worn: vec![ring], sale: 40, vault: 0 };
+        let mut known = Known { kamas: Some(7), stock: Some([BTreeMap::from([(iron, 100), (ring, 3)]), BTreeMap::from([(sand, 20), (999_999_999, 5)])]), worn: vec![ring], jets: vec![], sale: 40, vault: 0 };
         let fresh = Point { kamas: Some(7), bag: Some(900 + 1800), bank: Some(900), sale: Some(40), vault: 0, rough: false };
         assert_eq!(measure(&shop, &known, NOON), fresh, "sans l'anneau porté, taxe déduite");
         assert!(measure(&shop, &known, NOON + 3 * DAY).rough, "prix anciens");
@@ -258,6 +278,23 @@ mod tests {
         assert_eq!((rich.total(), rich.rough), (measure(&shop, &known, NOON).total() + 500, true), "la banque n'est qu'estimée");
         known.stock = None;
         assert_eq!(measure(&shop, &known, NOON), Point { kamas: Some(7), sale: Some(40), rough: true, ..Point::default() }, "stock pas encore vu");
+    }
+    #[test]
+    fn un_equipement_vaut_ses_jets() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut shop = Workshop::open(dir.path()).0;
+        shop.apply(Change::Tax(1000));
+        let ring = shop.catalog.named("Anneau Ouroboulos").unwrap().id;
+        shop.exact(ring, &BTreeMap::new(), Some(1000), NOON).unwrap();
+        let fair = |price, sure| (ring, Fair { price: Some(price), sure, at: NOON, ..Fair::default() });
+        let jets = vec![fair(5000, true), fair(400, true), fair(9000, false)];
+        let mut known = Known { kamas: Some(0), stock: Some([BTreeMap::from([(ring, 2)]), BTreeMap::from([(ring, 3)])]), worn: vec![ring], jets, ..Known::default() };
+        // Un seul à vendre dans le sac : le moins cher. Puis le bon et deux au prix moyen en banque, un prix peu sûr ne comptant pas.
+        let p = measure(&shop, &known, NOON);
+        assert_eq!((p.bag, p.bank, p.rough), (Some(360), Some(4500 + 1800), false));
+        assert!(measure(&shop, &known, NOON + 3 * DAY).rough, "annonces anciennes");
+        known.jets.clear();
+        assert_eq!(measure(&shop, &known, NOON).bank, Some(2700));
     }
     #[test]
     fn un_point_par_jour_et_aucun_jour_invente() {

@@ -81,6 +81,7 @@ fn points(handle: &AppHandle) -> BTreeMap<String, Point> {
     let mill = mill.lock();
     let worth = |(name, mut known): (String, Known)| {
         known.worn = mill.worn(&|n| n == name).collect();
+        known.jets = mill.valued(shop.market(), &|n| n == name, now);
         let point = measure(&shop, &known, now);
         (name, point)
     };

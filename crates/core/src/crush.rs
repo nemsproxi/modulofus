@@ -113,7 +113,7 @@ pub struct Crushed {
     /// Meilleur choix : nom de la caractéristique, ou `None` s'il vaut mieux ne rien choisir.
     pub focus: Option<String>,
     pub best: u64,
-    /// Ce que coûte l'objet, ou ce qu'on perd à ne pas le vendre.
+    /// Ce que coûte l'objet, ou ce qu'on perd à ne pas le vendre, jets compris.
     pub cost: Option<u64>,
     /// Gain au coefficient utilisé, s'il a été relevé.
     pub profit: Option<i64>,
@@ -485,7 +485,9 @@ impl Crusher {
         let judge = |o: &Own| {
             let effects: Vec<(u32, f64)> = o.effects.iter().map(|(e, v)| (*e, f64::from(*v))).collect();
             let fair = self.fair(shop.market(), o.item, &o.effects, now);
-            self.judge(shop, o.item, &effects, shop.resale(o.item), now).map(|c| Crushed { fair, ..c })
+            // Briser ne se défait pas : même un prix peu sûr compte contre.
+            let sale = shop.resale(o.item).max(fair.and_then(|f| f.price).map(|p| shop.prefs().after_tax(p)));
+            self.judge(shop, o.item, &effects, sale, now).map(|c| Crushed { fair, ..c })
         };
         let mut list: Vec<Crushed> = self.free(here).filter_map(judge).collect();
         let gain = |c: &Crushed| c.best as i64 - c.cost.unwrap_or(0) as i64;

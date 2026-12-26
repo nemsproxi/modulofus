@@ -21,7 +21,7 @@ const ring = demo.crush_sheet!.item
 test('mes objets : briser ou vendre', async () => {
   render(CrushModule, { state: sample() })
   // Les runes valent moins que l'objet : la ligne le dit au lieu de laisser lire un signe moins.
-  expect((await line(ring.name)).textContent!.replace(/\s+/g, ' ')).toMatch(/À vendre.*−9 986/)
+  expect((await line(ring.name)).textContent!.replace(/\s+/g, ' ')).toMatch(/À vendre.*−20 275/)
   expect((await line('Gelano')).textContent!).toMatch(/Coefficient inconnu.*prix \?/s)
 })
 test('mes objets : ceux d’un autre serveur ne comptent pas, et ça se dit', async () => {

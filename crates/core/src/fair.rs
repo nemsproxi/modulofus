@@ -137,6 +137,15 @@ pub fn sorted(mut list: Vec<Fair>) -> Vec<Fair> {
     list
 }
 
+/// Prix assez sûrs de `count` exemplaires à vendre, et leur date. Les moins chers d'abord : le meilleur est peut-être celui qu'il
+/// garde.
+pub fn prudent(jets: impl IntoIterator<Item = Fair>, count: u64) -> Vec<(u64, i64)> {
+    let mut list: Vec<(u64, i64)> = jets.into_iter().filter_map(|f| Some((f.solid()?, f.at))).collect();
+    list.sort_unstable();
+    list.truncate(usize::try_from(count).unwrap_or(usize::MAX));
+    list
+}
+
 /// Personnages dont le jeu vient de donner tous les exemplaires, et objets arrivés depuis sans que leurs jets soient connus.
 #[derive(Default)]
 pub struct Bags(HashMap<String, HashSet<ItemId>>);

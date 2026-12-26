@@ -240,7 +240,7 @@ fn main() {
     let ideas = other.ideas(&modulofus_core::workshop::IdeaFilter { ready: true, ..Default::default() }, |_| None, &demands, now);
     let review = modulofus_core::relist::whole(&other, &waiting, 70, now).lines;
     let offering = Some(modulofus_core::todo::Offering { item: sand, quantity: 40, reward: 9990, heads: 2 });
-    out["todo_get"] = json!(modulofus_core::todo::rank(&other, &modulofus_core::todo::Sources { review: &review, moves: &moves, ideas: &ideas, signals: &[], offering }, now));
+    out["todo_get"] = json!(modulofus_core::todo::rank(&other, &modulofus_core::todo::Sources { review: &review, moves: &moves, ideas: &ideas, signals: &[], offering, jets: &[] }, now));
     let mut fortune = modulofus_core::fortune::Fortune::open(&dir).0;
     let today = modulofus_core::fortune::day(now, 3600);
     let part = |kamas, bag, sale| modulofus_core::fortune::Point { kamas: Some(kamas), bag: Some(bag), bank: Some(4_200_000), sale: Some(sale), vault: 0, rough: false };

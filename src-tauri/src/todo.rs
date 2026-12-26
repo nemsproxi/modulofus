@@ -25,11 +25,13 @@ pub async fn todo_get(handle: AppHandle, app: State<'_, Arc<App>>, shop: State<'
     let shop = shop.lock();
     let review = relist::whole(&shop, &trades, app.settings().price_floor, now).lines;
     let moves = watch::moves(&handle, &shop, &trades, &kept, false);
-    let ideas = {
+    let near = handle.state::<Sharing>().near(market);
+    let (ideas, jets) = {
         let mill = handle.state::<Mill>();
         let mill = mill.lock();
-        shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |item| mill.sure(&shop, item, now), &demands, now)
+        let ideas = shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |item| mill.sure(&shop, item, now), &demands, now);
+        (ideas, mill.valued(market, &near, now))
     };
     let signals = handle.state::<Guard>().0.lock().unwrap_or_else(|e| e.into_inner()).look(&shop, &trades, false, now);
-    Ok(rank(&shop, &Sources { review: &review, moves: &moves, ideas: &ideas, signals: &signals, offering }, now))
+    Ok(rank(&shop, &Sources { review: &review, moves: &moves, ideas: &ideas, signals: &signals, offering, jets: &jets }, now))
 }

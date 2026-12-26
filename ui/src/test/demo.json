@@ -1770,12 +1770,12 @@
       },
       {
         "best": 30684,
-        "breakEven": 281.6532172209683,
+        "breakEven": 352.90794925899496,
         "coef": {
           "at": 1798192800,
           "value": 212.5
         },
-        "cost": 40670,
+        "cost": 50959,
         "focus": "Portée",
         "item": {
           "craftable": true,
@@ -1811,7 +1811,7 @@
         ],
         "missing": 0,
         "plain": 29731,
-        "profit": -9986,
+        "profit": -20275,
         "trust": "fresh",
         "used": 212.5
       }
@@ -3345,7 +3345,7 @@
           }
         ],
         "quantity": 1,
-        "value": 40669
+        "value": 50959
       },
       {
         "careful": false,
@@ -3537,7 +3537,7 @@
         "value": 1368
       }
     ],
-    "total": 90646,
+    "total": 100936,
     "unpriced": 0
   },
   "todo_get": [

@@ -6,6 +6,7 @@
 
 use crate::catalog::ItemId;
 use crate::demand::Verdict;
+use crate::fair::{prudent, Fair};
 use crate::moves::Move;
 use crate::relist;
 use crate::round::greedy;
@@ -79,6 +80,8 @@ pub struct Sources<'a> {
     pub ideas: &'a [Idea],
     pub signals: &'a [Signal],
     pub offering: Option<Offering>,
+    /// Ce que valent les jets de ses équipements à vendre.
+    pub jets: &'a [(ItemId, Fair)],
 }
 
 /// Kamas espérés par geste : une vente dépassée ou un achat à revendre n'est jamais sûr.
@@ -117,7 +120,10 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
     let sold = |m: &&&Move| !stuck.contains(&m.item.id) && given(from.offering, m.item.id) == 0;
     steps.extend(high.iter().filter(sold).map(|m| {
         let size = u64::from(m.lot.max(1));
-        let value = tax(m.price.saturating_mul(m.count) / size);
+        // Un équipement vaut d'abord ce que valent ses jets.
+        let jets = prudent(from.jets.iter().filter(|(item, _)| *item == m.item.id).map(|(_, f)| *f), m.count);
+        let rest = m.price.saturating_mul(m.count - jets.len() as u64) / size;
+        let value = tax(jets.iter().map(|(price, _)| price).sum::<u64>().saturating_add(rest));
         // Un prix moyen ne dit pas la taille des lots.
         let lots = if m.lot == 0 { greedy(m.count, m.item.equipment).iter().map(|(_, n)| n).sum() } else { m.count.div_ceil(size) };
         Step { kind: Kind::Sell, item: m.item.clone(), count: m.count, others: 0, value: Some(value), swing: swing(m.price, m.usual), score: score(value, 70, 2 + lots) }
@@ -201,6 +207,7 @@ mod tests {
         moves: Vec<Move>,
         signals: Vec<Signal>,
         offering: Option<Offering>,
+        jets: Vec<(ItemId, Fair)>,
         iron: ItemId,
         ring: ItemId,
         _dir: tempfile::TempDir,
@@ -210,7 +217,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let shop = Workshop::open(dir.path()).0;
             let id = |name: &str| shop.catalog.named(name).unwrap().id;
-            Self { iron: id("Fer"), ring: id("Anneau Ouroboulos"), review: vec![], moves: vec![], signals: vec![], offering: None, shop, _dir: dir }
+            Self { iron: id("Fer"), ring: id("Anneau Ouroboulos"), review: vec![], moves: vec![], signals: vec![], offering: None, jets: vec![], shop, _dir: dir }
         }
         fn item(&self, id: ItemId) -> ItemView {
             self.shop.view_id(id).unwrap()
@@ -238,7 +245,7 @@ mod tests {
         }
         fn rank(&self) -> Vec<Step> {
             let ideas = self.shop.ideas(&IdeaFilter { ready: true, ..Default::default() }, |_| None, &Demands::default(), NOW);
-            rank(&self.shop, &Sources { review: &self.review, moves: &self.moves, ideas: &ideas, signals: &self.signals, offering: self.offering }, NOW)
+            rank(&self.shop, &Sources { review: &self.review, moves: &self.moves, ideas: &ideas, signals: &self.signals, offering: self.offering, jets: &self.jets }, NOW)
         }
         fn kinds(&self) -> Vec<Kind> {
             self.rank().iter().map(|s| s.kind).collect()
@@ -266,6 +273,15 @@ mod tests {
         assert_eq!(steps.iter().find(|s| s.kind == Kind::Back).unwrap().item.id, copper);
         assert!(steps.iter().all(|s| s.kind != Kind::Almanax), "sans prix connu, l'offrande passe après");
         assert!(steps.windows(2).all(|w| w[0].score >= w[1].score));
+    }
+    #[test]
+    fn un_equipement_a_vendre_vaut_ses_jets() {
+        let mut b = Bench::new();
+        let up = Move { item: b.item(b.ring), up: true, lot: 1, price: 30_000, usual: 20_000, at: NOW, count: 2, stake: 20_000 };
+        b.moves.push(up);
+        assert_eq!(b.rank()[0].value, Some(58_800), "deux au moins cher, taxe déduite");
+        b.jets = vec![(b.ring, Fair { price: Some(45_000), sure: true, ..Fair::default() }), (b.iron, Fair { price: Some(9), sure: true, ..Fair::default() })];
+        assert_eq!(b.rank()[0].value, Some(73_500));
     }
     #[test]
     fn un_seul_lot_qui_revient_ne_compte_pas_pour_tous() {

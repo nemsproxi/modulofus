@@ -79,6 +79,18 @@ fn best_sale(quantity: u64, price: impl Fn(u32) -> Option<u64>) -> (u64, Vec<(u3
     (total, lots.into_iter().rev().filter(|(_, n)| *n > 0).collect())
 }
 
+/// Un équipement aux jets connus vaut leur prix, pas celui du moins cher.
+fn by_jets(sale: Row, jets: &[(u64, i64)], tax: impl Fn(u64) -> u64, old: impl Fn(i64) -> bool) -> Row {
+    if jets.is_empty() {
+        return sale;
+    }
+    let known = jets.len() as u64;
+    let sold = if sale.lots.is_empty() { sale.quantity } else { sale.lots.iter().map(|(_, n)| n).sum() };
+    let value = jets.iter().map(|(price, _)| tax(*price)).sum::<u64>() + sale.value / sold.max(1) * sold.saturating_sub(known);
+    let all = known >= sale.quantity;
+    Row { value, estimated: sale.estimated && !all, careful: sale.careful && !all, old: sale.old && !all || jets.iter().any(|(_, at)| old(*at)), ..sale }
+}
+
 /// `kept` : objets que le joueur ne veut pas voir ici. `places` : où se trouve chaque objet. `here` : personnages comptés.
 pub fn stash(
     shop: &Workshop,
@@ -191,10 +203,12 @@ fn weigh(
             all.unpriced += 1;
             continue;
         };
+        let jets = jets.remove(item).unwrap_or_default();
+        let sale = by_jets(sale, &fair::prudent(jets.iter().copied(), quantity), |price| shop.prefs().after_tax(price), old);
         let main = sale.lots.iter().max_by_key(|(lot, n)| u64::from(*lot) * n).map(|(lot, _)| u64::from(*lot));
         let demand = main.map_or_else(|| demands.item(*item), |lot| demands.near(*item, lot));
         let coef = coefs.get(item).filter(|c| c.1 == Trust::Old).map(|c| c.0);
-        all.rows.push(Row { craft: better.remove(item), coef, demand, jets: fair::sorted(jets.remove(item).unwrap_or_default()), ..sale });
+        all.rows.push(Row { craft: better.remove(item), coef, demand, jets: fair::sorted(jets), ..sale });
     }
     all.rows.sort_by(|a, b| b.value.cmp(&a.value).then_with(|| a.item.name.cmp(&b.item.name)));
     all.total = all.rows.iter().map(|r| r.value).sum();
@@ -326,6 +340,36 @@ mod tests {
         b.mill.note(0, ring, &board, &|_| true, NOW).unwrap();
         let jets = |b: &Bench| b.stash(&[]).rows[0].jets.iter().map(|f| f.price).collect::<Vec<_>>();
         assert_eq!(jets(&b), [Some(45_000), Some(30_000)], "un prix par valeur, les plus chers d'abord");
+        // Trois à vendre, sans celui qu'elle porte : deux bons et un mauvais.
+        b.shop.set_stock(ring, 4);
+        assert_eq!(b.stash(&[]).rows[0].value, 45_000 * 2 + 30_000);
+        b.shop.set_stock(ring, 3);
+        assert_eq!(b.stash(&[]).rows[0].value, 45_000 + 30_000, "le meilleur est peut-être celui qui n'y est plus");
+        b.shop.set_stock(ring, 6);
+        assert_eq!(b.stash(&[]).rows[0].value, 45_000 * 2 + 30_000 * 3, "jets inconnus : le moins cher");
+        // Une seule annonce aussi bonne : son prix se montre, il ne compte pas.
+        let board = fair::Board::new(&b.mill, ring, &stalls[..3], [], None, NOW);
+        b.mill.note(0, ring, &board, &|_| true, NOW).unwrap();
+        assert_eq!((jets(&b), b.stash(&[]).rows[0].value), (vec![Some(45_000), Some(30_000)], 30_000 * 5));
+    }
+    #[test]
+    fn de_beaux_jets_ne_se_brisent_pas_au_prix_du_moins_cher() {
+        use crate::wire::Stall;
+        let mut b = Bench::new();
+        let ring = b.has("Anneau Ouroboulos", 2, &[(1, 101)], None);
+        b.has("Rune Fo", 0, &[(1, 1000)], None);
+        b.mill.set_coef(ring, Some(10.0), NOW).unwrap();
+        let own = |uid, force| Own { uid, item: ring, effects: vec![(118, force)], worn: false };
+        b.mill.set_gear("Kiwi-Bleu", vec![own(1, 25), own(2, 15)]).unwrap();
+        let runes = b.stash(&[]).rows[0].value;
+        assert_eq!((b.stash(&[]).rows.len(), b.stash(&[]).rows[0].outlet), (1, Outlet::Crush), "les runes valent plus que 100 kamas");
+        let stall = |price, force| Stall { price, effects: vec![(118, force)] };
+        let stalls = [stall(101, 15), stall(102, 15), stall(runes + 1, 15), stall(runes + 1, 25), stall(runes + 2, 25)];
+        let board = fair::Board::new(&b.mill, ring, &stalls, [], Some(runes), NOW);
+        b.mill.note(0, ring, &board, &|_| true, NOW).unwrap();
+        let rows = b.stash(&[]).rows;
+        assert_eq!(rows.iter().map(|r| (r.outlet, r.quantity)).collect::<Vec<_>>(), [(Outlet::Sell, 1), (Outlet::Crush, 1)], "le beau se vend, l'autre se brise");
+        assert_eq!(rows[0].value, runes);
     }
     #[test]
     fn comment_part_le_lot_conseille() {
