@@ -155,7 +155,7 @@ fn tour(p: &Path, d: &mut Dice) {
     moved.note(&shop, &list, NOW);
     let signals = Watch::open(p).look(&shop, &list, true, NOW);
     let jets: Vec<(u32, Fair)> = mill.valued(shop.market(), &here, NOW);
-    rank(&shop, &Sources { review: &review, moves: &moves, ideas: &ideas, signals: &signals, offering, jets: &jets }, NOW);
+    rank(&shop, &Sources { review: &review, trades: &list, moves: &moves, ideas: &ideas, signals: &signals, offering, jets: &jets }, NOW);
     if d.one_in(8) {
         batch(&shop, &list, &demands, Some(d.number()), offering, NOW);
     }

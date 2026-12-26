@@ -74,6 +74,11 @@ fn room(demand: Option<&Demand>, sold: u64, lot: u64) -> u64 {
     if sold > 0 { sold.min(lots * lot) } else if lot <= TRIAL { lots * lot } else { 0 }
 }
 
+/// Unités de cet objet en vente. Un lot rendu sans être vu ne l'est plus.
+pub(crate) fn on_sale(trades: &[Trade], item: ItemId, now: i64) -> u64 {
+    trades.iter().filter(|t| t.item == item && t.state == State::Listed && t.priced_at() + SALE_LASTS > now).map(|t| t.quantity).sum()
+}
+
 /// Prix acceptés, et objets déjà prêts à vendre. Une fournée n'en écarte aucun : le reste sert à dire pourquoi elle est vide.
 #[derive(Clone, Copy)]
 struct Rules {
@@ -95,11 +100,8 @@ pub fn batch(shop: &Workshop, trades: &[Trade], demands: &Demands, purse: Option
     let calc = shop.calc();
     let fresh = |at: i64| now - at <= prefs.old_after * 3600;
     let sure = |c: &Cost| !c.estimated && !c.suspicious && c.oldest.is_none_or(fresh);
-    // Déjà en vente ou dans les sacs : autant de moins à fabriquer. Un lot rendu sans être vu n'est plus en vente.
-    let waiting = |item: ItemId| {
-        let on_sale = |t: &&Trade| t.item == item && t.state == State::Listed && t.priced_at() + SALE_LASTS > now;
-        trades.iter().filter(on_sale).map(|t| t.quantity).sum::<u64>() + stock.get(&item).copied().unwrap_or(0)
-    };
+    // Déjà en vente ou dans les sacs : autant de moins à fabriquer.
+    let waiting = |item: ItemId| on_sale(trades, item, now) + stock.get(&item).copied().unwrap_or(0);
     // Niveaux donnés dans Calcul ou dans Métiers. Un, c'est celui de départ : pas encore dit.
     let known = |job: JobId| {
         let goal = prefs.goals.get(&job).map(|g| g.0).into_iter().chain((prefs.job.job == job).then_some(prefs.job.from));

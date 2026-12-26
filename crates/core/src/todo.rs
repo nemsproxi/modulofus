@@ -4,12 +4,14 @@
 //! Quand deux sources se contredisent, la plus prudente gagne : les ventes déjà engagées d'abord, puis ce qui fait rentrer
 //! des kamas, puis ce qui en dépense.
 
+use crate::batch::on_sale;
 use crate::catalog::ItemId;
 use crate::demand::Verdict;
 use crate::fair::{prudent, Fair};
 use crate::moves::Move;
 use crate::relist;
 use crate::round::greedy;
+use crate::trades::Trade;
 use crate::watch::Signal;
 use crate::workshop::{Idea, ItemView, Outlet, Workshop};
 use serde::{Deserialize, Serialize};
@@ -19,7 +21,7 @@ use std::collections::BTreeSet;
 const SHOWN: usize = 5;
 /// En dessous, ça ne vaut pas d'ouvrir l'HDV.
 pub(crate) const LEAST: u64 = 1000;
-/// Fabrications comptées : au-delà, le prix baisse avant d'avoir tout vendu.
+/// Fabrications comptées, avec ce qui attend déjà : au-delà, le prix baisse avant d'avoir tout vendu.
 const BATCH: u64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -75,6 +77,8 @@ pub fn given(offering: Option<Offering>, item: ItemId) -> u64 {
 pub struct Sources<'a> {
     /// Toutes les ventes à revoir.
     pub review: &'a [relist::Line],
+    /// Journal du marché suivi.
+    pub trades: &'a [Trade],
     pub moves: &'a [Move],
     /// Crafts faisables sans rien acheter.
     pub ideas: &'a [Idea],
@@ -153,7 +157,10 @@ pub fn rank(shop: &Workshop, from: &Sources, now: i64) -> Vec<Step> {
         if !sure || better || lent || stuck.contains(&i.item.id) || falls(i.item.id) {
             return None;
         }
-        let count = i.ready.min(free(i.item.id)).min(BATCH);
+        // Brisé, il n'attend pas d'acheteur.
+        let sold = i.outlet == Outlet::Sell;
+        let waiting = if sold { shop.prefs().stock.get(&i.item.id).copied().unwrap_or(0) + on_sale(from.trades, i.item.id, now) } else { 0 };
+        let count = i.ready.min(free(i.item.id)).min(BATCH.saturating_sub(waiting));
         if count == 0 {
             return None;
         }
@@ -205,6 +212,7 @@ mod tests {
     struct Bench {
         shop: Workshop,
         review: Vec<relist::Line>,
+        trades: Vec<Trade>,
         moves: Vec<Move>,
         signals: Vec<Signal>,
         offering: Option<Offering>,
@@ -218,7 +226,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let shop = Workshop::open(dir.path()).0;
             let id = |name: &str| shop.catalog.named(name).unwrap().id;
-            Self { iron: id("Fer"), ring: id("Anneau Ouroboulos"), review: vec![], moves: vec![], signals: vec![], offering: None, jets: vec![], shop, _dir: dir }
+            Self { iron: id("Fer"), ring: id("Anneau Ouroboulos"), review: vec![], trades: vec![], moves: vec![], signals: vec![], offering: None, jets: vec![], shop, _dir: dir }
         }
         fn item(&self, id: ItemId) -> ItemView {
             self.shop.view_id(id).unwrap()
@@ -246,7 +254,7 @@ mod tests {
         }
         fn rank(&self) -> Vec<Step> {
             let ideas = self.shop.ideas(&IdeaFilter { ready: true, ..Default::default() }, |_| None, &Demands::default(), NOW);
-            rank(&self.shop, &Sources { review: &self.review, moves: &self.moves, ideas: &ideas, signals: &self.signals, offering: self.offering, jets: &self.jets }, NOW)
+            rank(&self.shop, &Sources { review: &self.review, trades: &self.trades, moves: &self.moves, ideas: &ideas, signals: &self.signals, offering: self.offering, jets: &self.jets }, NOW)
         }
         fn kinds(&self) -> Vec<Kind> {
             self.rank().iter().map(|s| s.kind).collect()
@@ -301,6 +309,22 @@ mod tests {
         assert_eq!(b.kinds(), [Kind::Craft]);
         b.shop.apply(crate::workshop::Change::JobLevel { job, level: level - 1 });
         assert!(b.kinds().is_empty());
+    }
+    #[test]
+    fn ce_qui_attend_deja_d_etre_vendu_ne_se_refabrique_pas() {
+        let mut b = Bench::new();
+        b.craftable(30);
+        let count = |b: &Bench| b.rank().first().map(|s| s.count);
+        assert_eq!(count(&b), Some(10));
+        b.shop.set_stock(b.ring, 4);
+        let mut book = crate::trades::Trades::open(b._dir.path()).0;
+        for uid in 0..3 {
+            book.listed(&crate::wire::Listing { uid, item: b.ring, quantity: 1, price: 40_000, left: 9 * DAY }, "Prune|1", 200, NOW).unwrap();
+        }
+        b.trades = book.all().to_vec();
+        assert_eq!(count(&b), Some(3), "quatre dans les sacs, trois en vente");
+        b.shop.set_stock(b.ring, 9);
+        assert_eq!(count(&b), None);
     }
     #[test]
     fn les_kamas_par_geste_decident() {

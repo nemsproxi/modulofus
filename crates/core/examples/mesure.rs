@@ -206,7 +206,7 @@ fn main() {
     let (swings, signals) = (moves.look(&shop, book.all(), spare, false, NOW), watch.look(&shop, book.all(), false, NOW));
     let ideas = shop.ideas(&ready, |i| mill.sure(&shop, i, NOW), &demands, NOW);
     bench.run("crafts faisables avec le stock", || shop.ideas(&ready, |i| mill.sure(&shop, i, NOW), &demands, NOW));
-    bench.run("que faire maintenant", || rank(&shop, &Sources { review: &review, moves: &swings, ideas: &ideas, signals: &signals, offering: None, jets: &[] }, NOW));
+    bench.run("que faire maintenant", || rank(&shop, &Sources { review: &review, trades: book.all(), moves: &swings, ideas: &ideas, signals: &signals, offering: None, jets: &[] }, NOW));
     bench.run("fournée du jour", || batch(&shop, book.all(), &demands, Some(5_000_000), None, NOW));
     let places = |id: ItemId| ["Kiwi-Bleu", "Prune", "Mangue"].iter().enumerate().map(|(i, name)| Place { name: name.to_string(), bank: i == 1, count: u64::from(id) % 7 + i as u64 }).collect();
     bench.run("courses : à rassembler", || gather(&shop, places, &near, NOW));
