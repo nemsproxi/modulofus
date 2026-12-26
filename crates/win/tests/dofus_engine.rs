@@ -389,6 +389,28 @@ fn enregistre_et_reprend_des_reglages() {
 }
 
 #[test]
+fn reglages_impossibles_a_enregistrer_signales_une_fois() {
+    let _g = start();
+    let b = fresh();
+    // Un dossier à la place du brouillon : aucune écriture n'aboutit.
+    let block = b.dir.path().join("settings.tmp");
+    let warned = || b.app.view().warning.is_some();
+    std::fs::create_dir(&block).unwrap();
+    b.app.set_checked("Prune".into(), false);
+    assert!(wait_for(warned));
+    b.app.dismiss_warning();
+    b.app.set_checked("Kiwi".into(), false);
+    thread::sleep(Duration::from_secs(3));
+    assert!(!warned(), "déjà dit");
+    std::fs::remove_dir(&block).unwrap();
+    assert!(wait_for(|| std::fs::read_to_string(b.dir.path().join("settings.json")).is_ok_and(|t| t.contains("Kiwi"))));
+    // Enregistré entre-temps : une nouvelle panne se dit de nouveau.
+    std::fs::create_dir(&block).unwrap();
+    b.app.set_checked("Mangue".into(), false);
+    assert!(wait_for(warned));
+}
+
+#[test]
 fn annonce_le_compte_actif_apres_un_clic_dans_une_autre_fenetre() {
     let _g = start();
     let (kiwi, prune, _mangue) = accounts();

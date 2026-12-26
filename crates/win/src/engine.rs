@@ -34,6 +34,8 @@ const LEFT: Trigger = Trigger::Mouse(MouseButton::Left);
 struct Inner {
     settings: Settings,
     dirty: bool,
+    /// Le dernier enregistrement a échoué, et le joueur le sait.
+    unsaved: bool,
     router: Router,
     /// Fenêtres dont le titre contient une version « 3.x ».
     windows: Vec<game::Window>,
@@ -176,6 +178,7 @@ impl App {
             inner: Mutex::new(Inner {
                 settings,
                 dirty: false,
+                unsaved: false,
                 router,
                 windows: Vec::new(),
                 choice: Choice::default(),
@@ -287,13 +290,15 @@ impl App {
             }
             inner.settings.clone()
         };
-        if let Err(e) = settings::save(&self.path, &settings) {
+        let saved = settings::save(&self.path, &settings);
+        let told = {
+            let mut inner = lock(&self.inner);
             // Un antivirus peut bloquer le fichier un instant : un nouvel essai suit.
-            lock(&self.inner).dirty = true;
-            let text = format!("Les réglages n'ont pas pu être enregistrés : {e}");
-            if lock(&self.inner).warning.as_ref().is_none_or(|w| !w.contains(&text)) {
-                self.warn(text);
-            }
+            inner.dirty |= saved.is_err();
+            std::mem::replace(&mut inner.unsaved, saved.is_err())
+        };
+        if let Some(e) = saved.err().filter(|_| !told) {
+            self.warn(format!("Les réglages n'ont pas pu être enregistrés : {e}"));
         }
     }
 
