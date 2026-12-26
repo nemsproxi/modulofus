@@ -3,7 +3,7 @@
 
 use crate::{click, companion, game, hook::Hooks, snap};
 use modulofus_core::accounts::{
-    character_name, game_version, has_game_version, is_dofus, newer_game, merge_order, remember_choice, Choice, sort_accounts, step, Account, GameWindow, WindowId};
+    character_name, game_version, has_game_version, is_dofus, newer_game, merge_order, refuse_choice, remember_choice, stranger, Choice, sort_accounts, step, Account, GameWindow, WindowId};
 use modulofus_core::catalog::GAME_VERSION;
 use modulofus_core::geometry::{self, bring_back, Layout, Rect};
 use modulofus_core::input::{Action, BindingError, Decision, Foreground, InputEvent, MouseButton, Router, Trigger};
@@ -29,6 +29,9 @@ const ESCAPE: u16 = 0x1B;
 /// Un clic resté trop longtemps en attente n'est plus répété.
 const TOO_LATE: Duration = Duration::from_millis(700);
 
+/// Repris sans question, ses personnages ne disent plus que le joueur est encore en train de lancer l'appli.
+const LAUNCH: Duration = Duration::from_secs(30);
+
 const LEFT: Trigger = Trigger::Mouse(MouseButton::Left);
 
 struct Inner {
@@ -40,10 +43,13 @@ struct Inner {
     /// Fenêtres dont le titre contient une version « 3.x ».
     windows: Vec<game::Window>,
     choice: Choice,
-    /// Le joueur est en train de choisir ses fenêtres. Vrai au lancement.
+    /// Une question attend le joueur : quelles fenêtres sont ses personnages.
     choosing: bool,
-    /// Aucun choix n'a encore été fait depuis le lancement.
+    /// Aucun choix n'a encore été fait depuis le lancement, ni par le joueur, ni d'après la dernière fois.
     first_choice: bool,
+    /// Le joueur n'a rien décidé depuis le lancement : ses personnages connus sont repris, et seul un inconnu est demandé.
+    alone: bool,
+    launched: Instant,
     update: Update,
     whats_new: Option<String>,
     accounts: Vec<Account>,
@@ -167,6 +173,7 @@ impl App {
     pub fn start(ui: impl Ui, path: PathBuf, version: &str) -> Arc<Self> {
         let loaded = settings::open(&path);
         let (settings, warning) = (loaded.value.unwrap_or_default(), loaded.warning);
+        let choosing = settings.remembered.is_empty();
         let router = Router::new(settings.bindings.clone()).expect("raccourcis vérifiés au chargement");
         let (jobs, todo) = mpsc::channel();
         let app = Arc::new(Self {
@@ -182,8 +189,10 @@ impl App {
                 router,
                 windows: Vec::new(),
                 choice: Choice::default(),
-                choosing: true,
+                choosing,
                 first_choice: true,
+                alone: true,
+                launched: Instant::now(),
                 update: Update::default(),
                 whats_new: None,
                 accounts: Vec::new(),
@@ -353,6 +362,12 @@ impl App {
             let listed = titles(&windows) != titles(&inner.windows);
             let mut open = to_core(&windows);
             inner.choice.forget_closed(&open);
+            let asked = inner.choosing;
+            if inner.alone && !inner.settings.remembered.is_empty() {
+                let Settings { remembered, refused, .. } = &inner.settings;
+                let new = windows.iter().any(|w| is_dofus(&w.process) && stranger(&w.title, remembered, refused));
+                (inner.first_choice, inner.choosing) = (false, new);
+            }
             // Tant que le joueur n'a pas choisi, rien n'est suivi.
             let (choice, known) = (&inner.choice, &inner.settings.remembered);
             open.retain(|w| choice.follows(w, known) && !inner.first_choice);
@@ -361,7 +376,7 @@ impl App {
             let active = front.filter(|id| accounts.iter().any(|a| a.id == *id));
             let sizes = |list: &[game::Window]| list.iter().map(|w| (w.id, w.w, w.h)).collect::<Vec<_>>();
             let mut changed = std::mem::take(&mut inner.stale)
-                || listed
+                || listed || asked != inner.choosing
                 || accounts != inner.accounts || active != inner.active || sizes(&windows) != sizes(&inner.windows);
             inner.accounts = accounts;
             changed |= seen(&mut inner, active);
@@ -718,9 +733,10 @@ impl App {
         self.emit();
     }
 
-    /// Le joueur n'a pas encore choisi ses fenêtres depuis le lancement.
+    /// ModuloFus vient d'être lancé, et le joueur n'a encore rien choisi.
     pub fn starting(&self) -> bool {
-        lock(&self.inner).first_choice
+        let inner = lock(&self.inner);
+        inner.first_choice || inner.alone && inner.launched.elapsed() < LAUNCH
     }
 
     /// Montre les nouveautés si la version a changé depuis le dernier lancement.
@@ -746,17 +762,20 @@ impl App {
             let mut inner = lock(&self.inner);
             let open = to_core(&inner.windows);
             inner.settings.remembered = remember_choice(&inner.settings.remembered, &open, &ids);
+            let games: Vec<GameWindow> = inner.windows.iter().zip(&open).filter(|(w, _)| is_dofus(&w.process)).map(|(_, g)| g.clone()).collect();
+            inner.settings.refused = refuse_choice(&inner.settings.refused, &games, &ids);
             inner.dirty = true;
             inner.choice = Choice { chosen: ids, seen: open.iter().map(|w| w.id).collect() };
-            inner.first_choice = false;
-            inner.choosing = false;
+            (inner.first_choice, inner.choosing, inner.alone) = (false, false, false);
         }
         self.refresh();
         self.emit();
     }
 
     pub fn start_choice(&self) {
-        lock(&self.inner).choosing = true;
+        let mut inner = lock(&self.inner);
+        (inner.choosing, inner.alone) = (true, false);
+        drop(inner);
         self.emit();
     }
 
@@ -764,8 +783,7 @@ impl App {
     pub fn skip_choice(&self) {
         {
             let mut inner = lock(&self.inner);
-            inner.first_choice = false;
-            inner.choosing = false;
+            (inner.first_choice, inner.choosing, inner.alone) = (false, false, false);
         }
         self.refresh();
         self.emit();
@@ -858,7 +876,7 @@ fn candidates(inner: &Inner) -> Vec<CandidateView> {
         let suggested = if inner.choice.seen.contains(&w.id) {
             inner.choice.chosen.contains(&w.id)
         } else {
-            known || is_dofus(&w.process)
+            known || is_dofus(&w.process) && name.as_ref().is_none_or(|n| !inner.settings.refused.contains(n))
         };
         CandidateView { id: w.id, title: w.title.clone(), name, process: w.process.clone(), suggested }
     };
@@ -874,7 +892,8 @@ fn new_windows(inner: &Inner) -> usize {
     let open = to_core(&inner.windows);
     let new = |(w, core): &(&game::Window, &GameWindow)| {
         let game = is_dofus(&w.process) || games.contains(&w.process.as_str());
-        game && inner.choice.is_new(core, &inner.settings.remembered)
+        let refused = character_name(&w.title).is_some_and(|n| inner.settings.refused.contains(&n));
+        game && !refused && inner.choice.is_new(core, &inner.settings.remembered)
     };
     inner.windows.iter().zip(&open).filter(new).count()
 }

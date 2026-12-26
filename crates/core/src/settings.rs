@@ -127,8 +127,10 @@ pub struct Settings {
     pub panels: BTreeMap<ModuleId, PanelState>,
     pub bindings: Vec<(Trigger, Action)>,
     pub order: Vec<String>,
-    /// Personnages déjà choisis, cochés d'avance au lancement.
+    /// Personnages déjà choisis, repris au lancement.
     pub remembered: Vec<String>,
+    /// Personnages montrés au joueur, qui n'en a pas voulu : ils ne sont plus proposés d'office.
+    pub refused: Vec<String>,
     pub repeat_unchecked: Vec<String>,
     pub click_method: ClickMethod,
     pub companion: Companion,
@@ -185,6 +187,7 @@ impl Default for Settings {
             ],
             order: Vec::new(),
             remembered: Vec::new(),
+            refused: Vec::new(),
             repeat_unchecked: Vec::new(),
             click_method: ClickMethod::default(),
             companion: Companion { auto: Some(false), ..Companion::default() },

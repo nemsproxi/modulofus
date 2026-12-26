@@ -31,7 +31,8 @@
   .ask { margin: 4px 0 6px; font-weight: 650; }
   .text { padding: 5px 0; }
   label { cursor: pointer; }
-  .actions { display: flex; gap: 6px; margin-top: 8px; }
+  .actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .actions .btn:not(.main) { flex: none; }
   .main { background: var(--ac); color: var(--ac-ink); font-weight: 700; }
   .main:disabled { opacity: .4; }
 </style>

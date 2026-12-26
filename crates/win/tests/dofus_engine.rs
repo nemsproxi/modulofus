@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use modulofus_core::geometry::Layout;
 use modulofus_core::input::{Action, InputEvent, MouseButton, Trigger};
-use modulofus_core::settings::{ClickMethod, ModuleId};
+use modulofus_core::settings::{ClickMethod, ModuleId, Settings};
 use modulofus_win::{engine::{App, AppState, Ui}, game};
 use std::sync::{Arc, Mutex};
 use std::{thread, time::Duration};
@@ -44,7 +44,15 @@ fn bench() -> Bench {
 }
 
 fn fresh() -> Bench {
+    known(&[], &[])
+}
+
+/// Lancé avec des personnages déjà acceptés, et d'autres déjà refusés.
+fn known(remembered: &[&str], refused: &[&str]) -> Bench {
     let (dir, repeats) = (tempfile::tempdir().unwrap(), Arc::new(Mutex::new(Vec::new())));
+    let names = |l: &[&str]| l.iter().map(|n| n.to_string()).collect();
+    let settings = Settings { remembered: names(remembered), refused: names(refused), ..Settings::default() };
+    modulofus_core::settings::save(&dir.path().join("settings.json"), &settings).unwrap();
     let states = Arc::new(Mutex::new(Vec::new()));
     let app = App::start(Log(repeats.clone(), states.clone()), dir.path().join("settings.json"), "1.2.3");
     Bench { app, repeats, states, dir }
@@ -129,6 +137,39 @@ fn choix_des_fenetres_au_lancement() {
     b.app.choose_windows(vec![kiwi.0, prune.0, late.0]);
     assert_eq!(b.names().len(), 3);
     assert_eq!(b.app.view().new_windows, 0);
+}
+
+#[test]
+fn personnages_connus_repris_sans_question() {
+    let _g = start();
+    let (_kiwi, _prune, _mangue) = accounts();
+    let _login = TestWindow::new("Dofus 3.8.4.9", 0, 300, 200, 100);
+    let _page = TestWindow::new("Kiwi", 300, 300, 200, 100);
+    let b = known(&["Kiwi", "Prune"], &["Mangue"]);
+    assert!(!b.app.view().choosing, "aucune question, même avant le premier regard");
+    assert!(wait_for(|| b.names().len() == 2));
+    assert!(!b.app.view().choosing, "Mangue est déjà refusée, et l'écran de connexion n'est personne");
+    assert!(b.app.starting(), "une mise à jour peut encore s'installer");
+    // Un inconnu : une seule question, sans lâcher les autres.
+    let new = TestWindow::new("Fraise - Sram - 3.8.4.9", 440, 300, 200, 100);
+    assert!(wait_for(|| b.app.view().choosing));
+    assert_eq!(b.names().len(), 2);
+    let ticked: Vec<_> = b.app.view().candidates.into_iter().filter(|c| c.suggested).filter_map(|c| c.name).collect();
+    assert_eq!(ticked, ["Fraise", "Kiwi", "Prune"]);
+    let ids = |names: &[&str]| b.app.view().candidates.iter().filter(|c| c.name.as_deref().is_some_and(|n| names.contains(&n))).map(|c| c.id).collect();
+    b.app.choose_windows(ids(&["Kiwi", "Prune"]));
+    let sorted = |mut names: Vec<String>| {
+        names.sort();
+        names
+    };
+    assert_eq!(sorted(b.app.settings().remembered), ["Kiwi", "Prune"]);
+    assert_eq!(sorted(b.app.settings().refused), ["Fraise", "Mangue"]);
+    assert!(!b.app.starting());
+    new.close();
+    let _again = TestWindow::new("Fraise - Sram - 3.8.4.9", 440, 300, 200, 100);
+    thread::sleep(Duration::from_millis(1200));
+    let view = b.app.view();
+    assert_eq!((view.choosing, view.new_windows), (false, 0), "refusée : plus un mot");
 }
 
 #[test]

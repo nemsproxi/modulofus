@@ -18,6 +18,8 @@
   let { state: app }: { state: AppState } = $props()
   const live = changes()
   let recent = $state.raw<Copied[]>([])
+  /** Un personnage pas encore accepté n'est pas suivi : rien n'est copié pour lui. */
+  let unsure = $derived(app.choosing ? app.candidates.length > 0 : !app.accounts.length && app.newWindows > 0)
   $effect(() => {
     void live.count
     void backend.invoke<Copied[]>('copy_status').then((r) => (recent = r ?? []))
@@ -50,10 +52,12 @@
 {#snippet report()}<button class="report" title="À coller dans la conversation avec Claude quand un prix n'est pas copié" onclick={journal}>Copier le journal</button>{/snippet}
 <Frame title="Prix à mettre" state={app} pinned={app.settings.panels.sell.pinned}
   help="1 kama sous le moins cher de la même quantité, ou ton prix si c'est déjà toi. Changer un prix coûte la taxe à chaque fois : si l'écart est plus petit, attends. Pour un équipement, compare les jets." more={report}>
+  {#if unsure}<p class="empty"><b>Personnages à confirmer</b>Sans ça, aucun prix n'est copié pour eux</p>
+    <button class="btn main" onclick={() => backend.invoke('start_choice')}><Icon name="windows" />Choisir mes personnages</button>{/if}
   {#if !app.settings.panels.network.enabled && !app.settings.panels.screen.enabled}<p class="empty"><b>Il manque les prix exacts</b></p>{/if}
   {#if recent.length}
     {#key `${recent[0].item}-${recent[0].lot}-${recent[0].at}`}{@render last(recent[0])}{/key}
-  {:else if app.settings.panels.network.enabled || app.settings.panels.screen.enabled}
+  {:else if !unsure && (app.settings.panels.network.enabled || app.settings.panels.screen.enabled)}
     <p class="empty"><b>{app.settings.copy_price ? "Clique sur un objet à vendre" : 'La copie est coupée'}</b></p>
   {/if}
   {#if !recent.length}<ListenHelp state={app} />{/if}

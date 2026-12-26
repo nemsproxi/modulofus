@@ -108,6 +108,19 @@ pub fn remember_choice(old: &[String], open: &[GameWindow], chosen: &[WindowId])
     names
 }
 
+/// Personnages à ne plus proposer : montrés au joueur, qui ne les a pas cochés. En cocher un l'oublie d'ici.
+pub fn refuse_choice(old: &[String], games: &[GameWindow], chosen: &[WindowId]) -> Vec<String> {
+    let named = |picked: bool| games.iter().filter(move |w| chosen.contains(&w.id) == picked).filter_map(|w| character_name(&w.title));
+    let (kept, left): (Vec<String>, Vec<String>) = (named(true).collect(), named(false).collect());
+    let old = old.iter().filter(|n| !left.contains(n)).cloned();
+    old.chain(left.iter().cloned()).filter(|n| !kept.contains(n)).collect()
+}
+
+/// Personnage que le joueur n'a encore ni accepté ni refusé. L'écran de connexion n'en montre aucun : rien à demander.
+pub fn stranger(title: &str, remembered: &[String], refused: &[String]) -> bool {
+    character_name(title).is_some_and(|n| !remembered.contains(&n) && !refused.contains(&n))
+}
+
 /// Range les fenêtres selon `order` ; les personnages inconnus suivent, par identifiant.
 pub fn sort_accounts(open: Vec<GameWindow>, order: &[String]) -> Vec<Account> {
     let mut accounts: Vec<Account> = open
@@ -217,6 +230,18 @@ mod tests {
         // Prune était choisie et ne l'est plus ; Absent n'est pas ouvert et reste retenu.
         assert_eq!(remember_choice(&old, &open, &[1, 3]), ["Absent", "Kiwi"]);
         assert_eq!(remember_choice(&old, &open, &[1, 2]), ["Absent", "Kiwi", "Prune"]);
+    }
+    #[test]
+    fn seul_un_personnage_jamais_vu_est_a_demander() {
+        let open = [w(1, "Kiwi - Iop - 3.8"), w(2, "Prune - Cra - 3.8"), w(3, "Dofus 3.8")];
+        let refused = refuse_choice(&["Mangue".into(), "Kiwi".into()], &open, &[1]);
+        assert_eq!(refused, ["Mangue", "Prune"], "Kiwi vient d'être coché");
+        assert_eq!(refuse_choice(&refused, &open, &[1]), ["Mangue", "Prune"], "une seule fois chacun");
+        let known = ["Kiwi".to_string()];
+        let ask = |title| stranger(title, &known, &refused);
+        assert!(!ask("Kiwi - Iop - 3.8") && !ask("Prune - Cra - 3.8"));
+        assert!(!ask("Dofus 3.8"), "pas encore connecté");
+        assert!(ask("Fraise - Sram - 3.8"));
     }
     #[test]
     fn fenetres_suivies() {

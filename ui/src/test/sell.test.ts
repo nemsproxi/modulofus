@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { backend, sample } from '../api'
+import { backend, sample, type AppState } from '../api'
 import CopiedView from '../lib/CopiedView.svelte'
 import SellModule from '../lib/SellModule.svelte'
 import type { Copied, SalesReview, ToReview } from '../workshop'
@@ -52,6 +52,21 @@ test('le journal des copies se prend derrière le « ? »', async () => {
 test('rien de copié : il dit quoi faire', async () => {
   show()
   expect(await screen.findByText('Clique sur un objet à vendre')).toBeInTheDocument()
+})
+test('personnages pas encore confirmés : il le dit, avec le bouton', async () => {
+  const mango = { id: 9, title: 'Mangue - Iop - 3.8.4.9', name: 'Mangue', process: 'Dofus.exe', suggested: true }
+  const state = (more: Partial<AppState>): AppState => ({ ...sample(), ...more })
+  const { rerender } = render(SellModule, { state: state({ choosing: true, candidates: [mango] }) })
+  expect(plain()).toContain('Personnages à confirmer')
+  expect(screen.queryByText('Clique sur un objet à vendre'), 'ce serait faux').toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Choisir mes personnages' }))
+  expect(invoke).toHaveBeenCalledWith('start_choice')
+  await rerender({ state: state({ accounts: [], newWindows: 2 }) })
+  expect(plain(), 'question passée, et personne n’est suivi').toContain('Personnages à confirmer')
+  for (const more of [{ newWindows: 1 }, { choosing: true }]) {
+    await rerender({ state: state(more) })
+    expect(plain()).not.toContain('Personnages à confirmer')
+  }
 })
 test('sans l’écoute réseau, il le dit, et un clic l’active', async () => {
   show(false)
