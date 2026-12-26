@@ -336,7 +336,8 @@ impl Desk {
             self.handle.state::<Wealth>().heard(now());
             let book = self.handle.state::<Book>();
             let book = book.lock();
-            self.handle.state::<Absences>().lock().heard(&account, book.all(), now());
+            let active = events.iter().any(|e| !matches!(e, Event::Sold { .. }));
+            self.handle.state::<Absences>().lock().heard(&account, active, book.all(), now());
         }
         let mut changed = first;
         for event in events {

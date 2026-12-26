@@ -18,13 +18,15 @@ const SAVED: i64 = 300;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Note {
-    /// Dernière fois que le jeu a parlé de ce personnage.
+    /// Dernière fois que ce personnage a fait quelque chose. Une vente annoncée ne le dit pas : il est peut-être resté connecté.
     seen: i64,
     /// Début de l'absence, et retour. Zéro : pas encore d'absence connue.
     since: i64,
     back: i64,
     /// HDV déjà rouverts depuis ce retour.
     opened: BTreeSet<String>,
+    /// Bilan lu jusqu'ici.
+    read: i64,
     /// Lots pas encore lus : ligne du journal et date où elle s'est fermée.
     lots: BTreeSet<(u32, i64)>,
 }
@@ -75,8 +77,9 @@ impl Away {
         Self { notes: loaded.value.unwrap_or_default(), path, writable: loaded.writable, saved: 0 }
     }
 
-    /// Le jeu parle de ce personnage. À appeler avant de noter ce qu'il dit. `trades` : tout le journal.
-    pub fn heard(&mut self, who: &str, trades: &[Trade], now: i64) {
+    /// Le jeu parle de ce personnage. À appeler avant de noter ce qu'il dit. `active` : pas seulement pour annoncer une vente.
+    /// `trades` : tout le journal.
+    pub fn heard(&mut self, who: &str, active: bool, trades: &[Trade], now: i64) {
         if who.is_empty() {
             return;
         }
@@ -93,8 +96,13 @@ impl Away {
             }
             note.back = now;
             note.opened.clear();
+            // Vendu juste après sa dernière action : il était déjà parti.
+            let from = note.seen.max(note.read);
+            note.lots.extend(trades.iter().filter(|t| t.uid.is_some() && t.seller() == who && kind(t).is_some()).filter_map(|t| Some((t.id, t.closed_at.filter(|at| *at > from)?))));
         }
-        note.seen = now;
+        if active {
+            note.seen = now;
+        }
         if gone || now - self.saved > SAVED || now < self.saved {
             self.save(now);
         }
@@ -130,6 +138,7 @@ impl Away {
     pub fn read(&mut self, who: &str, until: i64, now: i64) {
         if let Some(note) = self.notes.get_mut(who) {
             note.lots.retain(|(_, at)| *at > until);
+            note.read = note.read.max(until);
             self.save(now);
         }
     }
@@ -201,12 +210,12 @@ mod tests {
         }
         /// Prune ouvre un HDV qui contient ceci.
         fn list(&mut self, place: &str, lots: &[Listing], now: i64, sure: bool) {
-            self.away.heard("Prune", self.book.all(), now);
+            self.away.heard("Prune", true, self.book.all(), now);
             self.book.listings(lots, place, 200, now, sure).unwrap();
             self.away.settled("Prune", Some(place), self.book.all(), now);
         }
         fn sold(&mut self, price: u64, now: i64) {
-            self.away.heard("Prune", self.book.all(), now);
+            self.away.heard("Prune", false, self.book.all(), now);
             self.book.sold("Prune", IRON, 100, price, now).unwrap();
             self.away.settled("Prune", None, self.book.all(), now);
         }
@@ -256,9 +265,11 @@ mod tests {
         let mut b = Bench::new();
         b.list(PLACE, &[lot(1, 500, SALE_LASTS), lot(2, 60, SALE_LASTS), lot(3, 70, SALE_LASTS), lot(4, 80, SALE_LASTS)], T, false);
         b.sold(500, T + 600);
+        b.away.heard("Prune", true, b.book.all(), T + 700);
         assert!(b.view().is_empty(), "il jouait");
         // Annoncé à la connexion : certain. Vendu plus tard sous ses yeux : pas dans le bilan.
         let home = T + 9 * HOUR;
+        b.away.heard("Prune", true, b.book.all(), home);
         b.sold(60, home);
         b.sold(70, home + 1700);
         assert_eq!(b.brief(), [(60, 1, 0, false)]);
@@ -268,6 +279,22 @@ mod tests {
         b.book.listed(&lot(5, 999, SALE_LASTS), PLACE, 200, home + 1900).unwrap();
         b.list(PLACE, &[], home + 2000, true);
         assert_eq!(b.brief(), [(140, 2, 0, false)]);
+    }
+    #[test]
+    fn une_nuit_sans_se_deconnecter() {
+        let mut b = Bench::new();
+        let lots: Vec<_> = (1..=7).map(|i| lot(i, 100 * i, SALE_LASTS)).collect();
+        b.list(PLACE, &lots, T, false);
+        for (i, minutes) in [(1, 10), (2, 60), (3, 70), (4, 80), (5, 140), (6, 150)] {
+            b.sold(100 * i, T + minutes * 60);
+        }
+        assert_eq!((b.brief(), b.view()[0].since), (vec![(2100, 6, 0, false)], T));
+        // Lu sans toucher au jeu : ce qui l'a été ne revient pas.
+        b.away.read("Prune", b.view()[0].until, T + 3 * HOUR);
+        b.sold(700, T + 4 * HOUR);
+        assert_eq!(b.brief(), [(700, 1, 0, false)]);
+        b.list(PLACE, &[], T + 9 * HOUR, true);
+        assert_eq!(b.brief(), [(700, 1, 0, false)]);
     }
     #[test]
     fn deux_absences_sans_lire_se_suivent() {
@@ -288,7 +315,7 @@ mod tests {
         b.list(PLACE, &[], T + 9 * HOUR, false);
         assert_eq!((b.brief(), b.view()[0].since), (vec![(500, 1, 0, true)], T));
         // Un autre personnage n'est pas concerné.
-        b.away.heard("Kiwi-Bleu", b.book.all(), T + 9 * HOUR);
+        b.away.heard("Kiwi-Bleu", true, b.book.all(), T + 9 * HOUR);
         assert_eq!(b.view().len(), 1);
     }
     #[test]

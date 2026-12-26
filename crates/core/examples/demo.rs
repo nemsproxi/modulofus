@@ -161,13 +161,13 @@ fn main() {
     // Parti la veille, revenu ce matin : trois lots de fer et un anneau ont quitté l'HDV, un autre est revenu.
     let (mut away, mut absent) = (modulofus_core::away::Away::open(&dir.join("absence")), Trades::open(&dir.join("absence")).0);
     for (who, lots, at, left) in [("Prune", vec![(1, iron, 100, 3400), (2, iron, 100, 3400), (3, iron, 100, 3400), (4, ring, 1, 41_500)], now - 9 * hour, 20 * day), ("Prune", vec![(5, scale, 10, 7900)], now - 9 * hour, 3 * hour), ("Kiwi-Bleu", vec![(6, sub, 1, 3900)], now - 9 * hour, 20 * day)] {
-        away.heard(who, absent.all(), at);
+        away.heard(who, true, absent.all(), at);
         for (uid, item, quantity, price) in lots {
             absent.listed(&modulofus_core::wire::Listing { uid, item, quantity, price, left }, &format!("{who}|1"), 200, at).unwrap();
         }
     }
     for who in ["Prune", "Kiwi-Bleu"] {
-        away.heard(who, absent.all(), now - 60);
+        away.heard(who, true, absent.all(), now - 60);
         if who == "Kiwi-Bleu" {
             absent.sold(who, sub, 1, 3900, now - 60).unwrap();
         }
