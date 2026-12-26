@@ -173,6 +173,10 @@ impl Tables {
         if now.average.zip(usual).is_some_and(|(a, b)| a > b.saturating_mul(2) || b > a.saturating_mul(2)) {
             return false;
         }
+        // Sans aucune ligne, il se remplit peut-être encore : il ne prouve rien pour la suite.
+        if now.offers.is_empty() {
+            return age >= FILLED && self.other.as_ref().is_none_or(|o| !common(o, now));
+        }
         self.trusted |= (!self.pending || age >= FILLED) && match self.other.as_ref().filter(|o| !o.offers.is_empty() || o.average.is_some()) {
             // Deux objets bon marché peuvent avoir une ligne en commun, jamais tout le tableau.
             Some(other) => !common(other, now) || age >= GIVE_UP && (other.prices(), other.average) != (now.prices(), now.average),
@@ -360,6 +364,17 @@ mod tests {
         assert!(!t.sure(ms(300), None) && t.sure(FILLED, None), "celui d'un objet sauté peut encore arriver");
         t.enter(8);
         assert!(t.sure(ms(0), None), "un autre lot du même objet : déjà reconnu");
+        // Le tableau se vide entre deux objets, puis se remplit avec celui d'avant, puis avec le bon.
+        let mut t = Tables::default();
+        t.see(8, &iron);
+        assert!(t.sure(FILLED, None));
+        t.enter(9);
+        t.see(9, &table(None, &[]));
+        assert!(!t.sure(ms(300), None) && t.sure(FILLED, None), "personne n'en vend : seulement après un moment");
+        t.see(9, &iron);
+        assert!(!t.sure(ms(600), None));
+        t.see(9, &wood);
+        assert!(t.sure(ms(700), None));
         // Deux objets bon marché au même prix à l'unité.
         let mut t = Tables::default();
         t.see(8, &wood);

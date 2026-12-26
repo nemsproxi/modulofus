@@ -148,7 +148,7 @@ pub fn watch(handle: AppHandle) {
         let now = Instant::now();
         let mut desk = Desk {
             handle, app, reader, catalog: Catalog::shared(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
-            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, place: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
+            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, place: None, arrived: false, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, steady: false, typed: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
         loop {
             let wait = desk.turn();
@@ -201,6 +201,8 @@ struct Desk {
     searched: Option<Instant>,
     /// Dernière place de l'onglet et de son champ du prix, et taille de la fenêtre : il s'y rouvre presque toujours.
     place: Option<(Area, Area, (i32, i32))>,
+    /// Ce personnage vient de passer devant.
+    arrived: bool,
     /// L'onglet est cherché jusque-là.
     wanted: Option<Instant>,
     /// Recherches de suite sans le trouver.
@@ -258,6 +260,7 @@ impl Desk {
         if account != self.account {
             self.leave();
             self.account = account;
+            self.arrived = true;
         }
         let now = Instant::now();
         let handle = self.handle.clone();
@@ -290,6 +293,8 @@ impl Desk {
             let due = now >= self.next && self.searched.is_none_or(|at| at.elapsed() > SEARCH * (1 + self.empty.min(3)));
             let area = match hint {
                 Some(area) => Some(area),
+                // Son onglet Vente est peut-être déjà ouvert, au même endroit que celui d'avant.
+                None if std::mem::take(&mut self.arrived) => self.again(id),
                 None if self.wanted.is_some() && due => {
                     let found = self.again(id).or_else(|| self.search(id));
                     self.searched = Some(Instant::now());

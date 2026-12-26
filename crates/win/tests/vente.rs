@@ -327,6 +327,12 @@ fn seen(lot: Option<u32>) -> String {
     lot.map_or("?".into(), |l| l.to_string())
 }
 
+/// `part` est exactement ce que `whole` montre à cet endroit.
+fn inside(whole: &Image, part: &Image, (x, y): (f32, f32)) -> bool {
+    let (x, y) = (x as usize, y as usize);
+    (0..part.h).all(|line| whole.pixels[((y + line) * whole.w + x) * 4..][..part.w * 4] == part.pixels[line * part.w * 4..][..part.w * 4])
+}
+
 /// Avec un texte lu parfaitement : ce qui rate ici vient des règles, pas de la lecture. Marche aussi sans reconnaissance de texte.
 #[test]
 fn reconnait_l_onglet_vente_dessine() {
@@ -337,7 +343,13 @@ fn reconnait_l_onglet_vente_dessine() {
     for setup in Setup::all() {
         let (mut good, mut wrong, mut letter, mut size) = ([0; LOTS.len()], 0, 0.0, (0, 0));
         for (turn, case) in cases.iter().enumerate() {
-            let Some((shot, words)) = setup.show(case, turn) else { return say!("sauté : la fenêtre de test ne se voit pas") };
+            // Une fenêtre tout juste ouverte perd parfois son dessin entre les deux photos : tout est redessiné.
+            let both = (0..6).find_map(|_| {
+                let (shot, words) = setup.show(case, turn)?;
+                let panel = reader::part(setup.window.0, sell::frame(sell::chosen_area(&words)?))?;
+                inside(&shot, &panel.image, panel.at()).then_some((shot, words, panel))
+            });
+            let Some((shot, words, panel)) = both else { return say!("sauté : la fenêtre de test ne se voit pas") };
             let found = look(&shot, &catalog, None, |_| words.clone());
             assert_eq!(found.sight.map(|s| s.item), Some(case.item.id), "{}", case.item.name);
             letter = found.letter.unwrap_or(letter);
@@ -347,8 +359,6 @@ fn reconnait_l_onglet_vente_dessine() {
             let read = |lines: &[Line]| sell::agreed(&[sell::shown(lines).unwrap(), sell::shown(lines).unwrap()]).complete(&shot);
             let whole = read(&words);
             // Le panneau photographié seul, comme dans l'appli, dit exactement la même chose.
-            let area = sell::frame(sell::chosen_area(&words).unwrap());
-            let panel = reader::part(setup.window.0, area).unwrap();
             let ((dx, dy), (w, h)) = (panel.at(), (panel.image.w as f32, panel.image.h as f32));
             let near: Vec<Line> = words.iter().map(|l| l.iter().map(|w| Word { x: w.x - dx, y: w.y - dy, ..w.clone() }).filter(|p| p.x >= 0.0 && p.y >= 0.0 && p.x + p.w <= w && p.y + p.h <= h).collect()).collect();
             let alone = look(&panel.image, &catalog, None, |_| near.clone());

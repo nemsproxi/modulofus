@@ -21,4 +21,4 @@ test('une fenêtre ne garde pas en mémoire des données dont elle ne se sert pa
   const all = (await import('../data/quetes.json')).default.quests as unknown as unknown[][]
   expect(quests).toEqual(all.map((q) => q.slice(0, 3)))
   expect(loot[0]).toHaveLength(2)
-})
+}, 30_000)

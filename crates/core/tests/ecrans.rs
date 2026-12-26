@@ -224,6 +224,15 @@ fn niveau_mal_lu_et_ligne_perdue() {
         lines.iter_mut().flatten().filter(|w| w.text == "NIV.").for_each(|w| w.text = mark.into());
         assert_eq!(sell::chosen(&lines, &catalog).map(|c| c.item), Some(hair.id), "{mark}");
     }
+    let twins: Vec<_> = catalog.items().filter(|i| i.name.eq_ignore_ascii_case("Dragodinde à plumes")).collect();
+    for twin in twins {
+        let mut lines = sale(&twin.name, twin.level, 12.0);
+        lines.iter_mut().for_each(|l| {
+            l.retain(|w| w.text != twin.level.to_string());
+            l.iter_mut().filter(|w| w.text == "NIV.").for_each(|w| w.text = format!("NIV.{}", twin.level));
+        });
+        assert_eq!(sell::chosen(&lines, &catalog).map(|c| c.item), Some(twin.id), "niveau {} collé", twin.level);
+    }
     // La première ligne du nom n'est pas lue : ce qui reste est le nom d'un autre objet, d'un autre niveau.
     let belt = catalog.named("Ceinture du Roks Or").unwrap();
     let lines = sale("Or", belt.level, 12.0);

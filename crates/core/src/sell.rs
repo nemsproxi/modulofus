@@ -588,7 +588,8 @@ fn heading(side: &[&Word], h: f32, catalog: &Catalog) -> Option<ItemId> {
 
 /// Nom et niveau. Un nom long tient sur deux ou trois lignes : elles se suivent de près, en remontant depuis « Niv. ».
 fn label(side: &[&Word], h: f32) -> Option<(String, Option<u16>)> {
-    let whole = |w: &Word| w.text.trim_matches('.').parse::<u16>().ok().filter(|l| (1..=200).contains(l));
+    // « NIV.100 » peut être lu d'un seul tenant.
+    let whole = |w: &Word| w.text.trim_start_matches(|c: char| c.is_alphabetic() || c == '.').trim_end_matches('.').parse::<u16>().ok().filter(|l| (1..=200).contains(l));
     // « Niv. » mal lu : la ligne au-dessus de « Prix du lot » qui finit par un niveau.
     let level_row = || {
         let (title, _) = price_title(side)?;
