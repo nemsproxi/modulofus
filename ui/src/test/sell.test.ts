@@ -157,6 +157,7 @@ test('déjà en vente : la taxe du changement, et le conseil d’attendre ou non
   expect(text).toMatch(/Tu es le moins cher.*Attends : écart 25, taxe 158.*Invendu depuis 3 j, taxe 158.*À changer, taxe 158/)
   expect(screen.getByTitle(/^Le tien est à 7\s900, 25 de trop. Changer coûte 158 de taxe : attends ton tour$/)).toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: /Copier 7.87[45], / }), 'le prix reste copié').toHaveLength(4)
+  expect(document.querySelector('.last')).toHaveClass('held')
 })
 test('un équipement : ses jets à regarder, sur le dernier et sur ceux d’avant', async () => {
   recent = [line({ item: 1, equipment: true }), line({ item: 2, equipment: true }), line({ item: 3 })]
@@ -176,9 +177,20 @@ test('un lot qui part mal d’habitude est dit, un lot inconnu non', async () =>
 })
 test('près de la souris, le conseil tient en deux lignes avec la quantité', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 100, standing: behind({}) }) })
-  expect(plain()).toMatch(/7 874 ?×100 ?Attends : écart 25, taxe 158/)
+  const held = () => expect(document.querySelector('.notice'), 'ni la couleur ni la coche de « Copié »').toHaveClass('hold')
+  expect(plain()).toMatch(/Attends ?7 874 ?écart 25, taxe 158/)
+  held()
   await rerender({ copied: line({ standing: behind({ gap: 200_000, fee: 2_600_000 }) }) })
-  expect(plain()).toMatch(/Attends : écart 200 k, taxe 2,6 M/)
+  expect(plain()).toMatch(/Attends ?7 874 ?écart 200 k, taxe 2,6 M/)
   await rerender({ copied: line({ advice: { put: 7875 }, standing: 'best' }) })
-  expect(plain()).toMatch(/7 875 ?×1 ?Tu es le moins cher/)
+  expect(plain()).toMatch(/Rien à changer ?Tu es le moins cher : 7 875/)
+  held()
+  // Un prix trop bas peut coûter plus que la taxe ; un prix trop haut, non.
+  await rerender({ copied: line({ advice: { low: 7874 }, standing: behind({}) }) })
+  expect(plain()).toContain('Bien sous le prix moyen')
+  await rerender({ copied: line({ advice: { high: 7874 }, standing: behind({}) }) })
+  held()
+  await rerender({ copied: line({ standing: behind({ gap: 1125, wait: false }) }) })
+  expect(plain()).toMatch(/7 874 ?×1 ?À changer, taxe 158/)
+  expect(document.querySelector('.notice')).toHaveClass('ok')
 })

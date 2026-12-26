@@ -33,6 +33,7 @@ export const icons = {
   update: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>',
   mouse: '<path d="M6 3l12 9-5.5 1.2L9.6 19z"/>',
   copy: '<path d="M9 9h11v11H9zM15 9V4H4v11h5"/>',
+  equal: '<path d="M5 9.5h14M5 14.5h14"/>',
   alert: '<path d="M12 4.5L21 19.5H3zM12 10.5v4M12 17h.01"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   edit: '<path d="M5 19l1-4L16.5 4.5l3 3L9 18z"/>',

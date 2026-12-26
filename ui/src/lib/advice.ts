@@ -1,5 +1,6 @@
 import type { Copied } from '../workshop'
 import { kamas } from './format'
+import type { IconName } from './icons'
 
 /** Prix copié, s'il y en a un. */
 export function priceOf(c: Copied): number | null {
@@ -51,4 +52,13 @@ export function resale(c: Copied): { short: string; long: string } | null {
   // Écart plus petit que la taxe, mais le lot ne part pas.
   if (gap < fee) return { short: `Invendu depuis ${days} j, ${tax}`, long: `Le tien, à ${kamas(mine)}, ne part pas depuis ${days} jours. À changer, taxe ${kamas(fee)}` }
   return { short: `À changer, ${tax}`, long: `Le tien est à ${kamas(mine)}, ${kamas(gap)} de trop. À changer, taxe ${kamas(fee)}` }
+}
+/** Déjà en vente, et rien à y gagner : coller par habitude ferait payer la taxe. Un prix à regarder passe avant, sauf s'il est
+ * seulement trop haut. */
+export function hold(c: Copied): { icon: IconName; big: string; count: string; line: string } | null {
+  const price = priceOf(c)
+  if (!c.standing || price === null || c.fair?.price || doubtful(c) && !(c.advice && typeof c.advice === 'object' && 'high' in c.advice)) return null
+  if (c.standing === 'best') return { icon: 'equal', big: 'Rien à changer', count: '', line: `Tu es le moins cher : ${kamas(price)}` }
+  const { gap, fee, wait } = c.standing.behind
+  return wait ? { icon: 'timers', big: 'Attends', count: kamas(price), line: `écart ${brief(gap)}, taxe ${brief(fee)}` } : null
 }

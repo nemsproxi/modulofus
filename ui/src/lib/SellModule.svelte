@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
   import type { Copied } from '../workshop'
-  import { doubtful, lotOf, priceOf, resale, whyNot } from './advice'
+  import { doubtful, hold, lotOf, priceOf, resale, whyNot } from './advice'
   import { copy, say, toast } from './CopyName.svelte'
   import { sells, slow } from './demand'
   import Few from './Few.svelte'
@@ -36,13 +36,14 @@
 {#snippet last(c: Copied)}
   {let price = $derived(priceOf(c))}
   {let own = $derived(resale(c))}
+  {let held = $derived(hold(c))}
   {#if price !== null}
-    <button class="last" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
-      <span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
+    <button class={['last', { held }]} title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
+      <span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small></span><Icon name={held?.icon ?? 'copy'} /><b class="num">{kamas(price)}</b></button>
   {:else}<div class="last no"><span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small><small class="warn">Rien de copié. {whyNot(c)}</small></span></div>{/if}
   {#if c.fair?.price}<button class="btn wide" title={`${rivals(c.fair)}. Copier ce prix`} onclick={() => copy(String(c.fair!.price))}><Icon name="copy" />Jets égaux<b class="num">{kamas(c.fair.price)}</b></button>
   {:else if doubtful(c)}<p class="verdict warn"><Icon name="alert" />{doubtful(c)}</p>{/if}
-  {#if own}<p class={['verdict', { mut: c.standing !== 'best' }]} title={own.long}>{own.short}</p>{/if}
+  {#if own}<p class="verdict" title={own.long}>{own.short}</p>{/if}
   {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
 {/snippet}
 
@@ -84,7 +85,8 @@
   .last small { display: block; font-size: 13px; font-weight: 400; }
   .warn { padding: 0; }
   .last :global(.ic) { width: 16px; height: 16px; }
-  .no { background: var(--field); color: var(--ink); filter: none; }
+  :is(.no, .held) { background: var(--field); color: var(--ink); filter: none; }
+  .held:hover { background: var(--lift); filter: none; }
   .text b { font-size: 16px; font-weight: 600; }
   .verdict { display: flex; align-items: center; gap: 6px; margin: -2px 2px 8px; }
   .verdict :global(.ic) { width: 17px; height: 17px; }
