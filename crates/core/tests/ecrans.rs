@@ -125,3 +125,75 @@ fn tableau_des_moins_chers() {
     // Deux lectures qui se contredisent n'affirment rien.
     assert_eq!(sell::agreed(&reads[..2]).average, None);
 }
+
+/// Onglet Vente tel que le jeu le dessine : nom coupé à la largeur du panneau, puis « Niv. » et « Prix du lot ». `tall` : hauteur
+/// du titre, que la lecture rend à un ou deux points près.
+fn sale(name: &str, level: u16, tall: f32) -> Vec<Line> {
+    let word = |text: &str, x, y, h| Word { text: text.into(), x, y, w: 7.0 * text.chars().count() as f32, h };
+    let mut rows: Vec<Vec<&str>> = Vec::new();
+    for part in name.split(' ') {
+        match rows.last_mut() {
+            Some(row) if row.iter().map(|w| w.chars().count() + 1).sum::<usize>() + part.chars().count() <= 15 => row.push(part),
+            _ => rows.push(vec![part]),
+        }
+    }
+    let mut y = 62.0;
+    let mut lines: Vec<Line> = vec![vec![word("ACHAT", 235.0, 14.0, 10.0)]];
+    for row in &rows {
+        lines.push(row.iter().enumerate().map(|(i, part)| word(part, 98.0 + 40.0 * i as f32, y, 12.0)).collect());
+        y += 20.0;
+    }
+    y += 4.0;
+    lines.push(vec![word("NIV.", 99.0, y, 10.0), word(&level.to_string(), 131.0, y, 10.0)]);
+    lines.push(vec![word("Prix", 30.0, y + 28.0, tall), word("du", 64.0, y + 28.0, tall), word("lot", 89.0, y + 28.0, tall)]);
+    lines
+}
+#[test]
+fn tous_les_noms_meme_longs() {
+    let catalog = Catalog::embedded();
+    for tall in [10.5, 12.0, 13.5] {
+        let missed: Vec<&str> = catalog.items().filter(|i| sell::chosen(&sale(&i.name, i.level, tall), &catalog).map(|c| c.item) != Some(i.id)).map(|i| i.name.as_str()).collect();
+        // Restent ceux dont ni le nom ni le niveau ne diffèrent.
+        assert!(missed.len() <= 15, "{tall} : {} ratés, dont {:?}", missed.len(), &missed[..10]);
+    }
+    // Les offres envoyées par le jeu départagent les derniers.
+    for i in catalog.items() {
+        assert_eq!(sell::chosen_near(&sale(&i.name, i.level, 11.0), &catalog, Some(i.id)).map(|c| c.item), Some(i.id), "{}", i.name);
+    }
+}
+#[test]
+fn un_nom_mal_lu_est_rattrape_par_le_jeu() {
+    let catalog = Catalog::embedded();
+    let id = |name| catalog.named(name).unwrap().id;
+    let (hair, iron) = (id("Cheveux de Tal Kasha"), id("Fer"));
+    let read = |name, asked| sell::chosen_near(&sale(name, 199, 12.0), &catalog, asked).map(|c| c.item);
+    assert_eq!((read("Chcvcux dc Tol Kosha", None), read("Chcvcux dc Tol Kosha", Some(hair))), (None, Some(hair)));
+    assert_eq!(read("Chcvcux dc Tol Kosha", Some(iron)), None, "les offres d'un autre objet ne changent pas ce qui est affiché");
+    assert_eq!(read("Cheveux de Tal Kasha", Some(iron)), Some(hair));
+    assert_eq!(sell::chosen_name(&sale("Chcvcux dc Tol Kosha", 199, 12.0)).as_deref(), Some("Chcvcux dc Tol Kosha"));
+}
+#[test]
+fn quantite_dessinee() {
+    use modulofus_core::screen::Image;
+    let (_, _, lines) = screen("hdv-tableau");
+    // Colonnes de chaque chiffre, relevées sur le vrai écran : un 1 fait 5 points, un 0 en fait 7 ou 8.
+    let draw = |digits: &[(usize, usize)], gray: u8| {
+        let (w, h) = (300, 300);
+        let mut image = Image { w, h, pixels: [87u8, 87, 87, 255].repeat(w * h) };
+        for (from, wide) in digits {
+            for y in 227..238 {
+                for x in *from..from + wide {
+                    image.pixels[(y * w + x) * 4..][..3].fill(gray);
+                }
+            }
+        }
+        sell::drawn_lot(&image, &lines)
+    };
+    assert_eq!(draw(&[(41, 5)], 165), Some(1));
+    assert_eq!(draw(&[(41, 5), (47, 8)], 165), Some(10));
+    assert_eq!(draw(&[(41, 5), (47, 8), (56, 8)], 165), Some(100));
+    assert_eq!(draw(&[(41, 5), (47, 17)], 165), Some(100), "deux zéros qui se touchent");
+    assert_eq!(draw(&[(41, 5), (51, 8), (60, 8), (69, 8)], 165), Some(1000));
+    assert_eq!((draw(&[], 165), draw(&[(41, 5)], 90), draw(&[(41, 60)], 165), draw(&[(70, 5)], 165)), (None, None, None, None));
+    assert_eq!([(None, Some(1)), (Some(10), None), (Some(10), Some(10)), (Some(1), Some(1000))].map(|(a, b)| sell::sure_lot(a, b)), [Some(1), Some(10), Some(10), None]);
+}

@@ -132,7 +132,7 @@ fn skeleton(text: &str) -> String {
     fold(text).chars().filter(|c| *c != ' ').map(swap).collect()
 }
 
-fn distance(a: &str, b: &str) -> usize {
+pub(crate) fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.chars().enumerate() {

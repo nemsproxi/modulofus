@@ -6,7 +6,7 @@
 
 use crate::catalog::{fold, Catalog, ItemId};
 use crate::prices::LOTS;
-use crate::screen::{identify, Image, Line, Word};
+use crate::screen::{distance, identify, Image, Line, Word};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -294,10 +294,41 @@ pub fn price_field(lines: &[Line]) -> Option<Area> {
 
 /// Objet et taille de lot affichés à gauche de l'onglet Vente.
 pub fn chosen(lines: &[Line], catalog: &Catalog) -> Option<Chosen> {
+    chosen_near(lines, catalog, None)
+}
+
+/// `asked` : l'objet dont le jeu vient d'envoyer les offres. Il départage deux objets du même nom, et rattrape un nom mal lu.
+pub fn chosen_near(lines: &[Line], catalog: &Catalog, asked: Option<ItemId>) -> Option<Chosen> {
     let words: Vec<&Word> = lines.iter().flatten().collect();
     let (title, h) = price_title(&words)?;
     let side: Vec<&Word> = words.into_iter().filter(|w| w.x < title.x + 26.0 * h && w.x > title.x - 3.0 * h).collect();
-    Some(Chosen { item: heading(&side, h, catalog)?, lot: quantity(&side, h) })
+    let (name, level) = label(&side, h)?;
+    Some(Chosen { item: named(catalog, &name, level, asked)?, lot: quantity(&side, h) })
+}
+
+/// Nom affiché à gauche de l'onglet Vente, tel qu'il est lu, reconnu ou non.
+pub fn chosen_name(lines: &[Line]) -> Option<String> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    let side: Vec<&Word> = words.into_iter().filter(|w| w.x < title.x + 26.0 * h && w.x > title.x - 3.0 * h).collect();
+    label(&side, h).map(|(name, _)| name).filter(|n| !n.is_empty())
+}
+
+fn named(catalog: &Catalog, name: &str, level: Option<u16>, asked: Option<ItemId>) -> Option<ItemId> {
+    let asked = asked.and_then(|id| catalog.item(id));
+    let read = fold(name);
+    if let Some(item) = asked.filter(|i| i.folded == read) {
+        return Some(item.id);
+    }
+    let level = level.filter(|_| !read.is_empty());
+    level.and_then(|_| identify(catalog, name, level)).or_else(|| identify(catalog, name, None)).or_else(|| asked.filter(|i| resembles(&read, &i.folded)).map(|i| i.id))
+}
+
+/// Un tiers des lettres au plus sont mal lues.
+fn resembles(read: &str, name: &str) -> bool {
+    let letters = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let (read, name) = (letters(read), letters(name));
+    read.chars().count() >= 3 && distance(&read, &name) * 3 <= name.chars().count()
 }
 
 /// Tableau « Actuellement en vente » et prix moyen, tels qu'affichés sous l'objet choisi. Sert quand le réseau ne dit rien.
@@ -386,10 +417,85 @@ pub fn agreed(reads: &[Shown]) -> Shown {
 
 /// Nom de l'objet : les lignes au-dessus de « Niv. ».
 fn heading(side: &[&Word], h: f32, catalog: &Catalog) -> Option<ItemId> {
-    let level = side.iter().find(|w| fold(&w.text).starts_with("niv"))?;
-    let mut names: Vec<&Word> = side.iter().filter(|w| w.y + 0.5 * h < level.y && level.y - w.y < 5.0 * h && w.x > level.x - h).copied().collect();
-    names.sort_by(|a, b| (a.y / h).round().total_cmp(&(b.y / h).round()).then(a.x.total_cmp(&b.x)));
-    identify(catalog, &names.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "), None)
+    let (name, level) = label(side, h)?;
+    named(catalog, &name, level, None)
+}
+
+/// Nom et niveau. Un nom long tient sur deux ou trois lignes : elles se suivent de près, en remontant depuis « Niv. ».
+fn label(side: &[&Word], h: f32) -> Option<(String, Option<u16>)> {
+    let mark = side.iter().find(|w| fold(&w.text).starts_with("niv"))?;
+    let mut above: Vec<&Word> = side.iter().filter(|w| w.y + 0.5 * h < mark.y && w.x > mark.x - h && w.text.chars().any(char::is_alphanumeric)).copied().collect();
+    above.sort_by(|a, b| middle(b).total_cmp(&middle(a)));
+    let mut rows: Vec<Vec<&Word>> = Vec::new();
+    let mut last = middle(mark);
+    for w in above {
+        let gap = last - middle(w);
+        if gap > 0.9 * h {
+            if gap > 3.6 * h || rows.len() == 6 {
+                break;
+            }
+            rows.push(Vec::new());
+            last = middle(w);
+        }
+        if let Some(row) = rows.last_mut() {
+            row.push(w);
+        }
+    }
+    rows.iter_mut().for_each(|r| r.sort_by(|a, b| a.x.total_cmp(&b.x)));
+    let name = rows.iter().rev().flatten().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+    let digits: String = side.iter().filter(|w| near(w, mark) && w.x >= mark.x).flat_map(|w| w.text.chars()).filter(char::is_ascii_digit).collect();
+    Some((name, digits.parse().ok().filter(|l| (1..=200).contains(l))))
+}
+
+/// Taille de lot d'après la largeur du nombre dessiné, en capitales du jeu : 1, 10, 100 et 1 000 ne se confondent pas. Un « 1 »
+/// tout seul échappe souvent à la reconnaissance de texte. `None` si le champ contient autre chose.
+pub fn drawn_lot(image: &Image, lines: &[Line]) -> Option<u32> {
+    let words: Vec<&Word> = lines.iter().flatten().collect();
+    let (title, h) = price_title(&words)?;
+    let label = words.iter().find(|w| is(w, "quantite") && (w.x - title.x).abs() < 2.0 * h)?;
+    // L'intérieur du champ, sans son cadre ni sa flèche.
+    let (left, right) = ((label.x + 0.4 * h) as usize, (label.x + 9.4 * h) as usize);
+    let row = middle(label) + 3.24 * h;
+    let (top, bottom) = ((row - 0.85 * h) as usize, (row + 0.85 * h) as usize);
+    if right >= image.w || bottom >= image.h {
+        return None;
+    }
+    let at = |x: usize, y: usize| image.pixels[(y * image.w + x) * 4..][..3].iter().map(|v| i32::from(*v)).sum::<i32>();
+    let ground = at(right, (top + bottom) / 2);
+    let mark = |x: usize| (top..bottom).filter(|y| (at(x, *y) - ground).abs() > 45).count();
+    // Suites de colonnes marquées. Deux zéros peuvent se toucher.
+    let mut parts: Vec<(usize, usize)> = Vec::new();
+    for x in left..right {
+        match (mark(x), parts.last_mut()) {
+            (0, _) => {}
+            // Pleine de haut en bas : un cadre, pas un chiffre.
+            (n, _) if n + 1 >= bottom - top => return None,
+            (_, Some((_, end))) if *end + 1 == x => *end = x,
+            _ => parts.push((x, x)),
+        }
+    }
+    let (first, last) = (*parts.first()?, *parts.last()?);
+    let size = |a: usize, b: usize| (b - a + 1) as f32 / h;
+    // Le premier chiffre est un 1, étroit, au bord du champ.
+    if size(first.0, first.1) > 0.9 || size(left, first.0) > 2.0 {
+        return None;
+    }
+    let space = parts.get(1).map_or(0.0, |next| size(first.1, next.0) - 2.0 / h);
+    match size(first.0, last.1) {
+        w if (0.2..0.9).contains(&w) => Some(1),
+        w if (1.3..2.0).contains(&w) => Some(10),
+        w if (2.15..3.15).contains(&w) => Some(100),
+        w if (3.4..5.0).contains(&w) && space > 0.2 => Some(1000),
+        _ => None,
+    }
+}
+
+/// Le texte lu et le dessin se vérifient l'un l'autre. Un seul des deux suffit s'il est clair.
+pub fn sure_lot(read: Option<u32>, drawn: Option<u32>) -> Option<u32> {
+    match (read, drawn) {
+        (Some(a), Some(b)) => (a == b).then_some(a),
+        (one, other) => one.or(other),
+    }
 }
 
 /// Partie du champ « Quantité » à droite du nombre lu. De l'encre à cet endroit : « 1 000 » dont seul le 1 a été lu.
@@ -421,10 +527,15 @@ fn quantity(side: &[&Word], h: f32) -> Option<u32> {
 #[serde(rename_all = "camelCase")]
 pub enum Advice {
     Put(u64),
-    /// Personne n'en vend dans cette taille de lot.
+    /// À copier aussi, en prévenant : nettement sous le prix moyen.
+    Low(u64),
+    /// À copier aussi : le prix moyen est inconnu, rien ne permet de juger.
+    Blind(u64),
+    /// Personne n'en vend dans cette taille de lot : prix tiré du prix moyen ou des autres tailles.
+    Alone(u64),
+    /// Personne n'en vend, et rien ne dit ce que ça vaut.
     NoOffer,
-    NoAverage,
-    /// Le moins cher est anormalement bas par rapport au prix moyen.
+    /// Bien trop bas : souvent un lot de 100 mis au prix d'un seul, pour piéger celui qui passe dessous.
     TooLow(u64),
     /// Le tableau affiché n'a pas été lu avec certitude.
     Unread,
@@ -432,19 +543,39 @@ pub enum Advice {
     TooHigh(u64),
 }
 
+impl Advice {
+    /// Prix à copier.
+    pub fn price(&self) -> Option<u64> {
+        match self {
+            Self::Put(p) | Self::Low(p) | Self::Blind(p) | Self::Alone(p) => Some(*p),
+            _ => None,
+        }
+    }
+}
+
 /// Au-delà de ce multiple du prix moyen, une offre est une erreur ou un piège.
 const ABSURD: u64 = 5;
+/// Sous cette part du prix habituel, en pour cent, c'est un piège ou une erreur.
+const TRAP: u64 = 33;
 
 /// 1 kama sous le moins cher de la même taille de lot, ou au même prix si c'est le sien.
 pub fn advise(item: ItemId, lot: u32, sheet: &Sheet, own: &[Key], floor: u64) -> Advice {
-    let Some(lowest) = sheet.offers.get(&lot).copied().flatten() else { return Advice::NoOffer };
-    let Some(average) = sheet.average else { return Advice::NoAverage };
+    let size = u64::from(lot);
+    // Ce que vaut le lot : d'après le prix moyen, sinon d'après les autres tailles de lot.
+    let others = || sheet.offers.iter().filter(|(l, _)| **l != lot).filter_map(|(l, p)| Some(p.as_ref()?.saturating_mul(size) / u64::from(*l))).min().filter(|p| *p > 0);
+    let usual = sheet.average.map(|a| a.saturating_mul(size)).or_else(others);
+    let Some(lowest) = sheet.offers.get(&lot).copied().flatten() else { return usual.map_or(Advice::NoOffer, Advice::Alone) };
     let target = if own.contains(&Key { item, lot, price: lowest }) { lowest } else { (lowest - 1).max(1) };
-    let usual = average.saturating_mul(u64::from(lot));
-    if target < usual.saturating_mul(floor).div_ceil(100) {
+    let Some(usual) = usual else { return Advice::Blind(target) };
+    let under = |percent: u64| target < usual.saturating_mul(percent).div_ceil(100);
+    if under(floor.min(TRAP)) {
         Advice::TooLow(target)
     } else if target > usual.saturating_mul(ABSURD) {
         Advice::TooHigh(target)
+    } else if sheet.average.is_none() {
+        Advice::Blind(target)
+    } else if under(floor) {
+        Advice::Low(target)
     } else {
         Advice::Put(target)
     }
@@ -868,10 +999,15 @@ mod tests {
     fn prix_a_copier_selon_la_taille_du_lot() {
         let sheet = Sheet { offers: [(1, Some(60)), (10, Some(550)), (100, Some(5000)), (1000, None)].into(), average: Some(55) };
         let say = |lot| advise(1, lot, &sheet, &[Key { item: 1, lot: 10, price: 550 }], 70);
-        assert_eq!([say(1), say(10), say(100), say(1000)], [Advice::Put(59), Advice::Put(550), Advice::Put(4999), Advice::NoOffer], "jamais l'offre d'une autre taille");
+        assert_eq!([say(1), say(10), say(100), say(1000)], [Advice::Put(59), Advice::Put(550), Advice::Put(4999), Advice::Alone(55_000)], "jamais l'offre d'une autre taille");
+        assert_eq!(advise(1, 100, &Sheet { offers: [(1, Some(40)), (100, None)].into(), average: None }, &[], 70), Advice::Alone(4000));
+        assert_eq!(advise(1, 1, &Sheet::default(), &[], 70), Advice::NoOffer);
+        let low = Sheet { offers: [(1, Some(31))].into(), average: Some(55) };
+        assert_eq!((advise(1, 1, &low, &[], 70), Advice::Low(30).price(), Advice::TooLow(9).price()), (Advice::Low(30), Some(30), None), "copié, mais signalé");
         let trap = Sheet { offers: [(100, Some(60))].into(), average: Some(55) };
         assert_eq!(advise(1, 100, &trap, &[], 70), Advice::TooLow(59), "un lot de 100 au prix d'un seul");
-        assert_eq!(advise(1, 1, &Sheet { average: None, ..sheet }, &[], 70), Advice::NoAverage);
+        assert_eq!(advise(1, 100, &Sheet { offers: [(1, Some(55)), (100, Some(60))].into(), average: None }, &[], 70), Advice::TooLow(59), "même sans prix moyen : les autres lots le disent");
+        assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(60))].into(), average: None }, &[], 70), Advice::Blind(59));
         let dream = Sheet { offers: [(1, Some(900_000_000)), (10, Some(2700))].into(), average: Some(50) };
         assert_eq!((advise(1, 1, &dream, &[], 70), advise(1, 10, &dream, &[], 70)), (Advice::TooHigh(899_999_999), Advice::TooHigh(2699)), "2 % de taxe sur un prix rêvé");
         assert_eq!(advise(1, 1, &Sheet { offers: [(1, Some(1))].into(), average: Some(1) }, &[], 70), Advice::Put(1));

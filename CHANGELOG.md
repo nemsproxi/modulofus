@@ -1,5 +1,12 @@
 # Versions de ModuloFus
 
+## 0.1.30
+- Prix copié dans l'HDV : les objets au nom long, écrit sur deux ou trois lignes, sont enfin reconnus. C'est pour ça que ça marchait sur certains objets et pas d'autres
+- Un « 1 » dans la quantité est reconnu à son dessin, même quand la lecture le rate
+- Avec l'Écoute réseau, un nom mal lu est rattrapé grâce au jeu
+- Le prix est copié plus souvent, avec une alerte orange : moins cher bien sous le prix moyen, prix moyen inconnu, ou personne n'en vend (prix estimé). Rien n'est copié si le prix ressemble à un piège, sous un tiers du prix habituel
+- Si un objet n'est toujours pas reconnu, ModuloFus affiche ce qu'il a lu
+
 ## 0.1.29
 - Deux fois moins de texte à l'écran, dans toutes les fenêtres et dans les réglages
 - Listes : une image, un nom, un chiffre et une seule ligne. Clique sur une ligne pour voir le reste, et sur « Voir plus » pour la suite

@@ -25,12 +25,16 @@ use tauri::{AppHandle, Emitter, Manager, State};
 /// Un clic doit être vu tout de suite : le prix de l'objet d'avant est retiré avant que le joueur ne colle.
 const TICK: Duration = Duration::from_millis(30);
 /// Après un clic, l'écran se redessine.
+/// Le jeu peut envoyer les offres juste avant que le clic ne soit vu.
+const JUST_BEFORE: Duration = Duration::from_millis(300);
 const SETTLE: Duration = Duration::from_millis(80);
 /// Entre deux regards : tant qu'un prix est attendu, puis pour surveiller.
 const SOON: Duration = Duration::from_millis(80);
 const LOOK: Duration = Duration::from_millis(250);
 /// Passé ce délai, les offres ne viendront plus du réseau : le tableau affiché les remplace.
 const LATE: Duration = Duration::from_millis(600);
+/// Un nom qui ne se lit toujours pas après ce délai est annoncé.
+const STRANGE: Duration = Duration::from_millis(1200);
 /// Une image qui bouge encore après ce délai est animée : elle est lue quand même.
 const MOVING: Duration = Duration::from_millis(1200);
 /// Chercher l'onglet dans toute la fenêtre prend du temps : de moins en moins souvent quand il n'y est pas.
@@ -57,6 +61,8 @@ pub struct Copied {
     lot: Option<u32>,
     /// Moins cher de cette taille de lot.
     lowest: Option<u64>,
+    /// L'objet n'est pas reconnu : `name` est ce qui a été lu.
+    unknown: bool,
     /// `None` : la quantité n'est pas certaine.
     advice: Option<Advice>,
     /// Le même lot est déjà en vente : ce qu'un changement de prix coûterait.
@@ -123,7 +129,7 @@ pub fn watch(handle: AppHandle) {
         let now = Instant::now();
         let mut desk = Desk {
             handle, app, reader, catalog: Catalog::embedded(), account: String::new(), follow: Follow::default(), view: None, blind: 0, corner: (0, 0),
-            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, based: None, field: None, given: Vec::new(),
+            held: None, wipe: None, quiet: false, heard: now, pressed: false, next: now, searched: None, wanted: None, empty: 0, tables: Tables::default(), table: None, still: false, based: None, stirred: now, names: HashMap::new(), stranger: None, named: false, field: None, given: Vec::new(),
         };
         loop {
             thread::sleep(desk.turn());
@@ -169,6 +175,14 @@ struct Desk {
     still: bool,
     /// Tableau dont vient le prix donné.
     based: Option<Shown>,
+    /// Dernier clic, ou dernières offres.
+    stirred: Instant,
+    /// Noms rattrapés grâce au jeu : ils se liront pareil la prochaine fois.
+    names: HashMap<String, ItemId>,
+    /// Nom affiché que rien ne reconnaît.
+    stranger: Option<String>,
+    /// Il a déjà été annoncé.
+    named: bool,
     /// Champ du prix, dans la fenêtre du jeu.
     field: Option<Area>,
     /// Prix déjà donnés à ce personnage. Le deuxième lot de 10 ne doit pas passer sous le premier, même si rien n'annonce encore sa mise en vente.
@@ -209,12 +223,14 @@ impl Desk {
             if self.follow.offers(item, now) {
                 self.clear();
             }
+            (self.stirred, self.named) = (now, false);
             (self.wanted, self.empty, self.quiet, self.next) = (Some(now + WANTED), 0, false, now + SETTLE);
         }
         if clicked {
             self.clear();
             self.follow.click(now);
             (self.quiet, self.next) = (false, now + SETTLE);
+            (self.stirred, self.named) = (now, false);
             // Écouté, le jeu annonce lui-même les offres. Sinon, seul un clic peut avoir ouvert l'onglet.
             if !handle.state::<Net>().hears() {
                 self.wanted = self.wanted.max(Some(now + WANTED_CLICK));
@@ -266,6 +282,15 @@ impl Desk {
     fn regard(&mut self, id: WindowId) {
         let sight = self.read(id);
         let now = Instant::now();
+        if sight.is_some() {
+            self.stranger = None;
+        } else if !self.named && now.duration_since(self.stirred) > STRANGE {
+            // Mieux vaut le dire que se taire.
+            if let Some(name) = self.stranger.take() {
+                self.named = true;
+                self.tell(&Copied { name, item: 0, unknown: true, lot: None, lowest: None, advice: None, standing: None, demand: None, at: crate::workshop::now() });
+            }
+        }
         match self.follow.see(sight, now) {
             Step::Wait => self.check(id, now),
             Step::Look | Step::Drop => {
@@ -403,24 +428,44 @@ impl Desk {
             area = self.search(id).unwrap_or(area);
         }
         // Un nombre dont la fin n'est pas lue laisse de l'encre à sa droite : la quantité n'est alors pas certaine.
-        let (mut field, mut table) = (None, None);
-        let [a, b] = [2.0, 2.7].map(|scale| {
+        let (mut field, mut table, mut sure, mut drawn) = (None, None, false, None);
+        let asked = lock(&self.handle.state::<Copying>().heard).get(&self.account).filter(|(_, at)| *at + JUST_BEFORE > self.stirred).map(|(item, _)| *item);
+        let mut reads: Vec<Chosen> = Vec::new();
+        for scale in [2.0, 2.7, 3.4, 1.5] {
             let lines = self.reader.read(&shot, area, scale);
             field = field.or_else(|| sell::price_field(&lines));
             table = table.or_else(|| sell::shown_area(&lines));
             let cut = sell::after_quantity(&lines).is_none_or(|right| sell::ink(&shot, right) > sell::TRACE);
-            sell::chosen(&lines, &self.catalog).map(|c| Chosen { lot: c.lot.filter(|_| !cut), ..c })
-        });
+            let name = sell::chosen_name(&lines);
+            let known = name.as_ref().and_then(|n| self.names.get(n).copied());
+            let Some(c) = sell::chosen_near(&lines, &self.catalog, asked.or(known)) else {
+                self.stranger = name.or(self.stranger.take());
+                continue;
+            };
+            if let Some(name) = name.filter(|_| asked == Some(c.item) && self.names.len() < 5000) {
+                self.names.insert(name, c.item);
+            }
+            drawn = sell::drawn_lot(&shot, &lines);
+            let read = Chosen { lot: sell::sure_lot(c.lot.filter(|_| !cut), drawn), ..c };
+            // Deux lectures doivent dire pareil. Une seule suffit pour l'objet dont le jeu vient d'envoyer les offres.
+            if let Some(same) = reads.iter().find(|r| r.item == read.item) {
+                let lot = if same.lot == read.lot { read.lot } else { None };
+                reads = vec![Chosen { lot, ..read }];
+                sure = true;
+                break;
+            }
+            reads.push(read);
+        }
         self.field = field.or(self.field);
         // La lecture le place à un point près : il ne bouge que si l'onglet a bougé.
         if let Some(table) = table.filter(|t| self.table.as_ref().is_none_or(|(old, _)| (old.0 - t.0).abs() + (old.1 - t.1).abs() > 8.0)) {
             self.table = Some((table, None));
         }
         let gear = |item| self.catalog.item(item).is_some_and(|i| i.equipment);
-        let seen = a.zip(b).filter(|(a, b)| a.item == b.item).map(|(a, b)| Chosen {
+        let seen = reads.into_iter().find(|r| sure || asked == Some(r.item)).map(|r| Chosen {
             // Un équipement se vend à la pièce, sauf si l'écran dit clairement autre chose.
-            lot: a.lot.filter(|_| a.lot == b.lot).or(gear(a.item).then_some(1)),
-            ..a
+            lot: r.lot.filter(|l| sure || drawn == Some(*l)).or(gear(r.item).then_some(1)),
+            ..r
         });
         self.blind = if seen.is_some() { 0 } else { self.blind + 1 };
         self.view = Some((id, area, shot, seen));
@@ -485,9 +530,9 @@ impl Desk {
         // Le moins cher est à un autre de ses personnages : pas de taxe à payer pour se dépasser soi-même.
         let cheapest = lot.zip(lowest).map(|(lot, price)| Key { item, lot, price });
         let relative = cheapest.is_some_and(|k| family.contains(&k) && !mine.contains(&k));
-        let copies = matches!(advice, Some(Advice::Put(_))) && !relative;
+        let copies = lowest.is_some() && advice.is_some_and(|a| a.price().is_some()) && !relative;
         let standing = lot.zip(lowest).filter(|_| copies).and_then(|(lot, lowest)| sell::standing(item, lot, lowest, own, tax, now));
-        if let Some(Advice::Put(price)) = advice {
+        if let Some(price) = advice.and_then(|a| a.price()) {
             // La fenêtre a pu changer pendant la lecture.
             if self.app.front_account().is_none_or(|(_, name)| name != self.account) {
                 return false;
@@ -508,7 +553,7 @@ impl Desk {
         let trades = self.handle.state::<Book>().here(market, &self.handle.state::<Sharing>());
         let demand = lot.and_then(|lot| Demands::read(&trades, now).near(item, u64::from(lot)));
         let name = self.catalog.item(item).map_or_else(|| "Objet".into(), |i| i.name.clone());
-        let copied = Copied { name, item, lot, lowest, advice, standing, demand, at: now };
+        let copied = Copied { name, item, unknown: false, lot, lowest, advice, standing, demand, at: now };
         if !std::mem::take(&mut self.quiet) {
             self.tell(&copied);
         }

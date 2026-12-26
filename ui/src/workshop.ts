@@ -128,7 +128,7 @@ export interface Idea {
 export interface IdeaFilter { sort: 'profit' | 'margin' | 'selling'; ready: boolean; budget: number | null; real: boolean }
 
 /** Prix à mettre pour un lot. Une clé par cas, comme dans le moteur. */
-export type Advice = { put: number } | 'noOffer' | 'noAverage' | 'unread' | { tooLow: number } | { tooHigh: number }
+export type Advice = { put: number } | { low: number } | { blind: number } | { alone: number } | 'noOffer' | 'unread' | { tooLow: number } | { tooHigh: number }
 /** Le même lot, déjà en vente : son retard sur le moins cher, et la taxe d'un changement de prix. */
 export type Standing = 'best' | { behind: { mine: number; gap: number; fee: number; days: number; wait: boolean } }
-export interface Copied { name: string; item: number; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; demand: Demand | null; at: number }
+export interface Copied { name: string; item: number; unknown?: boolean; lot: number | null; lowest: number | null; advice: Advice | null; standing: Standing | null; demand: Demand | null; at: number }

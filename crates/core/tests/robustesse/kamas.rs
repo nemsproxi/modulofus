@@ -51,26 +51,27 @@ fn prix_copie() {
         let own = listings(&mut h, &sheet);
         let (lot, floor) = (*h.parmi(&LOTS), h.entre(30, 100));
         let advice = advise(1, lot, &sheet, &own, floor);
-        // Les autres tailles de lot n'y changent rien.
+        // Les autres tailles de lot n'y changent rien, sauf quand le prix moyen manque.
         let mut other = sheet.clone();
         other.offers.iter_mut().filter(|(l, _)| **l != lot).for_each(|(_, p)| *p = Some(h.entre(1, 9_999_999)));
-        assert_eq!(advise(1, lot, &other, &own, floor), advice, "graine {seed}");
+        assert!(sheet.average.is_none() || advise(1, lot, &other, &own, floor) == advice, "graine {seed}");
         // Ni ses ventes d'un autre objet ou d'une autre taille.
         let same: Vec<Key> = own.iter().filter(|k| (k.item, k.lot) == (1, lot)).copied().collect();
         assert_eq!(advise(1, lot, &sheet, &same, floor), advice, "graine {seed}");
         let Some(lowest) = sheet.offers[&lot] else {
-            assert_eq!(advice, Advice::NoOffer);
+            assert!(matches!(advice, Advice::NoOffer | Advice::Alone(_)), "{advice:?}");
             continue;
         };
         let Some(average) = sheet.average else {
-            assert_eq!(advice, Advice::NoAverage);
+            assert!(matches!(advice, Advice::Blind(_) | Advice::TooLow(_) | Advice::TooHigh(_)), "{advice:?}");
             continue;
         };
         let mine = same.iter().any(|k| k.price == lowest);
         let target = if mine { lowest } else { (lowest - 1).max(1) };
         let enough = u128::from(target) * 100 >= u128::from(average) * u128::from(lot) * u128::from(floor);
         let dream = u128::from(target) > u128::from(average) * u128::from(lot) * 5;
-        let expected = if !enough { Advice::TooLow(target) } else if dream { Advice::TooHigh(target) } else { Advice::Put(target) };
+        let trap = u128::from(target) * 100 < u128::from(average) * u128::from(lot) * u128::from(floor.min(33));
+        let expected = if trap { Advice::TooLow(target) } else if !enough { Advice::Low(target) } else if dream { Advice::TooHigh(target) } else { Advice::Put(target) };
         assert_eq!(advice, expected, "graine {seed}");
         put += usize::from(expected == Advice::Put(target));
     }

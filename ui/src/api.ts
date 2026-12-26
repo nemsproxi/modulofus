@@ -18,7 +18,7 @@ export interface Settings {
   theme: string
   /** Petite fenêtre de prix au survol d'un objet. */
   glance: boolean
-  /** Copie le prix à mettre à chaque objet choisi dans l'onglet Vente, jamais sous `price_floor` % du prix moyen. */
+  /** Copie le prix à mettre à chaque objet choisi dans l'onglet Vente, avec une alerte sous `price_floor` % du prix moyen. */
   copy_price: boolean
   price_floor: number
 }

@@ -37,7 +37,7 @@ test('réglages : couper la copie, changer le minimum', async () => {
   show()
   await user.click(screen.getByRole('switch', { name: 'Copier le prix à chaque clic' }))
   expect(invoke).toHaveBeenCalledWith('set_copy_price', { on: false })
-  const field = screen.getByLabelText('Jamais sous ce % du prix moyen')
+  const field = screen.getByLabelText('Alerte sous ce % du prix moyen')
   await user.clear(field)
   await user.type(field, '85{Enter}')
   expect(invoke).toHaveBeenCalledWith('set_price_floor', { percent: 85 })
@@ -55,8 +55,15 @@ test('sans l’écoute réseau, il le dit, et un clic l’active', async () => {
 test('près de la souris : le prix et la quantité, ou pourquoi il n’y a rien', async () => {
   const { rerender } = render(CopiedView, { copied: line({ lot: 1000, advice: { put: 29_636 } }) })
   expect(plain()).toMatch(/29 636 copié ?lot de 1 000/)
+  for (const [advice, text] of [[{ low: 30 }, 'Bien sous le prix moyen'], [{ blind: 30 }, 'Prix moyen inconnu'], [{ alone: 30 }, 'Personne n\'en vend, estimé']] as const) {
+    await rerender({ copied: line({ advice }) })
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(document.body).toHaveTextContent('30 copié')
+  }
+  await rerender({ copied: line({ advice: null, lot: null, unknown: true, name: 'Chcvcux' }) })
+  expect(screen.getByText('Objet pas reconnu : Chcvcux')).toBeInTheDocument()
   await rerender({ copied: line({ advice: 'noOffer', lowest: null }) })
-  expect(plain()).toMatch(/Rien de copié ?Personne n'en vend$/)
+  expect(plain()).toMatch(/Rien de copié ?Personne n'en vend, prix inconnu$/)
 })
 
 test('ventes à revoir : la raison, et le prix à mettre quand il est sûr', async () => {

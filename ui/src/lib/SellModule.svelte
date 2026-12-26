@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type AppState, backend } from '../api'
   import type { Copied } from '../workshop'
-  import { lotOf, priceOf, resale, whyNot } from './advice'
+  import { doubtful, lotOf, priceOf, resale, whyNot } from './advice'
   import { copy, toast } from './CopyName.svelte'
   import { sells, slow } from './demand'
   import Few from './Few.svelte'
@@ -35,6 +35,7 @@
     <button class="last" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}>
       <span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small></span><Icon name="copy" /><b class="num">{kamas(price)}</b></button>
   {:else}<div class="last no"><span class="grow"><span class="cut">{c.name}</span><small>{lotOf(c)}</small><small class="warn">Rien de copié. {whyNot(c)}</small></span></div>{/if}
+  {#if doubtful(c)}<p class="verdict warn">{doubtful(c)}</p>{/if}
   {#if own}<p class={['verdict', { mut: c.standing !== 'best' }]} title={own.long}>{own.short}</p>{/if}
   {#if slow(c.demand)}<p class="verdict warn" title={sells(c.demand)}>D'habitude, {slow(c.demand)}</p>{/if}
 {/snippet}
@@ -54,7 +55,7 @@
       {#snippet children(c)}
         {let price = $derived(priceOf(c))}
         {#if price !== null}
-          <button class="row go text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow"><span class="cut">{c.name} <span class="mut">×{kamas(c.lot!)}</span></span>{#if resale(c)}<span class="mut cut" title={resale(c)!.long}>{resale(c)!.short}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
+          <button class="row go text" title="Copier de nouveau" aria-label={`Copier ${kamas(price)}, ${c.name}, ${lotOf(c)}`} onclick={() => copy(String(price))}><span class="grow"><span class="cut">{c.name} <span class="mut">×{kamas(c.lot!)}</span></span>{#if doubtful(c)}<span class="warn cut">{doubtful(c)}</span>{:else if resale(c)}<span class="mut cut" title={resale(c)!.long}>{resale(c)!.short}</span>{/if}</span><b class="num">{kamas(price)}</b></button>
         {:else}<div class="row text"><span class="grow"><span class="cut">{c.name}{#if c.lot}{' '}<span class="mut">×{kamas(c.lot)}</span>{/if}</span><span class="warn cut" title="Rien n'a été copié">{whyNot(c)}</span></span><span class="mut">rien</span></div>{/if}
       {/snippet}
     </Few>
@@ -63,7 +64,7 @@
   <SalesReview />
   <div class="row"><span class="grow">Copie automatique</span>
     <Switch label="Copier le prix à chaque clic" on={app.settings.copy_price} change={(on) => backend.invoke('set_copy_price', { on })} /></div>
-  <div class="row" title="Jamais sous ce % du prix moyen"><span class="grow">Prix plancher (%)</span><Field label="Jamais sous ce % du prix moyen" value={String(app.settings.price_floor)} commit={floor} /></div>
+  <div class="row" title="Te prévient si le moins cher est sous ce % du prix moyen"><span class="grow">Alerte sous (%)</span><Field label="Alerte sous ce % du prix moyen" value={String(app.settings.price_floor)} commit={floor} /></div>
   {#if toast.text}<p class="toast" role="status">{toast.text}</p>{/if}
 </Frame>
 
