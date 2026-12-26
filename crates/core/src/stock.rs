@@ -55,6 +55,11 @@ impl Stocks {
         files::save(&self.path, &self.holders).map_err(|e| format!("Stock non enregistré : {e}"))
     }
 
+    /// Le stock d'au moins un personnage est connu.
+    pub fn known(&self) -> bool {
+        self.holders.keys().any(|name| !name.is_empty())
+    }
+
     /// Rend ce qui a changé pour ce personnage, sa banque comprise, même vue en dernier par un autre du compte. `None` : première fois.
     pub fn set(&mut self, name: &str, bag: &HashMap<ItemId, u64>, bank: &HashMap<ItemId, u64>, at: i64) -> Result<Option<Shift>, String> {
         let mut before = self.sides(name).filter(|_| !name.is_empty()).map(Vec::from);
@@ -237,7 +242,11 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let mut s = Stocks::open(d.path());
         let bank = [(312, 100), (3, 7), (4, 50), (5, 9)];
+        assert!(!s.known());
+        s.set("", &m(&[(1, 5)]), &m(&[]), 0).unwrap();
+        assert!(!s.known(), "sans nom, on ne sait pas à qui");
         assert_eq!(s.set("Kiwi", &m(&[(1, 5)]), &m(&[]), 1).unwrap(), None, "première fois");
+        assert!(s.known());
         s.set("Prune", &m(&[(1, 1)]), &m(&bank), 2).unwrap();
         // Kiwi a fabriqué avec la banque que Prune avait vue.
         let shift = s.set("Kiwi", &m(&[(1, 5), (18424, 2)]), &m(&[(312, 60), (3, 7), (4, 50), (5, 9)]), 3).unwrap().unwrap();

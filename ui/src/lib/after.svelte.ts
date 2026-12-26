@@ -31,9 +31,10 @@ export function rounds(kind: 'sell' | 'check', app: () => AppState) {
     async follow(r: Round | null) {
       const before = round
       if (r) next = null
-      else if (before?.kind === kind && (await backend.invoke<Round['kind'] | null>('round_done')) === kind) {
+      else if (before?.kind === kind) {
         // Demandée avant de changer d'écran : rien ne s'ajoute ensuite.
-        const then = await after(kind, app()).catch(() => null)
+        const alone = (await backend.invoke<Round['kind'] | null>('round_done')) === kind
+        const then = alone ? await after(kind, app()).catch(() => null) : null
         // Une autre est partie entre-temps.
         if (round !== before) return
         next = then

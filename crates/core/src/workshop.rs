@@ -62,6 +62,8 @@ struct Made {
     basket: BTreeMap<ItemId, u64>,
     made: BTreeMap<ItemId, u64>,
     used: BTreeMap<ItemId, u64>,
+    /// Fabriqué d'un côté, utilisé de l'autre : le jeu n'y verra aucun changement.
+    level: BTreeMap<ItemId, u64>,
     /// Vues dans le jeu, sans que le joueur le dise.
     seen: bool,
     at: i64,
@@ -734,6 +736,10 @@ impl Workshop {
             set(&mut p.stock, item, quantity.min(MAX_QUANTITY));
             p.declared.used.remove(&item);
         });
+        // Redit depuis : revenir en arrière n'y touche plus.
+        if let Some(last) = &mut self.last {
+            last.level.remove(&item);
+        }
     }
 
     pub fn set_price(&mut self, item: ItemId, lot: u32, price: Option<u64>, now: i64) -> Result<(), String> {
@@ -963,6 +969,10 @@ impl Workshop {
     /// Le joueur dit avoir tout fabriqué : la liste se vide, et ce qui a servi quitte le stock. Un sous-craft fait puis utilisé ne
     /// change rien.
     fn finish(&mut self) {
+        // Un deuxième clic ne doit pas faire oublier le premier.
+        if self.prefs.basket.is_empty() {
+            return;
+        }
         self.expire();
         let basket = std::mem::take(&mut self.prefs.basket);
         let targets: Vec<(ItemId, u64)> = basket.iter().map(|(i, n)| (*i, *n)).collect();
@@ -983,15 +993,22 @@ impl Workshop {
         });
         let made: BTreeMap<ItemId, u64> = basket.iter().filter(|(item, _)| crafts.iter().any(|(i, _)| i == *item)).map(|(i, n)| (*i, *n)).collect();
         let now = self.now;
+        let mut level: BTreeMap<ItemId, u64> = BTreeMap::new();
         self.change(|p| {
             for (item, count) in &used {
                 take(&mut p.stock, *item, *count);
                 add(&mut p.declared.used, *item, *count);
             }
             made.iter().for_each(|(item, count)| add(&mut p.declared.made, *item, *count));
+            level = p.declared.made.iter().filter_map(|(item, n)| Some((*item, *p.declared.used.get(item)?.min(n)))).collect();
+            for (item, count) in &level {
+                take(&mut p.declared.made, *item, *count);
+                take(&mut p.declared.used, *item, *count);
+                add(&mut p.stock, *item, *count);
+            }
             p.declared.at = now;
         });
-        self.last = Some(Made { basket, made, used, seen: false, at: now });
+        self.last = Some(Made { basket, made, used, level, seen: false, at: now });
     }
 
     /// Le joueur se dédit. Ce que le jeu a montré depuis reste comme il est.
@@ -999,6 +1016,11 @@ impl Workshop {
         let Some(last) = self.last.take() else { return };
         self.change(|p| {
             last.basket.iter().for_each(|(item, count)| add(&mut p.basket, *item, *count));
+            for (item, count) in &last.level {
+                add(&mut p.declared.made, *item, *count);
+                add(&mut p.declared.used, *item, *count);
+                take(&mut p.stock, *item, *count);
+            }
             for (item, count) in &last.used {
                 let left = p.declared.used.get(item).copied().unwrap_or(0).min(*count);
                 take(&mut p.declared.used, *item, left);
@@ -2203,6 +2225,42 @@ mod tests {
         b.w.apply(Change::Made);
         b.w.trust();
         assert_eq!(b.w.prefs().declared, Declared::default(), "premier stock d'un personnage");
+    }
+    #[test]
+    fn deux_clics_sur_tout_est_fabrique_se_defont_quand_meme() {
+        let (mut b, ring) = bench().ring();
+        stocked(&mut b, ring, 2);
+        let full = b.w.prefs().stock.clone();
+        b.w.set_basket(ring, 2);
+        b.w.apply(Change::Made);
+        b.w.apply(Change::Made);
+        b.w.apply(Change::Unmake);
+        assert_eq!((&b.w.prefs().stock, b.w.prefs().basket.get(&ring)), (&full, Some(&2)));
+    }
+    #[test]
+    fn fabrique_et_utilise_le_jeu_n_y_voit_aucun_changement() {
+        let (mut b, ring) = bench().ring();
+        let sub = b.id("Substrat de Fascine");
+        let each = b.w.catalog.recipe(ring).unwrap().ingredients.iter().find(|(i, _)| *i == sub).unwrap().1;
+        // Autant de substrats fabriqués pour eux-mêmes que l'anneau en prend dans le stock.
+        b.w.set_stock(sub, each);
+        b.w.set_basket(ring, 1);
+        b.w.set_basket(sub, each);
+        let full = b.w.prefs().stock.clone();
+        b.w.apply(Change::Made);
+        let left = |b: &Bench| (b.w.prefs().stock.get(&sub).copied(), b.w.prefs().declared.used.get(&sub).copied(), b.w.prefs().declared.made.get(&sub).copied());
+        assert_eq!(left(&b), (Some(each), None, None));
+        b.w.apply(Change::Unmake);
+        assert_eq!((&b.w.prefs().stock, &b.w.prefs().declared.used, &b.w.prefs().declared.made), (&full, &BTreeMap::new(), &BTreeMap::new()));
+        // En deux fois : l'anneau d'abord, les substrats ensuite.
+        b.w.set_basket(sub, 0);
+        b.w.apply(Change::Made);
+        assert_eq!(left(&b), (None, Some(each), None));
+        b.w.set_basket(sub, each);
+        b.w.apply(Change::Made);
+        assert_eq!(left(&b), (Some(each), None, None));
+        b.w.apply(Change::Unmake);
+        assert_eq!(left(&b), (None, Some(each), None), "seuls les derniers se défont");
     }
     #[test]
     fn vu_fabrique_c_est_dit_et_se_defait() {

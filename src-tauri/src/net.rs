@@ -490,12 +490,17 @@ impl Desk {
                 Ok(kept)
             }
             Event::Stock { bag, bank } => {
-                let shift = lock(&net.stocks).set(account, &bag, &bank, now)?;
+                let (first, shift) = {
+                    let mut stocks = lock(&net.stocks);
+                    (!stocks.known(), stocks.set(account, &bag, &bank, now)?)
+                };
                 let mut shop = shop.lock();
                 if self.handle.state::<Sharing>().near(shop.market())(account) {
                     match shift {
                         Some(shift) => shop.made(|id| shift.get(&id).copied().unwrap_or(0)),
-                        None => shop.trust(),
+                        // Un personnage inconnu, ou jamais vu, ne dit rien de ce que les autres ont utilisé.
+                        None if first && !account.is_empty() => shop.trust(),
+                        None => {}
                     }
                 }
                 drop(shop);
