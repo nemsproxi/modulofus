@@ -278,6 +278,29 @@ fn copie_un_texte_sans_fenetre_active() {
 }
 
 #[test]
+fn une_image_ou_rien_dans_le_presse_papiers() {
+    use modulofus_core::round::Board;
+    use modulofus_win::clipboard::look;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::{DataExchange::*, Memory::*};
+    let _g = start();
+    unsafe {
+        OpenClipboard(None).unwrap();
+        EmptyClipboard().unwrap();
+        CloseClipboard().unwrap();
+        assert_eq!(look(), Board::Text(String::new()));
+        // Un format privé, comme en posent les logiciels de dessin.
+        let format = RegisterClipboardFormatW(w!("ModuloFus essai"));
+        OpenClipboard(None).unwrap();
+        SetClipboardData(format, Some(HANDLE(GlobalAlloc(GMEM_MOVEABLE, 8).unwrap().0))).unwrap();
+        CloseClipboard().unwrap();
+    }
+    assert_eq!(look(), Board::Other);
+    modulofus_win::clipboard::copy("Fer").unwrap();
+    assert_eq!(look(), Board::Text("Fer".into()));
+}
+
+#[test]
 fn remplace_le_prix_dans_un_vrai_champ() {
     use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
     use windows::Win32::UI::WindowsAndMessaging::*;

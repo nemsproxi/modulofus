@@ -1,7 +1,8 @@
 //! Presse-papiers, pour copier sans que la fenêtre de ModuloFus soit active.
 
+use modulofus_core::round::Board;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
-use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+use windows::Win32::System::DataExchange::{CloseClipboard, CountClipboardFormats, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 
 const UNICODE_TEXT: u32 = 13;
@@ -29,8 +30,16 @@ pub fn copy(text: &str) -> Result<(), String> {
 
 /// Texte du presse-papiers.
 pub fn read() -> Option<String> {
+    match look() {
+        Board::Text(text) => Some(text),
+        Board::Busy | Board::Other => None,
+    }
+}
+
+/// Ce que contient le presse-papiers.
+pub fn look() -> Board {
     if !open() {
-        return None;
+        return Board::Busy;
     }
     unsafe {
         let text = GetClipboardData(UNICODE_TEXT).ok().and_then(|h| {
@@ -40,8 +49,13 @@ pub fn read() -> Option<String> {
             let _ = GlobalUnlock(memory);
             text
         });
+        let empty = CountClipboardFormats() == 0;
         let _ = CloseClipboard();
-        text
+        match text {
+            Some(text) => Board::Text(text),
+            None if empty => Board::Text(String::new()),
+            None => Board::Other,
+        }
     }
 }
 

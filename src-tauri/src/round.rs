@@ -266,7 +266,7 @@ fn step(handle: &AppHandle) -> bool {
             let last = turn.listed.filter(|(_, at)| at.elapsed() < ECHO).map(|(item, _)| item);
             let spent = |item: ItemId| last == Some(item) && held(&who, item) == 0;
             // Occupé, le presse-papiers est repris au prochain pas.
-            if turn.clip.wants(name, *price, spent, clipboard::read, Instant::now()) && clipboard::copy(name).is_ok() {
+            if turn.clip.wants(name, *price, spent, clipboard::look, Instant::now()) && clipboard::copy(name).is_ok() {
                 turn.clip.wrote(name, price.given);
                 price.held = None;
             }

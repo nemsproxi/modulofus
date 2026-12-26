@@ -417,6 +417,17 @@ pub struct Price {
     pub given: u64,
 }
 
+/// Ce que contient le presse-papiers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Board {
+    /// Une autre application le tient : à relire.
+    Busy,
+    /// Une image, des fichiers.
+    Other,
+    /// Vide quand il n'y a rien du tout.
+    Text(String),
+}
+
 /// Le temps qu'un prix attendu arrive.
 const CALM: Duration = Duration::from_secs(1);
 
@@ -443,9 +454,9 @@ impl Clip {
         self.shy = true;
     }
 
-    /// Faut-il copier ce nom maintenant ? `spent` : objet dont il ne reste rien à vendre, son prix ne sert plus. `text` : ce
+    /// Faut-il copier ce nom maintenant ? `spent` : objet dont il ne reste rien à vendre, son prix ne sert plus. `board` : ce
     /// que contient le presse-papiers, lu seulement si un prix a pris la place du nom.
-    pub fn wants(&mut self, name: &str, price: Price, spent: impl Fn(ItemId) -> bool, text: impl FnOnce() -> Option<String>, now: Instant) -> bool {
+    pub fn wants(&mut self, name: &str, price: Price, spent: impl Fn(ItemId) -> bool, board: impl FnOnce() -> Board, now: Instant) -> bool {
         if self.asked {
             return true;
         }
@@ -458,11 +469,15 @@ impl Clip {
             if !self.shy {
                 return true;
             }
-            let Some(text) = text() else { return false };
+            let board = board();
+            if board == Board::Busy {
+                return false;
+            }
             self.shy = false;
-            if text.is_empty() || Some(&text) == self.name.as_ref() {
+            if matches!(&board, Board::Text(text) if text.is_empty() || Some(text) == self.name.as_ref()) {
                 return true;
             }
+            // Ce que le joueur a copié reste jusqu'à l'objet suivant.
             (self.name, self.given) = (Some(name.into()), price.given);
             return false;
         }
@@ -475,16 +490,16 @@ impl Clip {
         if now.saturating_duration_since(free) < CALM {
             return false;
         }
-        match text() {
+        match board() {
             // Le prix a été retiré : la place est libre.
-            Some(text) if text.is_empty() => true,
-            // Le joueur a copié autre chose : à lui de reprendre le nom.
-            Some(_) => {
-                self.given = price.given;
+            Board::Text(text) if text.is_empty() => true,
+            Board::Busy => {
+                self.free = Some(now);
                 false
             }
-            None => {
-                self.free = Some(now);
+            // Le joueur a copié autre chose : à lui de reprendre le nom.
+            _ => {
+                self.given = price.given;
                 false
             }
         }
@@ -714,19 +729,21 @@ mod tests {
         clip: Clip,
         price: Price,
         text: String,
+        /// Autre chose que du texte.
+        board: Option<Board>,
         start: Instant,
     }
     impl Desk {
         fn new() -> Self {
-            Self { clip: Clip::default(), price: Price::default(), text: String::new(), start: Instant::now() }
+            Self { clip: Clip::default(), price: Price::default(), text: String::new(), board: None, start: Instant::now() }
         }
         fn turn(&mut self, name: &str, ms: u64) {
             self.spent(name, ms, &[]);
         }
         fn spent(&mut self, name: &str, ms: u64, spent: &[ItemId]) {
-            if self.clip.wants(name, self.price, |i| spent.contains(&i), || Some(self.text.clone()), self.start + Duration::from_millis(ms)) {
+            if self.clip.wants(name, self.price, |i| spent.contains(&i), || self.board.clone().unwrap_or_else(|| Board::Text(self.text.clone())), self.start + Duration::from_millis(ms)) {
                 self.clip.wrote(name, self.price.given);
-                (self.text, self.price.held) = (name.into(), None);
+                (self.text, self.board, self.price.held) = (name.into(), None, None);
             }
         }
         fn price(&mut self, item: ItemId, text: &str) {
@@ -790,6 +807,29 @@ mod tests {
         }
         d.turn("Fer", 5100);
         assert_eq!(d.text, "Fer", "une vente vue, elle, donne le suivant");
+    }
+    #[test]
+    fn une_image_copiee_reste_jusqu_a_l_objet_suivant() {
+        let mut d = Desk::new();
+        d.turn("Fer", 0);
+        d.clip.shy();
+        d.board = Some(Board::Busy);
+        d.turn("Orge", 100);
+        assert_eq!(d.text, "Fer", "occupé : repris au prochain pas");
+        d.board = Some(Board::Other);
+        for ms in [200, 5000] {
+            d.turn("Orge", ms);
+            assert_eq!(d.board, Some(Board::Other), "l'image du joueur reste");
+        }
+        d.turn("Blé", 5100);
+        assert_eq!((d.text.as_str(), &d.board), ("Blé", &None), "le suivant arrive");
+        // Copiée à la place d'un prix, elle reste aussi.
+        d.price(7, "499");
+        (d.price.held, d.price.shown, d.board) = (None, None, Some(Board::Other));
+        for ms in [5200, 9000, 12_000] {
+            d.turn("Blé", ms);
+        }
+        assert_eq!(d.board, Some(Board::Other));
     }
     #[test]
     fn demande_par_le_joueur_ou_prix_qui_ne_sert_plus() {
