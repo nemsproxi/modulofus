@@ -428,6 +428,7 @@ impl Desk {
                 let kept = shop.lock().from(world, false).averages(&list, now)?;
                 if kept {
                     lock(&net.status).averages = list.len();
+                    crate::watch::averages(&self.handle);
                 }
                 Ok(kept)
             }

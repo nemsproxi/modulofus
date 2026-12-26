@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const DAY: i64 = 86_400;
+pub(crate) const DAY: i64 = 86_400;
 /// Une bonne affaire vue il y a plus longtemps est sans doute partie.
-const FRESH: i64 = 3 * 3600;
+pub(crate) const FRESH: i64 = 3 * 3600;
 /// « Nettement » : au plus cette part du prix habituel, en pour cent.
-const CLEARLY: u64 = 75;
-const MONTH: i64 = 30 * DAY;
+pub(crate) const CLEARLY: u64 = 75;
+pub(crate) const MONTH: i64 = 30 * DAY;
 /// Jours différents où le prix a été vu, pour parler d'habitude.
 const DAYS: usize = 3;
 
@@ -36,19 +36,29 @@ pub struct Signal {
     pub new: bool,
 }
 
-/// Prix habituel de ce lot : celui du moins cher, jour après jour. Sans assez de jours, le prix moyen du jeu.
-fn usual(shop: &Workshop, item: ItemId, lot: u32, before: i64) -> Option<u64> {
+/// Le moins cher de chaque jour avant celui-ci, sur un mois. Un seul prix par jour : une soirée passée en HDV ne fait pas une
+/// habitude.
+pub(crate) fn days(shop: &Workshop, item: ItemId, lot: u32, before: i64) -> BTreeMap<i64, u64> {
     let today = before.div_euclid(DAY);
     let mut days: BTreeMap<i64, u64> = BTreeMap::new();
     for r in shop.history(item).iter().filter(|r| r.lot == lot && before - r.at < MONTH && r.at.div_euclid(DAY) < today) {
         if let Some(price) = r.price {
-            // Un seul prix par jour : une soirée passée en HDV ne fait pas une habitude.
             days.entry(r.at.div_euclid(DAY)).and_modify(|p| *p = price.min(*p)).or_insert(price);
         }
     }
-    let mut prices: Vec<u64> = days.into_values().collect();
+    days
+}
+
+/// Prix du milieu, s'il a été vu assez de jours pour parler d'habitude.
+pub(crate) fn habit(days: &BTreeMap<i64, u64>) -> Option<u64> {
+    let mut prices: Vec<u64> = days.values().copied().collect();
     prices.sort_unstable();
-    let seen = (prices.len() >= DAYS).then(|| prices[(prices.len() - 1) / 2]);
+    (prices.len() >= DAYS).then(|| prices[(prices.len() - 1) / 2])
+}
+
+/// Prix habituel de ce lot : celui du moins cher, jour après jour. Sans assez de jours, le prix moyen du jeu.
+fn usual(shop: &Workshop, item: ItemId, lot: u32, before: i64) -> Option<u64> {
+    let seen = habit(&days(shop, item, lot, before));
     // Le prix moyen d'un équipement mélange tous les jets : le moins cher est presque toujours loin dessous.
     let gear = shop.catalog.item(item).is_some_and(|i| i.equipment);
     let average = shop.average(item).filter(|a| !gear && before - a.at < MONTH).map(|a| a.price.saturating_mul(u64::from(lot)));
@@ -60,7 +70,7 @@ pub fn threshold(shop: &Workshop, item: ItemId, now: i64) -> Option<u64> {
     LOTS.iter().find_map(|&lot| Some((usual(shop, item, lot, now)?.saturating_mul(CLEARLY) / 100 / u64::from(lot)).max(1)))
 }
 
-fn cheaper(a: (u32, u64), b: (u32, u64)) -> bool {
+pub(crate) fn cheaper(a: (u32, u64), b: (u32, u64)) -> bool {
     u128::from(a.1) * u128::from(b.0) < u128::from(b.1) * u128::from(a.0)
 }
 

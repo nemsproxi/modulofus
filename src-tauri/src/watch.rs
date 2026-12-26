@@ -1,14 +1,23 @@
 //! Objets suivis à saisir : une liste dans À acheter, un nombre sur l'icône de la barre. Le choix est dans
-//! `modulofus_core::watch`. Ni son, ni fenêtre qui s'ouvre.
+//! `modulofus_core::watch`. Prix qui bougent, dans `modulofus_core::moves`. Ni son, ni fenêtre qui s'ouvre.
 
+use crate::crush::Mill;
 use crate::share::Sharing;
 use crate::trades::Book;
 use crate::workshop::{now, Shop};
+use modulofus_core::catalog::ItemId;
+use modulofus_core::moves::{Move, Moves};
+use modulofus_core::stash;
+use modulofus_core::trades::Trade;
 use modulofus_core::watch::{Signal, Watch};
+use modulofus_core::workshop::Workshop;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct Guard(pub Mutex<Watch>);
+/// Pris après l'atelier et le brisage.
+pub struct Swings(pub Mutex<Moves>);
 
 #[derive(serde::Serialize)]
 pub struct Watched {
@@ -52,4 +61,31 @@ pub async fn watch_list(
 #[tauri::command]
 pub async fn watch_count(guard: State<'_, Guard>, shop: State<'_, Shop>, book: State<'_, Book>, sharing: State<'_, Sharing>) -> Result<usize, String> {
     Ok(look(&guard, &shop, &book, &sharing, false).signals.iter().filter(|s| s.new).count())
+}
+
+/// Prix qui ont bougé. `shop` est déjà pris, et `trades` vient de son marché. `kept` : objets que le joueur ne vend pas.
+pub fn moves(handle: &AppHandle, shop: &Workshop, trades: &[Trade], kept: &BTreeSet<ItemId>, shown: bool) -> Vec<Move> {
+    let near = handle.state::<Sharing>().near(shop.market());
+    let busy = stash::busy(shop, &handle.state::<Mill>().lock(), &near, now());
+    let spare = |item| {
+        let owned = shop.prefs().stock.get(&item).copied().filter(|_| !kept.contains(&item));
+        owned.unwrap_or(0).saturating_sub(busy.get(&item).copied().unwrap_or(0))
+    };
+    handle.state::<Swings>().0.lock().unwrap_or_else(|e| e.into_inner()).look(shop, trades, spare, shown, now())
+}
+/// `shown` : le joueur a cette liste sous les yeux.
+#[tauri::command]
+pub async fn price_moves(handle: AppHandle, shop: State<'_, Shop>, book: State<'_, Book>, sharing: State<'_, Sharing>, kept: BTreeSet<ItemId>, shown: bool) -> Result<Vec<Move>, String> {
+    let market = shop.lock().market();
+    let trades = book.here(market, &sharing);
+    let list = moves(&handle, &shop.lock(), &trades, &kept, shown);
+    Ok(list)
+}
+/// Le jeu vient de donner tous ses prix moyens.
+pub fn averages(handle: &AppHandle) {
+    let shop = handle.state::<Shop>();
+    let market = shop.lock().market();
+    let trades = handle.state::<Book>().here(market, &handle.state::<Sharing>());
+    let shop = shop.lock();
+    handle.state::<Swings>().0.lock().unwrap_or_else(|e| e.into_inner()).note(&shop, &trades, now());
 }

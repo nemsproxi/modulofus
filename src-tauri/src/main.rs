@@ -150,6 +150,7 @@ fn main() {
             away::away_read,
             watch::watch_list,
             watch::watch_count,
+            watch::price_moves,
             ganymede::ganymede_step,
             ganymede::copy_text,
             copy::copy_status,
@@ -219,6 +220,7 @@ fn main() {
             let crush_warning = crusher.warning.take();
             tauri_app.manage(crush::Mill(std::sync::Mutex::new(crusher)));
             tauri_app.manage(watch::Guard(std::sync::Mutex::new(modulofus_core::watch::Watch::open(&folder))));
+            tauri_app.manage(watch::Swings(std::sync::Mutex::new(modulofus_core::moves::Moves::open(&folder))));
             tauri_app.manage(net::Net::new(&folder));
             tauri_app.manage(purse::Purses::new(&folder));
             let (wealth, fortune_warning) = fortune::Wealth::new(&folder);

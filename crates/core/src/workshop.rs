@@ -652,6 +652,11 @@ impl Workshop {
         self.journal.offers(item)
     }
 
+    /// Un chiffre perdu ou en trop, sans doute.
+    pub fn suspicious(&self, item: ItemId, lot: u32) -> bool {
+        self.journal.suspicious(item, lot)
+    }
+
     /// Prix moyen à l'unité.
     pub fn average(&self, item: ItemId) -> Option<Offer> {
         self.journal.average(item)

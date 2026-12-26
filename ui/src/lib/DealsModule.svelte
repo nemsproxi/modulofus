@@ -12,6 +12,7 @@
   import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
   import { other } from './marks'
+  import MovesList from './MovesList.svelte'
   import WatchList from './WatchList.svelte'
 
   let { state: app }: { state: AppState } = $props()
@@ -28,8 +29,9 @@
 {#snippet copier(name: string)}<button class="x" aria-label={`Copier ${name}`} title="Copier le nom" onclick={() => copy(name)}><Icon name="copy" /></button>{/snippet}
 
 <Frame title="Bonnes affaires" state={app} pinned={app.settings.panels.deals.pinned}
-  help="Gain après taxe, face aux annonces de jets au moins équivalents. Les malus ne comptent pas. L'étoile d'une fiche fait suivre l'objet ici.">
+  help="Gain après taxe, face aux annonces de jets au moins équivalents. Les malus ne comptent pas. L'étoile d'une fiche fait suivre l'objet ici. Prix qui bougent : ce que tu as et ce que tu utilises, face au prix d'habitude du mois.">
   <WatchList visible={app.settings.panels.deals.visible} />
+  <MovesList visible={app.settings.panels.deals.visible} />
   <div role="tablist" class="tabs">
     <button role="tab" aria-selected={tab === 'deals'} onclick={() => (tab = 'deals')}>Équipements</button>
     <button role="tab" aria-label="Lots à redécouper" title="Acheter un gros lot, revendre des petits" aria-selected={tab === 'splits'} onclick={() => (tab = 'splits')}>Lots</button>

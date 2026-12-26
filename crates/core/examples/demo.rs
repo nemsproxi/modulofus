@@ -174,6 +174,19 @@ fn main() {
         away.settled(who, Some(&format!("{who}|1")), absent.all(), now - 60);
     }
     out["away_get"] = json!({ "list": away.view(absent.all()), "names": { iron.to_string(): "Fer", ring.to_string(): "Anneau Ouroboulos", scale.to_string(): "Écailles d'Ouroboulos", sub.to_string(): "Substrat de Fascine" } });
+    // Des écailles en stock qui ont monté, un ingrédient de l'anneau qui a baissé. Dans un atelier à part.
+    let mut other = Workshop::open(&dir.join("mouvements")).0;
+    let blade = id(&w, "Carapace du Mantiscore");
+    for (item, lot, usual, seen) in [(scale, 10, 7900, 10_900), (blade, 1, 2300, 1600)] {
+        for d in (1..5).rev() {
+            other.set_price(item, lot, Some(usual), now - d * day).unwrap();
+        }
+        other.set_price(item, lot, Some(seen), now - 300).unwrap();
+    }
+    other.set_stock(scale, 45);
+    other.set_basket(ring, 2);
+    let spare = |item| if item == scale { 45 } else { 0 };
+    out["price_moves"] = json!(modulofus_core::moves::Moves::open(&dir).look(&other, &[], spare, false, now));
     out["sales_review"] = json!(modulofus_core::relist::review(&w, &waiting, 70, now));
     // À la fin : ces ajouts ne changent pas les autres vues.
     let place = |name: &str, bank, count| modulofus_core::stock::Place { name: name.into(), bank, count };

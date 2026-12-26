@@ -9,6 +9,7 @@
   import { ago, kamas, lots, percent, plural, signed } from './format'
   import Frame from './Frame.svelte'
   import Icon from './Icon.svelte'
+  import { readKept } from './kept'
   import Line from './Line.svelte'
   import ListenHelp from './ListenHelp.svelte'
   import { changes } from './live.svelte'
@@ -20,9 +21,8 @@
   let stash = $state.raw<Stash | null>(null)
   let round = $state.raw<Round | null>(null)
   /** Objets que le joueur ne veut ni vendre ni briser. */
-  let kept = $state.raw<number[]>(read())
+  let kept = $state.raw(readKept())
 
-  function read(): number[] { try { return JSON.parse(localStorage.getItem('gardes') ?? '[]') } catch { return [] } }
   function keep(list: number[]) {
     kept = list
     try { localStorage.setItem('gardes', JSON.stringify(list)) } catch { /* choix perdu à la fermeture, sans gravité */ }

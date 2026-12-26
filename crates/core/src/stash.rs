@@ -100,6 +100,20 @@ pub fn sales(shop: &Workshop, crusher: &Crusher, kept: &BTreeSet<ItemId>, name: 
     rows
 }
 
+/// Pas à vendre : ce qui est porté, et ce que la liste de courses va utiliser.
+pub fn busy(shop: &Workshop, crusher: &Crusher, here: &dyn Fn(&str) -> bool, now: i64) -> HashMap<ItemId, u64> {
+    let mut busy: HashMap<ItemId, u64> = HashMap::new();
+    for item in crusher.worn(here) {
+        *busy.entry(item).or_default() += 1;
+    }
+    for craft in shop.shopping(now).craft {
+        for (item, count) in shop.catalog.recipe(craft.item.id).map_or(&[][..], |r| &r.ingredients) {
+            *busy.entry(*item).or_default() += count * craft.quantity;
+        }
+    }
+    busy
+}
+
 #[allow(clippy::too_many_arguments)]
 fn weigh(
     shop: &Workshop,
@@ -112,16 +126,7 @@ fn weigh(
     now: i64,
 ) -> Stash {
     let old = |at: i64| now - at > shop.prefs().old_after * 3600;
-    // Pas à vendre : ce qui est porté, et ce que la liste de courses va utiliser.
-    let mut busy: HashMap<ItemId, u64> = HashMap::new();
-    for item in crusher.worn(here) {
-        *busy.entry(item).or_default() += 1;
-    }
-    for craft in shop.shopping(now).craft {
-        for (item, count) in shop.catalog.recipe(craft.item.id).map_or(&[][..], |r| &r.ingredients) {
-            *busy.entry(*item).or_default() += count * craft.quantity;
-        }
-    }
+    let busy = busy(shop, crusher, here, now);
     let spare = |item: &ItemId| stock.get(item).copied().unwrap_or(0).saturating_sub(busy.get(item).copied().unwrap_or(0));
     let mut better: HashMap<ItemId, Better> = HashMap::new();
     for idea in shop.ideas(&IdeaFilter { ready: true, ..IdeaFilter::default() }, |i| crusher.worth(shop, i, now), demands, now) {
