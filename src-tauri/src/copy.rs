@@ -703,6 +703,7 @@ impl Desk {
 pub fn tell<T: serde::Serialize + Clone + Send + 'static>(handle: &AppHandle, what: &T) {
     let Some(overlay) = handle.get_webview_window(OVERLAY).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize) else { return };
     let Some((x, y)) = reader::cursor() else { return };
+    crate::screen::ready(handle);
     let what = what.clone();
     let copying = handle.state::<Copying>();
     copying.telling.store(true, Ordering::Relaxed);

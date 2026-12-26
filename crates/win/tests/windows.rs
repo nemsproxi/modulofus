@@ -210,6 +210,19 @@ fn la_fenetre_principale_entraine_son_groupe() {
 }
 
 #[test]
+fn age_du_programme_et_fenetre_masquee() {
+    let _g = start();
+    let before = game::age();
+    let w = TestWindow::new("Masquée", 50, 50, 200, 150);
+    assert!(game::visible(w.0));
+    unsafe { let _ = ShowWindow(w.hwnd(), SW_HIDE); }
+    assert!(!game::visible(w.0));
+    thread::sleep(Duration::from_millis(100));
+    let after = game::age();
+    assert!((before + 90..before + 5000).contains(&after) && before < 600_000, "{before} puis {after}");
+}
+
+#[test]
 fn photographie_une_fenetre() {
     let _g = start();
     let w = TestWindow::new("Photo", 50, 50, 200, 150);

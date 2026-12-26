@@ -3,12 +3,13 @@
 use modulofus_core::{accounts::WindowId, geometry::Rect, repeat::Client};
 use std::{thread::sleep, time::Duration};
 use windows::core::{BOOL, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess, OpenProcessToken,
+    AttachThreadInput, GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, GetProcessTimes, OpenProcess, OpenProcessToken,
     QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_MOUSE};
@@ -170,6 +171,23 @@ pub fn is_own(id: WindowId) -> bool {
         GetWindowThreadProcessId(hwnd(id), Some(&mut pid));
         pid == GetCurrentProcessId()
     }
+}
+
+/// Affichée, même derrière une autre. Windows répond sans déranger le fil de la fenêtre.
+pub fn visible(id: WindowId) -> bool {
+    unsafe { IsWindowVisible(hwnd(id)).as_bool() }
+}
+
+/// Millisecondes depuis la création de ce programme par Windows.
+pub fn age() -> u64 {
+    let (mut created, mut other) = (FILETIME::default(), [FILETIME::default(); 3]);
+    let [exit, kernel, user] = &mut other;
+    let now = unsafe {
+        let _ = GetProcessTimes(GetCurrentProcess(), &mut created, exit, kernel, user);
+        GetSystemTimePreciseAsFileTime()
+    };
+    let ticks = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    ticks(now).saturating_sub(ticks(created)) / 10_000
 }
 
 /// Fenêtre principale sous un point de l'écran.

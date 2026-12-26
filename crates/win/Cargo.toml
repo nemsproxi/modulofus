@@ -15,3 +15,7 @@ windows = { version = "0.62", features = [
 
 [dev-dependencies]
 tempfile = "3"
+
+# Poids de l'appli, mesuré par l'exemple `fenetres`.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus"] }

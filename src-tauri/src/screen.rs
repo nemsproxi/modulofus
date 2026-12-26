@@ -103,6 +103,13 @@ pub fn create(handle: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// La petite fenêtre va servir.
+pub fn ready(handle: &AppHandle) {
+    if let Some(window) = handle.get_webview_window(OVERLAY) {
+        crate::panels::wake(&window);
+    }
+}
+
 /// Lance les deux lectures : l'une suit la souris, l'autre regarde toute la fenêtre.
 pub fn watch(handle: AppHandle) {
     let Some(overlay) = handle.get_webview_window(OVERLAY).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize) else { return };
@@ -247,6 +254,10 @@ impl Hover {
             if anchor.1 != id || far(anchor.0, 3) {
                 if anchor.1 != id || self.shown.is_some_and(|s| far(s, 18)) {
                     self.hide();
+                }
+                // Un personnage revient devant : la petite fenêtre est prête bien avant le premier prix.
+                if anchor.1 != id {
+                    ready(&self.watcher.handle);
                 }
                 (anchor, since, tries, self.blank) = ((at, id), Instant::now(), 0, None);
             } else if tries < 4 {

@@ -226,9 +226,10 @@ pub async fn dismiss_warning(app: Shared<'_>) -> Reply {
     Ok(())
 }
 #[tauri::command]
-pub async fn diagnostic(app: Shared<'_>, copying: State<'_, crate::copy::Copying>) -> Reply<String> {
+pub async fn diagnostic(handle: AppHandle, app: Shared<'_>, copying: State<'_, crate::copy::Copying>) -> Reply<String> {
     let (summary, lines) = copying.report();
-    Ok(format!("{summary}\n{}{lines}", app.diagnostic()))
+    let started = handle.path().app_config_dir().map(|d| crate::start::told(&d)).unwrap_or_default();
+    Ok(format!("{summary}\n{}Lancement : {started}\n{lines}", app.diagnostic()))
 }
 #[tauri::command]
 pub async fn arrange(app: Shared<'_>, layout: Layout) -> Reply {

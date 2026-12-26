@@ -14,6 +14,8 @@ mod fortune;
 #[cfg(windows)]
 mod ganymede;
 #[cfg(windows)]
+mod start;
+#[cfg(windows)]
 mod trades;
 #[cfg(windows)]
 mod net;
@@ -63,6 +65,7 @@ pub fn report(text: &str) {
 
 #[cfg(windows)]
 fn main() {
+    start::mark("programme");
     std::panic::set_hook(Box::new(|info| report(&format!("ModuloFus a rencontré une erreur : {info}"))));
     use modulofus_win::engine::{App, AppState, Ui};
     use std::sync::Arc;
@@ -206,6 +209,7 @@ fn main() {
             workshop::craft_add_basket,
         ])
         .setup(|tauri_app| {
+            start::mark("moteur");
             let handle = tauri_app.handle().clone();
             let folder = handle.path().app_config_dir()?;
             let app = App::start(Windows(handle.clone()), folder.join("settings.json"), &handle.package_info().version.to_string());
@@ -249,6 +253,7 @@ fn main() {
             for text in warning.into_iter().chain(desk_warning).chain(trades_warning).chain(crush_warning).chain(share_warning).chain(fortune_warning) {
                 app.warn(text);
             }
+            start::mark("données");
             ganymede::watch(handle.clone());
             desk::watch(handle.clone());
             update::start(&handle, &app);
@@ -275,8 +280,10 @@ fn main() {
             }
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(2));
-                panels::rescue(&handle);
+                panels::rescue(&handle, &app);
+                start::settle(&folder);
             });
+            start::mark("tout");
             Ok(())
         })
         .build(tauri::generate_context!())

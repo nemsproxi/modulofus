@@ -1,10 +1,14 @@
 //! Fenêtres de ModuloFus : la principale et une par module.
 
 use modulofus_core::geometry::{bring_back, free_place, player_screen, Rect};
+use modulofus_core::naps::Naps;
 use modulofus_core::settings::{ModuleId, PanelState, Settings};
 use modulofus_win::{engine::App, game, snap};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
+use windows::core::Interface;
 
 pub const LAUNCHER: &str = "launcher";
 /// Recherche flottante.
@@ -18,6 +22,9 @@ const HUNT_CLEAN: &str = include_str!("chasse.js");
 const MAX_HEIGHT: f64 = 800.0;
 /// Barre d'icônes seule. Ses tiroirs l'élargissent.
 const BAR: f64 = 48.0;
+/// Une fenêtre masquée depuis ce temps rend sa mémoire. Plus long pour celles qui reviennent sans cesse.
+const SHORT: Duration = Duration::from_secs(8);
+const LONG: Duration = Duration::from_secs(60);
 
 pub fn label(id: ModuleId) -> &'static str {
     match id {
@@ -83,11 +90,43 @@ fn first_place(handle: &AppHandle, label: &str, scale: f64) -> (i32, i32) {
     free_place(wanted, &open, main)
 }
 
+/// Fenêtres masquées dont la page a rendu sa mémoire.
+static NAPS: std::sync::Mutex<Naps> = std::sync::Mutex::new(Naps::new());
+
+fn naps() -> std::sync::MutexGuard<'static, Naps> {
+    NAPS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// À appeler avant de montrer une fenêtre : sa page retrouve toute sa mémoire d'abord.
+pub fn wake(window: &WebviewWindow) {
+    let resting = naps().wake(window.label());
+    if resting {
+        rest(window, false);
+    }
+}
+
+/// Demande à la page de garder le moins de mémoire possible, ou de reprendre comme avant. Ses scripts continuent : elle reçoit
+/// toujours ce qui est annoncé. Un WebView2 trop ancien ne sait pas le faire : rien ne change.
+/// https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/icorewebview2_19
+fn rest(window: &WebviewWindow, on: bool) {
+    let label = window.label().to_string();
+    let _ = window.with_webview(move |page| {
+        // Une demande plus récente a pu passer devant celle-ci.
+        if naps().resting(&label) != on {
+            return;
+        }
+        let level = if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        let _ = unsafe { page.controller().CoreWebView2().and_then(|w| w.cast::<ICoreWebView2_19>()).and_then(|w| w.SetMemoryUsageTargetLevel(level)) };
+    });
+}
+
 /// Ouvre la fenêtre, ou l'affiche si elle existe déjà.
 pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()> {
     if let Some(window) = handle.get_webview_window(label) {
+        wake(&window);
         return window.show();
     }
+    naps().wake(label);
     let mut settings = app.settings();
     let Some(state) = panel(&mut settings, label).cloned() else { return Ok(()) };
     let builder = if label == HUNT {
@@ -157,7 +196,9 @@ pub fn show(handle: &AppHandle, app: &Arc<App>, label: &str) -> tauri::Result<()
         }
         _ => {}
     });
-    window.show()
+    window.show()?;
+    crate::start::mark(&format!("fenêtre {label}"));
+    Ok(())
 }
 
 /// La croix masque la fenêtre : le module continue.
@@ -242,7 +283,10 @@ pub fn toggle_search(handle: &AppHandle, app: &Arc<App>) {
     let before = game::foreground();
     let played = app.front_account().and_then(|(id, _)| snap::rect(id));
     let window = match handle.get_webview_window(PALETTE) {
-        Some(window) => window,
+        Some(window) => {
+            wake(&window);
+            window
+        }
         None => match palette(handle, app) {
             Ok(window) => window,
             Err(e) => return app.warn(format!("La recherche n'a pas pu s'ouvrir : {e}")),
@@ -356,6 +400,7 @@ pub fn fit(window: &WebviewWindow, height: f64, wanted: Option<f64>) {
     if height < 1.0 {
         return;
     }
+    crate::start::mark(&format!("page {}", window.label()));
     let height = height.clamp(40.0, MAX_HEIGHT);
     let width = wanted.map_or(width(window.label()), |w| w.clamp(24.0, 640.0));
     let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { return };
@@ -411,11 +456,25 @@ pub fn apply_all(handle: &AppHandle, app: &Arc<App>) {
     }
 }
 
-/// Un écran a été débranché ou changé : aucune fenêtre ne doit rester hors de vue.
-pub fn rescue(handle: &AppHandle) {
+/// Un écran a été débranché ou changé : aucune fenêtre ne doit rester hors de vue. Celles qui sont masquées rendent leur mémoire.
+pub fn rescue(handle: &AppHandle, app: &App) {
     let screens = game::screens();
-    for window in handle.webview_windows().into_values().filter(|w| w.label() != crate::screen::OVERLAY && w.label() != PALETTE) {
-        let Some(rect) = window.hwnd().ok().and_then(|h| snap::rect(h.0 as isize)) else { continue };
+    for window in handle.webview_windows().into_values() {
+        let Ok(id) = window.hwnd().map(|h| h.0 as isize) else { continue };
+        // La petite fenêtre de prix, transparente au repos, peut servir à tout moment tant qu'un personnage est devant.
+        let (hidden, after) = match window.label() {
+            crate::screen::OVERLAY => (app.front_account().is_none(), LONG),
+            PALETTE => (!game::visible(id), LONG),
+            _ => (!game::visible(id), SHORT),
+        };
+        let asked = naps().see(window.label(), hidden, after, Instant::now());
+        if let Some(on) = asked {
+            rest(&window, on);
+        }
+        if [crate::screen::OVERLAY, PALETTE].contains(&window.label()) {
+            continue;
+        }
+        let Some(rect) = snap::rect(id) else { continue };
         let back = bring_back(rect, &screens);
         if back != rect && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true) {
             let _ = window.set_position(PhysicalPosition::new(back.x, back.y));
